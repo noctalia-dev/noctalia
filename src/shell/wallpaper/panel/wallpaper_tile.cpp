@@ -499,17 +499,18 @@ void WallpaperTile::setOnStarClick(std::function<void(const WallpaperEntry&)> ca
   m_onStarClick = std::move(callback);
 }
 
-void WallpaperTile::setFavoriteState(const WallpaperFavorite* favorite) {
+void WallpaperTile::setFavoriteState(const WallpaperFavorite* favorite, std::optional<ThemeMode> modeBadge) {
   m_favorited = favorite != nullptr;
   if (m_starGlyph != nullptr) {
     m_starGlyph->setVisible(m_hasEntry && !m_entry.isDir);
   }
   m_paletteBadge->setVisible(wallpaper::hasSavedTheme(favorite));
-  const bool fixedMode =
-      favorite != nullptr && (favorite->themeMode == ThemeMode::Light || favorite->themeMode == ThemeMode::Dark);
+  const std::optional<ThemeMode> mode =
+      modeBadge.has_value() || favorite == nullptr ? modeBadge : favorite->themeMode;
+  const bool fixedMode = mode == ThemeMode::Light || mode == ThemeMode::Dark;
   m_modeBadge->setVisible(fixedMode);
   if (fixedMode) {
-    m_modeBadge->setGlyph(favorite->themeMode == ThemeMode::Light ? "sun" : "moon");
+    m_modeBadge->setGlyph(*mode == ThemeMode::Light ? "sun" : "moon");
   }
   applyStarVisualState();
   applyVisualState();
