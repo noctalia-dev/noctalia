@@ -1664,7 +1664,7 @@ void WallpaperPanel::applyWallpaperPath(const std::string& path) {
       choice.connector.empty() ? std::optional<std::string>{} : std::optional<std::string>{choice.connector};
 
   if (!path.empty() && !path.starts_with("color:")) {
-    wallpaper::setThemeSyncBinding(*m_config, connector, browseThemeMode(), path);
+    wallpaper::setThemeSyncBinding(*m_config, connector, browseThemeMode(), path, allMonitorConnectors());
   }
 
   m_config->setWallpaperPath(connector, path, allMonitorConnectors());
