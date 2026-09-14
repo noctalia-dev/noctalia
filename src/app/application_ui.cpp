@@ -354,6 +354,7 @@ void Application::initLockScreenAndSession() {
     m_lockScreen.onConfigChanged();
     m_lockscreenWidgetsController.onLockStateChanged();
     syncLockScreenDoNotDisturb();
+    checkLockscreenWallpaperHook();
   });
   m_lockScreen.setSessionHooks(
       [this] {
