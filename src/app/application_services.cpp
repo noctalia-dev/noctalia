@@ -685,6 +685,7 @@ void Application::initStyleThemeAndWayland() {
   m_syncScriptApiOutputs = [this] {
     std::vector<scripting::ScriptOutputInfo> infos;
     std::unordered_map<std::string, std::string> wallpaperPaths;
+    std::unordered_map<std::string, std::string> lockscreenWallpaperPaths;
     wl_output* const focused = m_compositorPlatform.preferredInteractiveOutput();
     for (const auto& out : m_wayland.outputs()) {
       if (!out.done || out.connectorName.empty()) {
@@ -704,11 +705,15 @@ void Application::initStyleThemeAndWayland() {
           .focused = out.output == focused,
       });
       wallpaperPaths.insert_or_assign(out.connectorName, m_configService.getWallpaperPath(out.connectorName));
+      lockscreenWallpaperPaths.insert_or_assign(
+          out.connectorName, m_configService.getLockscreenWallpaperPath(out.connectorName)
+      );
     }
     const auto* focusedInfo = m_compositorPlatform.findOutputByWl(focused);
     m_scriptApi.setFocusedOutputName(focusedInfo != nullptr ? focusedInfo->connectorName : std::string{});
     m_scriptApi.setOutputs(std::move(infos));
     m_scriptApi.setWallpaperPaths(std::move(wallpaperPaths));
+    m_scriptApi.setLockscreenWallpaperPaths(std::move(lockscreenWallpaperPaths));
   };
   m_syncScriptApiOutputs();
 
@@ -740,6 +745,17 @@ void Application::initStyleThemeAndWayland() {
   m_scriptApi.setClearWallpaperMasksHook([this](std::uint64_t ownerId) {
     m_desktopWidgetsController.clearWallpaperMasks(ownerId);
   });
+
+  // Let a plugin set the lock screen wallpaper override.
+  m_scriptApi.setLockscreenWallpaperHook([this](const std::string& path) {
+    const auto resolved = wallpaper::resolveWallpaperImagePath(path);
+    if (!resolved.has_value()) {
+      kLog.warn("plugin setLockscreenWallpaper failed for \"{}\"", path);
+      return;
+    }
+    m_configService.setLockscreenWallpaperPath(*resolved);
+  });
+  m_scriptApi.setClearLockscreenWallpaperHook([this]() { m_configService.clearLockscreenWallpaperPath(); });
 
   // Let a plugin toggle one of its own panels.
   m_scriptApi.setTogglePanelHook([this](const std::string& panelId) { m_panelManager.togglePanel(panelId); });
