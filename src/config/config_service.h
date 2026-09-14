@@ -116,6 +116,13 @@ public:
   bool isWallpaperFavorite(std::string_view path) const;
   const WallpaperFavorite* wallpaperFavorite(std::string_view path) const;
   void setWallpaperFavorite(std::string path, const std::optional<WallpaperFavorite>& preset = std::nullopt);
+
+  // Effective lock screen wallpaper: lockscreen.wallpaper if set, else the desktop wallpaper.
+  std::string getLockscreenWallpaperPath(const std::string& connectorName) const;
+  void setLockscreenWallpaperPath(const std::string& path);
+  // Reverts to inheriting the desktop wallpaper.
+  void clearLockscreenWallpaperPath();
+
   void removeWallpaperFavorite(std::string_view path);
 
   // Add/remove a plugin id ("author/plugin") from the effective [plugins].enabled
