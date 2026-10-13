@@ -346,6 +346,7 @@ void Application::initLockScreenAndSession() {
     return !m_configService.config().wallpaper.automation.pauseOnFullscreen
         || !m_compositorPlatform.foreignToplevels().hasFullscreenToplevel();
   });
+  m_lastLockscreenWallpaperPath = m_configService.getLockscreenWallpaperPath(std::string());
   m_configService.addReloadCallback([this] {
     if (m_logindService != nullptr) {
       m_logindService->setSessionLockIntegrationEnabled(m_configService.isLockScreenEnabled());
