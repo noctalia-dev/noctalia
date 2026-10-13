@@ -234,7 +234,8 @@ private:
   void performGreeterSync(bool quiet = false);
   void scheduleGreeterAutoSync();
   // Fires HookKind::LockscreenWallpaperChanged when the effective lock screen wallpaper
-  // (the override, or the inherited desktop wallpaper) differs from the last known value.
+  // (the override, or the default desktop wallpaper) differs from the last known value.
+  // Per-output desktop changes are reported by HookKind::WallpaperChanged instead.
   void checkLockscreenWallpaperHook();
   bool runShellCommandBlocking(const std::string& command);
   bool runIdleAction(const IdleActionRequest& action);
