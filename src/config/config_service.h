@@ -119,9 +119,10 @@ public:
 
   // Effective lock screen wallpaper: lockscreen.wallpaper if set, else the desktop wallpaper.
   std::string getLockscreenWallpaperPath(const std::string& connectorName) const;
-  void setLockscreenWallpaperPath(const std::string& path);
-  // Reverts to inheriting the desktop wallpaper.
-  void clearLockscreenWallpaperPath();
+  bool setLockscreenWallpaperPath(const std::string& path);
+  // Reverts to inheriting the desktop wallpaper. Returns true when the override is cleared, including
+  // when it already was; false when the settings could not be written.
+  bool clearLockscreenWallpaperPath();
 
   void removeWallpaperFavorite(std::string_view path);
 
