@@ -1594,7 +1594,8 @@ void Application::initBrightnessAndPipewire() {
 
   try {
     m_brightnessService = std::make_unique<BrightnessService>(
-        m_systemBus.get(), m_compositorPlatform, m_configService.config().brightness, m_configService.config().location
+        m_systemBus.get(), m_compositorPlatform, m_configService.config().brightness, m_configService.config().location,
+        BrightnessDdcRetryDelays{}, BrightnessScheduleTiming{}, BrightnessClockFn{}, m_bus.get()
     );
     m_brightnessService->setChangeCallback([this, shouldRefreshControlCenter] {
       if (!m_brightnessService->lastChangeWasScheduled()) {
