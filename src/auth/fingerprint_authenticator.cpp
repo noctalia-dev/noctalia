@@ -121,10 +121,6 @@ void FingerprintAuthenticator::start() {
     return;
   }
 
-  if (m_failedAttempts >= kMaxAttempts) {
-    return;
-  }
-
   m_active = true;
   m_nextActivityRetry = {};
   armVerification();
@@ -227,7 +223,7 @@ void FingerprintAuthenticator::claimDevice() {
 }
 
 void FingerprintAuthenticator::startVerify() {
-  if (!m_active || m_sleeping || m_abort) {
+  if (!m_active || m_sleeping || m_abort || m_failedAttempts >= kMaxAttempts) {
     return;
   }
   m_verifying = true;
