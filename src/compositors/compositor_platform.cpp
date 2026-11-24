@@ -26,6 +26,7 @@
 #include "compositors/umbriel/umbriel_workspace_backend.h"
 #include "compositors/wayland_workspaces.h"
 #include "compositors/workspace_alert_service.h"
+#include "compositors/zoolander/zoolander_keyboard_backend.h"
 #include "core/deferred_call.h"
 #include "core/log.h"
 #include "shell/wayland/compositor_globals.h"
@@ -92,10 +93,12 @@ namespace {
   }
 
   // Whether wlr-foreign-toplevel handles give the minimized state and take set_minimized and activation by wlr
-  // identity: on labwc and on compositors Noctalia doesn't recognize.
+  // identity: on labwc, Zoolander, and on compositors Noctalia doesn't recognize.
   bool usesWlrToplevelState() {
     const auto kind = compositors::detect();
-    return kind == compositors::CompositorKind::Labwc || kind == compositors::CompositorKind::Unknown;
+    return kind == compositors::CompositorKind::Labwc
+        || kind == compositors::CompositorKind::Zoolander
+        || kind == compositors::CompositorKind::Unknown;
   }
 
   const char* valueOrUnset(const char* value) { return value != nullptr && value[0] != '\0' ? value : "<unset>"; }
@@ -396,6 +399,7 @@ namespace {
     case compositors::CompositorKind::Dwl:
     case compositors::CompositorKind::Labwc:
     case compositors::CompositorKind::Kde:
+    case compositors::CompositorKind::Zoolander:
     case compositors::CompositorKind::Unknown:
       return std::make_unique<GenericOutputPowerBackend>();
     }
@@ -417,6 +421,7 @@ namespace {
     case compositors::CompositorKind::Labwc:
     case compositors::CompositorKind::Kde:
     case compositors::CompositorKind::Mango:
+    case compositors::CompositorKind::Zoolander:
     case compositors::CompositorKind::Unknown:
       break;
     }
@@ -435,6 +440,7 @@ namespace {
     case compositors::CompositorKind::Mango:
     case compositors::CompositorKind::Dwl:
     case compositors::CompositorKind::Kde:
+    case compositors::CompositorKind::Zoolander:
     case compositors::CompositorKind::Unknown:
       break;
     case compositors::CompositorKind::Labwc:
@@ -456,6 +462,8 @@ namespace {
       return std::make_unique<KeyboardLayoutBackendAdapter<SwayKeyboardBackend>>(runtimeRegistry.sway());
     case compositors::CompositorKind::Umbriel:
       return std::make_unique<KeyboardLayoutBackendAdapter<UmbrielKeyboardBackend>>(runtimeRegistry.umbriel());
+    case compositors::CompositorKind::Zoolander:
+      return std::make_unique<ZoolanderKeyboardBackend>();
     case compositors::CompositorKind::Dwl:
     case compositors::CompositorKind::Labwc:
     case compositors::CompositorKind::Kde:
@@ -719,6 +727,11 @@ void CompositorPlatform::cleanup() {
   if (m_workspaces != nullptr) {
     m_workspaces->cleanup();
   }
+  if (m_keyboardLayoutBackend != nullptr) {
+    m_keyboardLayoutBackend->cleanup();
+  }
+  m_keyboardLayoutChangeCallback = {};
+  m_wayland.setKeyboardLayoutChangeCallback({});
   m_initialized = false;
 }
 
@@ -1738,8 +1751,8 @@ bool CompositorPlatform::cycleKeyboardLayout() const {
   return m_keyboardLayoutBackend != nullptr && m_keyboardLayoutBackend->cycleLayout();
 }
 
-bool CompositorPlatform::hasKeyboardLayoutBackend() const noexcept {
-  return m_keyboardLayoutBackend != nullptr && m_keyboardLayoutBackend->isAvailable();
+bool CompositorPlatform::canCycleKeyboardLayout() const noexcept {
+  return m_keyboardLayoutBackend != nullptr && m_keyboardLayoutBackend->supportsCycle();
 }
 
 std::optional<KeyboardLayoutState> CompositorPlatform::keyboardLayoutState() const {
@@ -1776,7 +1789,21 @@ void CompositorPlatform::setKeyboardLayoutChangeCallback(ChangeCallback callback
   m_keyboardLayoutChangeCallback = std::move(callback);
   if (m_keyboardLayoutBackend != nullptr) {
     m_keyboardLayoutBackend->setChangeCallback(m_keyboardLayoutChangeCallback);
-    m_keyboardLayoutBackend->connectSocket();
+    if (m_keyboardLayoutChangeCallback) {
+      m_keyboardLayoutBackend->connectSocket();
+    }
+    if (m_keyboardLayoutBackend->usesWaylandSeatFallback() && m_keyboardLayoutChangeCallback) {
+      m_wayland.setKeyboardLayoutChangeCallback([this] {
+        if (m_keyboardLayoutBackend != nullptr && m_keyboardLayoutBackend->currentLayoutName().has_value()) {
+          return;
+        }
+        if (m_keyboardLayoutChangeCallback) {
+          m_keyboardLayoutChangeCallback();
+        }
+      });
+    } else {
+      m_wayland.setKeyboardLayoutChangeCallback({});
+    }
   } else {
     // No compositor IPC: the seat's xkb group is the only layout source, so it drives change events.
     m_wayland.setKeyboardLayoutChangeCallback(m_keyboardLayoutChangeCallback);
@@ -1791,10 +1818,21 @@ void CompositorPlatform::addKeyboardLayoutPollFds(std::vector<pollfd>& fds) cons
   }
 }
 
+int CompositorPlatform::keyboardLayoutPollTimeoutMs() const noexcept {
+  return m_keyboardLayoutBackend != nullptr ? m_keyboardLayoutBackend->pollTimeoutMs() : -1;
+}
+
 void CompositorPlatform::dispatchKeyboardLayoutPoll(const std::vector<pollfd>& fds, std::size_t startIdx) {
-  if (m_keyboardLayoutBackend != nullptr && m_keyboardLayoutBackend->pollFd() >= 0 && startIdx < fds.size()) {
-    m_keyboardLayoutBackend->dispatchPoll(fds[startIdx].revents);
+  if (m_keyboardLayoutBackend == nullptr) {
+    return;
   }
+  short revents = 0;
+  if (m_keyboardLayoutBackend->pollFd() >= 0
+      && startIdx < fds.size()
+      && fds[startIdx].fd == m_keyboardLayoutBackend->pollFd()) {
+    revents = fds[startIdx].revents;
+  }
+  m_keyboardLayoutBackend->dispatchPoll(revents);
 }
 
 bool CompositorPlatform::requestSessionExit() const {
@@ -1840,6 +1878,7 @@ bool CompositorPlatform::requestSessionExit() const {
     }
     break;
   case compositors::CompositorKind::Kde:
+  case compositors::CompositorKind::Zoolander:
   case compositors::CompositorKind::Unknown:
     break;
   }
