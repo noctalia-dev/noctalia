@@ -265,6 +265,7 @@ if get_variable('noctalia_ui_build_codecs', false)
     dependency('libwebpdemux'),
     dependency('libjxl'),
     dependency('libjxl_threads'),
+    dependency('zlib'),
   ] + (_noctalia_ui_dl_dep.found() ? [_noctalia_ui_dl_dep] : [])
 
   noctalia_ui_codecs_lib = static_library('noctalia-ui-codecs',
