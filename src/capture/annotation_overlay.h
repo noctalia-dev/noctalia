@@ -3,6 +3,7 @@
 #include "capture/annotation_document.h"
 #include "capture/screenshot_backdrop.h"
 #include "capture/screenshot_image.h"
+#include "ui/text_input_client.h"
 
 #include <array>
 #include <cstdint>
@@ -61,7 +62,7 @@ namespace capture {
   std::string_view annotationFillModeName(AnnotationFillMode mode) noexcept;
   std::optional<AnnotationFillMode> annotationFillModeFromName(std::string_view name) noexcept;
 
-  class AnnotationOverlay {
+  class AnnotationOverlay : private TextInputClient {
   public:
     using ExportCallback = std::function<void(ScreencopyImage image, AnnotationExport action)>;
     using FreezeCallback = std::function<void()>;
@@ -76,7 +77,7 @@ namespace capture {
     using BackdropChangedCallback = std::function<void(const BackdropConfig& backdrop)>;
 
     AnnotationOverlay();
-    ~AnnotationOverlay();
+    ~AnnotationOverlay() override;
 
     void initialize(WaylandConnection& wayland, RenderContext* renderContext);
     void setExportCallback(ExportCallback callback);
@@ -178,6 +179,16 @@ namespace capture {
     void cancelTextEdit();
     void commitPendingText();
     void restyleActiveText();
+    void refreshTextEdit(bool committedChanged);
+    void clearTextInput();
+    void syncTextInputState();
+    Annotation textEditPreview(const Annotation& target) const;
+    AnnotationRect textEditCaret(const Annotation& preview) const;
+    TextInputState textInputState() const override;
+    void textInputApplyEdit(const TextInputEdit& edit) override;
+    void textInputResetPreedit() override;
+    void textInputActivated(TextInputService& service) override;
+    void textInputDeactivated(TextInputService& service) override;
     bool handleTextKey(const KeyboardEvent& event);
     bool handleToolKey(std::uint32_t sym);
 
@@ -241,6 +252,9 @@ namespace capture {
 
     Instance* m_textInstance = nullptr;
     std::optional<std::size_t> m_textIndex;
+    TextInputService* m_textInputService = nullptr;
+    std::string m_textPreedit;
+    std::int32_t m_textPreeditCursor = 0;
 
     // Last surface-local pointer position, the anchor the toolbar drag works from.
     double m_pointerX = 0.0;
