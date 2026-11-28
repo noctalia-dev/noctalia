@@ -583,24 +583,6 @@ void Surface::applySurfaceScaleState() {
       if (m_width > kMaxViewportExtent || m_height > kMaxViewportExtent) {
         kLog.warn("skipping viewport destination with out-of-range size {}x{}", m_width, m_height);
       } else {
-        // Crop the ceiled buffer to the exact logical*scale extent so the compositor
-        // scales at a constant ratio across resizes instead of stretching the rounded buffer.
-        const auto bufferWidth = bufferWidthFor(m_width);
-        const auto bufferHeight = bufferHeightFor(m_height);
-        constexpr auto kMaxFixedExtent = static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max() >> 8);
-        if (bufferWidth <= kMaxFixedExtent && bufferHeight <= kMaxFixedExtent) {
-          const double exactScale =
-              static_cast<double>(effectiveScaleNumerator()) / static_cast<double>(kFractionalScaleDenominator);
-          const wl_fixed_t srcW = std::clamp(
-              wl_fixed_from_double(static_cast<double>(m_width) * exactScale), wl_fixed_from_int(1),
-              wl_fixed_from_int(static_cast<int>(bufferWidth))
-          );
-          const wl_fixed_t srcH = std::clamp(
-              wl_fixed_from_double(static_cast<double>(m_height) * exactScale), wl_fixed_from_int(1),
-              wl_fixed_from_int(static_cast<int>(bufferHeight))
-          );
-          wp_viewport_set_source(m_viewport, wl_fixed_from_int(0), wl_fixed_from_int(0), srcW, srcH);
-        }
         wp_viewport_set_destination(
             m_viewport, static_cast<std::int32_t>(m_width), static_cast<std::int32_t>(m_height)
         );
@@ -610,6 +592,40 @@ void Surface::applySurfaceScaleState() {
   }
 
   wl_surface_set_buffer_scale(m_surface, std::max(1, m_bufferScale));
+}
+
+void Surface::applyViewportSource(std::uint32_t bufferWidth, std::uint32_t bufferHeight) {
+  // The source rect must fit the buffer it is committed with, so it is set only right before a swap attaches
+  // that buffer; any earlier commit (popup resize, frame callback) would apply it to the old, smaller buffer.
+  constexpr auto kMaxFixedExtent = static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max() >> 8);
+  if (m_viewport == nullptr
+      || m_fractionalScale == nullptr
+      || m_width == 0
+      || m_height == 0
+      || bufferWidth == 0
+      || bufferHeight == 0
+      || bufferWidth > kMaxFixedExtent
+      || bufferHeight > kMaxFixedExtent) {
+    return;
+  }
+  // Crop the ceiled buffer to the exact logical*scale extent so the compositor
+  // scales at a constant ratio across resizes instead of stretching the rounded buffer.
+  const double exactScale =
+      static_cast<double>(effectiveScaleNumerator()) / static_cast<double>(kFractionalScaleDenominator);
+  const wl_fixed_t srcW = std::clamp(
+      wl_fixed_from_double(static_cast<double>(m_width) * exactScale), wl_fixed_from_int(1),
+      wl_fixed_from_int(static_cast<int>(bufferWidth))
+  );
+  const wl_fixed_t srcH = std::clamp(
+      wl_fixed_from_double(static_cast<double>(m_height) * exactScale), wl_fixed_from_int(1),
+      wl_fixed_from_int(static_cast<int>(bufferHeight))
+  );
+  if (srcW == m_viewportSourceWidth && srcH == m_viewportSourceHeight) {
+    return;
+  }
+  m_viewportSourceWidth = srcW;
+  m_viewportSourceHeight = srcH;
+  wp_viewport_set_source(m_viewport, wl_fixed_from_int(0), wl_fixed_from_int(0), srcW, srcH);
 }
 
 void Surface::resizeRenderTarget() {
@@ -1218,6 +1234,7 @@ void Surface::render() {
   m_firstFrameRendered = true;
   m_pendingContentTimer.stop();
 
+  applyViewportSource(m_renderTarget.bufferWidth(), m_renderTarget.bufferHeight());
   requestFrame();
   traceSurfaceEvent(*this, "render-begin");
   const float renderMs =
@@ -1313,6 +1330,8 @@ void Surface::destroySurface() {
   if (m_viewport != nullptr) {
     wp_viewport_destroy(m_viewport);
     m_viewport = nullptr;
+    m_viewportSourceWidth = 0;
+    m_viewportSourceHeight = 0;
   }
 
   if (m_surface != nullptr) {

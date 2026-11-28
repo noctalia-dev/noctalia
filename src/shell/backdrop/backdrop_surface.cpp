@@ -80,6 +80,7 @@ void BackdropSurface::render() {
   });
 
   requestFrame();
+  applyViewportSource(m_bufW, m_bufH);
   m_wallpaperRenderer.presentTexture(m_layer.texture());
 }
 
