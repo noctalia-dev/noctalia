@@ -8,6 +8,7 @@
 #include "render/render_target.h"
 #include "render/scene/input_area.h"
 #include "render/scene/node.h"
+#include "shell/panel/panel_surface_style.h"
 #include "shell/wayland/layer_shell.h"
 #include "ui/builders.h"
 #include "ui/palette.h"
@@ -25,14 +26,12 @@ namespace {
 
   constexpr Logger kLog("tooltip");
 
-  constexpr auto kShowDelay = std::chrono::milliseconds(500);
   constexpr float kMaxContentWidth = 280.0F;
   constexpr int kMaxTextLines = 3;
   constexpr float kTableMinPeerColumnWidth = 80.0F;
   constexpr float kPadH = Style::spaceMd;
   constexpr float kPadV = Style::spaceSm;
   constexpr float kTableColumnGap = Style::spaceMd;
-  constexpr float kBorder = Style::borderWidth;
   // Monospace so grid-mode value columns don't reflow on tiny per-tick content changes
   // (e.g. rising bitrate). Resolved via fontconfig — respects the user's `monospace` alias.
   constexpr std::string_view kValueFontFamily = "monospace";
@@ -226,6 +225,13 @@ void TooltipManager::shutdown() {
   m_renderContext = nullptr;
 }
 
+void TooltipManager::onConfigReload() {
+  // Before the first frame, prepareFrame() builds the scene with the current config and fades it in.
+  if (m_state == State::Showing && m_pendingArea != nullptr && m_sceneRoot != nullptr) {
+    refreshPopupContent();
+  }
+}
+
 void TooltipManager::onHoverChange(InputArea* area, zwlr_layer_surface_v1* parentLayerSurface, wl_output* output) {
   if (area != nullptr && area->hasTooltip() && parentLayerSurface != nullptr && output != nullptr) {
     m_pendingContent = area->tooltipContent();
@@ -279,11 +285,11 @@ void TooltipManager::handleHoverChange(InputArea* area) {
   switch (m_state) {
   case State::Idle:
     m_state = State::Pending;
-    m_showTimer.start(kShowDelay, [this] { showPopup(); });
+    m_showTimer.start(showDelay(), [this] { showPopup(); });
     break;
   case State::Pending:
     m_showTimer.stop();
-    m_showTimer.start(kShowDelay, [this] { showPopup(); });
+    m_showTimer.start(showDelay(), [this] { showPopup(); });
     break;
   case State::Showing:
     if (sameArea) {
@@ -633,6 +639,28 @@ float TooltipManager::pendingOutputScale() const {
   return 1.0F;
 }
 
+std::chrono::milliseconds TooltipManager::showDelay() const {
+  const std::int32_t delayMs =
+      m_config != nullptr ? m_config->config().shell.tooltip.delayMs : ShellConfig::TooltipConfig{}.delayMs;
+  return std::chrono::milliseconds(delayMs);
+}
+
+float TooltipManager::backgroundOpacity() const {
+  if (m_config != nullptr) {
+    if (const auto opacity = m_config->config().shell.tooltip.backgroundOpacity; opacity.has_value()) {
+      return *opacity;
+    }
+  }
+  return shell::panel_surface::backgroundOpacity(m_config);
+}
+
+float TooltipManager::borderWidth() const {
+  if (m_config != nullptr && !m_config->config().shell.panel.borders) {
+    return 0.0F;
+  }
+  return shell::panel_surface::borderWidth(m_config);
+}
+
 TooltipManager::Size TooltipManager::measureContent(Renderer& renderer, const TooltipContent& content) {
   if (m_renderContext == nullptr) {
     return {};
@@ -644,12 +672,13 @@ TooltipManager::Size TooltipManager::measureContent(Renderer& renderer, const To
   const float padH = kPadH * scale;
   const float padV = kPadV * scale;
   const float tableColumnGap = kTableColumnGap * scale;
+  const float border = borderWidth();
 
   if (const auto* text = std::get_if<std::string>(&content)) {
     auto label = makeTooltipTextLabel(*text, fontSize, maxContentWidth);
     label->measure(renderer);
-    auto w = static_cast<std::uint32_t>(std::ceil(label->width() + padH * 2.0F + kBorder * 2.0F));
-    auto h = static_cast<std::uint32_t>(std::ceil(label->height() + padV * 2.0F + kBorder * 2.0F));
+    auto w = static_cast<std::uint32_t>(std::ceil(label->width() + padH * 2.0F + border * 2.0F));
+    auto h = static_cast<std::uint32_t>(std::ceil(label->height() + padV * 2.0F + border * 2.0F));
     return {std::max(w, 1U), std::max(h, 1U)};
   }
 
@@ -670,8 +699,8 @@ TooltipManager::Size TooltipManager::measureContent(Renderer& renderer, const To
     const TableColumnWidths columns = fitTableColumns(maxKeyW, maxValW);
     float contentW = columns.key + tableColumnGap + columns.value;
     float contentH = static_cast<float>(rows->size()) * rowH;
-    auto w = static_cast<std::uint32_t>(std::ceil(contentW + padH * 2.0F + kBorder * 2.0F));
-    auto h = static_cast<std::uint32_t>(std::ceil(contentH + padV * 2.0F + kBorder * 2.0F));
+    auto w = static_cast<std::uint32_t>(std::ceil(contentW + padH * 2.0F + border * 2.0F));
+    auto h = static_cast<std::uint32_t>(std::ceil(contentH + padV * 2.0F + border * 2.0F));
     return {std::max(w, 1U), std::max(h, 1U)};
   }
 
@@ -691,18 +720,24 @@ void TooltipManager::buildScene(const TooltipContent& content, float w, float h,
   m_sceneRoot->setHitTestVisible(false);
   m_surface->setSceneRoot(m_sceneRoot.get());
 
+  const float scale = (m_config != nullptr) ? std::max(0.1F, m_config->config().accessibility.uiScale) : 1.0F;
+  const float fillOpacity = backgroundOpacity();
+  const float border = borderWidth();
   m_sceneRoot->addChild(
       ui::box({
-          .fill = colorSpecFromRole(ColorRole::Surface),
+          .fill = colorSpecFromRole(ColorRole::Surface, fillOpacity),
           .styleRadius = Style::radiusMd,
-          .styleRadiusScale = 1.0F,
+          .styleRadiusScale = scale,
           .width = w,
           .height = h,
-          .configure = [](Box& box) { box.setBorder(colorSpecFromRole(ColorRole::OutlineVariant), kBorder); },
+          .configure = [this, fillOpacity, border](Box& box) {
+            if (border > 0.0F) {
+              box.setBorder(shell::panel_surface::borderColor(m_config, fillOpacity), border);
+            }
+          },
       })
   );
 
-  const float scale = (m_config != nullptr) ? std::max(0.1F, m_config->config().accessibility.uiScale) : 1.0F;
   const float maxContentWidth = kMaxContentWidth * scale;
   const float fontSize = Style::fontSizeCaption * scale;
   const float padH = kPadH * scale;
@@ -712,13 +747,13 @@ void TooltipManager::buildScene(const TooltipContent& content, float w, float h,
   if (const auto* text = std::get_if<std::string>(&content)) {
     auto label = makeTooltipTextLabel(*text, fontSize, maxContentWidth);
     label->measure(renderer);
-    label->setPosition(padH + kBorder, padV + kBorder);
+    label->setPosition(padH + border, padV + border);
     m_sceneRoot->addChild(std::move(label));
     return;
   }
 
   if (const auto* rows = std::get_if<std::vector<TooltipRow>>(&content)) {
-    const float containerW = w - (padH + kBorder) * 2.0F;
+    const float containerW = w - (padH + border) * 2.0F;
 
     float maxKeyW = 0.0F;
     float maxValW = 0.0F;
@@ -732,8 +767,8 @@ void TooltipManager::buildScene(const TooltipContent& content, float w, float h,
 
     auto container = ui::column({
         .width = containerW,
-        .height = h - (padV + kBorder) * 2.0F,
-        .configure = [padH, padV](Flex& flex) { flex.setPosition(padH + kBorder, padV + kBorder); },
+        .height = h - (padV + border) * 2.0F,
+        .configure = [padH, padV, border](Flex& flex) { flex.setPosition(padH + border, padV + border); },
     });
 
     for (const auto& row : *rows) {

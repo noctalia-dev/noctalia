@@ -818,6 +818,7 @@ void Application::initNotificationAndOsd() {
   m_notificationManager.setSoundPlayer(m_soundPlayer.get());
 
   TooltipManager::instance().initialize(m_wayland, &m_configService, &m_renderContext);
+  m_configService.addReloadCallback([] { TooltipManager::instance().onConfigReload(); });
   m_osdOverlay.initialize(m_wayland, m_compositorPlatform, &m_configService, &m_renderContext);
   m_windowSwitcher.initialize(m_wayland, &m_renderContext, m_compositorPlatform, &m_configService);
   m_configService.addReloadCallback([this] { m_windowSwitcher.onConfigReload(); });

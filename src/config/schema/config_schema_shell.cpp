@@ -221,6 +221,14 @@ namespace noctalia::config::schema {
       return s;
     }
 
+    const Schema<ShellConfig::TooltipConfig>& shellTooltipSchema() {
+      static const Schema<ShellConfig::TooltipConfig> s = {
+          field(&ShellConfig::TooltipConfig::delayMs, "delay_ms", kTooltipDelayMsRange),
+          optionalFloatField(&ShellConfig::TooltipConfig::backgroundOpacity, "background_opacity", kUnitRange),
+      };
+      return s;
+    }
+
     const Schema<ShellConfig::MprisConfig>& shellMprisSchema() {
       static const Schema<ShellConfig::MprisConfig> s = {
           field(&ShellConfig::MprisConfig::blacklist, "blacklist"),
@@ -482,6 +490,7 @@ namespace noctalia::config::schema {
         subTable(&ShellConfig::keyboardLayout, "keyboard_layout", shellKeyboardLayoutSchema()),
         subTable(&ShellConfig::windowSwitcher, "window_switcher", shellWindowSwitcherSchema()),
         subTable(&ShellConfig::screenCorners, "screen_corners", shellScreenCornersSchema()),
+        subTable(&ShellConfig::tooltip, "tooltip", shellTooltipSchema()),
         subTable(&ShellConfig::mpris, "mpris", shellMprisSchema()),
         subTable(&ShellConfig::screenshot, "screenshot", shellScreenshotSchema()),
         subTable(&ShellConfig::privacy, "privacy", shellPrivacySchema()),

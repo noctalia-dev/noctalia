@@ -1263,6 +1263,15 @@ struct ShellConfig {
     bool operator==(const ScreenCornersConfig&) const = default;
   };
 
+  // Radius follows corner_radius_scale; opacity and outline follow [shell.panel].
+  struct TooltipConfig {
+    std::int32_t delayMs = 500;
+    // Unset follows [shell.panel] transparency_mode.
+    std::optional<float> backgroundOpacity;
+
+    bool operator==(const TooltipConfig&) const = default;
+  };
+
   struct MprisConfig {
     std::vector<std::string> blacklist;
 
@@ -1393,6 +1402,7 @@ struct ShellConfig {
   WindowSwitcherConfig windowSwitcher;
   KeyboardLayoutConfig keyboardLayout;
   ScreenCornersConfig screenCorners;
+  TooltipConfig tooltip;
   MprisConfig mpris;
   ScreenshotConfig screenshot;
   PrivacyConfig privacy;

@@ -1521,6 +1521,7 @@
         "system": "System",
         "theme": "Theme",
         "toasts": "Toasts",
+        "tooltips": "Tooltips",
         "transition": "Transition",
         "user": "User",
         "wallpaper": "Wallpaper",
@@ -2063,6 +2064,14 @@
         "theme-mode": {
           "description": "Choose Dark, Light, or Auto based on time of day; also applies to apps through templates",
           "label": "Theme Mode"
+        },
+        "tooltip-background-opacity": {
+          "description": "Tooltip background opacity; follows the panel transparency until changed",
+          "label": "Tooltip Opacity"
+        },
+        "tooltip-delay": {
+          "description": "How long the pointer must rest on an item before its tooltip appears (0 = immediate)",
+          "label": "Tooltip Delay"
         },
         "ui-scale": {
           "description": "Scale the entire interface up or down",
