@@ -474,8 +474,19 @@ namespace {
       }
     };
     appendAlias(entry.localizedNamesLower, defaultName);
+    // Two passes so a primary-locale name always claims the high-score tier before any
+    // other-locale name with an identical string can claim it instead; localizedNames is
+    // an unordered_map, so iterating it in a single pass would let hash order decide which
+    // locale's name wins the dedupe in appendAlias (see noctalia-dev/noctalia#5556 review).
     for (const auto& [locale, name] : localizedNames) {
-      appendAlias(primaryLocales.contains(locale) ? entry.localizedNamesLower : entry.otherLocalizedNamesLower, name);
+      if (primaryLocales.contains(locale)) {
+        appendAlias(entry.localizedNamesLower, name);
+      }
+    }
+    for (const auto& [locale, name] : localizedNames) {
+      if (!primaryLocales.contains(locale)) {
+        appendAlias(entry.otherLocalizedNamesLower, name);
+      }
     }
 
     // Pre-lowercase for matching
