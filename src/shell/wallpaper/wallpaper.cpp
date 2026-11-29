@@ -1280,7 +1280,8 @@ void Wallpaper::createInstance(const WaylandOutput& output) {
 
   auto surfaceConfig = LayerSurfaceConfig{
       .nameSpace = "noctalia-wallpaper",
-      .layer = LayerShellLayer::Background,
+      // KWin stacks background surfaces with Plasma desktops; bottom stays above them and below applications.
+      .layer = compositors::isKde() ? LayerShellLayer::Bottom : LayerShellLayer::Background,
       .anchor = LayerShellAnchor::Top | LayerShellAnchor::Bottom | LayerShellAnchor::Left | LayerShellAnchor::Right,
       .width = 0,
       .height = 0,
