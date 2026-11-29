@@ -73,8 +73,8 @@ WorkspacesWidget::WorkspacesWidget(
 )
     : m_platform(platform), m_configService(config), m_output(output), m_labelSource(options.labelSource),
       m_showLabels(options.showLabels), m_maxLabelChars(options.maxLabelChars),
-      m_labelsOnlyWhenOccupied(options.labelsOnlyWhenOccupied), m_showIcons(options.showIcons),
-      m_colorizeIcons(options.colorizeIcons), m_hideWhenEmpty(options.hideWhenEmpty),
+      m_labelsTrimFromLeft(options.labelsTrimFromLeft), m_labelsOnlyWhenOccupied(options.labelsOnlyWhenOccupied),
+      m_showIcons(options.showIcons), m_colorizeIcons(options.colorizeIcons), m_hideWhenEmpty(options.hideWhenEmpty),
       m_monitors(std::move(options.monitors)), m_separator(std::move(options.separator)),
       m_pillScale(options.pillScale), m_activePillSize(std::clamp(options.activePillSize, 0.25F, 8.0F)),
       m_inactivePillSize(std::clamp(options.inactivePillSize, 0.25F, 8.0F)), m_style(options.style),
@@ -1495,7 +1495,11 @@ std::string WorkspacesWidget::workspaceLabel(const Workspace& workspace, std::si
   // Only truncate non-numeric labels (words like "VESKTOP" → "VE").
   // Numeric labels (workspace IDs like "10", "11") stay as-is.
   if (!isNumericLabel(label) && m_maxLabelChars > 0) {
-    label = StringUtils::truncateUtf8CodePoints(label, m_maxLabelChars);
+    if (m_labelsTrimFromLeft) {
+      label = StringUtils::ltrimUtf8CodePoints(label, m_maxLabelChars);
+    } else {
+      label = StringUtils::truncateUtf8CodePoints(label, m_maxLabelChars);
+    }
   }
 
   return label;

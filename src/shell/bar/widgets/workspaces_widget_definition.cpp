@@ -117,6 +117,16 @@ const noctalia::bar::WidgetDefinition<WorkspacesWidget::Options>& workspacesWidg
                           .visibleWhen = labelsShown(),
                       },
               }),
+              field<&Options::labelsTrimFromLeft>({
+                  .key = "labels_trim_from_left",
+                  .presentation =
+                      settings::WidgetSettingPresentation{
+                          .descriptionKey =
+                              "settings.widgets.settings.labels-trim-from-left.workspaces-description",
+                          .group = "workspaces.list",
+                          .visibleWhen = labelsShown(),
+                      },
+              }),
               field<&Options::showIcons>({
                   .key = "show_icons",
                   .presentation =
