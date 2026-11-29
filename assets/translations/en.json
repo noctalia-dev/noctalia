@@ -2844,6 +2844,10 @@
           "description": "Show the accent ring around the Home tab avatar",
           "label": "Show Avatar Border"
         },
+        "home-media": {
+          "description": "Show the media card in the Home tab",
+          "label": "Show Media Card"
+        },
         "home-session-button": {
           "description": "Show the session-actions button in the Home tab header",
           "label": "Show Header Session Button"
@@ -2855,6 +2859,10 @@
         "home-shortcuts-show-labels": {
           "description": "Display text labels under shortcut icons in the home tab",
           "label": "Show Shortcut Labels"
+        },
+        "home-weather": {
+          "description": "Show the weather summary in the Home tab",
+          "label": "Show Weather Summary"
         },
         "launcher-app-actions": {
           "description": "Show application action entries alongside applications in results",
