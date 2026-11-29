@@ -51,6 +51,7 @@ public:
   );
 
   RenderBackend* backend() const noexcept { return m_graphicsResetPending ? nullptr : m_backend.get(); }
+  RenderTarget* renderTarget() const noexcept { return m_target.get(); }
 
 private:
   void cleanup();

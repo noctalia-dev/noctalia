@@ -1,6 +1,7 @@
 #include "shell/backdrop/backdrop_surface.h"
 
 #include "render/backend/render_backend.h"
+#include "render/render_target.h"
 #include "wayland/wayland_connection.h"
 
 #include <stdexcept>
@@ -18,6 +19,12 @@ bool BackdropSurface::createWlSurface() {
     throw std::runtime_error("BackdropSurface requires a GlSharedContext");
   }
   m_wallpaperRenderer.bind(*m_shared, m_surface);
+  if (auto* target = m_wallpaperRenderer.renderTarget(); target != nullptr) {
+    target->setBeforePresent([this](std::uint32_t bufferWidth, std::uint32_t bufferHeight) {
+      applyViewportSource(bufferWidth, bufferHeight);
+    });
+    target->setPresentFailed([this] { clearViewportSource(); });
+  }
   return true;
 }
 
@@ -65,7 +72,6 @@ void BackdropSurface::render() {
   m_contentDirty = false;
 
   requestFrame();
-  applyViewportSource(m_bufW, m_bufH);
   m_wallpaperRenderer.presentTexture(target->colorTexture());
 }
 

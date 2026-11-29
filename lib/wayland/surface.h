@@ -167,6 +167,8 @@ protected:
   void applySurfaceScaleState();
   // Sets the viewport source crop for the buffer the next swap attaches; call right before that swap.
   void applyViewportSource(std::uint32_t bufferWidth, std::uint32_t bufferHeight);
+  // Clears any pending viewport source crop (e.g. after a failed swap) so a later commit stays in bounds.
+  void clearViewportSource();
   // Seed the surface-local configured scale (/120 numerator) from a known output
   // before first sizing, so explicit-output roles measure at the right scale.
   void setConfiguredScaleNumerator(std::uint32_t numerator) noexcept;
