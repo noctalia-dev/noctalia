@@ -20,6 +20,7 @@
     "polkit": {
       "authenticate": "Uwierzytelnij",
       "authenticating": "Uwierzytelnianie...",
+      "authentication-failed": "Uwierzytelnianie nie powiodło się",
       "default-message": "Wymagane uwierzytelnianie",
       "invalid-password": "Nieprawidłowe hasło",
       "password-placeholder": "Hasło",
@@ -33,6 +34,15 @@
       "backdrop-enabled": "Tło",
       "backdrop-gradient": "Gradient",
       "backdrop-padding": "Padding",
+      "backdrop-radius": "Narożniki",
+      "backdrop-shadow": "Cień",
+      "backdrop-shadow-blur": "Rozmycie",
+      "backdrop-shadow-offset-x": "Przesunięcie X",
+      "backdrop-shadow-offset-y": "Przesunięcie Y",
+      "backdrop-shadow-opacity": "Krycie",
+      "capture": "Przechwyć ponownie",
+      "capture-new-region": "Przechwyć nowy region (Ctrl+R) · odrzuca obecną edycję",
+      "capture-window": "Przechwyć okno, które było skupione przed otwarciem edytora (Ctrl+W) · odrzuca obecną edycję",
       "close": "Zamknij edytor",
       "color-black": "Czarny (8)",
       "color-blue": "Niebieski (4)",
@@ -44,13 +54,55 @@
       "color-yellow": "Żółty (2)",
       "copy": "Skopiuj zdjęcie z adnotacjami",
       "cursor": "Pokaż wskaźnik przechwycony razem z ekranem (p) ",
+      "cursor-capture-failed": "Przełączenie wskaźnika niedostępne: kompozytor nie mógł dostarczyć osobnego obrazu kursora",
+      "cursor-live": "Najpierw zamroź ekran, aby zmienić przechwycony wskaźnik (Z)",
+      "cursor-not-captured": "Przełączenie wskaźnika niedostępne: ten kompozytor nie wspiera osobnego przechwytywania kursora",
+      "done": "Zastosuj ustawienia zrzutu ekranu (Enter)",
+      "fill-off": "Wypełnienie kształtu: wyłączone (f)",
+      "fill-opaque": "Wypełnienie kształtu: nieprzezroczyste (f)",
+      "fill-semi": "Wypełnienie kształtu: półprzezroczyste (f)",
       "gradient-graphite": "Grafit",
       "gradient-mint": "Mięta",
       "gradient-paper": "Papier",
       "gradient-sky": "Niebo",
-      "gradient-sunset": "Zachód słońca"
+      "gradient-sunset": "Zachód słońca",
+      "gradient-theme": "Motyw",
+      "gradient-theme-accent": "Akcent motywu",
+      "gradient-theme-soft": "Miękki motyw",
+      "gradient-theme-subtle": "Subtelny motyw",
+      "move-toolbar": "Przeciągnij, aby przesunąć pasek narzędzi",
+      "redo": "Ponów (Ctrl+Shift+Z)",
+      "save": "Zapisz obraz z adnotacjami (Ctrl+S)",
+      "size-decrease": "Cieniej ([)",
+      "size-increase": "Grubiej (])",
+      "size-large": "Duże",
+      "size-medium": "Średnie",
+      "size-small": "Małe",
+      "stroke": "Kolor i grubość",
+      "tool-arrow": "Strzałka (a) · przytrzymaj shift, aby wyrównać kąt",
+      "tool-blur": "Rozmyj region (u)",
+      "tool-brush": "Pędzel (b)",
+      "tool-circle": "Elipsa (o) · przytrzymaj shift, aby uzyskać okrąg",
+      "tool-crop": "Przytnij przy eksporcie (c)",
+      "tool-eraser": "Gumka (e)",
+      "tool-highlighter": "Zakreślacz (h)",
+      "tool-line": "Linia (l) · przytrzymaj shift, aby wyrównać kąt",
+      "tool-move": "Przesuń adnotację (m)",
+      "tool-numbering": "Numerowany znacznik (n)",
+      "tool-rectangle": "Prostokąt (s) · przytrzymaj shift, aby uzyskać kwadrat",
+      "tool-text": "Tekst (t)",
+      "undo": "Cofnij (Ctrl+Z)",
+      "zoom": "Przybliżenie · Ctrl+kółko przybliża, Ctrl+przeciąganie przesuwa widok",
+      "zoom-in": "Przybliż (Ctrl++)",
+      "zoom-out": "Oddal (Ctrl+-)",
+      "zoom-reset": "Dopasuj do widoku (Ctrl+0)"
+    },
+    "color-picker": {
+      "copied": "Kolor skopiowany",
+      "copy-failed": "Nie udało się skopiować koloru"
     },
     "screenshot": {
+      "annotate-export-failed": "Nie udało się zbudować obrazu z adnotacjami",
       "choose-display": "Wybierz ekran",
       "confirm-region": "{copy}, aby skopiować · {save}, aby zapisać · Enter lub Spacja dla akcji domyślnej · {cancel}, aby anulować · Przeciągnij, aby wybrać ponownie",
       "fullscreen": "Pełny ekran",
@@ -66,7 +118,8 @@
       },
       "brightness": {
         "brightness": "Jasność",
-        "display": "Ekran"
+        "display": "Ekran",
+        "unavailable": "Kontrola jasności niedostępna"
       },
       "lock-keys": {
         "caps": "Caps",
@@ -83,6 +136,7 @@
       "network": {
         "active": "Aktywna",
         "band": "Częstotliwość",
+        "cellular": "Komórkowa",
         "connected": "Połączono",
         "connecting": "Łączenie",
         "download": "Pobieranie",
@@ -96,8 +150,10 @@
         "not-connected": "Nie połączono",
         "off": "Wyłączono",
         "on": "Włączono",
+        "operator": "Operator",
         "scanning": "Skanowanie",
         "signal": "Sygnał",
+        "technology": "Technologia",
         "upload": "Wysyłanie",
         "vpn": "VPN",
         "wan-ip": "WAN IP",
@@ -385,7 +441,8 @@
     "system": {
       "labels": {
         "load": "Użycie CPU",
-        "ram": "RAM"
+        "ram": "RAM",
+        "swap": "Swap"
       },
       "titles": {
         "cpu": "CPU",
@@ -394,6 +451,9 @@
         "network": "Sieć",
         "resources": "Zasoby",
         "system": "System"
+      },
+      "tooltips": {
+        "load": "Średnie obciążenie w ciągu 1 / 5 / 15 minut"
       },
       "unknown": "nieznane",
       "uptime-prefix": "Działam {uptime} · {osAge}"
@@ -470,6 +530,7 @@
         "select-sticker-image": "Wybierz obraz naklejki"
       },
       "settings": {
+        "album-art-blur": "Rozmycie okładki albumu",
         "aspect-ratio": "Proporcje",
         "audio-visualizer": "Wizualizator audio",
         "background": "Tło",
@@ -634,7 +695,8 @@
       },
       "panel": {
         "builtin": {
-          "control-center": "Centrum sterowania"
+          "control-center": "Centrum sterowania",
+          "setup-wizard": "Kreator konfiguracji"
         }
       },
       "session": {
@@ -1432,6 +1494,10 @@
           "description": "Widżety w środku paska",
           "label": "Widżety centralne"
         },
+        "compositor-blur": {
+          "description": "Pozwól kompozytorowi na rozmycie za tym paskiem, gdy protokół efektów tła jest dostępny",
+          "label": "Rozmycie kompozytora"
+        },
         "contact-shadow": {
           "description": "Ciemny gradient między dołączonym panelem a paskiem, aby zasugerować głębię na połączeniu"
         },
@@ -1563,6 +1629,10 @@
         },
         "border": {
           "description": "Rola koloru obramowania docka; obsługiwane są również ustalone kolory heksadecymalne"
+        },
+        "compositor-blur": {
+          "description": "Pozwól kompozytorowi na rozmycie za dockiem, gdy protokół efektów tła jest dostępny",
+          "label": "Rozmycie kompozytora"
         },
         "corner-bottom-left": {
           "description": "promień narożnika u dołu po lewej stronie docka"
@@ -1875,6 +1945,7 @@
           "label": "Pasek boczny podczas otwierania karty"
         },
         "floating-layer": {
+          "description": "Użyj górnej jeśli okna kandydatów metody wprowadzania są ukryte za pływającymi panelami; Nakładka zostawia panele nad zawartością pełnoekranową",
           "label": "Warstwa pływających paneli"
         },
         "home-shortcuts": {
@@ -1888,6 +1959,9 @@
         "launcher-compact": {
           "description": "Używaj mniejszych ikon i węższych wierszy wyników",
           "label": "Wąskie wiersze"
+        },
+        "launcher-ignored-panels": {
+          "description": "Panele, których dostawca paneli nie będzie wyświetlał (np. monity uwierzytelnienia, kreator konfiguracji)"
         },
         "launcher-show-icons": {
           "description": "Pokaż ikony aplikacji w wynikach launchera",
@@ -2380,6 +2454,9 @@
           "description": "Zapisuj zrzuty ekranu do katalogu wyjścia w wybranym formacie pliku",
           "label": "Zapisz do pliku"
         },
+        "settings-window-translucent": {
+          "description": "Nadaj tłu ustawień przezroczystość dla efektów kompozytora"
+        },
         "show-location": {
           "description": "Pokazuj nazwę lokalizacji w widżetach pogody",
           "label": "Pokaż lokalizację"
@@ -2390,7 +2467,7 @@
           "label": "Noctalia Greeter"
         },
         "telemetry": {
-          "description": "Wysyła małe anonimowe pingowanie startowe z wersją, systemem operacyjnym, compositorem, rozdzielczościami monitorów, pamięcią RAM i skalą interfejsu",
+          "description": "Wysyła małe anonimowe pingowanie startowe z wersją, systemem operacyjnym, kompozytorem, rozdzielczościami monitorów, pamięcią RAM i skalą interfejsu",
           "label": "Anonimowe pingowanie startowe"
         },
         "time-format": {
@@ -2732,7 +2809,7 @@
           "label": "Glifa"
         },
         "group-by-workspace": {
-          "description": "Grupuj ikony paska zadań w kapsułkach obszarów roboczych, gdy dostępne są dane compositora",
+          "description": "Grupuj ikony paska zadań w kapsułkach obszarów roboczych, gdy dostępne są dane kompozytora",
           "label": "Grupuj po obszarze roboczym"
         },
         "group-single-icon-per-app": {
@@ -2938,6 +3015,9 @@
           "description": "Całkowita szerokość w pikselach; tytuły okien zmniejszają się, aby zmieścić się i ukrywają się, gdy są zbyt wąskie",
           "label": "Maksymalna szerokość paska zadań"
         },
+        "timezone": {
+          "label": "Strefa czasowa"
+        },
         "title-scroll": {
           "description": "Kiedy tytuł widżetu powinien się przewijać",
           "label": "Przewijanie tytułu"
@@ -2961,6 +3041,12 @@
           "description": "Opcjonalny format używany na pionowych paskach",
           "label": "Format pionowy"
         },
+        "visualization": {
+          "label": "Wizualizacja"
+        },
+        "vpn-status": {
+          "label": "Status VPN"
+        },
         "warning-color": {
           "description": "Kolor zastosowany gdy ładunek jest równy lub poniżej progu ostrzeżenia baterii systemowej",
           "label": "Kolor ostrzeżenia"
@@ -2973,13 +3059,26 @@
           "description": "Maksymalna szerokość w pikselach dla tytułów okien",
           "label": "Maksymalna szerokość tytułu okna"
         },
+        "workspace-group-active-border-color": {
+          "description": "Kolor obramowania dla aktywnego obszaru roboczego",
+          "label": "Kolor aktywnego obramowania"
+        },
         "workspace-group-capsule": {
           "description": "Rysuj tło i obramowanie wokół każdej zgrupowanej grupy obszaru roboczego; wyłącz, aby zachować tylko grupowanie ikon i etykiety dysków obszaru roboczego",
           "label": "Kapsła grupy obszaru roboczego"
         },
+        "workspace-group-inactive-border-color": {
+          "description": "Kolor obramowania dla nieaktywnych obszarów roboczych",
+          "label": "Kolor nieaktywnego obramowania"
+        },
         "workspace-label-placement": {
           "description": "Narożnik, wyśrodkowany na krawędzi, lub wewnątrz pigułki",
           "label": "Umieszczenie etykiety obszaru roboczego"
+        },
+        "workspace-monitors": {
+          "all": "Wszystkie monitory",
+          "description": "Wybierz monitory, których obszary robocze pojawiają się w widżecie, oraz ich kolejność. Pozostaw puste, aby wyświetlać tylko obszary robocze z monitora zawierającego pasek",
+          "label": "Monitory obszarów roboczych"
         }
       },
       "types": {
@@ -3001,6 +3100,7 @@
         "nightlight": "Tryb nocny",
         "notifications": "Toast",
         "power-profile": "Profil zasilania",
+        "privacy": "Wskaźnik prywatności",
         "screenshot": "Zrzut ekranu",
         "scripted": "Skryptowe",
         "session": "Sesja",
@@ -3009,6 +3109,7 @@
         "sysmon": "Monitor systemu",
         "taskbar": "Pasek zadań",
         "test": "Test",
+        "text": "Tekst",
         "theme-mode": "Tryb motywu",
         "tray": "Tray",
         "volume": "Głośność",
@@ -3024,9 +3125,24 @@
       "native-title": "Ustawienia Noctalia",
       "no-results": "Nie znaleziono ustawień",
       "no-results-hint": "Spróbuj innej nazwy ustawienia lub klucza konfiguracji.",
+      "offline-mode-notice": {
+        "appearance": "Pobieranie palet społeczności nie będzie działać.",
+        "calendar": "Synchronizacja konta kalandarza nie będzie działać.",
+        "calendar-account": "Odkrycie i synchronizacja kalendarzy nie będzie działać.",
+        "disable-hint": "Wyłącz tryb offline w sekcji bezpieczeństwa.",
+        "launcher": "Pobieranie kursów walut nie będzie działać.",
+        "location": "Sprawdzanie pogody i lokalizacji nie będzie działać.",
+        "plugin-store": "Zdalny katalog wtyczek i żądania pobierania nie będą działać.",
+        "plugins": "Żądania HTTP wtyczek nie będą działać. Źródła git nadal będą mogły być aktualizowane.",
+        "security": "Sprawdzanie zewnętrznego IP i telemetria nie będą działać.",
+        "template-store": "Pobieranie szablonów społeczności nie będzie działać.",
+        "templates": "Pobieranie i aktualizowanie szablonów społeczności nie będzie działać.",
+        "title": "Tryb offline"
+      },
       "reset-page": "Resetuj stronę",
       "reset-page-confirm": "Potwierdź reset",
       "search-placeholder": "Szukaj ustawień…",
+      "search-truncated": "Wyświetlono pierwsze {count} wyników. Doprecyzuj wyszukiwanie, aby zawęzić wyniki.",
       "support-report": "Raport wsparcia",
       "support-report-saved": "Raport wsparcia zapisany.",
       "support-report-title": "Zapisz raport wsparcia",
@@ -3064,6 +3180,7 @@
       "m3-rainbow": "M3 Rainbow",
       "m3-tonal-spot": "M3 Tonal Spot",
       "muted": "Przytłumiony",
+      "soft": "Łagodny",
       "vibrant": "Żywy"
     }
   },
@@ -3082,6 +3199,9 @@
       "just-now": "właśnie teraz",
       "minutes-ago": "{count} min temu",
       "minutes-ago-plural": "{count} min temu"
+    },
+    "units": {
+      "year": "{count} rok"
     }
   },
   "tray": {
@@ -3093,6 +3213,20 @@
   },
   "ui": {
     "controls": {
+      "key-names": {
+        "backspace": "Backspace",
+        "delete": "Delete",
+        "end": "End",
+        "enter": "Enter",
+        "escape": "Escape",
+        "home": "Home",
+        "insert": "Insert",
+        "numpad-enter": "Numpad enter",
+        "page-down": "Page down",
+        "page-up": "Page up",
+        "space": "Spacja",
+        "tab": "Tab"
+      },
       "search-picker": {
         "empty": "Brak wyników",
         "placeholder": "Szukaj…"
@@ -3103,6 +3237,7 @@
     },
     "dialogs": {
       "color-picker": {
+        "copy": "Kopiuj kod koloru w obecnym formacie",
         "title": "Kolor"
       },
       "file": {
@@ -3141,14 +3276,24 @@
   "wallpaper": {
     "panel": {
       "all-monitors": "Wszystkie",
+      "choose-color": "Wybierz kolor tapety",
+      "close": "Zamknij panel tapet",
       "color-title": "Kolor tapety",
+      "favorite-add": "Dodaj do ulubionych",
+      "favorite-current": "Dodaj obecną tapetę do ulubionych",
+      "favorite-remove": "Usuń z ulubionych",
       "filter-placeholder": "Filtruj…",
       "flatten": "Spłaszcz",
+      "loading": "Ładowanie tapet...",
+      "navigate-up": "Przejdź do folderu nadrzędnego",
+      "refresh": "Odśwież tapety",
       "sort-date-asc": "Sortuj po dacie (najstarsze pierwsze)",
       "sort-date-desc": "Sortuj po dacie (najnowsze pierwsze)",
       "sort-name-asc": "Sortuj po nazwie (A–Z)",
       "sort-name-desc": "Sortuj po nazwie (Z–A)",
-      "title": "Tapeta"
+      "sort-random": "Sortuj losowo (wymieszaj)",
+      "title": "Tapeta",
+      "unfavorite-current": "Usuń obecną tapetę z ulubionych"
     }
   },
   "weather": {
@@ -3186,6 +3331,8 @@
     }
   },
   "window-switcher": {
+    "count": "{count} okno",
+    "count-plural": "{count} okna",
     "empty": "Brak otwartych okien",
     "hint": "Tab · Shift+Tab · Klawisze strzałek · Zwolnij modyfikator skrótu aby przełączyć · Esc aby anulować",
     "title": "Okna"

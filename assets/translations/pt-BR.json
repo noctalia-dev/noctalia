@@ -20,6 +20,7 @@
     "polkit": {
       "authenticate": "Autenticar",
       "authenticating": "Autenticando...",
+      "authentication-failed": "Falha na autenticação",
       "default-message": "Autenticação necessária",
       "invalid-password": "Senha inválida",
       "password-placeholder": "Senha",
@@ -4280,6 +4281,14 @@
           "nightlight-force-toggle": {
             "description": "Alternar modo Luz Noturna forçado",
             "label": "Alternar Luz Noturna forçada"
+          },
+          "nightlight-temperature-clear": {
+            "description": "Restaurar Luz Noturna para sua temperatura agendada forçada",
+            "label": "Limpar temperatura de Luz Noturna"
+          },
+          "nightlight-temperature-set": {
+            "description": "Sobrescrever a temperatura da Luz Noturna (1000-10000 K)",
+            "label": "Definir temperatura da Luz Noturna"
           },
           "nightlight-toggle": {
             "description": "Alternar agendamento de Luz Noturna",
