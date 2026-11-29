@@ -4,6 +4,7 @@
 #include "system/desktop_entry.h"
 
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 class ConfigService;
@@ -34,6 +35,8 @@ private:
 
   ConfigService* m_config = nullptr;
   CompositorPlatform* m_platform = nullptr;
-  mutable std::vector<DesktopEntry> m_entries;
+  // Shares the desktop-entry cache's snapshot instead of copying every entry.
+  mutable std::shared_ptr<const std::vector<DesktopEntry>> m_entries =
+      std::make_shared<const std::vector<DesktopEntry>>();
   mutable std::uint64_t m_entriesVersion = 0;
 };

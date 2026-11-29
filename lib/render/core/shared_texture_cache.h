@@ -63,7 +63,8 @@ struct PreparedTextureRequest {
 // decode on a background thread; prepared requests reuse their provider's result. Uploads run from dispatch().
 //
 // With a shared EGL context every consumer shares one upload. Without one, each entry is uploaded into
-// its consumer's RenderBackend; decoded/prepared CPU data can still be shared.
+// its consumer's RenderBackend; decoded/prepared CPU data can still be shared. Path entries of one file whose
+// coverages reduce to the same size share a single texture.
 class SharedTextureCache : public PollSource {
 public:
   // A consumer's hold on one texture. Releases its reference when destroyed or reset. texture() stays invalid while
@@ -174,6 +175,7 @@ private:
     std::uint64_t serial = 0;
     std::size_t residentBytes = 0;
     bool invalidated = false;
+    bool mipmapped = false;
     bool queued = false;
   };
 
@@ -185,13 +187,15 @@ private:
   };
 
   struct DecodedImage {
-    SharedTextureRequest request;
+    // Every request of the batch that reduces to this size; they share one upload.
+    std::vector<SharedTextureRequest> requests;
     std::vector<std::uint8_t> pixels;
     int width = 0;
     int height = 0;
     int sourceWidth = 0;
     int sourceHeight = 0;
     bool opaque = false;
+    bool mipmap = false;
     bool failed = false;
   };
 
@@ -220,7 +224,7 @@ private:
   void requestDecode(const SharedTextureRequest& request);
   void cancelDecodeIfUnused(const SharedTextureRequest& request);
   bool hasLoadingEntry(const SharedTextureRequest& request) const;
-  void upload(const EntryKey& key, Entry& entry, const DecodedImage& image);
+  void upload(const EntryKey& key, Entry& entry, const DecodedImage& image, std::vector<EntryKey>& changed);
   void uploadPixels(
       const EntryKey& key, Entry& entry, const std::uint8_t* pixels, int width, int height, int sourceWidth,
       int sourceHeight, bool opaque, bool mipmap

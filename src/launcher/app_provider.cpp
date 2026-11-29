@@ -217,7 +217,7 @@ std::vector<LauncherCategory> AppProvider::categories() const {
   refreshEntriesIfNeeded();
 
   std::array<bool, kAppCategories.size()> populated{};
-  for (const auto& entry : m_entries) {
+  for (const auto& entry : *m_entries) {
     if (const auto index = primaryCategoryIndex(entry.categories)) {
       populated[*index] = true;
     }
@@ -239,7 +239,7 @@ void AppProvider::refreshEntriesIfNeeded() const {
     return;
   }
 
-  m_entries = desktopEntries();
+  m_entries = desktopEntriesSnapshot();
   m_entriesVersion = version;
 }
 
@@ -279,14 +279,14 @@ std::vector<LauncherResult> AppProvider::query(std::string_view text) const {
   // Empty query: return all entries in alphabetical order (as stored)
   if (pattern.empty()) {
     std::vector<LauncherResult> results;
-    results.reserve(m_entries.size());
-    for (const auto& entry : m_entries) {
+    results.reserve(m_entries->size());
+    for (const auto& entry : *m_entries) {
       results.push_back(buildResult(entry, 0));
     }
     return results;
   }
 
-  for (const auto& entry : m_entries) {
+  for (const auto& entry : *m_entries) {
     const double s = scoreEntry(pattern, entry);
     if (FuzzyMatch::isMatch(s)) {
       scored.emplace_back(s, std::make_pair(&entry, nullptr));
@@ -321,7 +321,7 @@ std::vector<LauncherResult> AppProvider::query(std::string_view text) const {
 bool AppProvider::activate(const LauncherResult& result) {
   refreshEntriesIfNeeded();
 
-  for (const auto& entry : m_entries) {
+  for (const auto& entry : *m_entries) {
     if (entry.path != result.desktopEntryPath) {
       continue;
     }

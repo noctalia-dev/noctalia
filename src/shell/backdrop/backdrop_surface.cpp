@@ -6,11 +6,6 @@
 #include <stdexcept>
 #include <wayland-client-protocol.h>
 
-BackdropSurface::~BackdropSurface() {
-  m_wallpaperRenderer.makeCurrent();
-  m_layer.destroy();
-}
-
 bool BackdropSurface::createWlSurface() {
   m_surface = wl_compositor_create_surface(m_connection.compositor());
   if (m_surface == nullptr) {
@@ -34,7 +29,7 @@ void BackdropSurface::onConfigure(std::uint32_t width, std::uint32_t height) {
   m_bufH = bh;
 
   m_wallpaperRenderer.resize(bw, bh, width, height);
-  m_layer.invalidate();
+  m_contentDirty = true;
 
   Surface::onConfigure(width, height);
 }
@@ -48,17 +43,11 @@ void BackdropSurface::onScaleChanged() {
 
 void BackdropSurface::render() {
   auto* backend = m_wallpaperRenderer.backend();
-  if (m_surface == nullptr || backend == nullptr) {
+  if (m_surface == nullptr || backend == nullptr || !m_contentDirty || m_bufW == 0 || m_bufH == 0) {
     return;
   }
 
   m_wallpaperRenderer.makeCurrent();
-  m_layer.resize(*backend, m_bufW, m_bufH);
-
-  if (!m_layer.valid()) {
-    return;
-  }
-
   static constexpr int kBlurRounds = 3;
   const auto options = BackdropPostProcessOptions{
       .blurRadius = m_blurIntensity * 40.0F,
@@ -67,21 +56,17 @@ void BackdropSurface::render() {
       .tintIntensity = m_tintIntensity,
   };
 
-  if (!m_layer.dirty()) {
+  // The swapchain keeps the result, so no full-resolution framebuffer outlives the rebuild.
+  const auto target = m_wallpaperRenderer.createFramebuffer(m_bufW, m_bufH);
+  if (target == nullptr || !target->valid()) {
     return;
   }
-
-  m_layer.ensure([&](RenderFramebuffer& target) {
-    auto* scratch = m_layer.scratch();
-    if (scratch == nullptr) {
-      return;
-    }
-    m_wallpaperRenderer.renderBackdropContent(target, *scratch, options);
-  });
+  m_wallpaperRenderer.renderBackdropContent(*target, options);
+  m_contentDirty = false;
 
   requestFrame();
   applyViewportSource(m_bufW, m_bufH);
-  m_wallpaperRenderer.presentTexture(m_layer.texture());
+  m_wallpaperRenderer.presentTexture(target->colorTexture());
 }
 
 void BackdropSurface::setBlurIntensity(float v) noexcept {
@@ -89,7 +74,7 @@ void BackdropSurface::setBlurIntensity(float v) noexcept {
     return;
   }
   m_blurIntensity = v;
-  m_layer.invalidate();
+  m_contentDirty = true;
 }
 
 void BackdropSurface::setTintIntensity(float v) noexcept {
@@ -97,7 +82,7 @@ void BackdropSurface::setTintIntensity(float v) noexcept {
     return;
   }
   m_tintIntensity = v;
-  m_layer.invalidate();
+  m_contentDirty = true;
 }
 
 void BackdropSurface::setTintColor(float r, float g, float b) noexcept {
@@ -107,33 +92,30 @@ void BackdropSurface::setTintColor(float r, float g, float b) noexcept {
   m_tintR = r;
   m_tintG = g;
   m_tintB = b;
-  m_layer.invalidate();
+  m_contentDirty = true;
 }
 
 void BackdropSurface::setWallpaperState(TextureId tex, float imgW, float imgH, WallpaperFillMode fillMode) {
   m_wallpaperRenderer.setTransitionState(
       tex, {}, imgW, imgH, 0.0F, 0.0F, 0.0F, WallpaperTransition::Fade, fillMode, TransitionParams{}
   );
-  m_layer.invalidate();
+  m_contentDirty = true;
 }
 
 void BackdropSurface::onGpuResourcesInvalidated() {
   m_wallpaperRenderer.invalidateGpuResources();
-  m_layer.destroy();
+  m_contentDirty = true;
   requestRedraw();
 }
 
-void BackdropSurface::prepareForGraphicsReset() noexcept {
-  m_layer.abandon();
-  m_wallpaperRenderer.prepareForGraphicsReset();
-}
+void BackdropSurface::prepareForGraphicsReset() noexcept { m_wallpaperRenderer.prepareForGraphicsReset(); }
 
 void BackdropSurface::restoreAfterGraphicsReset() {
   if (m_shared == nullptr) {
     throw std::runtime_error("BackdropSurface requires a GlSharedContext");
   }
   m_wallpaperRenderer.restoreAfterGraphicsReset(*m_shared);
-  m_layer.invalidate();
+  m_contentDirty = true;
 }
 
 void BackdropSurface::finishGraphicsResetRecovery() noexcept { m_wallpaperRenderer.finishGraphicsResetRecovery(); }
