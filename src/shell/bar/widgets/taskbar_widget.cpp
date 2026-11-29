@@ -2922,11 +2922,12 @@ void TaskbarWidget::updateModels() {
     nextWorkspaces.clear();
     m_allWorkspaces.clear();
     std::ranges::stable_sort(nextTasks, [](const TaskModel& a, const TaskModel& b) {
-      if (a.workspaceOrder != b.workspaceOrder) {
-        return a.workspaceOrder < b.workspaceOrder;
-      }
+      // Launch order first, so a new window never jumps ahead of older windows on later workspaces.
       if (a.order != b.order) {
         return a.order < b.order;
+      }
+      if (a.workspaceOrder != b.workspaceOrder) {
+        return a.workspaceOrder < b.workspaceOrder;
       }
       return a.handleKey < b.handleKey;
     });
