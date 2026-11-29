@@ -127,6 +127,11 @@ private:
     // Desktop entry id used for pin persistence / launch (empty for unmatched windows).
     std::string desktopEntryId;
     std::uint64_t workspaceOrder = std::numeric_limits<std::uint64_t>::max();
+    // Flat-strip position maintained by the widget: new windows append at the end, and a
+    // manual reorder in the compositor is adopted. Unlike `order`, this sequence is
+    // assigned by the shell from stable task identities, so it is comparable on every
+    // compositor.
+    std::uint64_t displayOrder = std::numeric_limits<std::uint64_t>::max();
     std::size_t instanceCount = 1;
     bool active = false;
     // Pinned flat-strip slot (empty when not running). Ignored while group_by_workspace is on.
@@ -135,6 +140,15 @@ private:
     zwlr_foreign_toplevel_handle_v1* firstHandle = nullptr;
     std::optional<WindowMinimizeState> minimizeState;
     std::size_t minimizedCount = 0;
+  };
+
+  // Flat-strip display order, maintained across frames. New windows append at the end;
+  // a manual reorder in the compositor is adopted as the new order. The sequence is
+  // assigned by the shell itself, never read from a compositor-provided counter: on KDE
+  // `order` restarts at 0 for every app, so it cannot order windows from different apps.
+  struct FlatDisplayOrder {
+    std::unordered_map<std::uintptr_t, std::uint64_t> sequenceByHandle;
+    std::uint64_t nextSequence = 0;
   };
 
   struct WorkspaceModel {
@@ -240,6 +254,9 @@ private:
   void closeTaskModel(const TaskModel& task);
   void applyPinnedMerge(std::vector<TaskModel>& tasks);
   static void dropUnpinnedTasks(std::vector<TaskModel>& tasks, bool showRunning);
+  static void applyFlatDisplayOrder(
+      std::vector<TaskModel>& tasks, FlatDisplayOrder& state, const std::vector<TaskModel>& previousTasks
+  );
   void activateOrLaunchPinned(const TaskModel& task, bool primaryClick = true);
   void launchDesktopEntry(const TaskModel& task);
   const std::vector<std::string>& pinnedConfigIds() const noexcept;
@@ -313,6 +330,8 @@ private:
   Flex* m_taskStrip = nullptr;
 
   std::vector<TaskModel> m_tasks;
+  // Display-order state for the flat strip; see applyFlatDisplayOrder.
+  FlatDisplayOrder m_flatDisplayOrder;
   // Retained controls resolve task indices only while this model generation matches.
   std::uint64_t m_taskGeneration = 0;
   // Non-owning; cleared before task-strip children are destroyed.
