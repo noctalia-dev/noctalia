@@ -73,6 +73,7 @@ public:
   std::optional<LayerPopupParentContext> popupParentContextForSurface(wl_surface* surface) const;
   std::optional<LayerPopupParentContext> fallbackPopupParentContext() const;
   bool onPointerEvent(const PointerEvent& event);
+  void onKeyboardModifiers(std::uint32_t modifiers);
   bool onKeyboardEvent(const KeyboardEvent& event);
 
 private:

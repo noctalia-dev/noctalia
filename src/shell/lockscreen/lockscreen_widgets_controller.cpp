@@ -305,6 +305,12 @@ bool LockscreenWidgetsController::onPointerEvent(const PointerEvent& event) {
   return false;
 }
 
+void LockscreenWidgetsController::onKeyboardModifiers(std::uint32_t modifiers) {
+  if (isEditing() && m_editor != nullptr) {
+    m_editor->onKeyboardModifiers(modifiers);
+  }
+}
+
 bool LockscreenWidgetsController::onKeyboardEvent(const KeyboardEvent& event) {
   if (!isEditing() || m_editor == nullptr) {
     return false;

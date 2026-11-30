@@ -247,14 +247,8 @@ void DesktopWidgetsEditor::setExitRequestedCallback(std::function<void()> callba
 
 void DesktopWidgetsEditor::resetModifierState() {
   m_shiftHeld = false;
-  m_leftShiftHeld = false;
-  m_rightShiftHeld = false;
   m_ctrlHeld = false;
-  m_leftCtrlHeld = false;
-  m_rightCtrlHeld = false;
   m_altHeld = false;
-  m_leftAltHeld = false;
-  m_rightAltHeld = false;
 }
 
 void DesktopWidgetsEditor::open(const DesktopWidgetsEditorSnapshot& snapshot) {
@@ -268,6 +262,9 @@ void DesktopWidgetsEditor::open(const DesktopWidgetsEditorSnapshot& snapshot) {
   m_pasteCount = 0;
   m_drag = {};
   resetModifierState();
+  if (m_wayland != nullptr) {
+    onKeyboardModifiers(m_wayland->keyboardModifiers());
+  }
   m_inspectorOpen = false;
   syncSurfaces();
   requestLayout();
@@ -2519,52 +2516,18 @@ bool DesktopWidgetsEditor::onPointerEvent(const PointerEvent& event) {
   return true;
 }
 
-bool DesktopWidgetsEditor::onKeyboardEvent(const KeyboardEvent& event) {
+void DesktopWidgetsEditor::onKeyboardModifiers(std::uint32_t modifiers) {
   if (!m_open) {
-    return false;
+    return;
   }
 
-  if (!event.preedit) {
-    const bool shiftFromMask = (event.modifiers & KeyMod::Shift) != 0;
-    if (event.sym == XKB_KEY_Shift_L) {
-      m_leftShiftHeld = event.pressed;
-    } else if (event.sym == XKB_KEY_Shift_R) {
-      m_rightShiftHeld = event.pressed;
-    }
+  m_shiftHeld = (modifiers & KeyMod::Shift) != 0;
+  m_ctrlHeld = (modifiers & KeyMod::Ctrl) != 0;
+  m_altHeld = (modifiers & KeyMod::Alt) != 0;
+}
 
-    // wl_keyboard.modifiers is delivered separately from key up/down, so the
-    // modifier bit on a Shift key event can lag by one transition. Track the
-    // physical Shift keys directly and only fall back to the mask when we have
-    // no concrete Shift key state yet.
-    m_shiftHeld = m_leftShiftHeld || m_rightShiftHeld;
-    if (!m_shiftHeld && event.sym != XKB_KEY_Shift_L && event.sym != XKB_KEY_Shift_R) {
-      m_shiftHeld = shiftFromMask;
-    }
-
-    const bool ctrlFromMask = (event.modifiers & KeyMod::Ctrl) != 0;
-    if (event.sym == XKB_KEY_Control_L) {
-      m_leftCtrlHeld = event.pressed;
-    } else if (event.sym == XKB_KEY_Control_R) {
-      m_rightCtrlHeld = event.pressed;
-    }
-    m_ctrlHeld = m_leftCtrlHeld || m_rightCtrlHeld;
-    if (!m_ctrlHeld && event.sym != XKB_KEY_Control_L && event.sym != XKB_KEY_Control_R) {
-      m_ctrlHeld = ctrlFromMask;
-    }
-
-    const bool altFromMask = (event.modifiers & KeyMod::Alt) != 0;
-    if (event.sym == XKB_KEY_Alt_L) {
-      m_leftAltHeld = event.pressed;
-    } else if (event.sym == XKB_KEY_Alt_R) {
-      m_rightAltHeld = event.pressed;
-    }
-    m_altHeld = m_leftAltHeld || m_rightAltHeld;
-    if (!m_altHeld && event.sym != XKB_KEY_Alt_L && event.sym != XKB_KEY_Alt_R) {
-      m_altHeld = altFromMask;
-    }
-  }
-
-  if (m_wayland == nullptr) {
+bool DesktopWidgetsEditor::onKeyboardEvent(const KeyboardEvent& event) {
+  if (!m_open || m_wayland == nullptr) {
     return false;
   }
 
