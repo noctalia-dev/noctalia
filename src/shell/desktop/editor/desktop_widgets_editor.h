@@ -45,7 +45,6 @@ public:
 
   bool onPointerEvent(const PointerEvent& event);
   bool onKeyboardEvent(const KeyboardEvent& event);
-  void onKeyboardFocusLost(wl_surface* surface);
   std::optional<LayerPopupParentContext> popupParentContextForSurface(wl_surface* surface) const;
   std::optional<LayerPopupParentContext> fallbackPopupParentContext() const;
   void onOutputChange();

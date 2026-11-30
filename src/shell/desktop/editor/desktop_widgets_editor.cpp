@@ -2520,27 +2520,7 @@ bool DesktopWidgetsEditor::onPointerEvent(const PointerEvent& event) {
 }
 
 bool DesktopWidgetsEditor::onKeyboardEvent(const KeyboardEvent& event) {
-  if (!m_open || m_wayland == nullptr) {
-    return false;
-  }
-
-  wl_surface* keyboardSurface = m_wayland->lastKeyboardSurface();
-  if (keyboardSurface == nullptr) {
-    return false;
-  }
-
-  OverlaySurface* keySurface = findSurface(keyboardSurface);
-  if (keySurface == nullptr) {
-    for (auto& surface : m_surfaces) {
-      if (surface->selectPopup != nullptr
-          && surface->selectPopup->isSelectDropdownOpen()
-          && surface->selectPopup->wlSurface() == keyboardSurface) {
-        keySurface = surface.get();
-        break;
-      }
-    }
-  }
-  if (keySurface == nullptr) {
+  if (!m_open) {
     return false;
   }
 
@@ -2582,6 +2562,30 @@ bool DesktopWidgetsEditor::onKeyboardEvent(const KeyboardEvent& event) {
     if (!m_altHeld && event.sym != XKB_KEY_Alt_L && event.sym != XKB_KEY_Alt_R) {
       m_altHeld = altFromMask;
     }
+  }
+
+  if (m_wayland == nullptr) {
+    return false;
+  }
+
+  wl_surface* keyboardSurface = m_wayland->lastKeyboardSurface();
+  if (keyboardSurface == nullptr) {
+    return false;
+  }
+
+  OverlaySurface* keySurface = findSurface(keyboardSurface);
+  if (keySurface == nullptr) {
+    for (auto& surface : m_surfaces) {
+      if (surface->selectPopup != nullptr
+          && surface->selectPopup->isSelectDropdownOpen()
+          && surface->selectPopup->wlSurface() == keyboardSurface) {
+        keySurface = surface.get();
+        break;
+      }
+    }
+  }
+  if (keySurface == nullptr) {
+    return false;
   }
 
   if (keySurface->selectPopup != nullptr && keySurface->selectPopup->isSelectDropdownOpen()) {
@@ -2642,26 +2646,6 @@ bool DesktopWidgetsEditor::onKeyboardEvent(const KeyboardEvent& event) {
   }
 
   return true;
-}
-
-void DesktopWidgetsEditor::onKeyboardFocusLost(wl_surface* surface) {
-  if (!m_open || surface == nullptr) {
-    return;
-  }
-
-  if (findSurface(surface) != nullptr) {
-    resetModifierState();
-    return;
-  }
-
-  const bool popupSurface = std::ranges::any_of(m_surfaces, [surface](const auto& overlay) {
-    return overlay->selectPopup != nullptr
-        && overlay->selectPopup->isSelectDropdownOpen()
-        && overlay->selectPopup->wlSurface() == surface;
-  });
-  if (popupSurface) {
-    resetModifierState();
-  }
 }
 
 void DesktopWidgetsEditor::onOutputChange() {

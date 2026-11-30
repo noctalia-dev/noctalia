@@ -312,12 +312,6 @@ bool LockscreenWidgetsController::onKeyboardEvent(const KeyboardEvent& event) {
   return m_editor->onKeyboardEvent(event);
 }
 
-void LockscreenWidgetsController::onKeyboardFocusLost(wl_surface* surface) {
-  if (isEditing() && m_editor != nullptr) {
-    m_editor->onKeyboardFocusLost(surface);
-  }
-}
-
 void LockscreenWidgetsController::loadSnapshotFromConfig() {
   if (m_config == nullptr) {
     m_snapshot = LockscreenWidgetsSnapshot{};

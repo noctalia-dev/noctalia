@@ -430,12 +430,6 @@ bool DesktopWidgetsController::onKeyboardEvent(const KeyboardEvent& event) {
   return m_editor->onKeyboardEvent(event);
 }
 
-void DesktopWidgetsController::onKeyboardFocusLost(wl_surface* surface) {
-  if (isEditing() && m_editor != nullptr) {
-    m_editor->onKeyboardFocusLost(surface);
-  }
-}
-
 void DesktopWidgetsController::loadSnapshotFromConfig() {
   if (m_config == nullptr) {
     m_snapshot = DesktopWidgetsSnapshot{};

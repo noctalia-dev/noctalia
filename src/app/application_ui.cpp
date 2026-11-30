@@ -564,8 +564,6 @@ void Application::initInputDispatch() {
   m_wayland.setKeyboardFocusCallback([this](wl_surface* surface, bool entered) {
     if (!entered) {
       m_panelManager.onKeyboardFocusLost(surface);
-      m_lockscreenWidgetsController.onKeyboardFocusLost(surface);
-      m_desktopWidgetsController.onKeyboardFocusLost(surface);
     }
   });
 }
