@@ -2,6 +2,7 @@
 
 #include "core/timer_manager.h"
 #include "shell/control_center/tab.h"
+#include "ui/signal.h"
 
 #include <chrono>
 #include <cstdint>
@@ -41,7 +42,7 @@ public:
   std::unique_ptr<Flex> create() override;
   void onClose() override;
   bool dismissTransientUi() override;
-  [[nodiscard]] bool dragging() const noexcept;
+  bool dragging() const noexcept;
 
 private:
   struct DeviceVolumeCardState {
@@ -76,13 +77,12 @@ private:
   void doLayout(Renderer& renderer, float contentWidth, float bodyHeight) override;
   void doUpdate(Renderer& renderer) override;
   std::unique_ptr<Flex> createDeviceVolumeCard(DeviceVolumeCardSpec card);
-  void rebuildLists(Renderer& renderer);
   void rebuildProgramVolumes(Renderer& renderer);
   void syncValueLabelWidths(Renderer& renderer);
   void syncProgramVolumeRows();
   void queueProgramSinkVolume(std::uint32_t id, float value);
   void flushPendingProgramVolumes(bool force = false);
-  [[nodiscard]] float sliderMaxPercent() const;
+  float sliderMaxPercent() const;
   void flushPendingVolumes(bool force = false);
 
   void openDeviceMenu(DeviceVolumeCardState& card, const DeviceMenuModel& menu);
@@ -93,6 +93,7 @@ private:
   EasyEffectsService* m_easyEffects = nullptr;
   MprisService* m_mpris = nullptr;
   ConfigService* m_config = nullptr;
+  Signal<>::ScopedConnection m_appIconColorizeConn;
   WaylandConnection* m_wayland = nullptr;
   RenderContext* m_renderContext = nullptr;
 

@@ -1,32 +1,69 @@
 #include "shell/control_center/tabs/weather_tab.h"
 
 #include "config/config_service.h"
+#include "core/log.h"
 #include "i18n/i18n.h"
 #include "render/animation/animation.h"
 #include "render/animation/animation_manager.h"
-#include "render/scene/effect_node.h"
 #include "render/scene/input_area.h"
+#include "render/scene/tooltip_content.h"
 #include "shell/panel/panel_manager.h"
-#include "shell/tooltip/tooltip_content.h"
+#include "shell/render/weather_effect_node.h"
 #include "system/weather_service.h"
 #include "time/time_format.h"
 #include "ui/builders.h"
+#include "ui/controls/box.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <ctime>
 #include <format>
 #include <memory>
+#include <optional>
+#include <string_view>
+#include <utility>
 
 using namespace control_center;
 
 namespace {
 
-  // Set to a specific effect to bypass weather-code detection. Reset to None when done testing.
-  constexpr EffectType kTestEffect = EffectType::None;
+  constexpr Logger kLog("weather_tab");
+
+  // NOCTALIA_WEATHER_EFFECT=sun|snow|rain|cloud|fog|stars forces that effect regardless of the
+  // current weather and the effects setting, for testing the shaders.
+  std::optional<WeatherEffectType> weatherEffectOverride() {
+    static const std::optional<WeatherEffectType> value = [] -> std::optional<WeatherEffectType> {
+      const char* env = std::getenv("NOCTALIA_WEATHER_EFFECT");
+      if (env == nullptr || env[0] == '\0') {
+        return std::nullopt;
+      }
+      static constexpr std::array<std::pair<std::string_view, WeatherEffectType>, 6> kNames = {{
+          {"sun", WeatherEffectType::Sun},
+          {"snow", WeatherEffectType::Snow},
+          {"rain", WeatherEffectType::Rain},
+          {"cloud", WeatherEffectType::Cloud},
+          {"fog", WeatherEffectType::Fog},
+          {"stars", WeatherEffectType::Stars},
+      }};
+      const std::string_view name(env);
+      for (const auto& [key, type] : kNames) {
+        if (key == name) {
+          return type;
+        }
+      }
+      kLog.warn("ignoring NOCTALIA_WEATHER_EFFECT={}: expected sun, snow, rain, cloud, fog, or stars", name);
+      return std::nullopt;
+    }();
+    return value;
+  }
 
   constexpr float kCurrentGlyphSize = Style::controlHeightLg * 2.2F;
+
+  // How much to dim the weather effect's background scrim for text contrast.
+  constexpr float kWeatherScrimAlpha = 0.45F;
 
   std::string windDirectionLabel(int degrees) {
     static constexpr std::array<const char*, 8> kDirs = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
@@ -44,7 +81,9 @@ WeatherTab::WeatherTab(WeatherService* weather, ConfigService* config) : m_weath
   m_forecastGlyphs.fill(nullptr);
   m_forecastMetas.fill(nullptr);
   m_forecastDescs.fill(nullptr);
-  m_forecastTemps.fill(nullptr);
+  m_forecastMinTemps.fill(nullptr);
+  m_forecastSep.fill(nullptr);
+  m_forecastMaxTemps.fill(nullptr);
   m_forecastHitAreas.fill(nullptr);
 }
 
@@ -78,12 +117,22 @@ std::unique_ptr<Flex> WeatherTab::create() {
       },
   });
 
-  auto effectNode = std::make_unique<EffectNode>();
+  auto effectNode = std::make_unique<WeatherEffectNode>();
   effectNode->setParticipatesInLayout(false);
   effectNode->setZIndex(-1);
   effectNode->setVisible(false);
   effectNode->setRadius(Style::scaledRadiusXl(scale));
-  m_effectNode = static_cast<EffectNode*>(currentCard->addChild(std::move(effectNode)));
+  m_effectNode = static_cast<WeatherEffectNode*>(currentCard->addChild(std::move(effectNode)));
+
+  // Same zIndex as the effect (-1, behind the layout content at 0) but added after it, so
+  // stable insertion order keeps it painted on top of the effect and below the text.
+  auto scrimNode = std::make_unique<Box>();
+  scrimNode->setParticipatesInLayout(false);
+  scrimNode->setZIndex(-1);
+  scrimNode->setVisible(false);
+  scrimNode->setFill(colorSpecFromRole(ColorRole::Surface, kWeatherScrimAlpha));
+  scrimNode->setStyleRadius(Style::radiusXl, scale);
+  m_scrimNode = static_cast<Box*>(currentCard->addChild(std::move(scrimNode)));
 
   auto glyphColumn = ui::row(
       {.out = &m_glyphColumn,
@@ -344,9 +393,31 @@ std::unique_ptr<Flex> WeatherTab::create() {
     });
     topRow->addChild(std::move(daySlot));
 
-    topRow->addChild(
+    auto tempsGroup = ui::row({
+        .align = FlexAlign::Center,
+        .gap = Style::spaceXs * scale,
+    });
+    tempsGroup->addChild(
         ui::label({
-            .out = &m_forecastTemps[i],
+            .out = &m_forecastMinTemps[i],
+            .fontSize = Style::fontSizeBody * scale,
+            .color = colorSpecFromRole(ColorRole::OnSurface),
+            .maxLines = 1,
+            .textAlign = TextAlign::End,
+        })
+    );
+    tempsGroup->addChild(
+        ui::label({
+            .out = &m_forecastSep[i],
+            .text = std::string("/"),
+            .fontSize = Style::fontSizeBody * scale,
+            .color = colorSpecFromRole(ColorRole::OnSurface),
+            .maxLines = 1,
+        })
+    );
+    tempsGroup->addChild(
+        ui::label({
+            .out = &m_forecastMaxTemps[i],
             .text = i18n::tr("control-center.weather.forecast-placeholder.temperature"),
             .fontSize = Style::fontSizeBody * scale,
             .color = colorSpecFromRole(ColorRole::OnSurface),
@@ -354,6 +425,7 @@ std::unique_ptr<Flex> WeatherTab::create() {
             .textAlign = TextAlign::End,
         })
     );
+    topRow->addChild(std::move(tempsGroup));
 
     row->addChild(std::move(topRow));
     row->addChild(
@@ -449,7 +521,7 @@ void WeatherTab::beginForecastSlideOut(ForecastView nextView) {
         applyForecastSlide(progress, false);
         PanelManager::instance().requestRedraw();
       },
-      [this]() {
+      [this] {
         m_forecastSlideAnimId = 0;
         m_forecastView = m_pendingForecastView;
         m_startForecastSlideIn = true;
@@ -473,7 +545,7 @@ void WeatherTab::beginForecastSlideIn() {
         applyForecastSlide(progress, true);
         PanelManager::instance().requestRedraw();
       },
-      [this]() {
+      [this] {
         m_forecastSlideAnimId = 0;
         if (m_forecastRowsContainer != nullptr) {
           m_forecastRowsContainer->setPosition(m_forecastRowsBaseX, m_forecastRowsBaseY);
@@ -497,10 +569,16 @@ void WeatherTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeig
     return;
   }
 
-  for (auto* label : m_forecastTemps) {
+  for (auto* label : m_forecastMinTemps) {
     if (label != nullptr) {
       label->setMaxWidth(0.0F);
       label->setMinWidth(0.0F);
+    }
+  }
+  for (auto* label : m_forecastMaxTemps) {
+    if (label != nullptr) {
+      label->setMinWidth(0.0F);
+      label->setMaxWidth(0.0F);
     }
   }
 
@@ -581,13 +659,32 @@ void WeatherTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeig
     }
   }
 
-  float forecastTempColumnWidth = 0.0F;
+  float minTempColumnWidth = 0.0F;
+  float sepWidth = 0.0F;
+  float maxTempColumnWidth = 0.0F;
   for (std::size_t i = 0; i < kForecastRowCount; ++i) {
-    if (m_forecastRows[i] != nullptr && m_forecastRows[i]->visible() && m_forecastTemps[i] != nullptr) {
-      m_forecastTemps[i]->measure(renderer);
-      forecastTempColumnWidth = std::max(forecastTempColumnWidth, m_forecastTemps[i]->width());
+    if (m_forecastRows[i] == nullptr || !m_forecastRows[i]->visible()) {
+      continue;
+    }
+    if (m_forecastMinTemps[i] != nullptr && m_forecastMinTemps[i]->visible()) {
+      m_forecastMinTemps[i]->measure(renderer);
+      minTempColumnWidth = std::max(minTempColumnWidth, m_forecastMinTemps[i]->width());
+    }
+    if (m_forecastSep[i] != nullptr && m_forecastSep[i]->visible()) {
+      m_forecastSep[i]->measure(renderer);
+      sepWidth = std::max(sepWidth, m_forecastSep[i]->width());
+    }
+    if (m_forecastMaxTemps[i] != nullptr && m_forecastMaxTemps[i]->visible()) {
+      m_forecastMaxTemps[i]->measure(renderer);
+      maxTempColumnWidth = std::max(maxTempColumnWidth, m_forecastMaxTemps[i]->width());
     }
   }
+
+  // The range part (min and separator) only participates in the daily view; in the hourly view
+  // the group collapses to the single high temperature label.
+  const float tempGroupGap = Style::spaceXs * scale;
+  const float tempGroupWidth = maxTempColumnWidth
+      + (minTempColumnWidth > 0.0F || sepWidth > 0.0F ? minTempColumnWidth + sepWidth + 2 * tempGroupGap : 0.0F);
 
   const float forecastInnerWidth = m_forecastColumn != nullptr
       ? std::max(0.0F, m_forecastColumn->width() - m_forecastColumn->paddingLeft() - m_forecastColumn->paddingRight())
@@ -600,14 +697,17 @@ void WeatherTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeig
     // pins every temperature to a common right edge instead of letting each row
     // size to its own content (which lets a wide row run past the panel edge).
     m_forecastRows[i]->setMinWidth(forecastInnerWidth);
-    if (m_forecastTemps[i] != nullptr) {
-      m_forecastTemps[i]->setMinWidth(forecastTempColumnWidth);
+    if (m_forecastMinTemps[i] != nullptr) {
+      m_forecastMinTemps[i]->setMinWidth(minTempColumnWidth);
+    }
+    if (m_forecastMaxTemps[i] != nullptr) {
+      m_forecastMaxTemps[i]->setMinWidth(maxTempColumnWidth);
     }
     if (m_forecastMetas[i] != nullptr) {
       const float glyphWidth = m_forecastGlyphs[i] != nullptr ? m_forecastGlyphs[i]->width() : 0.0F;
       const float daySlotGap = m_forecastIconSlots[i] != nullptr ? m_forecastIconSlots[i]->gap() : 0.0F;
       const float topRowGap = Style::spaceSm * scale;
-      const float metaMaxWidth = forecastInnerWidth - forecastTempColumnWidth - topRowGap - glyphWidth - daySlotGap;
+      const float metaMaxWidth = forecastInnerWidth - tempGroupWidth - topRowGap - glyphWidth - daySlotGap;
       m_forecastMetas[i]->setMaxWidth(std::max(1.0F, metaMaxWidth));
     }
     if (m_forecastDescs[i] != nullptr) {
@@ -628,6 +728,10 @@ void WeatherTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeig
     m_effectNode->setPosition(0.0F, 0.0F);
     m_effectNode->setFrameSize(m_currentCard->width(), m_currentCard->height());
   }
+  if (m_scrimNode != nullptr && m_currentCard != nullptr) {
+    m_scrimNode->setPosition(0.0F, 0.0F);
+    m_scrimNode->setFrameSize(m_currentCard->width(), m_currentCard->height());
+  }
 
   // The weather tab derives several width constraints from the first measurement
   // pass. Run layout again so the final geometry reflects those constraints
@@ -636,6 +740,9 @@ void WeatherTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeig
 
   if (m_effectNode != nullptr && m_currentCard != nullptr) {
     m_effectNode->setFrameSize(m_currentCard->width(), m_currentCard->height());
+  }
+  if (m_scrimNode != nullptr && m_currentCard != nullptr) {
+    m_scrimNode->setFrameSize(m_currentCard->width(), m_currentCard->height());
   }
 
   for (std::size_t i = 0; i < kForecastRowCount; ++i) {
@@ -726,11 +833,16 @@ void WeatherTab::onClose() {
   m_forecastGlyphs.fill(nullptr);
   m_forecastMetas.fill(nullptr);
   m_forecastDescs.fill(nullptr);
-  m_forecastTemps.fill(nullptr);
+  m_forecastMinTemps.fill(nullptr);
+  m_forecastSep.fill(nullptr);
+  m_forecastMaxTemps.fill(nullptr);
   m_forecastHitAreas.fill(nullptr);
   m_effectNode = nullptr;
-  m_activeEffect = EffectType::None;
+  m_scrimNode = nullptr;
+  m_activeEffect = WeatherEffectType::None;
   m_shaderTime = 0.0F;
+  m_rainDrops.reset();
+  m_snowFlakes.reset();
 }
 
 void WeatherTab::sync(Renderer& renderer) {
@@ -942,7 +1054,7 @@ void WeatherTab::sync(Renderer& renderer) {
                                        : std::string("--")
     );
   }
-  auto unit = m_weather->displayTemperatureUnit();
+  const auto* unit = m_weather->displayTemperatureUnit();
   if (m_feelsLikeLabel != nullptr) {
     const auto& apparent = snapshot.current.apparentTemperatureC;
     m_feelsLikeLabel->setText(
@@ -1000,18 +1112,24 @@ void WeatherTab::sync(Renderer& renderer) {
   }
 
   if (m_effectNode != nullptr) {
-    const EffectType newEffect = kTestEffect != EffectType::None
-        ? kTestEffect
-        : (m_weather->effectsEnabled() ? effectForWeatherCode(snapshot.current.weatherCode, snapshot.current.isDay)
-                                       : EffectType::None);
+    const WeatherEffectType newEffect = weatherEffectOverride().value_or(
+        m_weather->effectsEnabled() ? effectForWeatherCode(snapshot.current.weatherCode, snapshot.current.isDay)
+                                    : WeatherEffectType::None
+    );
     if (newEffect != m_activeEffect) {
       m_activeEffect = newEffect;
       m_shaderTime = 0.0F;
+      m_rainDrops.reset();
+      m_snowFlakes.reset();
     }
     m_effectNode->setEffectType(m_activeEffect);
     m_effectNode->setBgColor(colorForRole(ColorRole::Surface));
+    m_effectNode->setAccentColor(colorForRole(ColorRole::Primary));
     m_effectNode->setRadius(Style::scaledRadiusXl(contentScale()));
-    m_effectNode->setVisible(m_activeEffect != EffectType::None);
+    m_effectNode->setVisible(m_activeEffect != WeatherEffectType::None);
+    if (m_scrimNode != nullptr) {
+      m_scrimNode->setVisible(m_activeEffect != WeatherEffectType::None);
+    }
   }
 }
 
@@ -1066,10 +1184,19 @@ void WeatherTab::syncDailyForecast(Renderer& renderer, const WeatherSnapshot& sn
       m_forecastMetas[i]->clearTooltip();
       m_forecastMetas[i]->measure(renderer);
     }
-    if (m_forecastTemps[i] != nullptr) {
-      m_forecastTemps[i]->setText(std::format("{} / {}", tempLow, tempHigh));
-      m_forecastTemps[i]->clearTooltip();
-      m_forecastTemps[i]->measure(renderer);
+    if (m_forecastMinTemps[i] != nullptr) {
+      m_forecastMinTemps[i]->setVisible(true);
+      m_forecastMinTemps[i]->setText(tempLow);
+      m_forecastMinTemps[i]->clearTooltip();
+      m_forecastMinTemps[i]->measure(renderer);
+    }
+    if (m_forecastSep[i] != nullptr) {
+      m_forecastSep[i]->setVisible(true);
+    }
+    if (m_forecastMaxTemps[i] != nullptr) {
+      m_forecastMaxTemps[i]->setText(tempHigh);
+      m_forecastMaxTemps[i]->clearTooltip();
+      m_forecastMaxTemps[i]->measure(renderer);
     }
     if (m_forecastDescs[i] != nullptr) {
       m_forecastDescs[i]->setText(condition);
@@ -1119,10 +1246,16 @@ void WeatherTab::syncHourlyForecast(Renderer& renderer, const WeatherSnapshot& s
       m_forecastMetas[i]->clearTooltip();
       m_forecastMetas[i]->measure(renderer);
     }
-    if (m_forecastTemps[i] != nullptr) {
-      m_forecastTemps[i]->setText(std::format("{}{}", displayTemp, m_weather->displayTemperatureUnit()));
-      m_forecastTemps[i]->clearTooltip();
-      m_forecastTemps[i]->measure(renderer);
+    if (m_forecastMinTemps[i] != nullptr) {
+      m_forecastMinTemps[i]->setVisible(false);
+    }
+    if (m_forecastSep[i] != nullptr) {
+      m_forecastSep[i]->setVisible(false);
+    }
+    if (m_forecastMaxTemps[i] != nullptr) {
+      m_forecastMaxTemps[i]->setText(std::format("{}{}", displayTemp, m_weather->displayTemperatureUnit()));
+      m_forecastMaxTemps[i]->clearTooltip();
+      m_forecastMaxTemps[i]->measure(renderer);
     }
     if (m_forecastDescs[i] != nullptr) {
       m_forecastDescs[i]->setText(
@@ -1167,7 +1300,7 @@ std::string WeatherTab::weekdayLabel(const std::string& isoDate) {
     return isoDate;
   }
 
-  const std::string weekday = formatStrftime("%A", tm);
+  std::string weekday = formatStrftime("%a", tm);
   if (weekday.empty()) {
     return isoDate;
   }
@@ -1175,40 +1308,59 @@ std::string WeatherTab::weekdayLabel(const std::string& isoDate) {
 }
 
 void WeatherTab::hideEffect() {
-  m_activeEffect = EffectType::None;
+  m_activeEffect = WeatherEffectType::None;
   m_shaderTime = 0.0F;
+  m_rainDrops.reset();
+  m_snowFlakes.reset();
   if (m_effectNode != nullptr) {
-    m_effectNode->setEffectType(EffectType::None);
+    m_effectNode->setEffectType(WeatherEffectType::None);
     m_effectNode->setVisible(false);
   }
+  if (m_scrimNode != nullptr) {
+    m_scrimNode->setVisible(false);
+  }
 }
 
-void WeatherTab::onFrameTick(float deltaMs) {
-  if (m_effectNode == nullptr || !m_effectNode->visible() || m_activeEffect == EffectType::None) {
+void WeatherTab::onFrameTick(float deltaMs, Renderer& renderer) {
+  if (m_effectNode == nullptr || !m_effectNode->visible() || m_activeEffect == WeatherEffectType::None) {
     return;
   }
-  m_shaderTime += deltaMs * 0.001F;
+  const float deltaSeconds = deltaMs * 0.001F;
+  m_shaderTime += deltaSeconds;
   m_effectNode->setTime(m_shaderTime);
+
+  if (m_activeEffect == WeatherEffectType::Rain) {
+    m_rainDrops.update(deltaSeconds);
+    m_effectNode->setParticles(renderer.textureManager(), m_rainDrops.particles());
+  } else if (m_activeEffect == WeatherEffectType::Snow) {
+    m_snowFlakes.update(deltaSeconds);
+    m_effectNode->setParticles(renderer.textureManager(), m_snowFlakes.particles());
+  }
 }
 
-EffectType WeatherTab::effectForWeatherCode(std::int32_t code, bool isDay) {
+WeatherEffectType WeatherTab::effectForWeatherCode(std::int32_t code, bool isDay) {
   if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) {
-    return EffectType::Rain;
+    return WeatherEffectType::Rain;
   }
   if ((code >= 71 && code <= 77) || (code >= 85 && code <= 86)) {
-    return EffectType::Snow;
+    return WeatherEffectType::Snow;
   }
   if (code == 3) {
-    return EffectType::Cloud;
+    return WeatherEffectType::Cloud;
   }
   if (code >= 40 && code <= 49) {
-    return EffectType::Fog;
+    return WeatherEffectType::Fog;
   }
-  if (code == 0 && isDay) {
-    return EffectType::Sun;
+  if (code <= 2 && isDay) {
+    return WeatherEffectType::Sun;
   }
-  if (code == 0 && !isDay) {
-    return EffectType::Stars;
+  if (code <= 2 && !isDay) {
+    return WeatherEffectType::Stars;
   }
-  return EffectType::None;
+  // Interim stand-in: thunderstorms have no dedicated lightning effect yet, and
+  // a flat None card is strictly worse than the closest visual approximation.
+  if (code >= 95 && code <= 99) {
+    return WeatherEffectType::Rain;
+  }
+  return WeatherEffectType::None;
 }

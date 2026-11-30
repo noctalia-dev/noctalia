@@ -2,8 +2,10 @@
 
 #include "util/string_utils.h"
 
+#include <algorithm>
 #include <cctype>
 #include <regex>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace {
@@ -16,10 +18,12 @@ namespace {
     for (char ch : text) {
       if (std::isalnum(static_cast<unsigned char>(ch)) != 0 || ch == '-' || ch == '_') {
         out.push_back(ch);
-      } else if (std::isspace(static_cast<unsigned char>(ch)) != 0 || ch == '.' || ch == '/') {
-        if (!out.empty() && out.back() != '-') {
-          out.push_back('-');
-        }
+      } else if (
+          (std::isspace(static_cast<unsigned char>(ch)) != 0 || ch == '.' || ch == '/')
+          && !out.empty()
+          && out.back() != '-'
+      ) {
+        out.push_back('-');
       }
     }
     while (!out.empty() && out.back() == '-') {
@@ -63,7 +67,7 @@ namespace {
 
 } // namespace
 
-std::string normalizeNotificationMatchToken(std::string token) { return normalizeFilterToken(token); }
+std::string normalizeNotificationMatchToken(const std::string& token) { return normalizeFilterToken(token); }
 
 bool notificationMatchesToken(std::string_view token, const NotificationFilterFields& fields) {
   if (token.empty()) {
@@ -88,12 +92,12 @@ bool notificationMatchesToken(std::string_view token, const NotificationFilterFi
   return !appName.empty() && appName.contains(normalizedToken);
 }
 
-std::vector<std::string> normalizeNotificationMatchTokens(std::vector<std::string> tokens) {
+std::vector<std::string> normalizeNotificationMatchTokens(const std::vector<std::string>& tokens) {
   std::unordered_set<std::string> seen;
   std::vector<std::string> normalized;
   normalized.reserve(tokens.size());
 
-  for (auto& raw : tokens) {
+  for (const auto& raw : tokens) {
     const std::string token = normalizeFilterToken(raw);
     if (token.empty()) {
       continue;
@@ -107,18 +111,13 @@ std::vector<std::string> normalizeNotificationMatchTokens(std::vector<std::strin
 }
 
 bool notificationMatchesTokens(const std::vector<std::string>& tokens, const NotificationFilterFields& fields) {
-  for (const auto& token : tokens) {
-    if (notificationMatchesToken(token, fields)) {
-      return true;
-    }
-  }
-  return false;
+  return std::ranges::any_of(tokens, [&](const auto& token) { return notificationMatchesToken(token, fields); });
 }
 
 std::vector<NotificationFilterConfig> normalizeNotificationFilters(std::vector<NotificationFilterConfig> filters) {
   for (auto& filter : filters) {
-    filter.match = normalizeNotificationMatchToken(std::move(filter.match));
-    filter.allowedUrgencies = normalizeFilterAllowedUrgencyStrings(std::move(filter.allowedUrgencies));
+    filter.match = normalizeNotificationMatchToken(filter.match);
+    filter.allowedUrgencies = normalizeFilterAllowedUrgencyStrings(filter.allowedUrgencies);
   }
   normalizeNotificationFilterNames(filters);
   return filters;
@@ -135,15 +134,28 @@ ResolvedNotificationFilter resolveNotificationFilter(
       continue;
     }
     if (!filter.matchContent.empty()) {
-      try {
-        std::regex re(filter.matchContent, std::regex_constants::ECMAScript | std::regex_constants::icase);
-        const std::string summaryStr(fields.summary);
-        const std::string bodyStr(fields.body);
-        if (!std::regex_search(summaryStr, re) && !std::regex_search(bodyStr, re)) {
-          continue;
+      // Patterns come from config, so the cache stays small; compiled once instead of per notification.
+      static std::unordered_map<std::string, std::optional<std::regex>> regexCache;
+      auto it = regexCache.find(filter.matchContent);
+      if (it == regexCache.end()) {
+        std::optional<std::regex> compiled;
+        try {
+          compiled.emplace(filter.matchContent, std::regex_constants::ECMAScript | std::regex_constants::icase);
+        } catch (const std::regex_error&) {
+          // Invalid regex: filter is skipped.
         }
-      } catch (const std::regex_error&) {
-        // Skip filter on invalid regex
+        it = regexCache.emplace(filter.matchContent, std::move(compiled)).first;
+      }
+      if (!it->second.has_value()) {
+        continue;
+      }
+      // Bound backtracking cost on sender-controlled text.
+      constexpr std::size_t kMaxRegexInput = 4096;
+      const auto searchPrefix = [&](std::string_view text) {
+        text = text.substr(0, kMaxRegexInput);
+        return std::regex_search(text.begin(), text.end(), *it->second);
+      };
+      if (!searchPrefix(fields.summary) && !searchPrefix(fields.body)) {
         continue;
       }
     }
@@ -174,9 +186,9 @@ void normalizeNotificationFilterNames(std::vector<NotificationFilterConfig>& fil
   filters = std::move(normalized);
 }
 
-std::unordered_set<Urgency> normalizeAllowedUrgencies(std::vector<std::string> values) {
+std::unordered_set<Urgency> normalizeAllowedUrgencies(const std::vector<std::string>& values) {
   std::unordered_set<Urgency> allowed;
-  for (auto& raw : values) {
+  for (const auto& raw : values) {
     const std::string token = normalizeFilterToken(raw);
     if (token == "low") {
       allowed.insert(Urgency::Low);
@@ -189,8 +201,8 @@ std::unordered_set<Urgency> normalizeAllowedUrgencies(std::vector<std::string> v
   return allowed;
 }
 
-std::vector<std::string> normalizeFilterAllowedUrgencyStrings(std::vector<std::string> values) {
-  const auto allowed = normalizeAllowedUrgencies(std::move(values));
+std::vector<std::string> normalizeFilterAllowedUrgencyStrings(const std::vector<std::string>& values) {
+  const auto allowed = normalizeAllowedUrgencies(values);
   if (allowed.empty() || allowed.size() == 3) {
     return {};
   }

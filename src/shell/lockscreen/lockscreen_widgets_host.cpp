@@ -1,7 +1,7 @@
 #include "shell/lockscreen/lockscreen_widgets_host.h"
 
 #include "config/config_service.h"
-#include "core/log.h"
+#include "core/ui_phase.h"
 #include "render/render_context.h"
 #include "render/scene/node.h"
 #include "scripting/plugin_id.h"
@@ -15,11 +15,8 @@
 
 #include <algorithm>
 #include <string>
-#include <wayland-client-protocol.h>
 
 namespace {
-
-  constexpr Logger kLog("lockscreen");
 
   DesktopWidgetState* findStateById(LockscreenWidgetsSnapshot& snapshot, const std::string& id) {
     for (auto& widget : snapshot.widgets) {
@@ -31,6 +28,8 @@ namespace {
   }
 
 } // namespace
+
+LockscreenWidgetsHost::~LockscreenWidgetsHost() { hide(); }
 
 void LockscreenWidgetsHost::initialize(const DesktopWidgetServices& services) {
   m_wayland = &services.wayland;
@@ -94,6 +93,17 @@ void LockscreenWidgetsHost::onOutputChange(LockScreen& lockScreen) {
   syncSurfaces(lockScreen);
 }
 
+void LockscreenWidgetsHost::detachSurface(LockSurface& surface) {
+  for (auto& instance : m_instances) {
+    if (instance->surface == &surface) {
+      detachFromSurface(*instance);
+    }
+  }
+  std::erase_if(m_instances, [](const auto& instance) { return instance->surface == nullptr; });
+  surface.setWidgetsHost(nullptr);
+  surface.setFrameTickCallback(nullptr);
+}
+
 void LockscreenWidgetsHost::onSecondTick() {
   if (!m_visible) {
     return;
@@ -110,6 +120,18 @@ void LockscreenWidgetsHost::onSecondTick() {
       instance->surface->requestUpdate();
     }
   }
+}
+
+bool LockscreenWidgetsHost::wantsSecondTicks() const {
+  if (!m_visible) {
+    return false;
+  }
+  for (const auto& instance : m_instances) {
+    if (instance->widget != nullptr && instance->widget->wantsSecondTicks()) {
+      return true;
+    }
+  }
+  return false;
 }
 
 LockscreenWidgetsHost::WidgetInstance* LockscreenWidgetsHost::findInstance(const std::string& id) {
@@ -139,6 +161,7 @@ LockSurface* LockscreenWidgetsHost::findSurfaceForOutput(LockScreen& lockScreen,
 }
 
 void LockscreenWidgetsHost::syncSurfaces(LockScreen& lockScreen) {
+  uiAssertNotRendering("LockscreenWidgetsHost::syncSurfaces");
   if (!m_visible || m_wayland == nullptr || m_renderContext == nullptr || m_factory == nullptr) {
     return;
   }
@@ -193,10 +216,12 @@ void LockscreenWidgetsHost::syncSurfaces(LockScreen& lockScreen) {
         || existing->surface != surface;
 
     if (widgetDefinitionChanged) {
-      detachFromSurface(*existing);
       std::erase_if(m_instances, [this, &state](std::unique_ptr<WidgetInstance>& instance) {
+        if (instance->state.id != state.id) {
+          return false;
+        }
         detachFromSurface(*instance);
-        return instance->state.id == state.id;
+        return true;
       });
       createInstance(state, *surface, *output);
       continue;
@@ -209,8 +234,6 @@ void LockscreenWidgetsHost::syncSurfaces(LockScreen& lockScreen) {
       }
     }
   }
-
-  lockScreen.forEachSurface([&](LockSurface& surface) { surface.setWidgetsHost(this); });
 }
 
 void LockscreenWidgetsHost::createInstance(
@@ -243,7 +266,7 @@ void LockscreenWidgetsHost::createInstance(
   desktop_widgets::clampStateToOutput(*m_wayland, clampedState, intrinsicWidth, intrinsicHeight);
 
   auto instance = std::make_unique<WidgetInstance>();
-  instance->state = clampedState;
+  instance->state = std::move(clampedState);
   instance->surface = &surface;
   instance->widget = std::move(widget);
   instance->intrinsicWidth = intrinsicWidth;
@@ -251,30 +274,30 @@ void LockscreenWidgetsHost::createInstance(
 
   auto* rawInstance = instance.get();
   instance->widget->setAnimationManager(&instance->animations);
-  instance->widget->setUpdateCallback([rawInstance]() {
+  instance->widget->setUpdateCallback([rawInstance] {
     if (rawInstance->surface != nullptr) {
       rawInstance->surface->requestUpdateOnly();
     }
   });
-  instance->widget->setLayoutCallback([rawInstance]() {
+  instance->widget->setLayoutCallback([rawInstance] {
     if (rawInstance->surface != nullptr) {
       rawInstance->surface->requestUpdate();
     }
   });
-  instance->widget->setRedrawCallback([rawInstance]() {
+  instance->widget->setRedrawCallback([rawInstance] {
     if (rawInstance->surface != nullptr) {
       rawInstance->surface->requestRedraw();
     }
   });
-  instance->widget->setFrameTickRequestCallback([this, rawInstance]() {
+  instance->widget->setFrameTickRequestCallback([this, rawInstance] {
     if (rawInstance->surface != nullptr) {
       syncSurfaceFrameTick(rawInstance->surface);
       rawInstance->surface->requestFrameTick();
     }
   });
 
-  attachToSurface(*instance);
   m_instances.push_back(std::move(instance));
+  attachToSurface(*m_instances.back());
   (void)output;
 }
 
@@ -303,8 +326,9 @@ void LockscreenWidgetsHost::syncSurfaceFrameTick(LockSurface* surfacePtr) {
   }
 
   const bool hasWidgets = std::ranges::any_of(m_instances, [&](const auto& instance) {
-    return instance->surface == surfacePtr && instance->widget != nullptr;
+    return instance != nullptr && instance->surface == surfacePtr && instance->widget != nullptr;
   });
+  surfacePtr->setWidgetsHost(hasWidgets ? this : nullptr);
   if (!hasWidgets) {
     surfacePtr->setFrameTickCallback(nullptr);
     return;
@@ -347,7 +371,7 @@ void LockscreenWidgetsHost::detachFromSurface(WidgetInstance& instance) {
 
   if (instance.transformNode != nullptr && surface != nullptr) {
     if (Node* layer = surface->widgetLayer(); layer != nullptr) {
-      (void)layer->removeChild(instance.transformNode);
+      layer->removeChild(instance.transformNode);
     }
     instance.transformNode = nullptr;
   }

@@ -1,24 +1,62 @@
 #include "config/config_service.h"
 #include "config/config_types.h"
+#include "core/files/resource_paths.h"
+#include "tests/test_check.h"
 
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <optional>
-#include <print>
 #include <string>
-#include <string_view>
 #include <unistd.h>
 
 namespace {
 
-  int g_failures = 0;
+  void checkBundledWallpaperRemainsFallback() {
+    const std::filesystem::path root =
+        std::filesystem::temp_directory_path() / ("noctalia-wallpaper-fallback-" + std::to_string(::getpid()));
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root / "config" / "noctalia");
+    std::filesystem::create_directories(root / "state" / "noctalia");
+    std::filesystem::create_directories(root / "data");
+    ::setenv("NOCTALIA_CONFIG_HOME", (root / "config").c_str(), 1);
+    ::setenv("NOCTALIA_STATE_HOME", (root / "state").c_str(), 1);
+    ::setenv("NOCTALIA_DATA_HOME", (root / "data").c_str(), 1);
 
-  void expect(bool condition, std::string_view message) {
-    if (!condition) {
-      std::println(stderr, "config_wallpaper_precedence_test: FAIL: {}", message);
-      ++g_failures;
+    const auto bundled = paths::assetPath("noctalia-wallpaper.png").string();
+    TEST_CHECK(std::filesystem::exists(bundled));
+    {
+      ConfigService config;
+      TEST_CHECK(config.getWallpaperPath("DP-1") == bundled);
+      TEST_CHECK(config.markSetupWizardCompleted());
+      TEST_CHECK(config.getDefaultWallpaperPath() == bundled);
+      TEST_CHECK(config.getPaletteWallpaperPath() == bundled);
+      TEST_CHECK(config.getGreeterSyncWallpaperPath() == bundled);
+      TEST_CHECK(!config.hasOverride({"wallpaper", "default", "path"}));
+      TEST_CHECK(!config.hasOverride({"wallpaper", "last", "path"}));
+      TEST_CHECK(config.setOverride({"accessibility", "ui_scale"}, 1.25));
     }
+    {
+      ConfigService config;
+      TEST_CHECK(config.getWallpaperPath("DP-1") == bundled);
+      {
+        std::ofstream out(root / "config" / "noctalia" / "config.toml");
+        out << "[wallpaper.default]\npath = \"/tmp/declared.png\"\n";
+      }
+      config.forceReload();
+      TEST_CHECK(config.getWallpaperPath("DP-1") == "/tmp/declared.png");
+      config.setWallpaperPath(std::nullopt, "/tmp/picked.png");
+      config.forceReload();
+      TEST_CHECK(config.getWallpaperPath("DP-1") == "/tmp/picked.png");
+    }
+    {
+      ConfigService config;
+      TEST_CHECK(config.getDefaultWallpaperPath() == "/tmp/picked.png");
+    }
+    ::unsetenv("NOCTALIA_CONFIG_HOME");
+    ::unsetenv("NOCTALIA_STATE_HOME");
+    ::unsetenv("NOCTALIA_DATA_HOME");
+    std::filesystem::remove_all(root);
   }
 
   // Check that wallpaper setting from config.toml isn't dropped when state/settings.toml
@@ -39,18 +77,17 @@ namespace {
       out << "[wallpaper]\nenabled = true\n\n[wallpaper.default]\npath = \"/tmp/from-config.png\"\n";
     }
     const auto sidecar = root / "state" / "noctalia" / "settings.toml";
-    expect(!std::filesystem::exists(sidecar), "state dir should start without settings.toml");
+    TEST_CHECK(!std::filesystem::exists(sidecar));
 
     ConfigService config;
-    expect(config.getDefaultWallpaperPath() == "/tmp/from-config.png", "path was not read from config.toml");
+    TEST_CHECK(config.getDefaultWallpaperPath() == "/tmp/from-config.png");
+    TEST_CHECK(config.markSetupWizardCompleted());
+    TEST_CHECK(!config.hasOverride({"wallpaper", "default", "path"}));
 
-    expect(config.setOverride({"accessibility", "ui_scale"}, 1.25), "setOverride failed");
-    expect(std::filesystem::exists(sidecar), "setOverride did not create settings.toml");
+    TEST_CHECK(config.setOverride({"accessibility", "ui_scale"}, 1.25));
+    TEST_CHECK(std::filesystem::exists(sidecar));
 
-    expect(
-        config.getDefaultWallpaperPath() == "/tmp/from-config.png",
-        "config.toml path was dropped by the first sidecar write"
-    );
+    TEST_CHECK(config.getDefaultWallpaperPath() == "/tmp/from-config.png");
 
     ::unsetenv("NOCTALIA_CONFIG_HOME");
     ::unsetenv("NOCTALIA_STATE_HOME");
@@ -76,15 +113,15 @@ namespace {
     }
     ConfigService config;
     config.setWallpaperPath(std::nullopt, "/tmp/picked.png");
-    expect(config.getDefaultWallpaperPath() == "/tmp/picked.png", "sidecar path did not win once set");
+    TEST_CHECK(config.getDefaultWallpaperPath() == "/tmp/picked.png");
 
     config.forceReload();
-    expect(config.getDefaultWallpaperPath() == "/tmp/picked.png", "sidecar path did not survive a reload");
+    TEST_CHECK(config.getDefaultWallpaperPath() == "/tmp/picked.png");
 
     config.setWallpaperPath("DP-9", "/tmp/dp9.png");
     config.forceReload();
-    expect(config.getWallpaperPath("DP-9") == "/tmp/dp9.png", "per-monitor path did not survive a reload");
-    expect(config.getWallpaperPath("DP-8") == "/tmp/picked.png", "unconfigured monitor did not fall back to default");
+    TEST_CHECK(config.getWallpaperPath("DP-9") == "/tmp/dp9.png");
+    TEST_CHECK(config.getWallpaperPath("DP-8") == "/tmp/picked.png");
 
     ::unsetenv("NOCTALIA_CONFIG_HOME");
     ::unsetenv("NOCTALIA_STATE_HOME");
@@ -112,10 +149,7 @@ namespace {
     }
 
     ConfigService config;
-    expect(
-        config.config().wallpaper.directory == "/tmp/wp-root/pics",
-        "wallpaper.directory did not expand $NOCTALIA_WP_TEST"
-    );
+    TEST_CHECK(config.config().wallpaper.directory == "/tmp/wp-root/pics");
 
     ::unsetenv("NOCTALIA_WP_TEST");
     ::unsetenv("NOCTALIA_CONFIG_HOME");
@@ -143,20 +177,20 @@ namespace {
              "[[wallpaper.favorite]]\npath = \"/tmp/explicit.png\"\ntheme_mode = \"light\"\n";
     }
     ConfigService config;
-    expect(config.config().theme.mode == ThemeMode::Dark, "global theme mode was not read");
+    TEST_CHECK(config.config().theme.mode == ThemeMode::Dark);
 
     config.addWallpaperFavorite("/tmp/bookmark.png");
     config.forceReload();
     const WallpaperFavorite* bookmark = config.wallpaperFavorite("/tmp/bookmark.png");
-    expect(bookmark != nullptr && !bookmark->themeMode.has_value(), "path-only favorite gained a theme mode");
+    TEST_CHECK(bookmark != nullptr && !bookmark->themeMode.has_value());
 
     config.applyWallpaperSelection(std::nullopt, "/tmp/bookmark.png", bookmark, {});
-    expect(config.config().theme.mode == ThemeMode::Dark, "path-only favorite changed the global theme mode");
+    TEST_CHECK(config.config().theme.mode == ThemeMode::Dark);
 
     config.applyWallpaperSelection(
         std::nullopt, "/tmp/explicit.png", config.wallpaperFavorite("/tmp/explicit.png"), {}
     );
-    expect(config.config().theme.mode == ThemeMode::Light, "favorite theme_mode was not applied");
+    TEST_CHECK(config.config().theme.mode == ThemeMode::Light);
 
     ::unsetenv("NOCTALIA_CONFIG_HOME");
     ::unsetenv("NOCTALIA_STATE_HOME");
@@ -203,16 +237,16 @@ namespace {
     config.setWallpaperPath(std::nullopt, "/tmp/default.png");
     config.setWallpaperPath("DP-1", "/tmp/dp1.png");
 
-    expect(config.getLockscreenWallpaperPath("DP-1") == "/tmp/dp1.png", "output did not inherit its own wallpaper");
-    expect(config.getLockscreenWallpaperPath("DP-2") == "/tmp/default.png", "unknown output did not use default");
-    expect(config.getLockscreenWallpaperPath("") == "/tmp/default.png", "empty connector did not use default");
+    TEST_CHECK(config.getLockscreenWallpaperPath("DP-1") == "/tmp/dp1.png");
+    TEST_CHECK(config.getLockscreenWallpaperPath("DP-2") == "/tmp/default.png");
+    TEST_CHECK(config.getLockscreenWallpaperPath("") == "/tmp/default.png");
 
-    expect(config.setLockscreenWallpaperPath("/tmp/lock.png"), "setLockscreenWallpaperPath failed");
-    expect(config.getLockscreenWallpaperPath("DP-1") == "/tmp/lock.png", "override did not apply to DP-1");
-    expect(config.getLockscreenWallpaperPath("DP-2") == "/tmp/lock.png", "override did not apply to DP-2");
+    TEST_CHECK(config.setLockscreenWallpaperPath("/tmp/lock.png"));
+    TEST_CHECK(config.getLockscreenWallpaperPath("DP-1") == "/tmp/lock.png");
+    TEST_CHECK(config.getLockscreenWallpaperPath("DP-2") == "/tmp/lock.png");
 
     config.forceReload();
-    expect(config.getLockscreenWallpaperPath("DP-1") == "/tmp/lock.png", "override did not survive a reload");
+    TEST_CHECK(config.getLockscreenWallpaperPath("DP-1") == "/tmp/lock.png");
   }
 
   // Clearing removes the override and falls back to config.toml, else the desktop wallpaper.
@@ -222,25 +256,20 @@ namespace {
       TestRoot env("noctalia-lockscreen-wallpaper-clear-");
       ConfigService config;
       config.setWallpaperPath(std::nullopt, "/tmp/default.png");
-      expect(config.setLockscreenWallpaperPath("/tmp/lock.png"), "setLockscreenWallpaperPath failed");
-      expect(config.clearLockscreenWallpaperPath(), "clearLockscreenWallpaperPath failed");
-      expect(
-          config.getLockscreenWallpaperPath("") == "/tmp/default.png", "clear did not restore the desktop wallpaper"
-      );
-      expect(config.clearLockscreenWallpaperPath(), "clearing an already clear override did not succeed");
+      TEST_CHECK(config.setLockscreenWallpaperPath("/tmp/lock.png"));
+      TEST_CHECK(config.clearLockscreenWallpaperPath());
+      TEST_CHECK(config.getLockscreenWallpaperPath("") == "/tmp/default.png");
+      TEST_CHECK(config.clearLockscreenWallpaperPath());
     }
     {
       TestRoot env("noctalia-lockscreen-wallpaper-config-", "[lockscreen]\nwallpaper = \"/tmp/from-config.png\"\n");
       ConfigService config;
       config.setWallpaperPath(std::nullopt, "/tmp/default.png");
-      expect(config.getLockscreenWallpaperPath("") == "/tmp/from-config.png", "config.toml wallpaper was not read");
-      expect(config.setLockscreenWallpaperPath("/tmp/lock.png"), "setLockscreenWallpaperPath failed");
-      expect(config.getLockscreenWallpaperPath("") == "/tmp/lock.png", "override did not beat config.toml");
-      expect(config.clearLockscreenWallpaperPath(), "clearLockscreenWallpaperPath failed");
-      expect(
-          config.getLockscreenWallpaperPath("") == "/tmp/from-config.png",
-          "clear did not fall back to the config.toml wallpaper"
-      );
+      TEST_CHECK(config.getLockscreenWallpaperPath("") == "/tmp/from-config.png");
+      TEST_CHECK(config.setLockscreenWallpaperPath("/tmp/lock.png"));
+      TEST_CHECK(config.getLockscreenWallpaperPath("") == "/tmp/lock.png");
+      TEST_CHECK(config.clearLockscreenWallpaperPath());
+      TEST_CHECK(config.getLockscreenWallpaperPath("") == "/tmp/from-config.png");
     }
   }
 
@@ -252,22 +281,67 @@ namespace {
     TestRoot env("noctalia-lockscreen-wallpaper-readonly-");
     ConfigService config;
     config.setWallpaperPath(std::nullopt, "/tmp/default.png");
-    expect(config.setLockscreenWallpaperPath("/tmp/lock.png"), "setLockscreenWallpaperPath failed");
+    TEST_CHECK(config.setLockscreenWallpaperPath("/tmp/lock.png"));
 
     std::filesystem::permissions(
         env.root / "state" / "noctalia", std::filesystem::perms::owner_read | std::filesystem::perms::owner_exec,
         std::filesystem::perm_options::replace
     );
-    expect(!config.setLockscreenWallpaperPath("/tmp/other.png"), "set reported success on an unwritable settings dir");
-    expect(!config.clearLockscreenWallpaperPath(), "clear reported success on an unwritable settings dir");
-    expect(
-        config.getLockscreenWallpaperPath("") == "/tmp/lock.png", "failed write changed the effective lock wallpaper"
-    );
+    TEST_CHECK(!config.setLockscreenWallpaperPath("/tmp/other.png"));
+    TEST_CHECK(!config.clearLockscreenWallpaperPath());
+    TEST_CHECK(config.getLockscreenWallpaperPath("") == "/tmp/lock.png");
+  }
+
+  // Saving favorites from the panel must keep ~ and $VAR paths as written, while matching on the expanded path.
+  void checkFavoriteKeepsConfiguredPathOnSave() {
+    const std::filesystem::path root =
+        std::filesystem::temp_directory_path() / ("noctalia-wallpaper-favorite-path-" + std::to_string(::getpid()));
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root / "config" / "noctalia");
+    std::filesystem::create_directories(root / "state" / "noctalia");
+    std::filesystem::create_directories(root / "data");
+    ::setenv("NOCTALIA_CONFIG_HOME", (root / "config").c_str(), 1);
+    ::setenv("NOCTALIA_STATE_HOME", (root / "state").c_str(), 1);
+    ::setenv("NOCTALIA_DATA_HOME", (root / "data").c_str(), 1);
+    ::setenv("NOCTALIA_WP_TEST", "/tmp/wp-root", 1);
+    const char* home = std::getenv("HOME");
+    TEST_CHECK(home != nullptr && home[0] == '/');
+
+    const std::filesystem::path settings = root / "state" / "noctalia" / "settings.toml";
+    {
+      std::ofstream out(settings, std::ios::trunc);
+      out << "[[wallpaper.favorite]]\npath = \"~/pics/tilde.png\"\n\n"
+             "[[wallpaper.favorite]]\npath = \"$NOCTALIA_WP_TEST/env.png\"\n";
+    }
+    {
+      ConfigService config;
+      TEST_CHECK(config.isWallpaperFavorite(std::string(home) + "/pics/tilde.png"));
+      TEST_CHECK(config.isWallpaperFavorite("/tmp/wp-root/env.png"));
+      config.addWallpaperFavorite("/tmp/starred.png");
+    }
+
+    const toml::table saved = toml::parse_file(settings.string());
+    const auto* favorites = saved["wallpaper"]["favorite"].as_array();
+    TEST_CHECK(favorites != nullptr && favorites->size() == 3);
+    if (favorites != nullptr && favorites->size() == 3) {
+      TEST_CHECK((*favorites)[0].as_table()->get("path")->value<std::string>() == "~/pics/tilde.png");
+      TEST_CHECK((*favorites)[1].as_table()->get("path")->value<std::string>() == "$NOCTALIA_WP_TEST/env.png");
+      TEST_CHECK((*favorites)[2].as_table()->get("path")->value<std::string>() == "/tmp/starred.png");
+    }
+
+    ::unsetenv("NOCTALIA_WP_TEST");
+    ::unsetenv("NOCTALIA_CONFIG_HOME");
+    ::unsetenv("NOCTALIA_STATE_HOME");
+    ::unsetenv("NOCTALIA_DATA_HOME");
+    std::filesystem::remove_all(root);
   }
 
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
+  TEST_CHECK(argc == 2);
+  ::setenv("NOCTALIA_APP_ASSETS_DIR", argv[1], 1);
+  checkBundledWallpaperRemainsFallback();
   checkConfigSurvivesFirstSidecarWrite();
   checkSidecarPathOutranksConfigFilePath();
   checkDirectoryExpandsEnvVars();
@@ -275,9 +349,7 @@ int main() {
   checkLockscreenWallpaperResolution();
   checkLockscreenWallpaperClear();
   checkLockscreenWallpaperSaveFailure();
+  checkFavoriteKeepsConfiguredPathOnSave();
 
-  if (g_failures == 0) {
-    std::println("config_wallpaper_precedence_test: all checks passed");
-  }
-  return g_failures == 0 ? 0 : 1;
+  return 0;
 }

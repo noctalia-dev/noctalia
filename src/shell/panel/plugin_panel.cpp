@@ -5,15 +5,18 @@
 #include "i18n/i18n.h"
 #include "notification/notifications.h"
 #include "render/scene/node.h"
+#include "scripting/plugin_api.h"
 #include "scripting/plugin_runtime_context.h"
 #include "shell/panel/panel_manager.h"
+#include "shell/wayland/layer_shell.h"
+#include "shell/wayland/layer_surface.h"
 #include "ui/builders.h"
 #include "ui/controls/context_menu_popup.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/scroll_view.h"
 #include "ui/scroll_into_view.h"
 #include "ui/style.h"
-#include "wayland/layer_surface.h"
+#include "wayland/wayland_connection.h"
 
 #include <algorithm>
 #include <cmath>
@@ -47,6 +50,13 @@ namespace {
     return LayerShellKeyboard::OnDemand;
   }
 
+  LayerShellLayer pinnedLayerFromManifest(std::string_view value) {
+    if (scripting::panelLayerFollowsFloating(value)) {
+      return LayerShellLayer::Top;
+    }
+    return layerShellLayerFromConfig(value);
+  }
+
   std::string readFile(const std::filesystem::path& path) {
     std::ifstream f(path);
     if (!f) {
@@ -59,18 +69,18 @@ namespace {
 
 } // namespace
 
-PluginPanel::PluginPanel(scripting::PluginRuntimeContext context, PluginPanelOptions options)
+PluginPanel::PluginPanel(scripting::PluginRuntimeContext context, const PluginPanelOptions& options)
     : m_entryId(std::move(context.entryId)), m_sourcePath(std::move(context.sourcePath)),
       m_pluginDir(std::move(context.pluginDir)), m_scriptApi(context.scriptApi),
       m_settings(std::move(context.settings)), m_fileWatcher(context.fileWatcher), m_httpClient(context.httpClient),
       m_clipboard(context.clipboard),
       m_preferredWidth(options.width > 0.0 ? static_cast<float>(options.width) : kDefaultPanelWidth),
       m_preferredHeight(options.height > 0.0 ? static_cast<float>(options.height) : kDefaultPanelHeight),
-      m_widthFill(options.widthFill), m_heightFill(options.heightFill),
-      m_dismissOnOutsideClick(options.dismissOnOutsideClick),
+      m_widthFill(options.widthFill), m_heightFill(options.heightFill), m_heightContent(options.heightContent),
+      m_maxContentHeight(static_cast<float>(options.maxHeight)), m_dismissOnOutsideClick(options.dismissOnOutsideClick),
       m_keyboardMode(keyboardModeFromManifest(options.keyboardFocus)),
-      m_layer(layerShellLayerFromConfig(options.shellConfig.layer)), m_persistent(options.persistent),
-      m_shellConfig(options.shellConfig) {
+      m_layer(pinnedLayerFromManifest(options.shellConfig.layer)), m_persistent(options.persistent),
+      m_shellConfig(options.shellConfig), m_pluginApiVersion(options.pluginApiVersion) {
   // The manifest parser already validated every spec, so a parse failure here means the two
   // drifted apart. Skip the entry rather than capture a chord nobody can describe.
   m_captureKeys.reserve(options.captureKeys.size());
@@ -84,7 +94,7 @@ PluginPanel::PluginPanel(scripting::PluginRuntimeContext context, PluginPanelOpt
   scripting::PluginIpcRouter::instance().registerEndpoint(this);
 }
 
-bool PluginPanel::handleGlobalKey(std::uint32_t sym, std::uint32_t modifiers, bool pressed, bool preedit) {
+bool PluginPanel::handleGlobalKey(std::uint32_t sym, std::uint32_t modifiers, bool pressed, bool preedit, bool repeat) {
   // Without a handler there is nothing to deliver to, so leave the key to the host rather than
   // swallow it invisibly. Also false until the script has loaded, which is the right answer:
   // the panel is not interactive yet either.
@@ -104,23 +114,34 @@ bool PluginPanel::handleGlobalKey(std::uint32_t sym, std::uint32_t modifiers, bo
     return false;
   }
 
-  // Still consumed, so the repeat does not leak to the host, but the script sees one press per
-  // physical press.
+  // Repeated events come from Wayland using the user's configured repeat delay and rate. Older
+  // plugins keep the filtered press/release pair and do not see a third argument set to true.
   if (pressed && match->held) {
+    if (repeat && m_pluginApiVersion >= scripting::kPanelCaptureKeysRepeatPluginApiVersion) {
+      (void)m_runtime->enqueueCallArgs(
+          "onKey", scripting::ScriptArgs{match->spec, true, true}, makeScriptSnapshot(),
+          {.coalesce = true, .droppable = true, .coalesceKey = "onKey-repeat-" + match->spec}
+      );
+    }
     return true;
   }
   match->held = pressed;
 
   // The runtime is off-thread, so the script cannot answer "did you consume this?" in time.
   // Declaring the chord in capture_keys is the consume decision; the call is fire-and-forget.
-  (void)m_runtime->enqueueCallArgs("onKey", scripting::ScriptArgs{match->spec, pressed}, makeScriptSnapshot());
+  (void)m_runtime->enqueueCallArgs("onKey", scripting::ScriptArgs{match->spec, pressed, false}, makeScriptSnapshot());
   return true;
 }
 
-void PluginPanel::releaseCapturedKeys() {
-  // A panel can close with a key still down, in which case no release ever arrives. Clearing
-  // here keeps the next open from treating the first press as a repeat and dropping it.
+void PluginPanel::releaseCapturedKeys(bool notifyScript) {
+  // A panel can close with a key still down, so held state is always cleared to keep the next
+  // open from treating the first press as a repeat. The synthetic release belongs to the
+  // plugin_api 57 onKey contract; older plugins keep their hold-to-act behavior.
+  const bool notifyRelease = notifyScript && m_pluginApiVersion >= scripting::kPanelCaptureKeysRepeatPluginApiVersion;
   for (CaptureKey& key : m_captureKeys) {
+    if (notifyRelease && key.held && m_runtime != nullptr && m_runtime->hasOnKey()) {
+      (void)m_runtime->enqueueCallArgs("onKey", scripting::ScriptArgs{key.spec, false, false}, makeScriptSnapshot());
+    }
     key.held = false;
   }
 }
@@ -255,7 +276,7 @@ void PluginPanel::onClose() {
   m_openContext.clear();
   closeContextMenu();
   m_tickTimer.stop();
-  releaseCapturedKeys();
+  releaseCapturedKeys(true);
   // The scene (including the overlay node) is torn down after close; cancel any
   // active drag and detach the overlay while the tree is still alive so the
   // controller never holds a dangling overlay root between close and reopen.
@@ -265,6 +286,8 @@ void PluginPanel::onClose() {
   }
 }
 
+void PluginPanel::onKeyboardFocusLost() { releaseCapturedKeys(true); }
+
 bool PluginPanel::dismissTransientUi() {
   if (m_contextMenuPopup == nullptr || !m_contextMenuPopup->isOpen()) {
     return false;
@@ -273,7 +296,7 @@ bool PluginPanel::dismissTransientUi() {
   return true;
 }
 
-void PluginPanel::onFrameTick(float deltaMs) {
+void PluginPanel::onFrameTick(float deltaMs, Renderer& /*renderer*/) {
   if (m_runtime == nullptr || !m_needsFrameTick || !m_open) {
     return;
   }
@@ -291,7 +314,7 @@ void PluginPanel::doLayout(Renderer& renderer, float width, float height) {
   }
   if (m_tree.has_value()) {
     m_reconciler.setScale(contentScale());
-    (void)m_reconciler.reconcile(*m_contentFlex, *m_tree, renderer);
+    m_reconciler.reconcile(*m_contentFlex, *m_tree, renderer);
     m_treeDirty = false;
   }
   m_flex->setSize(width, height);
@@ -300,6 +323,17 @@ void PluginPanel::doLayout(Renderer& renderer, float width, float height) {
     m_dragOverlay->setPosition(0.0F, 0.0F);
     m_dragOverlay->setFrameSize(width, height);
   }
+}
+
+float PluginPanel::measureContentHeight(Renderer& renderer, float contentWidth) {
+  // The rendered tree is the content column's only child; measure it at the panel's width
+  // with no height limit. Before the first panel.render() there is nothing to measure.
+  if (m_contentFlex == nullptr || m_contentFlex->children().empty()) {
+    return 0.0F;
+  }
+  LayoutConstraints constraints;
+  constraints.setExactWidth(contentWidth);
+  return m_contentFlex->children().front()->measure(renderer, constraints).height;
 }
 
 void PluginPanel::doUpdate(Renderer& renderer) { (void)renderer; }
@@ -456,14 +490,14 @@ void PluginPanel::openContextMenu(scripting::ScriptContextMenuRequest request) {
           .anchor = PopupAnchorRect{.x = anchorX, .y = anchorY, .width = 1, .height = 1},
           .parent =
               PopupSurfaceParent{
-                  .layerSurface = parent->layerSurface,
+                  .attach = parent->attach,
                   .xdgSurface = parent->xdgSurface,
                   .output = parent->output,
-                  // ContextMenuPopup uses a non-null wlSurface to temporarily
-                  // promote a keyboard-inert layer parent and restores None on
-                  // dismissal. Panels already using OnDemand/Exclusive must
-                  // keep their current mode untouched.
-                  .wlSurface = m_keyboardMode == LayerShellKeyboard::None ? parent->surface : nullptr,
+                  // Promote a keyboard-inert parent while the menu is open. Panels already using
+                  // OnDemand/Exclusive must keep their current mode untouched.
+                  .keyboardGrab = m_keyboardMode == LayerShellKeyboard::None
+                      ? wayland->extension<LayerShell>().popupKeyboardGrab(parent->surface)
+                      : PopupKeyboardGrab{},
               },
           .pointerParentSurface = parent->surface,
           .inputSerial = request.pointer.serial,

@@ -4,10 +4,10 @@
 #include "config/config_service.h"
 #include "core/log.h"
 #include "i18n/i18n.h"
+#include "launcher/fuzzy_match.h"
 #include "launcher/launcher_provider.h"
 #include "shell/panel/panel_manager.h"
 #include "system/desktop_entry_launch.h"
-#include "util/fuzzy_match.h"
 #include "util/string_utils.h"
 
 #include <algorithm>
@@ -58,8 +58,9 @@ namespace {
         if (!word.empty()) {
           best = std::max(best, FuzzyMatch::score(pattern, word) * weight);
         }
-        if (semi == std::string_view::npos)
+        if (semi == std::string_view::npos) {
           break;
+        }
         start = semi + 1;
       }
       return best;
@@ -160,12 +161,13 @@ namespace {
     return {};
   }
 
-  std::string originGlyph(DesktopEntryOrigin origin) {
+  std::string_view originGlyph(DesktopEntryOrigin origin) {
     switch (origin) {
     case DesktopEntryOrigin::Flatpak:
     case DesktopEntryOrigin::Snap:
-    case DesktopEntryOrigin::AppImage:
       return "package";
+    case DesktopEntryOrigin::AppImage:
+      return "settings-automation";
     case DesktopEntryOrigin::Unknown:
     case DesktopEntryOrigin::User:
     case DesktopEntryOrigin::System:
@@ -215,7 +217,7 @@ std::vector<LauncherCategory> AppProvider::categories() const {
   refreshEntriesIfNeeded();
 
   std::array<bool, kAppCategories.size()> populated{};
-  for (const auto& entry : m_entries) {
+  for (const auto& entry : *m_entries) {
     if (const auto index = primaryCategoryIndex(entry.categories)) {
       populated[*index] = true;
     }
@@ -237,7 +239,7 @@ void AppProvider::refreshEntriesIfNeeded() const {
     return;
   }
 
-  m_entries = desktopEntries();
+  m_entries = desktopEntriesSnapshot();
   m_entriesVersion = version;
 }
 
@@ -250,6 +252,7 @@ std::vector<LauncherResult> AppProvider::query(std::string_view text) const {
     LauncherResult result;
     result.id = entry.path;
     result.desktopEntryPath = entry.path;
+    result.appIcon = true;
     result.title = entry.name;
     result.subtitle = entry.genericName.empty() ? entry.comment : entry.genericName;
     result.origin = originLabel(entry.origin);
@@ -276,14 +279,14 @@ std::vector<LauncherResult> AppProvider::query(std::string_view text) const {
   // Empty query: return all entries in alphabetical order (as stored)
   if (pattern.empty()) {
     std::vector<LauncherResult> results;
-    results.reserve(m_entries.size());
-    for (const auto& entry : m_entries) {
+    results.reserve(m_entries->size());
+    for (const auto& entry : *m_entries) {
       results.push_back(buildResult(entry, 0));
     }
     return results;
   }
 
-  for (const auto& entry : m_entries) {
+  for (const auto& entry : *m_entries) {
     const double s = scoreEntry(pattern, entry);
     if (FuzzyMatch::isMatch(s)) {
       scored.emplace_back(s, std::make_pair(&entry, nullptr));
@@ -318,7 +321,7 @@ std::vector<LauncherResult> AppProvider::query(std::string_view text) const {
 bool AppProvider::activate(const LauncherResult& result) {
   refreshEntriesIfNeeded();
 
-  for (const auto& entry : m_entries) {
+  for (const auto& entry : *m_entries) {
     if (entry.path != result.desktopEntryPath) {
       continue;
     }

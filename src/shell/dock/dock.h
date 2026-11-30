@@ -1,6 +1,7 @@
 #pragma once
 
 #include "config/config_types.h"
+#include "shell/dock/dock_model.h"
 #include "system/desktop_entry.h"
 #include "system/icon_resolver.h"
 #include "ui/signal.h"
@@ -37,6 +38,8 @@ public:
 
   bool initialize(CompositorPlatform& platform, ConfigService* config, RenderContext* renderContext);
   void reload();
+  // Re-resolves item icons on the existing surfaces; never recreates the layer surface.
+  void onIconThemeChanged();
   void show();
   /// Tears down dock surfaces without changing config (e.g. lockscreen widget editor overlay).
   void suppressDisplay();
@@ -46,7 +49,6 @@ public:
   void closeAllInstances();
   void onOutputChange();
   void refresh();
-  void toggleVisibility();
   void requestLayout();
   void requestRedraw();
   bool onPointerEvent(const PointerEvent& event);
@@ -78,7 +80,7 @@ private:
   ConfigService* m_config = nullptr;
   RenderContext* m_renderContext = nullptr;
   DockConfig m_lastDockConfig{};
-  ShellConfig::ShadowConfig m_lastShadow;
+  ShadowStyle m_lastShadow;
   std::vector<std::string> m_lastBarLayerStack;
   IconResolver m_iconResolver;
   struct PendingLaunchFocus {
@@ -92,6 +94,8 @@ private:
 
   std::unordered_map<std::string, zwlr_foreign_toplevel_handle_v1*> m_lastActiveHandleByAppIdLower;
   std::unordered_map<std::string, std::string> m_lastActiveIdentifierByAppIdLower;
+  // Preserve item order across dock surface recreation.
+  std::unordered_map<std::uint32_t, std::vector<shell::dock::DockItemModel>> m_previousItemsByOutput;
   std::optional<PendingLaunchFocus> m_pendingLaunchFocus;
   std::vector<std::unique_ptr<shell::dock::DockInstance>> m_instances;
   std::unordered_map<wl_surface*, shell::dock::DockInstance*> m_surfaceMap;

@@ -93,8 +93,9 @@ namespace settings {
               .minWidth = Style::controlHeightSm * m_scale,
               .minHeight = Style::controlHeightSm * m_scale,
               .padding = Style::spaceXs * m_scale,
-              .radius = Style::scaledRadiusMd(m_scale),
-              .onClick = [removeAction = m_removeAction]() {
+              .styleRadius = Style::radiusMd,
+              .styleRadiusScale = m_scale,
+              .onClick = [removeAction = m_removeAction] {
                 if (removeAction) {
                   DeferredCall::callLater(removeAction);
                 }
@@ -111,11 +112,12 @@ namespace settings {
               .minWidth = Style::controlHeightSm * m_scale,
               .minHeight = Style::controlHeightSm * m_scale,
               .padding = Style::spaceXs * m_scale,
-              .radius = Style::scaledRadiusMd(m_scale),
-              .onClick = [onCloseRequested = m_onCloseRequested, closeAction = m_closeAction]() {
+              .styleRadius = Style::radiusMd,
+              .styleRadiusScale = m_scale,
+              .onClick = [onCloseRequested = m_onCloseRequested, closeAction = m_closeAction] {
                 // Snapshot the callbacks so the deferred close never depends on
                 // the SettingsSheet still being alive.
-                DeferredCall::callLater([onCloseRequested, closeAction]() {
+                DeferredCall::callLater([onCloseRequested, closeAction] {
                   performCloseRequest(onCloseRequested, closeAction);
                 });
               },
@@ -127,7 +129,7 @@ namespace settings {
         .message = m_statusMessage,
         .error = m_statusIsError,
         .scale = m_scale,
-        .onDismiss = [this]() { clearStatusMessage(); },
+        .onDismiss = [this] { clearStatusMessage(); },
         .out = &m_statusBanner,
         .messageOut = &m_statusLabel,
     }));

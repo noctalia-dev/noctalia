@@ -7,6 +7,7 @@
 #include "core/log.h"
 #include "ipc/ipc_service.h"
 #include "render/scene/node.h"
+#include "shell/app_icon_colorization_settings.h"
 #include "shell/dock/dock_context_menu.h"
 #include "shell/dock/dock_geometry.h"
 #include "shell/dock/dock_instance.h"
@@ -14,13 +15,14 @@
 #include "shell/dock/dock_model.h"
 #include "shell/dock/pinned_apps.h"
 #include "shell/panel/panel_manager.h"
+#include "shell/smart_auto_hide.h"
+#include "shell/tooltip/tooltip_manager.h"
+#include "shell/wayland/layer_surface.h"
+#include "shell/wayland/wayland_toplevels.h"
 #include "system/desktop_entry.h"
 #include "system/desktop_entry_launch.h"
-#include "ui/app_icon_colorization.h"
 #include "ui/style.h"
-#include "wayland/layer_surface.h"
 #include "wayland/surface.h"
-#include "wayland/wayland_toplevels.h"
 
 #include <algorithm>
 #include <cassert>
@@ -28,6 +30,7 @@
 #include <chrono>
 #include <format>
 #include <optional>
+#include <unordered_map>
 #include <wayland-client-core.h>
 
 namespace {
@@ -54,7 +57,7 @@ namespace {
   dockLaunchOptions(const CompositorPlatform& platform, const ConfigService& config, const DesktopEntry& entry = {}) {
     std::string token;
     if (platform.hasXdgActivation()) {
-      // No layer-shell surface — binding it can misplace first launches on Hyprland.
+      // No layer-shell surface: binding it can misplace first launches on Hyprland.
       token = platform.requestActivationToken(nullptr);
     }
     return desktop_entry_launch::LaunchOptions{
@@ -78,7 +81,7 @@ namespace {
     for (const auto& bar : config.bars) {
       std::string item = std::format(
           "{}\x1F{}\x1F{}\x1F{}\x1F{}\x1F{}\x1F{}\x1F{}\x1F{}\x1F{}", bar.name, bar.position, bar.enabled, bar.autoHide,
-          bar.reserveSpace, bar.layer, bar.thickness, bar.marginEnds, bar.marginEdge, bar.shadow
+          bar.reserveSpace, bar.layer, bar.thickness, formatLength(bar.marginEnds), bar.marginEdge, bar.shadow
       );
 
       item.push_back('\x1e');
@@ -90,7 +93,7 @@ namespace {
         appendOptionalStackPart(item, override.reserveSpace);
         appendOptionalStackPart(item, override.layer);
         appendOptionalStackPart(item, override.thickness);
-        appendOptionalStackPart(item, override.marginEnds);
+        appendOptionalStackPart(item, override.marginEnds.transform(formatLength));
         appendOptionalStackPart(item, override.marginEdge);
         appendOptionalStackPart(item, override.shadow);
         item.push_back('\x1e');
@@ -102,13 +105,13 @@ namespace {
     return signature;
   }
 
-  [[nodiscard]] bool canActivateWindow(const ToplevelInfo& window) {
+  bool canActivateWindow(const ToplevelInfo& window) {
     return window.handle != nullptr
         || !window.identifier.empty()
         || (compositors::isKde() && (!window.title.empty() || !window.appId.empty()));
   }
 
-  [[nodiscard]] const ToplevelInfo* newestActivatableWindow(const std::vector<ToplevelInfo>& windows) {
+  const ToplevelInfo* newestActivatableWindow(const std::vector<ToplevelInfo>& windows) {
     const ToplevelInfo* best = nullptr;
     for (const auto& window : windows) {
       if (!canActivateWindow(window)) {
@@ -119,7 +122,7 @@ namespace {
     return best;
   }
 
-  [[nodiscard]] bool matchesActiveWindow(
+  bool matchesActiveWindow(
       const ToplevelInfo& window, const ActiveToplevel& active, std::string_view focusedCompositorWindowId,
       const std::vector<ToplevelInfo>& windows
   ) {
@@ -151,7 +154,8 @@ namespace {
 
   const ToplevelInfo* nextActivatableWindow(
       const std::vector<ToplevelInfo>& windows, const std::optional<ActiveToplevel>& active,
-      std::string_view focusedCompositorWindowId, std::string_view preferredIdentifier
+      std::string_view focusedCompositorWindowId, std::string_view preferredIdentifier,
+      zwlr_foreign_toplevel_handle_v1* preferredHandle
   ) {
     if (windows.empty()) {
       return nullptr;
@@ -172,6 +176,16 @@ namespace {
       }
     }
 
+    // The app's last active window by handle. preferredIdentifier can be a compositor window id
+    // (Hyprland), which matches no wlr window.
+    if (preferredHandle != nullptr) {
+      for (const auto& window : windows) {
+        if (window.handle == preferredHandle && canActivateWindow(window)) {
+          return &window;
+        }
+      }
+    }
+
     if (!preferredIdentifier.empty()) {
       for (const auto& window : windows) {
         if (window.identifier == preferredIdentifier && canActivateWindow(window)) {
@@ -188,110 +202,31 @@ namespace {
     return nullptr;
   }
 
-  zwlr_foreign_toplevel_handle_v1* nextActivatableWindowHandle(
-      const std::vector<ToplevelInfo>& windows, zwlr_foreign_toplevel_handle_v1* activeHandle,
-      zwlr_foreign_toplevel_handle_v1* preferredHandle
-  ) {
-    for (std::size_t i = 0; i < windows.size(); ++i) {
-      if (windows[i].handle != nullptr && windows[i].handle == activeHandle) {
-        for (std::size_t offset = 1; offset <= windows.size(); ++offset) {
-          auto* nextHandle = windows[(i + offset) % windows.size()].handle;
-          if (nextHandle != nullptr) {
-            return nextHandle;
-          }
-        }
-        return nullptr;
-      }
-    }
-
-    for (const auto& window : windows) {
-      if (window.handle != nullptr && window.handle == preferredHandle) {
-        return window.handle;
-      }
-    }
-
-    for (const auto& window : windows) {
-      if (window.handle != nullptr) {
-        return window.handle;
-      }
-    }
-    return nullptr;
-  }
-
-  [[nodiscard]] bool dockPointerHideAllowed(const DockConfig& cfg, const shell::dock::DockInstance& instance) noexcept {
+  bool dockPointerHideAllowed(const DockConfig& cfg, const shell::dock::DockInstance& instance) noexcept {
     if (cfg.smartAutoHide) {
       return !instance.smartAutoHidePinnedVisible;
     }
     return cfg.autoHide;
   }
 
-  [[nodiscard]] const DockMonitorOverride*
-  matchingDockMonitorOverride(const DockConfig& cfg, const WaylandOutput& output) {
+  const DockMonitorOverride* matchingDockMonitorOverride(const DockConfig& cfg, const WaylandOutput& output) {
     const auto it = std::ranges::find_if(cfg.monitorOverrides, [&output](const DockMonitorOverride& override) {
       return outputMatchesSelector(override.match, output);
     });
     return it != cfg.monitorOverrides.end() ? &*it : nullptr;
   }
 
-  [[nodiscard]] bool dockMayBeEnabled(const DockConfig& cfg) {
+  bool dockMayBeEnabled(const DockConfig& cfg) {
     return cfg.enabled || std::ranges::any_of(cfg.monitorOverrides, [](const DockMonitorOverride& override) {
              return override.enabled.value_or(false);
            });
   }
 
-  [[nodiscard]] std::vector<std::string> dockPinnedOverridePath(const shell::dock::DockInstance& instance) {
+  std::vector<std::string> dockPinnedOverridePath(const shell::dock::DockInstance& instance) {
     if (instance.pinnedOverridden && !instance.monitorOverrideTable.empty()) {
       return {"dock", "monitor", instance.monitorOverrideTable, "pinned"};
     }
     return {"dock", "pinned"};
-  }
-
-  [[nodiscard]] bool workspaceKeyMatchesAssignment(std::string_view assignmentKey, const Workspace& workspace) {
-    if (assignmentKey.empty()) {
-      return false;
-    }
-    if (!workspace.id.empty() && assignmentKey == workspace.id) {
-      return true;
-    }
-    if (!workspace.name.empty() && assignmentKey == workspace.name) {
-      return true;
-    }
-    if (workspace.index > 0 && assignmentKey == std::to_string(workspace.index)) {
-      return true;
-    }
-    return false;
-  }
-
-  [[nodiscard]] bool activeWorkspaceHasWindows(const CompositorPlatform& platform, wl_output* output) {
-    const auto workspaces = platform.workspaces(output);
-    const Workspace* active = nullptr;
-    for (const auto& workspace : workspaces) {
-      if (workspace.active) {
-        active = &workspace;
-        break;
-      }
-    }
-    if (active == nullptr) {
-      return false;
-    }
-
-    const auto assignments = platform.workspaceWindowAssignments(output);
-    for (const auto& assignment : assignments) {
-      if (workspaceKeyMatchesAssignment(assignment.workspaceKey, *active)) {
-        return true;
-      }
-    }
-    if (!assignments.empty()) {
-      return false;
-    }
-    return active->occupied;
-  }
-
-  [[nodiscard]] bool dockSmartAutoHideWantsPinnedVisible(const CompositorPlatform& platform, wl_output* output) {
-    if (platform.hasOverviewState() && platform.isOverviewOpen()) {
-      return true;
-    }
-    return !activeWorkspaceHasWindows(platform, output);
   }
 
 } // namespace
@@ -308,7 +243,7 @@ bool Dock::initialize(CompositorPlatform& platform, ConfigService* config, Rende
 
   const auto& cfg = m_config->config().dock;
   m_config->addReloadCallback(
-      [this]() {
+      [this] {
         const auto& newCfg = m_config->config().dock;
         const auto& newShadow = m_config->config().shell.shadow;
         const auto newBarLayerStack = barLayerStackSignature(m_config->config());
@@ -323,7 +258,7 @@ bool Dock::initialize(CompositorPlatform& platform, ConfigService* config, Rende
       "dock"
   );
 
-  m_appIconColorizeConn = shellAppIconColorizationChanged().connect([this]() {
+  m_appIconColorizeConn = shellAppIconColorizationChanged().connect([this] {
     if (m_config == nullptr) {
       return;
     }
@@ -370,6 +305,16 @@ void Dock::reload() {
   syncInstances();
 }
 
+void Dock::onIconThemeChanged() {
+  for (auto& inst : m_instances) {
+    // A new model serial makes the next update rebuild the items, which re-resolves icons.
+    ++inst->modelSerial;
+    if (inst->surface != nullptr) {
+      inst->surface->requestUpdate();
+    }
+  }
+}
+
 void Dock::show() {
   if (m_overlayDisplaySuppressed) {
     return;
@@ -388,6 +333,9 @@ void Dock::show() {
 }
 
 void Dock::closeAllInstances() {
+  for (auto& inst : m_instances) {
+    detachInstanceState(*inst);
+  }
   m_itemMenu.reset();
   m_lastActiveHandleByAppIdLower.clear();
   m_surfaceMap.clear();
@@ -427,6 +375,14 @@ void Dock::pruneCachedToplevelHandles() {
 }
 
 void Dock::detachInstanceState(shell::dock::DockInstance& inst) {
+  if (inst.config.showRunning) {
+    m_previousItemsByOutput.insert_or_assign(inst.outputName, inst.snapshot.items);
+  }
+
+  // The instance's InputDispatcher is destroyed before its scene, so it cannot report the hovered
+  // item's destruction. Drop the tooltip (and any pending show timer holding that item) now; the
+  // popup is also parented to this layer surface and must die before it (#5311).
+  TooltipManager::instance().forceDestroy();
   if (inst.surface != nullptr) {
     if (wl_surface* const wls = inst.surface->wlSurface()) {
       m_surfaceMap.erase(wls);
@@ -468,14 +424,6 @@ void Dock::refresh() {
   }
 
   tryFulfillPendingLaunchFocus();
-}
-
-void Dock::toggleVisibility() {
-  if (m_instances.empty()) {
-    show();
-  } else {
-    closeAllInstances();
-  }
 }
 
 void Dock::requestRedraw() {
@@ -528,37 +476,25 @@ bool Dock::onPointerEvent(const PointerEvent& event) {
       break;
     }
     updateHoverZoomPointer(*m_hoveredInstance, static_cast<float>(event.sx), static_cast<float>(event.sy));
-    // Auto-hide: show the dock when the pointer enters.
+    // Auto-hide: reveal once the pointer has dwelled on the edge trigger strip.
     if (dockPointerHideAllowed(m_hoveredInstance->config, *m_hoveredInstance)
         && m_hoveredInstance->sceneRoot != nullptr) {
-      if (m_hoveredInstance->hideAnimId != 0) {
-        m_hoveredInstance->animations.cancel(m_hoveredInstance->hideAnimId);
-        m_hoveredInstance->hideAnimId = 0;
+      const auto revealDelay = std::chrono::milliseconds{entered->config.autoHideRevealDelayMs};
+      if (revealDelay.count() <= 0 || (entered->hideOpacity >= 0.999F && entered->hideAnimId == 0)) {
+        shell::dock::revealAutoHideDock(*entered);
+      } else {
+        entered->revealTimer.start(revealDelay, [entered] {
+          if (entered->pointerInside && dockPointerHideAllowed(entered->config, *entered)) {
+            shell::dock::revealAutoHideDock(*entered);
+          }
+        });
       }
-      const float current = m_hoveredInstance->hideOpacity;
-      m_hoveredInstance->hideAnimId = m_hoveredInstance->animations.animate(
-          current, 1.0F, Style::animNormal, Easing::EaseOutCubic,
-          [inst = m_hoveredInstance, this](float v) {
-            inst->hideOpacity = v;
-            const auto& cfg = inst->config;
-            shell::dock::syncDockSlideLayerTransform(*inst, cfg);
-            shell::dock::applyDockCompositorBlur(*inst, cfg);
-          },
-          [inst = m_hoveredInstance]() { inst->hideAnimId = 0; }
-      );
-      // Restore full input region (full surface so shadow-margin edges don't
-      // cause an immediate Leave when triggered from the edge of the strip).
-      if (m_hoveredInstance->surface != nullptr) {
-        const int sw = static_cast<int>(m_hoveredInstance->surface->width());
-        const int sh = static_cast<int>(m_hoveredInstance->surface->height());
-        m_hoveredInstance->surface->setInputRegion({InputRect{0, 0, sw, sh}});
-      }
-      m_hoveredInstance->surface->requestRedraw();
     }
     break;
   }
   case PointerEvent::Type::Leave: {
     if (m_hoveredInstance != nullptr) {
+      m_hoveredInstance->revealTimer.stop();
       if (m_hoveredInstance->drag.active || m_hoveredInstance->drag.armed) {
         endDrag(*m_hoveredInstance, false);
       }
@@ -574,14 +510,16 @@ bool Dock::onPointerEvent(const PointerEvent& event) {
     break;
   }
   case PointerEvent::Type::Motion: {
-    if (m_hoveredInstance == nullptr)
+    if (m_hoveredInstance == nullptr) {
       break;
+    }
     shell::dock::DockInstance* const hovered = m_hoveredInstance;
     hovered->inputDispatcher.pointerMotion(static_cast<float>(event.sx), static_cast<float>(event.sy), 0);
     // pointerMotion can re-enter the Wayland event loop (tooltip popup creation),
     // which may clear or change m_hoveredInstance before we dereference it.
-    if (m_hoveredInstance != hovered)
+    if (m_hoveredInstance != hovered) {
       break;
+    }
     updateHoverZoomPointer(*m_hoveredInstance, static_cast<float>(event.sx), static_cast<float>(event.sy));
     break;
   }
@@ -612,8 +550,9 @@ bool Dock::onPointerEvent(const PointerEvent& event) {
       }
     }
 
-    if (m_hoveredInstance == nullptr)
+    if (m_hoveredInstance == nullptr) {
       break;
+    }
     const bool pressed = event.pressed;
     m_hoveredInstance->inputDispatcher.pointerButton(
         static_cast<float>(event.sx), static_cast<float>(event.sy), event.button, pressed, event.serial, event.time,
@@ -688,9 +627,15 @@ void Dock::syncInstances() {
     return drop;
   });
 
+  // Forget saved order for outputs that are no longer connected.
+  std::erase_if(m_previousItemsByOutput, [&outputs](const auto& cached) {
+    return std::ranges::find(outputs, cached.first, &WaylandOutput::name) == outputs.end();
+  });
+
   for (const auto& output : outputs) {
-    if (!outputAllowed(output))
+    if (!outputAllowed(output)) {
       continue;
+    }
     const bool exists =
         std::ranges::any_of(m_instances, [&output](const auto& inst) { return inst->outputName == output.name; });
     if (!exists) {
@@ -712,7 +657,7 @@ void Dock::scheduleSmartAutoHideReevaluation() {
     return;
   }
   m_smartAutoHideReevalQueued = true;
-  DeferredCall::callLater([this]() {
+  DeferredCall::callLater([this] {
     m_smartAutoHideReevalQueued = false;
     reevaluateSmartAutoHide();
   });
@@ -758,7 +703,7 @@ void Dock::reevaluateSmartAutoHide() {
       m_hoveredInstance = instance;
     }
 
-    const bool wantsPinned = dockSmartAutoHideWantsPinnedVisible(*m_platform, instance->output);
+    const bool wantsPinned = shell::smart_auto_hide::smartWantsPinnedVisible(*m_platform, instance->output);
     const bool pinnedChanged = wantsPinned != instance->smartAutoHidePinnedVisible;
     instance->smartAutoHidePinnedVisible = wantsPinned;
 
@@ -768,11 +713,11 @@ void Dock::reevaluateSmartAutoHide() {
         shell::dock::revealAutoHideDock(*instance);
         needsRedraw = true;
       }
-    } else if (!instance->pointerInside && m_popupOwnerInstance == nullptr) {
-      if (instance->hideOpacity > 0.0F || pinnedChanged) {
-        shell::dock::startHideFadeOut(*instance);
-        needsRedraw = true;
-      }
+    } else if (
+        !instance->pointerInside && m_popupOwnerInstance == nullptr && (instance->hideOpacity > 0.0F || pinnedChanged)
+    ) {
+      shell::dock::startHideFadeOut(*instance);
+      needsRedraw = true;
     }
 
     if (needsRedraw && instance->surface != nullptr) {
@@ -806,10 +751,15 @@ void Dock::createInstance(const WaylandOutput& output) {
     instance->pinnedOverridden = override->pinned.has_value();
   }
 
+  if (cfg.showRunning) {
+    if (const auto it = m_previousItemsByOutput.find(output.name); it != m_previousItemsByOutput.end()) {
+      instance->snapshot.items = it->second;
+    }
+  }
+
   const auto& shadowConfig = m_config->config().shell.shadow;
   LayerSurfaceConfig lsCfg = shell::dock::makeLayerSurfaceConfig(
-      cfg, shadowConfig, cfg.pinned.size() + shell::dock::dockLauncherButtonCount(cfg), instance->fractionalScale,
-      instance->outputLogicalWidth, instance->outputLogicalHeight
+      cfg, shadowConfig, instance->fractionalScale, instance->outputLogicalWidth, instance->outputLogicalHeight
   );
 
   instance->surface = std::make_unique<LayerSurface>(m_platform->wayland(), std::move(lsCfg));
@@ -848,6 +798,9 @@ void Dock::createInstance(const WaylandOutput& output) {
     return;
   }
 
+  if (cfg.showRunning) {
+    m_previousItemsByOutput.erase(output.name);
+  }
   m_surfaceMap[instance->surface->wlSurface()] = instance.get();
   m_instances.push_back(std::move(instance));
 }
@@ -878,7 +831,7 @@ bool Dock::syncInstanceModel(shell::dock::DockInstance& instance) {
     }
   }
 
-  (void)shell::dock::refreshPinnedAppsIfNeeded(
+  shell::dock::refreshPinnedAppsIfNeeded(
       instance.config, instance.lastPinnedConfig, instance.pinnedEntries, instance.modelSerial, instance.entriesVersion
   );
 
@@ -890,6 +843,7 @@ bool Dock::syncInstanceModel(shell::dock::DockInstance& instance) {
       .pinnedEntries = instance.pinnedEntries,
       .sourceSerial = instance.modelSerial,
   });
+  shell::dock::keepRunningItemOrder(instance.snapshot, next, instance.pinnedEntries.size());
 
   const bool needRebuild = instance.snapshot.sourceSerial != next.sourceSerial
       || instance.snapshot.filterOutput != next.filterOutput
@@ -1068,9 +1022,9 @@ void Dock::endDrag(shell::dock::DockInstance& instance, bool commit) {
   pinnedList.insert(pinnedList.begin() + static_cast<std::ptrdiff_t>(insertAt), std::move(moved));
   ConfigService* config = m_config;
   auto path = dockPinnedOverridePath(instance);
-  DeferredCall::callLater([config, path = std::move(path), pinnedList = std::move(pinnedList)]() mutable {
+  DeferredCall::callLater([config, path = std::move(path), pinnedList = std::move(pinnedList)] mutable {
     if (config != nullptr) {
-      (void)config->setOverride(path, std::move(pinnedList));
+      config->setOverride(path, std::move(pinnedList));
     }
   });
 }
@@ -1083,7 +1037,7 @@ void Dock::closeItemMenu() {
     return;
   }
 
-  // Resync hover after grab dismiss — Leave is often missing while the menu is open.
+  // Resync hover after grab dismiss; Leave is often missing while the menu is open.
   const wl_surface* ownerSurface = owner->surface != nullptr ? owner->surface->wlSurface() : nullptr;
   owner->pointerInside = m_platform != nullptr
       && ownerSurface != nullptr
@@ -1179,7 +1133,7 @@ void Dock::activateOrLaunchItem(shell::dock::DockInstance& instance, const shell
   }
 
   if (windows.size() == 1) {
-    m_platform->activateToplevelInfo(windows[0]);
+    m_platform->activateOrMinimizeToplevelInfo(windows[0]);
     return;
   }
 
@@ -1190,27 +1144,18 @@ void Dock::activateOrLaunchItem(shell::dock::DockInstance& instance, const shell
     preferredIdentifier = it->second;
   }
 
+  auto* preferredHandle = [&] -> zwlr_foreign_toplevel_handle_v1* {
+    const auto it = m_lastActiveHandleByAppIdLower.find(action.idLower);
+    return it != m_lastActiveHandleByAppIdLower.end() ? it->second : nullptr;
+  }();
+
   const auto focusedCompositorWindowId = m_platform->focusedCompositorWindowId();
   const std::string_view focusedCompositorWindowIdView =
       focusedCompositorWindowId.has_value() ? std::string_view(*focusedCompositorWindowId) : std::string_view{};
   if (const ToplevelInfo* nextWindow =
-          nextActivatableWindow(windows, active, focusedCompositorWindowIdView, preferredIdentifier);
+          nextActivatableWindow(windows, active, focusedCompositorWindowIdView, preferredIdentifier, preferredHandle);
       nextWindow != nullptr) {
     m_platform->activateToplevelInfo(*nextWindow);
-    return;
-  }
-
-  zwlr_foreign_toplevel_handle_v1* activeHandle = nullptr;
-  if (active.has_value()) {
-    activeHandle = active->handle;
-  }
-
-  auto* preferredHandle = [&]() -> zwlr_foreign_toplevel_handle_v1* {
-    const auto it = m_lastActiveHandleByAppIdLower.find(action.idLower);
-    return it != m_lastActiveHandleByAppIdLower.end() ? it->second : nullptr;
-  }();
-  if (auto* nextHandle = nextActivatableWindowHandle(windows, activeHandle, preferredHandle); nextHandle != nullptr) {
-    m_platform->activateToplevel(nextHandle);
   }
 }
 
@@ -1249,6 +1194,22 @@ void Dock::openItemMenu(shell::dock::DockInstance& instance, const shell::dock::
               m_platform->closeToplevelInfo(windows[windowIndex]);
             }
           },
+      .setWindowMinimized =
+          [this, windows](std::size_t windowIndex, bool minimized) {
+            if (windowIndex >= windows.size()) {
+              return;
+            }
+            const auto& window = windows[windowIndex];
+            const auto state = m_platform->windowMinimizeState(window);
+            if (!state.has_value() || state->minimized == minimized) {
+              return;
+            }
+            if (minimized) {
+              (void)m_platform->minimizeToplevelInfo(window);
+            } else {
+              m_platform->activateToplevelInfo(window);
+            }
+          },
       .launchAction =
           [this, entryId, entryWorkingDir, entryTerminal, entryForPin,
            output = instance.output](const DesktopAction& desktopAction) {
@@ -1272,9 +1233,9 @@ void Dock::openItemMenu(shell::dock::DockInstance& instance, const shell::dock::
             } else {
               shell::dock::pinned_apps::removeEntry(pinnedList, entryForPin);
             }
-            (void)m_config->setOverride(pinnedPath, std::move(pinnedList));
+            m_config->setOverride(pinnedPath, std::move(pinnedList));
           },
-      .closeMenu = [this]() { closeItemMenu(); },
+      .closeMenu = [this] { closeItemMenu(); },
   };
 
   auto* layerSurface =
@@ -1290,20 +1251,23 @@ void Dock::openItemMenu(shell::dock::DockInstance& instance, const shell::dock::
 
 void Dock::registerIpc(IpcService& ipc) {
   ipc.bind(noctalia::cli::msg::dockShow, [this](const std::string&) -> std::string {
-    if (m_config)
+    if (m_config) {
       m_config->setDockEnabled(true);
+    }
     return "ok\n";
   });
 
   ipc.bind(noctalia::cli::msg::dockHide, [this](const std::string&) -> std::string {
-    if (m_config)
+    if (m_config) {
       m_config->setDockEnabled(false);
+    }
     return "ok\n";
   });
 
   ipc.bind(noctalia::cli::msg::dockToggle, [this](const std::string&) -> std::string {
-    if (m_config)
+    if (m_config) {
       m_config->setDockEnabled(!m_config->config().dock.enabled);
+    }
     return "ok\n";
   });
 

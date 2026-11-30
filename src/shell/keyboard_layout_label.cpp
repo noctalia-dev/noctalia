@@ -281,10 +281,6 @@ namespace {
   }
 } // namespace
 
-KeyboardLayoutDisplayMode parseKeyboardLayoutDisplayMode(std::string_view value) {
-  return value == "full" ? KeyboardLayoutDisplayMode::Full : KeyboardLayoutDisplayMode::Short;
-}
-
 std::string formatKeyboardLayoutLabel(const std::string& layoutName, KeyboardLayoutDisplayMode displayMode) {
   if (layoutName.empty()) {
     return std::string(kUnknownLabel);
@@ -304,4 +300,12 @@ std::string resolveKeyboardLayoutLabel(
     return it->second;
   }
   return formatKeyboardLayoutLabel(layoutName, displayMode);
+}
+
+std::string resolveInputMethodLabel(
+    const std::string& inputMethodName, KeyboardLayoutDisplayMode displayMode,
+    const std::unordered_map<std::string, std::string>& customLabels
+) {
+  std::string label = resolveKeyboardLayoutLabel(inputMethodName, displayMode, customLabels);
+  return label == kUnknownLabel ? inputMethodName : label;
 }
