@@ -1818,7 +1818,10 @@ bool CompositorPlatform::requestSessionExit() const {
   }
   case compositors::CompositorKind::Sway: {
     const auto& command = m_runtimeRegistry->sway().msgCommand();
-    return !command.empty() && process::runAsync(std::vector<std::string>{command, "exit"});
+    if (!command.empty() && process::runAsync(std::vector<std::string>{command, "exit"})) {
+      return true;
+    }
+    break;
   }
   case compositors::CompositorKind::Niri:
     return m_runtimeRegistry->niri().requestAction(
