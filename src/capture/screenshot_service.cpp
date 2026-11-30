@@ -1215,16 +1215,16 @@ wl_output* ScreenshotService::preferredCaptureOutput() const {
 }
 
 void ScreenshotService::captureFullscreen(const OutputOptions& options, wl_output* output) {
+  // Repeated shortcuts must not cancel or queue behind the current capture.
+  if (overlayBusy() || m_capture.busy()) {
+    return;
+  }
   if (!available()) {
     notifyError("Screen capture is not available on this compositor");
     return;
   }
   if (!hasAnyOutput(options)) {
     notifyError("No screenshot output enabled");
-    return;
-  }
-  if (m_annotationOverlay != nullptr && m_annotationOverlay->isActive()) {
-    notifyError("An annotation overlay is already active");
     return;
   }
   if (output == nullptr) {
@@ -1258,6 +1258,10 @@ void ScreenshotService::captureFullscreenInteractive(RenderContext& renderContex
 void ScreenshotService::beginRegionCapture(
     RenderContext& renderContext, const OutputOptions& options, bool rememberTarget
 ) {
+  // Repeated shortcuts must not cancel or queue behind the current capture.
+  if (overlayBusy() || m_capture.busy()) {
+    return;
+  }
   if (!available()) {
     notifyError("Screen capture is not available on this compositor");
     return;
@@ -1265,19 +1269,6 @@ void ScreenshotService::beginRegionCapture(
   if (!options.annotate && !hasAnyOutput(options)) {
     notifyError("No screenshot output enabled");
     return;
-  }
-  if (m_annotationOverlay != nullptr && m_annotationOverlay->isActive()) {
-    notifyError("An annotation overlay is already active");
-    return;
-  }
-  if (m_regionOverlay != nullptr && m_regionOverlay->isActive()) {
-    m_regionOverlay->cancel();
-  }
-  if (m_colorPickerOverlay != nullptr && m_colorPickerOverlay->isActive()) {
-    m_colorPickerOverlay->cancel();
-  }
-  if (m_freezeCaptureActive) {
-    abortFreezeCapture("Screenshot cancelled");
   }
 
   m_regionOutputOptions = options;
@@ -1288,7 +1279,12 @@ void ScreenshotService::beginRegionCapture(
   }
 
   if (options.freezeScreen) {
-    DeferredCall::callLater([this] { beginFreezeCapture(); });
+    m_freezeCaptureActive = true;
+    DeferredCall::callLater([this] {
+      if (m_freezeCaptureActive) {
+        beginFreezeCapture();
+      }
+    });
     return;
   }
 
@@ -1296,6 +1292,10 @@ void ScreenshotService::beginRegionCapture(
 }
 
 void ScreenshotService::beginFullscreenCapture(RenderContext& renderContext, const OutputOptions& options) {
+  // Repeated shortcuts must not cancel or queue behind the current capture.
+  if (overlayBusy() || m_capture.busy()) {
+    return;
+  }
   if (!available()) {
     notifyError("Screen capture is not available on this compositor");
     return;
@@ -1304,19 +1304,6 @@ void ScreenshotService::beginFullscreenCapture(RenderContext& renderContext, con
     notifyError("No screenshot output enabled");
     return;
   }
-  if (m_annotationOverlay != nullptr && m_annotationOverlay->isActive()) {
-    notifyError("An annotation overlay is already active");
-    return;
-  }
-  if (m_regionOverlay != nullptr && m_regionOverlay->isActive()) {
-    m_regionOverlay->cancel();
-  }
-  if (m_colorPickerOverlay != nullptr && m_colorPickerOverlay->isActive()) {
-    m_colorPickerOverlay->cancel();
-  }
-  if (m_freezeCaptureActive) {
-    abortFreezeCapture("Screenshot cancelled");
-  }
 
   m_regionOutputOptions = options;
   m_regionRenderContext = &renderContext;
@@ -1324,7 +1311,12 @@ void ScreenshotService::beginFullscreenCapture(RenderContext& renderContext, con
   rememberAnnotationCaptureTarget();
 
   if (options.freezeScreen) {
-    DeferredCall::callLater([this] { beginFreezeCapture(); });
+    m_freezeCaptureActive = true;
+    DeferredCall::callLater([this] {
+      if (m_freezeCaptureActive) {
+        beginFreezeCapture();
+      }
+    });
     return;
   }
 
@@ -1440,6 +1432,7 @@ void ScreenshotService::startFullscreenOverlay(RenderContext& renderContext) {
 
 void ScreenshotService::beginFreezeCapture() {
   if (m_regionRenderContext == nullptr) {
+    m_freezeCaptureActive = false;
     notifyError("Render context unavailable");
     return;
   }
@@ -1453,6 +1446,7 @@ void ScreenshotService::beginFreezeCapture() {
     m_pendingFreezeCaptures.push_back(FreezeRequest{.output = output.output});
   }
   if (m_pendingFreezeCaptures.empty()) {
+    m_freezeCaptureActive = false;
     notifyError("No outputs available");
     return;
   }
@@ -1771,7 +1765,12 @@ void ScreenshotService::beginAnnotation(RenderContext& renderContext, const Outp
 
   if (freezeFirst) {
     m_freezeTarget = FreezeTarget::Annotation;
-    DeferredCall::callLater([this] { beginFreezeCapture(); });
+    m_freezeCaptureActive = true;
+    DeferredCall::callLater([this] {
+      if (m_freezeCaptureActive) {
+        beginFreezeCapture();
+      }
+    });
     return;
   }
 
