@@ -382,9 +382,9 @@ void RenderContext::renderNode(
   case NodeType::Image: {
     const auto* img = static_cast<const ImageNode*>(node);
     if (img->textureId() != 0) {
-      // Rotated or skewed transforms keep their fractional origin; snapping them jumps whole pixels per frame.
+      // Rotated, skewed, or scaled transforms keep their fractional origin; snapping them jumps whole pixels per frame.
       Mat3 imageTransform = worldTransform;
-      if (isAxisAligned(imageTransform)) {
+      if (isUnitAxisAligned(imageTransform)) {
         imageTransform.m[6] = snapToBufferPixel(imageTransform.m[6], renderScale);
         imageTransform.m[7] = snapToBufferPixel(imageTransform.m[7], renderScale);
       }

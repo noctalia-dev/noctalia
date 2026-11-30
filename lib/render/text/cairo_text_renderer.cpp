@@ -1068,7 +1068,7 @@ void CairoTextRenderer::draw(
   const float pixelScaleX = bufferScale.x > 0.0F ? bufferScale.x : contentScale;
   const float pixelScaleY = bufferScale.y > 0.0F ? bufferScale.y : contentScale;
   Mat3 textTransform = transform * Mat3::translation(x, baselineY);
-  const bool axisAligned = isAxisAligned(textTransform);
+  const bool axisAligned = isUnitAxisAligned(textTransform);
   if (axisAligned) {
     // Keep raster texels aligned with buffer pixels after the buffer extent is rounded.
     textTransform.m[0] *= contentScale / pixelScaleX;
