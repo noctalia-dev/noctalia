@@ -67,6 +67,8 @@ Calculator* MathProvider::calculator() const {
   return m_calc.get();
 }
 
+void MathProvider::reset() { m_calc.reset(); }
+
 void MathProvider::onLauncherOpened() {
   bool changed = false;
   bool watchLost = false;
@@ -122,7 +124,7 @@ bool MathProvider::watchDefinitionsDir() {
 }
 
 void MathProvider::refreshExchangeRates() const {
-  if (m_httpClient == nullptr || m_config == nullptr || !m_calc) {
+  if (m_exchangeRatesRequested || m_httpClient == nullptr || m_config == nullptr || !m_calc) {
     return;
   }
   if (m_config->config().shell.offlineMode
@@ -130,6 +132,8 @@ void MathProvider::refreshExchangeRates() const {
       || !m_calc->canFetch()) {
     return;
   }
+  // The calculator is rebuilt per launcher session; one download per process is enough.
+  m_exchangeRatesRequested = true;
 
   std::vector<std::pair<std::string, std::filesystem::path>> sources;
   for (int i = 1;; ++i) {
@@ -152,8 +156,8 @@ void MathProvider::refreshExchangeRates() const {
     std::error_code ec;
     std::filesystem::create_directories(path.parent_path(), ec);
     m_httpClient->download(url, path, [this, remaining](bool) {
-      if (--(*remaining) == 0) {
-        // All sources settled; reload whatever landed on disc.
+      if (--(*remaining) == 0 && m_calc) {
+        // All sources settled; reload whatever landed on disc. Without a calculator the next build loads them.
         m_calc->loadExchangeRates();
       }
     });

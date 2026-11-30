@@ -316,7 +316,12 @@ namespace {
 
 } // namespace
 
-Surface::Surface(WaylandConnection& connection) : m_connection(connection) {}
+Surface::Surface(WaylandConnection& connection) : m_connection(connection) {
+  m_renderTarget.setBeforePresent([this](std::uint32_t bufferWidth, std::uint32_t bufferHeight) {
+    applyViewportSource(bufferWidth, bufferHeight);
+  });
+  m_renderTarget.setPresentFailed([this] { clearViewportSource(); });
+}
 
 Surface::~Surface() {
   cancelQueuedFrameWork();
@@ -598,8 +603,8 @@ void Surface::applySurfaceScaleState() {
 }
 
 void Surface::applyViewportSource(std::uint32_t bufferWidth, std::uint32_t bufferHeight) {
-  // The source rect must fit the buffer it is committed with, so it is set only right before a swap attaches
-  // that buffer; any earlier commit (popup resize, frame callback) would apply it to the old, smaller buffer.
+  // The source rect must fit the buffer it is committed with, so the backend sets it right before the swap, sized
+  // from that swap's actual buffer; any earlier commit (popup resize, frame callback) would apply it to the old one.
   constexpr auto kMaxFixedExtent = static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max() >> 8);
   if (m_viewport == nullptr
       || m_fractionalScale == nullptr
@@ -609,18 +614,21 @@ void Surface::applyViewportSource(std::uint32_t bufferWidth, std::uint32_t buffe
       || bufferHeight == 0
       || bufferWidth > kMaxFixedExtent
       || bufferHeight > kMaxFixedExtent) {
+    clearViewportSource();
     return;
   }
   // Crop the ceiled buffer to the exact logical*scale extent so the compositor
   // scales at a constant ratio across resizes instead of stretching the rounded buffer.
   const double exactScale =
       static_cast<double>(effectiveScaleNumerator()) / static_cast<double>(kFractionalScaleDenominator);
+  const auto maxSrcW = static_cast<double>(bufferWidth);
+  const auto maxSrcH = static_cast<double>(bufferHeight);
   const wl_fixed_t srcW = std::clamp(
-      wl_fixed_from_double(static_cast<double>(m_width) * exactScale), wl_fixed_from_int(1),
+      wl_fixed_from_double(std::min(static_cast<double>(m_width) * exactScale, maxSrcW)), wl_fixed_from_int(1),
       wl_fixed_from_int(static_cast<int>(bufferWidth))
   );
   const wl_fixed_t srcH = std::clamp(
-      wl_fixed_from_double(static_cast<double>(m_height) * exactScale), wl_fixed_from_int(1),
+      wl_fixed_from_double(std::min(static_cast<double>(m_height) * exactScale, maxSrcH)), wl_fixed_from_int(1),
       wl_fixed_from_int(static_cast<int>(bufferHeight))
   );
   setViewportSource(srcW, srcH);
@@ -641,6 +649,16 @@ void Surface::setViewportSource(wl_fixed_t widthFixed, wl_fixed_t heightFixed) {
     m_viewportSourceWidth = widthFixed;
     m_viewportSourceHeight = heightFixed;
   }
+}
+
+void Surface::clearViewportSource() {
+  if (m_viewport == nullptr || (m_viewportSourceWidth == 0 && m_viewportSourceHeight == 0)) {
+    return;
+  }
+  m_viewportSourceWidth = 0;
+  m_viewportSourceHeight = 0;
+  const wl_fixed_t unset = wl_fixed_from_int(-1);
+  wp_viewport_set_source(m_viewport, unset, unset, unset, unset);
 }
 
 void Surface::resizeRenderTarget() {

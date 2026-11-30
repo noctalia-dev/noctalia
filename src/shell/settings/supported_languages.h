@@ -12,7 +12,7 @@ namespace settings {
 
   // Languages offered by the shell's language setting. Every entry has a
   // catalog in assets/translations and every catalog has an entry here.
-  inline constexpr std::array<LanguageOption, 29> kSupportedLanguages = {{
+  inline constexpr std::array<LanguageOption, 30> kSupportedLanguages = {{
       {"ar", "العربية"},
       {"be", "Беларуская"},
       {"be-Latn", "Biełaruskaja (Łacinka)"},
@@ -37,6 +37,7 @@ namespace settings {
       {"ro", "Română"},
       {"ru", "Русский"},
       {"sv", "Svenska"},
+      {"th", "ไทย"},
       {"tr", "Türkçe"},
       {"uk-UA", "Українська"},
       {"vi", "Tiếng Việt"},
