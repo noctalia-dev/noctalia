@@ -734,7 +734,7 @@ void Application::initStyleThemeAndWayland() {
       kLog.warn("plugin setLockscreenWallpaper could not save \"{}\"", *resolved);
     }
   });
-  m_scriptApi.setClearLockscreenWallpaperHook([this]() {
+  m_scriptApi.setClearLockscreenWallpaperHook([this] {
     if (!m_configService.clearLockscreenWallpaperPath()) {
       kLog.warn("plugin clearLockscreenWallpaper could not save settings");
     }
