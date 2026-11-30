@@ -2575,13 +2575,26 @@ void DesktopWidgetsEditor::onKeyboardEvent(const KeyboardEvent& event) {
     }
   }
 
-  InputArea* focused = nullptr;
-  for (auto& surface : m_surfaces) {
-    if (surface->pointerInside) {
-      surface->inputDispatcher.keyEvent(event.sym, event.utf32, event.modifiers, event.pressed, event.preedit);
-      focused = surface->inputDispatcher.focusedArea();
-      break;
+  OverlaySurface* keySurface = m_wayland != nullptr ? findSurface(m_wayland->lastKeyboardSurface()) : nullptr;
+  if (keySurface == nullptr) {
+    const auto it = std::ranges::find_if(m_surfaces, [](const auto& surface) {
+      return surface->inputDispatcher.focusedArea() != nullptr;
+    });
+    if (it != m_surfaces.end()) {
+      keySurface = it->get();
     }
+  }
+  if (keySurface == nullptr) {
+    const auto it = std::ranges::find_if(m_surfaces, [](const auto& surface) { return surface->pointerInside; });
+    if (it != m_surfaces.end()) {
+      keySurface = it->get();
+    }
+  }
+
+  InputArea* focused = nullptr;
+  if (keySurface != nullptr) {
+    keySurface->inputDispatcher.keyEvent(event.sym, event.utf32, event.modifiers, event.pressed, event.preedit);
+    focused = keySurface->inputDispatcher.focusedArea();
   }
 
   if (!event.pressed || event.preedit) {
