@@ -211,6 +211,8 @@ namespace scripting {
     SetWallpaperEnabled,
     SetWallpaper,
     SetWallpaperMask,
+    SetLockscreenWallpaper,
+    ClearLockscreenWallpaper,
     TogglePanel,
     OpenPluginSettings,
     LoadSound,
@@ -254,6 +256,7 @@ namespace scripting {
     int callbackRef = 0;
     // IdleWatch: the idle timeout.
     std::uint32_t timeoutMs = 0;
+    // SetLockscreenWallpaper: body holds the image path. ClearLockscreenWallpaper: no fields used.
     // IdleWatch: ignore idle inhibitors. SetWallpaperEnabled: enabled. ShowOsd: inactive.
     // NightLightCommand: the requested on/off state.
     bool flag = false;

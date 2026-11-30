@@ -106,6 +106,14 @@ public:
   void setWallpaperPath(const std::optional<std::string>& connectorName, const std::string& path);
   void setWallpaperChangeCallback(ChangeCallback callback);
 
+  // Effective lock screen wallpaper: lockscreen.wallpaper if set, else the desktop wallpaper.
+  [[nodiscard]] std::string getLockscreenWallpaperPath(const std::string& connectorName) const;
+  [[nodiscard]] bool setLockscreenWallpaperPath(const std::string& path);
+  // Removes the override, falling back to lockscreen.wallpaper from config.toml, else the desktop
+  // wallpaper. Returns true when the override is cleared, including when it already was; false when
+  // the settings could not be written.
+  [[nodiscard]] bool clearLockscreenWallpaperPath();
+
   const std::vector<WallpaperFavorite>& wallpaperFavorites() const noexcept;
   bool isWallpaperFavorite(std::string_view path) const;
   const WallpaperFavorite* wallpaperFavorite(std::string_view path) const;

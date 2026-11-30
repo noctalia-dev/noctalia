@@ -2268,6 +2268,23 @@ void ConfigService::setWallpaperChangeCallback(ChangeCallback callback) {
   m_wallpaperChangeCallback = std::move(callback);
 }
 
+std::string ConfigService::getLockscreenWallpaperPath(const std::string& connectorName) const {
+  const std::string& custom = m_config.lockscreen.wallpaper;
+  if (!custom.empty()) {
+    return custom;
+  }
+  if (!m_config.wallpaper.enabled) {
+    return {};
+  }
+  return getWallpaperPath(connectorName);
+}
+
+bool ConfigService::setLockscreenWallpaperPath(const std::string& path) {
+  return setOverride({"lockscreen", "wallpaper"}, path);
+}
+
+bool ConfigService::clearLockscreenWallpaperPath() { return clearOverrides({{"lockscreen", "wallpaper"}}, nullptr); }
+
 void ConfigService::setWallpaperPath(const std::optional<std::string>& connectorName, const std::string& path) {
   if (m_overridesPath.empty()) {
     return;

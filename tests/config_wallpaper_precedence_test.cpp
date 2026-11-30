@@ -198,6 +198,100 @@ namespace {
     std::filesystem::remove_all(root);
   }
 
+  // Temp config/state/data roots wired through the NOCTALIA_*_HOME env vars.
+  struct TestRoot {
+    std::filesystem::path root;
+
+    explicit TestRoot(const std::string& name, std::string_view configToml = {})
+        : root(std::filesystem::temp_directory_path() / (name + std::to_string(::getpid()))) {
+      std::filesystem::remove_all(root);
+      std::filesystem::create_directories(root / "config" / "noctalia");
+      std::filesystem::create_directories(root / "state" / "noctalia");
+      std::filesystem::create_directories(root / "data");
+      ::setenv("NOCTALIA_CONFIG_HOME", (root / "config").c_str(), 1);
+      ::setenv("NOCTALIA_STATE_HOME", (root / "state").c_str(), 1);
+      ::setenv("NOCTALIA_DATA_HOME", (root / "data").c_str(), 1);
+      if (!configToml.empty()) {
+        std::ofstream out(root / "config" / "noctalia" / "config.toml", std::ios::trunc);
+        out << configToml;
+      }
+    }
+
+    ~TestRoot() {
+      ::unsetenv("NOCTALIA_CONFIG_HOME");
+      ::unsetenv("NOCTALIA_STATE_HOME");
+      ::unsetenv("NOCTALIA_DATA_HOME");
+      std::error_code ec;
+      std::filesystem::permissions(
+          root / "state" / "noctalia", std::filesystem::perms::owner_all, std::filesystem::perm_options::replace, ec
+      );
+      std::filesystem::remove_all(root, ec);
+    }
+  };
+
+  // The lock screen inherits each output's own desktop wallpaper until an override is set, and the
+  // override applies to every output and survives a reload.
+  void checkLockscreenWallpaperResolution() {
+    TestRoot env("noctalia-lockscreen-wallpaper-resolve-");
+    ConfigService config;
+    config.setWallpaperPath(std::nullopt, "/tmp/default.png");
+    config.setWallpaperPath("DP-1", "/tmp/dp1.png");
+
+    TEST_CHECK(config.getLockscreenWallpaperPath("DP-1") == "/tmp/dp1.png");
+    TEST_CHECK(config.getLockscreenWallpaperPath("DP-2") == "/tmp/default.png");
+    TEST_CHECK(config.getLockscreenWallpaperPath("") == "/tmp/default.png");
+
+    TEST_CHECK(config.setLockscreenWallpaperPath("/tmp/lock.png"));
+    TEST_CHECK(config.getLockscreenWallpaperPath("DP-1") == "/tmp/lock.png");
+    TEST_CHECK(config.getLockscreenWallpaperPath("DP-2") == "/tmp/lock.png");
+
+    config.forceReload();
+    TEST_CHECK(config.getLockscreenWallpaperPath("DP-1") == "/tmp/lock.png");
+  }
+
+  // Clearing removes the override and falls back to config.toml, else the desktop wallpaper.
+  // Clearing again succeeds as a no-op.
+  void checkLockscreenWallpaperClear() {
+    {
+      TestRoot env("noctalia-lockscreen-wallpaper-clear-");
+      ConfigService config;
+      config.setWallpaperPath(std::nullopt, "/tmp/default.png");
+      TEST_CHECK(config.setLockscreenWallpaperPath("/tmp/lock.png"));
+      TEST_CHECK(config.clearLockscreenWallpaperPath());
+      TEST_CHECK(config.getLockscreenWallpaperPath("") == "/tmp/default.png");
+      TEST_CHECK(config.clearLockscreenWallpaperPath());
+    }
+    {
+      TestRoot env("noctalia-lockscreen-wallpaper-config-", "[lockscreen]\nwallpaper = \"/tmp/from-config.png\"\n");
+      ConfigService config;
+      config.setWallpaperPath(std::nullopt, "/tmp/default.png");
+      TEST_CHECK(config.getLockscreenWallpaperPath("") == "/tmp/from-config.png");
+      TEST_CHECK(config.setLockscreenWallpaperPath("/tmp/lock.png"));
+      TEST_CHECK(config.getLockscreenWallpaperPath("") == "/tmp/lock.png");
+      TEST_CHECK(config.clearLockscreenWallpaperPath());
+      TEST_CHECK(config.getLockscreenWallpaperPath("") == "/tmp/from-config.png");
+    }
+  }
+
+  // A failed settings write is reported and leaves the effective wallpaper unchanged.
+  void checkLockscreenWallpaperSaveFailure() {
+    if (::geteuid() == 0) {
+      return;
+    }
+    TestRoot env("noctalia-lockscreen-wallpaper-readonly-");
+    ConfigService config;
+    config.setWallpaperPath(std::nullopt, "/tmp/default.png");
+    TEST_CHECK(config.setLockscreenWallpaperPath("/tmp/lock.png"));
+
+    std::filesystem::permissions(
+        env.root / "state" / "noctalia", std::filesystem::perms::owner_read | std::filesystem::perms::owner_exec,
+        std::filesystem::perm_options::replace
+    );
+    TEST_CHECK(!config.setLockscreenWallpaperPath("/tmp/other.png"));
+    TEST_CHECK(!config.clearLockscreenWallpaperPath());
+    TEST_CHECK(config.getLockscreenWallpaperPath("") == "/tmp/lock.png");
+  }
+
   // Saving favorites from the panel must keep ~ and $VAR paths as written, while matching on the expanded path.
   void checkFavoriteKeepsConfiguredPathOnSave() {
     const std::filesystem::path root =
@@ -252,6 +346,9 @@ int main(int argc, char** argv) {
   checkSidecarPathOutranksConfigFilePath();
   checkDirectoryExpandsEnvVars();
   checkFavoriteThemeModeOverride();
+  checkLockscreenWallpaperResolution();
+  checkLockscreenWallpaperClear();
+  checkLockscreenWallpaperSaveFailure();
   checkFavoriteKeepsConfiguredPathOnSave();
 
   return 0;
