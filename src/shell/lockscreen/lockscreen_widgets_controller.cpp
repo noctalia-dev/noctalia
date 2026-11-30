@@ -305,11 +305,11 @@ bool LockscreenWidgetsController::onPointerEvent(const PointerEvent& event) {
   return false;
 }
 
-void LockscreenWidgetsController::onKeyboardEvent(const KeyboardEvent& event) {
+bool LockscreenWidgetsController::onKeyboardEvent(const KeyboardEvent& event) {
   if (!isEditing() || m_editor == nullptr) {
-    return;
+    return false;
   }
-  m_editor->onKeyboardEvent(event);
+  return m_editor->onKeyboardEvent(event);
 }
 
 void LockscreenWidgetsController::loadSnapshotFromConfig() {

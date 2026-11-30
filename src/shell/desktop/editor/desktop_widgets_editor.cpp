@@ -2523,9 +2523,29 @@ bool DesktopWidgetsEditor::onPointerEvent(const PointerEvent& event) {
   return true;
 }
 
-void DesktopWidgetsEditor::onKeyboardEvent(const KeyboardEvent& event) {
-  if (!m_open) {
-    return;
+bool DesktopWidgetsEditor::onKeyboardEvent(const KeyboardEvent& event) {
+  if (!m_open || m_wayland == nullptr) {
+    return false;
+  }
+
+  wl_surface* keyboardSurface = m_wayland->lastKeyboardSurface();
+  if (keyboardSurface == nullptr) {
+    return false;
+  }
+
+  OverlaySurface* keySurface = findSurface(keyboardSurface);
+  if (keySurface == nullptr) {
+    for (auto& surface : m_surfaces) {
+      if (surface->selectPopup != nullptr
+          && surface->selectPopup->isSelectDropdownOpen()
+          && surface->selectPopup->wlSurface() == keyboardSurface) {
+        keySurface = surface.get();
+        break;
+      }
+    }
+  }
+  if (keySurface == nullptr) {
+    return false;
   }
 
   if (!event.preedit) {
@@ -2568,37 +2588,16 @@ void DesktopWidgetsEditor::onKeyboardEvent(const KeyboardEvent& event) {
     }
   }
 
-  for (auto& surface : m_surfaces) {
-    if (surface->selectPopup != nullptr && surface->selectPopup->isSelectDropdownOpen()) {
-      surface->selectPopup->onKeyboardEvent(event);
-      return;
-    }
+  if (keySurface->selectPopup != nullptr && keySurface->selectPopup->isSelectDropdownOpen()) {
+    keySurface->selectPopup->onKeyboardEvent(event);
+    return true;
   }
 
-  OverlaySurface* keySurface = m_wayland != nullptr ? findSurface(m_wayland->lastKeyboardSurface()) : nullptr;
-  if (keySurface == nullptr) {
-    const auto it = std::ranges::find_if(m_surfaces, [](const auto& surface) {
-      return surface->inputDispatcher.focusedArea() != nullptr;
-    });
-    if (it != m_surfaces.end()) {
-      keySurface = it->get();
-    }
-  }
-  if (keySurface == nullptr) {
-    const auto it = std::ranges::find_if(m_surfaces, [](const auto& surface) { return surface->pointerInside; });
-    if (it != m_surfaces.end()) {
-      keySurface = it->get();
-    }
-  }
-
-  InputArea* focused = nullptr;
-  if (keySurface != nullptr) {
-    keySurface->inputDispatcher.keyEvent(event.sym, event.utf32, event.modifiers, event.pressed, event.preedit);
-    focused = keySurface->inputDispatcher.focusedArea();
-  }
+  keySurface->inputDispatcher.keyEvent(event.sym, event.utf32, event.modifiers, event.pressed, event.preedit);
+  InputArea* focused = keySurface->inputDispatcher.focusedArea();
 
   if (!event.pressed || event.preedit) {
-    return;
+    return true;
   }
 
   if (focused != nullptr) {
@@ -2607,17 +2606,17 @@ void DesktopWidgetsEditor::onKeyboardEvent(const KeyboardEvent& event) {
         surface->inputDispatcher.setFocus(nullptr);
       }
     }
-    return;
+    return true;
   }
 
   if (KeybindMatcher::matches(KeybindAction::Cancel, event.sym, event.modifiers)) {
     requestExit();
-    return;
+    return true;
   }
 
   if (KeySymbol::isBackspaceOrDelete(event.sym)) {
     removeSelectedWidget();
-    return;
+    return true;
   }
 
   if ((event.modifiers & KeyMod::Ctrl) != 0) {
@@ -2626,14 +2625,14 @@ void DesktopWidgetsEditor::onKeyboardEvent(const KeyboardEvent& event) {
         || event.utf32 == static_cast<std::uint32_t>('c')
         || event.utf32 == static_cast<std::uint32_t>('C')) {
       copySelectedWidgets();
-      return;
+      return true;
     }
     if (event.sym == XKB_KEY_v
         || event.sym == XKB_KEY_V
         || event.utf32 == static_cast<std::uint32_t>('v')
         || event.utf32 == static_cast<std::uint32_t>('V')) {
       pasteWidgets();
-      return;
+      return true;
     }
   }
 
@@ -2643,7 +2642,10 @@ void DesktopWidgetsEditor::onKeyboardEvent(const KeyboardEvent& event) {
       || event.utf32 == static_cast<std::uint32_t>('G')) {
     m_snapshot.grid.visible = !m_snapshot.grid.visible;
     requestLayout();
+    return true;
   }
+
+  return true;
 }
 
 void DesktopWidgetsEditor::onOutputChange() {

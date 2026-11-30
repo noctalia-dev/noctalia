@@ -535,12 +535,10 @@ void Application::initInputDispatch() {
     if (m_screenshotService.onKeyboardEvent(event)) {
       return;
     }
-    if (m_lockscreenWidgetsController.isEditing()) {
-      m_lockscreenWidgetsController.onKeyboardEvent(event);
+    if (m_lockscreenWidgetsController.onKeyboardEvent(event)) {
       return;
     }
-    if (m_desktopWidgetsController.isEditing()) {
-      m_desktopWidgetsController.onKeyboardEvent(event);
+    if (m_desktopWidgetsController.onKeyboardEvent(event)) {
       return;
     }
     if (m_pluginLayerHost.onKeyboardEvent(event)) {
