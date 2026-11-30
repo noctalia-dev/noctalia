@@ -45,6 +45,7 @@ public:
 
   bool onPointerEvent(const PointerEvent& event);
   bool onKeyboardEvent(const KeyboardEvent& event);
+  void onKeyboardFocusLost(wl_surface* surface);
   std::optional<LayerPopupParentContext> popupParentContextForSurface(wl_surface* surface) const;
   std::optional<LayerPopupParentContext> fallbackPopupParentContext() const;
   void onOutputChange();
@@ -187,6 +188,7 @@ private:
   void clampInspectorPosition(OverlaySurface& surface, float inspectorWidth, float inspectorHeight);
   void buildInspector(OverlaySurface& surface, Node& root, const DesktopWidgetState& selectedState);
   void deferEditorMutation(std::function<void()> action);
+  void resetModifierState();
   void requestExit();
   void startDrag(
       DragMode mode, const std::string& widgetId, bool rebuildOnFinish,

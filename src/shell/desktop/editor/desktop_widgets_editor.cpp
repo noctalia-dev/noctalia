@@ -245,6 +245,18 @@ void DesktopWidgetsEditor::setExitRequestedCallback(std::function<void()> callba
   m_exitRequestedCallback = std::move(callback);
 }
 
+void DesktopWidgetsEditor::resetModifierState() {
+  m_shiftHeld = false;
+  m_leftShiftHeld = false;
+  m_rightShiftHeld = false;
+  m_ctrlHeld = false;
+  m_leftCtrlHeld = false;
+  m_rightCtrlHeld = false;
+  m_altHeld = false;
+  m_leftAltHeld = false;
+  m_rightAltHeld = false;
+}
+
 void DesktopWidgetsEditor::open(const DesktopWidgetsEditorSnapshot& snapshot) {
   m_snapshot = snapshot;
   if (m_profile.showLockscreenLoginPreview && m_wayland != nullptr) {
@@ -255,15 +267,7 @@ void DesktopWidgetsEditor::open(const DesktopWidgetsEditorSnapshot& snapshot) {
   m_widgetClipboard.clear();
   m_pasteCount = 0;
   m_drag = {};
-  m_shiftHeld = false;
-  m_leftShiftHeld = false;
-  m_rightShiftHeld = false;
-  m_ctrlHeld = false;
-  m_leftCtrlHeld = false;
-  m_rightCtrlHeld = false;
-  m_altHeld = false;
-  m_leftAltHeld = false;
-  m_rightAltHeld = false;
+  resetModifierState();
   m_inspectorOpen = false;
   syncSurfaces();
   requestLayout();
@@ -281,15 +285,7 @@ DesktopWidgetsEditorSnapshot DesktopWidgetsEditor::close() {
   clearSelection();
   m_widgetClipboard.clear();
   m_pasteCount = 0;
-  m_shiftHeld = false;
-  m_leftShiftHeld = false;
-  m_rightShiftHeld = false;
-  m_ctrlHeld = false;
-  m_leftCtrlHeld = false;
-  m_rightCtrlHeld = false;
-  m_altHeld = false;
-  m_leftAltHeld = false;
-  m_rightAltHeld = false;
+  resetModifierState();
   m_open = false;
   return m_snapshot;
 }
@@ -2646,6 +2642,26 @@ bool DesktopWidgetsEditor::onKeyboardEvent(const KeyboardEvent& event) {
   }
 
   return true;
+}
+
+void DesktopWidgetsEditor::onKeyboardFocusLost(wl_surface* surface) {
+  if (!m_open || surface == nullptr) {
+    return;
+  }
+
+  if (findSurface(surface) != nullptr) {
+    resetModifierState();
+    return;
+  }
+
+  const bool popupSurface = std::ranges::any_of(m_surfaces, [surface](const auto& overlay) {
+    return overlay->selectPopup != nullptr
+        && overlay->selectPopup->isSelectDropdownOpen()
+        && overlay->selectPopup->wlSurface() == surface;
+  });
+  if (popupSurface) {
+    resetModifierState();
+  }
 }
 
 void DesktopWidgetsEditor::onOutputChange() {
