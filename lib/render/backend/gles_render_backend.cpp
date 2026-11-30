@@ -569,15 +569,15 @@ void GlesRenderBackend::drawRect(
     const Mat3& transform
 ) {
   m_rectProgram.ensureInitialized();
-  m_rectProgram.draw(surfaceWidth, surfaceHeight, width, height, style, transform);
+  m_rectProgram.draw(surfaceWidth, surfaceHeight, m_viewportWidth, m_viewportHeight, width, height, style, transform);
 }
 
 void GlesRenderBackend::drawImage(const RenderImageDraw& draw) {
   m_imageProgram.ensureInitialized();
   m_imageProgram.draw(
-      draw.texture, draw.surfaceWidth, draw.surfaceHeight, draw.width, draw.height, draw.tint, draw.monochromeTint,
-      draw.alphaMaskTint, draw.opacity, draw.radius, draw.borderColor, draw.borderWidth, static_cast<int>(draw.fitMode),
-      draw.textureWidth, draw.textureHeight, draw.transform, draw.scrim, draw.saturation
+      draw.texture, draw.surfaceWidth, draw.surfaceHeight, m_viewportWidth, m_viewportHeight, draw.width, draw.height,
+      draw.tint, draw.monochromeTint, draw.alphaMaskTint, draw.opacity, draw.radius, draw.borderColor, draw.borderWidth,
+      static_cast<int>(draw.fitMode), draw.textureWidth, draw.textureHeight, draw.transform, draw.scrim, draw.saturation
   );
 }
 
@@ -605,7 +605,9 @@ void GlesRenderBackend::drawSpinner(
     float surfaceWidth, float surfaceHeight, float width, float height, const SpinnerStyle& style, const Mat3& transform
 ) {
   m_spinnerProgram.ensureInitialized();
-  m_spinnerProgram.draw(surfaceWidth, surfaceHeight, width, height, style, transform);
+  m_spinnerProgram.draw(
+      surfaceWidth, surfaceHeight, m_viewportWidth, m_viewportHeight, width, height, style, transform
+  );
 }
 
 void GlesRenderBackend::drawFullscreenTexture(TextureId texture, bool flipY) {
