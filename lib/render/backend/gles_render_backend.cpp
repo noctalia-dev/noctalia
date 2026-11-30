@@ -395,7 +395,7 @@ bool GlesRenderBackend::endFrame(RenderTarget& target) {
       || drawableHeight <= 0) {
     // Without the buffer's size the crop cannot be matched to it, and the previous crop may exceed a smaller buffer.
     kLog.warn("eglQuerySurface failed ({}); skipping frame", eglErrorDetail(eglGetError()));
-    return;
+    return false;
   }
   target.beforePresent(static_cast<std::uint32_t>(drawableWidth), static_cast<std::uint32_t>(drawableHeight));
   const auto swapStart = std::chrono::steady_clock::now();
