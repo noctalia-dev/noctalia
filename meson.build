@@ -304,15 +304,15 @@ if pam_service == '' or pam_service.contains('/') or pam_service.contains('"') o
   error('pam_service must be a plain PAM service name, got "@0@"'.format(pam_service))
 endif
 
-# Install paths and the version go into a generated header that only the files
-# using them include: as compile definitions they were part of every command,
-# so a new prefix (each distribution build has one) rebuilt everything.
-_noctalia_build_config = configuration_data()
-_noctalia_build_config.set_quoted('NOCTALIA_INSTALL_PREFIX', get_option('prefix'))
-_noctalia_build_config.set_quoted('NOCTALIA_INSTALL_DATADIR', get_option('datadir'))
-_noctalia_build_config.set_quoted('NOCTALIA_PAM_HELPER', get_option('prefix') / get_option('libexecdir') / 'noctalia' / 'noctalia-pam-helper')
-_noctalia_build_config.set_quoted('NOCTALIA_VERSION', meson.project_version())
-configure_file(output: 'noctalia_build_config.h', configuration: _noctalia_build_config)
+configure_file(
+  output: 'noctalia_build_config.h',
+  configuration: {
+    'NOCTALIA_INSTALL_PREFIX': '"' + get_option('prefix') + '"',
+    'NOCTALIA_INSTALL_DATADIR': '"' + get_option('datadir') + '"',
+    'NOCTALIA_PAM_HELPER': '"' + (get_option('prefix') / get_option('libexecdir') / 'noctalia' / 'noctalia-pam-helper') + '"',
+    'NOCTALIA_VERSION': '"' + meson.project_version() + '"',
+  },
+)
 
 _noctalia_compile_definitions = jemalloc_cpp_args
 

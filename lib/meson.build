@@ -68,12 +68,13 @@ _noctalia_ui_cpp_args = [
   '-fno-strict-aliasing', '-fno-strict-overflow',
 ]
 
-# Install paths go into a generated header that only resource_paths.cpp
-# includes: as compile definitions a new prefix rebuilt the whole library.
-_noctalia_ui_build_config = configuration_data()
-_noctalia_ui_build_config.set_quoted('NOCTALIA_UI_INSTALL_PREFIX', get_option('prefix'))
-_noctalia_ui_build_config.set_quoted('NOCTALIA_UI_INSTALL_DATADIR', get_option('datadir'))
-configure_file(output: 'noctalia_ui_build_config.h', configuration: _noctalia_ui_build_config)
+configure_file(
+  output: 'noctalia_ui_build_config.h',
+  configuration: {
+    'NOCTALIA_UI_INSTALL_PREFIX': '"' + get_option('prefix') + '"',
+    'NOCTALIA_UI_INSTALL_DATADIR': '"' + get_option('datadir') + '"',
+  },
+)
 
 # ── Wayland protocols bound by the library ────────────────────────────────────
 _noctalia_ui_wayland_scanner = find_program('wayland-scanner')
