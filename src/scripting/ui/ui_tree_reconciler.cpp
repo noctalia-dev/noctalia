@@ -84,6 +84,27 @@ namespace ui {
       return it != node.props.end() ? std::get_if<std::vector<UiOption>>(&it->second) : nullptr;
     }
 
+    // An inline sub-control node (a button's object form of `glyph`).
+    const UiTreeNode* nodeProp(const UiTreeNode& node, const char* key) {
+      const auto it = node.props.find(key);
+      return it != node.props.end() ? std::get_if<UiTreeNode>(&it->second) : nullptr;
+    }
+
+    constexpr float kDegreesToRadians = std::numbers::pi_v<float> / 180.0F;
+
+    // The glyph slot's `rotation` prop, validated the same way as the generic
+    // compositing pass: non-finite values (NaN/inf from a plugin) are warned
+    // about and dropped instead of reaching the child's transform.
+    std::optional<float> validatedRotationProp(const UiTreeNode& node) {
+      if (const double* rotation = numProp(node, "rotation")) {
+        if (std::isfinite(*rotation)) {
+          return static_cast<float>(*rotation) * kDegreesToRadians;
+        }
+        kLog.warn("ui tree: '{}' node prop 'rotation' expects a number of degrees; ignored", node.type);
+      }
+      return std::nullopt;
+    }
+
     constexpr std::size_t kDragPayloadMaxBytes = 16 * 1024;
     constexpr std::size_t kDragIdentifierMaxBytes = 256;
     constexpr std::size_t kDropAcceptsMaxEntries = 16;
@@ -1445,6 +1466,48 @@ namespace ui {
     return std::ranges::any_of(slot.children, [&](const Slot& child) { return subtreeOwnsPointer(child); });
   }
 
+  void UiTreeReconciler::applyButtonGlyphNode(
+      Button& button, const UiTreeNode& glyphNode, float defaultGlyphSize, Renderer& renderer
+  ) {
+    if (glyphNode.type == "glyph") {
+      button.clearGlyphImage();
+      if (const std::string* name = strProp(glyphNode, "name")) {
+        button.setGlyph(*name);
+      } else {
+        kLog.warn("ui tree: glyph node without a name, node skipped");
+      }
+      const double* size = numProp(glyphNode, "size");
+      button.setGlyphSize(size != nullptr ? static_cast<float>(*size) * m_scale : defaultGlyphSize);
+      if (const auto rotation = validatedRotationProp(glyphNode)) {
+        button.glyph()->setRotation(*rotation);
+      }
+    } else if (glyphNode.type == "image") {
+      // An image replaces the font glyph in the slot, and vice versa, so the
+      // slot never shows both at once.
+      button.clearGlyph();
+      if (const std::string* path = strProp(glyphNode, "path")) {
+        const std::string resolved = m_resolver ? m_resolver(*path) : *path;
+        const double* width = numProp(glyphNode, "width");
+        const double* height = numProp(glyphNode, "height");
+        button.setGlyphImageSource(
+            renderer, resolved, width != nullptr ? static_cast<float>(*width) * m_scale : defaultGlyphSize,
+            height != nullptr ? static_cast<float>(*height) * m_scale : defaultGlyphSize
+        );
+        if (const auto rotation = validatedRotationProp(glyphNode)) {
+          button.glyphImage()->setRotation(*rotation);
+        }
+      } else {
+        kLog.warn("ui tree: image glyph node without a path, node skipped");
+      }
+    } else {
+      kLog.warn("ui tree: glyph node of type '{}' is not a glyph or image, skipped", glyphNode.type);
+      // An invalid occupant clears the slot, so the previous glyph or image
+      // does not survive the re-render.
+      button.clearGlyph();
+      button.clearGlyphImage();
+    }
+  }
+
   void UiTreeReconciler::applyLabelProps(Label& label, const UiTreeNode& desired) {
     if (const std::string* fontFamily = strProp(desired, "fontFamily")) {
       label.setFontFamily(*fontFamily);
@@ -1535,6 +1598,18 @@ namespace ui {
     if (const double* grow = numProp(desired, "flexGrow")) {
       node->setFlexGrow(static_cast<float>(*grow));
     }
+    if (const double* rotation = numProp(desired, "rotation")) {
+      if (std::isfinite(*rotation)) {
+        node->setRotation(static_cast<float>(*rotation) * kDegreesToRadians);
+      } else {
+        kLog.warn(
+            "ui tree: '{}' key '{}': prop 'rotation' expects a number of degrees; ignored", desired.type,
+            desired.key.empty() ? "<unkeyed>" : desired.key
+        );
+      }
+    } else {
+      warnMistypedOptionalProp(desired, "rotation", "a number of degrees");
+    }
     const double* translateX = numProp(desired, "translateX");
     const double* translateY = numProp(desired, "translateY");
     if (translateX == nullptr) {
@@ -1568,19 +1643,6 @@ namespace ui {
     applyPositiveScale("scale", [node](float value) { node->setScale(value); });
     applyPositiveScale("scaleX", [node](float value) { node->setScale(value, node->scaleY()); });
     applyPositiveScale("scaleY", [node](float value) { node->setScale(node->scaleX(), value); });
-    if (const double* rotation = numProp(desired, "rotation")) {
-      if (std::isfinite(*rotation)) {
-        constexpr float kDegreesToRadians = std::numbers::pi_v<float> / 180.0F;
-        node->setRotation(static_cast<float>(*rotation) * kDegreesToRadians);
-      } else {
-        kLog.warn(
-            "ui tree: '{}' key '{}': prop 'rotation' expects a number of degrees; ignored", desired.type,
-            desired.key.empty() ? "<unkeyed>" : desired.key
-        );
-      }
-    } else {
-      warnMistypedOptionalProp(desired, "rotation", "a number of degrees");
-    }
     // Only Flex-backed containers own a scriptable clip-children flag; controls
     // such as Label, Image, and Scroll manage clipping themselves.
     if (known.contains("clip")) {
@@ -2068,12 +2130,22 @@ namespace ui {
       auto* button = static_cast<Button*>(node);
       const std::string* text = strProp(desired, "text");
       const std::string* glyph = strProp(desired, "glyph");
+      // `glyph` also accepts a ui.glyph or ui.image node, so one icon can carry a
+      // rotation or a custom image beside the name.
+      const UiTreeNode* glyphNode = nodeProp(desired, "glyph");
+      const bool hasGlyph = glyph != nullptr || glyphNode != nullptr;
+      const double* glyphSizeProp = numProp(desired, "glyphSize");
+      const float resolvedGlyphSize = glyphSizeProp != nullptr ? scaled(*glyphSizeProp) : Style::fontSizeBody * m_scale;
       if (glyph != nullptr) {
         button->setGlyph(*glyph);
+        button->clearGlyphImage();
+        button->setGlyphSize(resolvedGlyphSize);
+      } else if (glyphNode != nullptr) {
+        applyButtonGlyphNode(*button, *glyphNode, resolvedGlyphSize, renderer);
       }
       if (text != nullptr) {
         button->setText(*text);
-      } else if (glyph != nullptr) {
+      } else if (hasGlyph) {
         button->setText("");
       }
       if (const double* fontSize = numProp(desired, "fontSize")) {
@@ -2082,11 +2154,6 @@ namespace ui {
         // Guarded on non-empty text: setFontSize creates the label, which
         // would flip a glyph-only button to the taller text chrome tier.
         button->setFontSize(Style::fontSizeBody * m_scale * m_fontScale);
-      }
-      if (const double* glyphSize = numProp(desired, "glyphSize")) {
-        button->setGlyphSize(scaled(*glyphSize));
-      } else if (glyph != nullptr) {
-        button->setGlyphSize(Style::fontSizeBody * m_scale);
       }
       if (auto variant = parseButtonVariant(desired)) {
         button->setVariant(*variant);
@@ -2347,8 +2414,36 @@ namespace ui {
         segmented->setOnChange(nullptr); // drop the stale handler if onChange is absent
         segmented->clearOptions();
         for (std::size_t i = 0; i < options->size(); ++i) {
-          segmented->addOption((*options)[i].label, (*options)[i].glyph);
-          segmented->setOptionTooltip(i, (*options)[i].tooltip);
+          const UiOption& option = (*options)[i];
+          if (!option.glyphKind.empty()) {
+            // Object-form glyph: the segment button takes the same glyph slot
+            // as a ui.button, configured after the segment is built. The flat
+            // option fields are folded back into the node form the slot helper
+            // speaks.
+            UiTreeNode glyphNode;
+            glyphNode.type = option.glyphKind;
+            if (option.glyphKind == "glyph") {
+              glyphNode.props.emplace("name", option.glyph);
+            } else {
+              glyphNode.props.emplace("path", option.glyphImagePath);
+              if (option.glyphImageWidth != 0.0) {
+                glyphNode.props.emplace("width", option.glyphImageWidth);
+              }
+              if (option.glyphImageHeight != 0.0) {
+                glyphNode.props.emplace("height", option.glyphImageHeight);
+              }
+            }
+            if (option.glyphRotation != 0.0) {
+              glyphNode.props.emplace("rotation", option.glyphRotation);
+            }
+            segmented->addOption(option.label);
+            if (Button* segment = segmented->segmentButton(i)) {
+              applyButtonGlyphNode(*segment, glyphNode, segmented->glyphSize(), renderer);
+            }
+          } else {
+            segmented->addOption(option.label, option.glyph);
+          }
+          segmented->setOptionTooltip(i, option.tooltip);
         }
       }
       // Like a select's selectedIndex: applied only when it changed, and

@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+class Button;
 class Flex;
 class InputArea;
 class ColorPicker;
@@ -125,6 +126,10 @@ namespace ui {
     void applyProps(Slot& slot, const UiTreeNode& desired, Renderer& renderer);
     // Text props shared by ui.label and ui.fillLabel (everything but maxLines).
     void applyLabelProps(Label& label, const UiTreeNode& desired);
+    // The object form of a button's (or segmented option's) `glyph`: a ui.glyph
+    // node (name, size, rotation) or a ui.image node (path, width, height,
+    // rotation) takes the glyph slot, replacing the previous occupant.
+    void applyButtonGlyphNode(Button& button, const UiTreeNode& glyphNode, float defaultGlyphSize, Renderer& renderer);
     // onClick/onHover wiring shared by the InputArea-wrapped controls
     // (row/column/box/image).
     void syncWrapperCallbacks(Slot& slot, const UiTreeNode& desired, Node* node);
