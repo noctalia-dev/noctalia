@@ -422,6 +422,7 @@
       "password-prompt": "Enter password",
       "password-prompt-for": "Enter password for {ssid}",
       "phase2-auth": "Inner authentication",
+      "priority": "Priority",
       "saved": "Saved",
       "unavailable-detail": "Install and enable NetworkManager, wpa_supplicant, or iwd to manage networks from here.",
       "unavailable-title": "Network service unavailable",
