@@ -1037,7 +1037,8 @@ void PowerTab::syncBatteryHealth() {
     }
   }
 
-  // Per-battery breakdown; only rendered when more than one battery reports health.
+  // Per-battery breakdown for machines with several batteries; rows are rendered per present battery
+  // regardless of whether it reports a usable capacity pair (those show "--").
   if (m_healthList == nullptr) {
     return;
   }
@@ -1096,8 +1097,10 @@ void PowerTab::syncBatteryHealth() {
     }
     if (m_healthRows[i].pctLabel != nullptr) {
       m_healthRows[i].pctLabel->setText(batteryHealth.has_value() ? std::format("{:.0F}%", *batteryHealth) : "--");
+      // A missing capacity pair is absent data, not a failing battery — painting it with the health/error
+      // red reads as wear. Keep the placeholder in the row's own neutral colour instead.
       m_healthRows[i].pctLabel->setColor(
-          colorSpecFromRole(batteryHealth.has_value() ? healthRole(*batteryHealth) : ColorRole::Error)
+          colorSpecFromRole(batteryHealth.has_value() ? healthRole(*batteryHealth) : ColorRole::OnSurfaceVariant)
       );
     }
   }
