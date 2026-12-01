@@ -10,6 +10,7 @@
 #include "render/scene/input_area.h"
 #include "shell/panel/panel_manager.h"
 #include "ui/builders.h"
+#include "ui/controls/collapsible.h"
 #include "ui/palette.h"
 #include "ui/style.h"
 
@@ -23,6 +24,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -238,25 +240,20 @@ namespace {
 
 } // namespace
 
-class AccessPointRow : public Flex {
+class AccessPointRow : public Collapsible {
 public:
   AccessPointRow(
       float scale, AccessPointInfo ap, bool saved, std::optional<std::int32_t> priority,
-      std::function<void(const AccessPointInfo&)> onActivate, std::function<void(const AccessPointInfo&)> onForget,
+      std::function<void(const AccessPointInfo&)> onActivate, std::function<void()> onDisconnect,
+      std::function<void(const AccessPointInfo&)> onForget,
       std::function<void(const AccessPointInfo&, std::int32_t)> onPriority
   )
-      : m_ap(std::move(ap)), m_onActivate(std::move(onActivate)), m_onForget(std::move(onForget)),
-        m_onPriority(std::move(onPriority)) {
-    setDirection(FlexDirection::Horizontal);
-    setAlign(FlexAlign::Center);
-    setGap(Style::spaceSm * scale);
-    setPadding(Style::spaceSm * scale, Style::spaceMd * scale);
-    setMinHeight(kRowMinHeight * scale);
-    setStyleRadius(Style::radiusMd, scale);
-    setFill(colorSpecFromRole(ColorRole::Surface));
-    clearBorder();
+      : m_ap(std::move(ap)), m_onActivate(std::move(onActivate)), m_onDisconnect(std::move(onDisconnect)),
+        m_onForget(std::move(onForget)), m_onPriority(std::move(onPriority)) {
+    applyExpandableRowStyle(*this, scale);
 
-    addChild(
+    auto header = makeExpandableRowHeader(scale);
+    header->addChild(
         ui::glyph({
             .out = &m_signalGlyph,
             .glyph = network_display::wifiGlyphForSignal(m_ap.strength),
@@ -264,10 +261,8 @@ public:
             .color = colorSpecFromRole(ColorRole::OnSurface),
         })
     );
-
-    addChild(
+    header->addChild(
         ui::label({
-            .out = &m_title,
             .text = m_ap.ssid,
             .fontSize = Style::fontSizeBody * scale,
             .fontWeight = m_ap.active ? FontWeight::Bold : FontWeight::Normal,
@@ -275,9 +270,8 @@ public:
             .flexGrow = 1.0F,
         })
     );
-
     if (m_ap.secured) {
-      addChild(
+      header->addChild(
           ui::glyph({
               .glyph = "lock",
               .glyphSize = Style::baseGlyphSize * scale,
@@ -285,8 +279,7 @@ public:
           })
       );
     }
-
-    addChild(
+    header->addChild(
         ui::label({
             .out = &m_signalValue,
             .text = percentText(m_ap.strength),
@@ -295,17 +288,33 @@ public:
         })
     );
 
+    if (m_ap.active) {
+      header->addChild(makeRowActionButton("plug-off", ButtonVariant::Destructive, scale, [this] {
+        if (m_onDisconnect) {
+          m_onDisconnect();
+        }
+      }));
+    } else {
+      header->addChild(makeRowActionButton("plug", ButtonVariant::Default, scale, [this] {
+        if (m_onActivate) {
+          m_onActivate(m_ap);
+        }
+      }));
+    }
+    if (saved) {
+      header->addChild(makeRowActionButton("trash", ButtonVariant::Ghost, scale, [this] {
+        if (m_onForget) {
+          m_onForget(m_ap);
+        }
+      }));
+    }
+    setHeader(std::move(header));
+
     if (priority.has_value()) {
-      addChild(
-          ui::label({
-              .out = &m_priorityLabel,
-              .text = i18n::tr("control-center.network.priority"),
-              .fontSize = Style::fontSizeCaption * scale,
-              .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-          })
-      );
+      auto body = makeExpandableRowBody(scale);
       // NM's autoconnect-priority range; committed (not changed) so a held button writes once.
-      addChild(
+      body->addChild(makeExpandableRowDetail(
+          i18n::tr("control-center.network.priority"),
           ui::stepper({
               .minValue = -999,
               .maxValue = 999,
@@ -313,80 +322,22 @@ public:
               .value = priority,
               // Compact: sized to the small control height so it doesn't dominate the row.
               .scale = scale * (Style::controlHeightSm / Style::controlHeight),
-              .onValueCommitted = [this](int value) {
-                if (m_onPriority) {
-                  m_onPriority(m_ap, value);
-                }
-              },
-          })
-      );
+              .onValueCommitted =
+                  [this](int value) {
+                    if (m_onPriority) {
+                      m_onPriority(m_ap, value);
+                    }
+                  },
+          }),
+          scale
+      ));
+      setBody(std::move(body));
     }
-
-    const float actionOpacity = (m_ap.active || saved) ? 1.0F : 0.0F;
-    auto action = ui::button({
-        .out = &m_actionButton,
-        .glyphSize = Style::baseGlyphSize * scale,
-        .variant = ButtonVariant::Ghost,
-        .padding = Style::spaceXs * scale,
-        .styleRadius = Style::radiusSm,
-        .styleRadiusScale = scale,
-        .opacity = actionOpacity,
-    });
-    if (m_ap.active) {
-      action->setGlyph("check");
-    } else if (saved) {
-      action->setGlyph("trash");
-      action->setOnClick([this] {
-        if (m_onForget) {
-          m_onForget(m_ap);
-        }
-      });
-    }
-    addChild(std::move(action));
-
-    auto area = ui::inputArea({});
-    area->setPropagateEvents(true);
-    area->setOnEnter([this](const InputArea::PointerData& /*data*/) { applyState(); });
-    area->setOnLeave([this] { applyState(); });
-    area->setOnPress([this](const InputArea::PointerData& /*data*/) { applyState(); });
-    area->setOnClick([this](const InputArea::PointerData& /*data*/) {
-      if (m_onActivate) {
-        m_onActivate(m_ap);
-      }
-    });
-    m_inputArea = static_cast<InputArea*>(addChild(std::move(area)));
-
-    applyState();
-    m_paletteConn = paletteChanged().connect([this] { applyState(); });
   }
-
-  void doLayout(Renderer& renderer) override {
-    if (m_inputArea == nullptr) {
-      return;
-    }
-    m_inputArea->setVisible(false);
-    Flex::doLayout(renderer);
-    m_inputArea->setVisible(true);
-    m_inputArea->setPosition(0.0F, 0.0F);
-    m_inputArea->setSize(width(), height());
-    // The click area stops before the first trailing control so it does not swallow its input.
-    const Node* trailing = m_priorityLabel != nullptr ? static_cast<const Node*>(m_priorityLabel) : m_actionButton;
-    if (trailing != nullptr) {
-      const float areaWidth = std::max(0.0F, trailing->x() - gap());
-      m_inputArea->setSize(areaWidth, height());
-    }
-    applyState();
-  }
-
-  LayoutSize doMeasure(Renderer& renderer, const LayoutConstraints& constraints) override {
-    return measureByLayout(renderer, constraints);
-  }
-
-  void doArrange(Renderer& renderer, const LayoutRect& rect) override { arrangeByLayout(renderer, rect); }
 
   const std::string& ssid() const noexcept { return m_ap.ssid; }
 
-  // Refresh the values that move while a scan runs — the signal glyph and percent.
+  // Refresh the values that move while a scan runs: the signal glyph and percent.
   // Everything else about the row is structural and belongs to the list key.
   // Returns true when a value actually changed, i.e. the row needs relayout.
   bool syncLiveMetrics(const AccessPointInfo& ap) {
@@ -402,39 +353,13 @@ public:
   }
 
 private:
-  void applyState() {
-    const bool hov = m_inputArea != nullptr && m_inputArea->hovered();
-    const bool pressed = m_inputArea != nullptr && m_inputArea->pressed();
-    if (pressed) {
-      setFill(colorSpecFromRole(ColorRole::Primary));
-      setBorder(colorSpecFromRole(ColorRole::Primary), Style::borderWidth);
-      if (m_title != nullptr) {
-        m_title->setColor(colorSpecFromRole(ColorRole::OnPrimary));
-      }
-    } else {
-      setFill(colorSpecFromRole(ColorRole::Surface));
-      if (hov) {
-        setBorder(colorSpecFromRole(ColorRole::Hover), Style::borderWidth);
-      } else {
-        clearBorder();
-      }
-      if (m_title != nullptr) {
-        m_title->setColor(colorSpecFromRole(ColorRole::OnSurface));
-      }
-    }
-  }
-
   AccessPointInfo m_ap;
   std::function<void(const AccessPointInfo&)> m_onActivate;
+  std::function<void()> m_onDisconnect;
   std::function<void(const AccessPointInfo&)> m_onForget;
   std::function<void(const AccessPointInfo&, std::int32_t)> m_onPriority;
-  Label* m_title = nullptr;
-  Label* m_priorityLabel = nullptr;
-  Button* m_actionButton = nullptr;
-  InputArea* m_inputArea = nullptr;
   Glyph* m_signalGlyph = nullptr;
   Label* m_signalValue = nullptr;
-  Signal<>::ScopedConnection m_paletteConn;
 };
 
 namespace {
@@ -1466,6 +1391,14 @@ void NetworkTab::rebuildApList(Renderer& renderer) {
   m_lastStructureKey = nextStructure;
   const float scale = contentScale();
 
+  // Rebuilds (e.g. a priority change) must not fold the row the user is editing.
+  std::unordered_set<std::string> expandedSsids;
+  for (const auto& [ssid, row] : m_apRows) {
+    if (row->expanded()) {
+      expandedSsids.insert(ssid);
+    }
+  }
+
   auto buildApRows = [&] {
     auto container = ui::column({
         .align = FlexAlign::Stretch,
@@ -1527,6 +1460,14 @@ void NetworkTab::rebuildApList(Renderer& renderer) {
                 }
                 m_network->activateAccessPoint(clicked);
               },
+              [this] {
+                if (m_network == nullptr || m_actionPending) {
+                  return;
+                }
+                m_network->disconnect();
+                beginPendingAction(true);
+                PanelManager::instance().refresh();
+              },
               [this](const AccessPointInfo& clicked) {
                 if (m_network != nullptr) {
                   m_network->forgetSsid(clicked.ssid);
@@ -1541,6 +1482,7 @@ void NetworkTab::rebuildApList(Renderer& renderer) {
           );
           auto* rowPtr = row.get();
           parent.addChild(std::move(row));
+          rowPtr->setExpandedImmediate(expandedSsids.contains(ap.ssid));
           m_apRows.emplace(rowPtr->ssid(), rowPtr);
         }
       };
