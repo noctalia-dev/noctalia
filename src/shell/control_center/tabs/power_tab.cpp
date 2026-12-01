@@ -304,7 +304,9 @@ void PowerTab::buildStatusCard(Flex& root, float scale) {
   );
   card->addChild(std::move(rateRow));
 
-  card->addChild(ui::column({.out = &m_batteryList, .align = FlexAlign::Stretch, .gap = Style::spaceXs * scale}));
+  card->addChild(
+      ui::column({.out = &m_batteryList, .align = FlexAlign::Stretch, .gap = Style::spaceXs * scale, .visible = false})
+  );
 
   root.addChild(std::move(card));
 }
@@ -423,7 +425,9 @@ void PowerTab::buildHealthCard(Flex& root, float scale) {
       })
   );
 
-  card->addChild(ui::column({.out = &m_healthList, .align = FlexAlign::Stretch, .gap = Style::spaceSm * scale}));
+  card->addChild(
+      ui::column({.out = &m_healthList, .align = FlexAlign::Stretch, .gap = Style::spaceSm * scale, .visible = false})
+  );
 
   root.addChild(std::move(card));
 }
@@ -789,8 +793,12 @@ void PowerTab::rebuildBatteries() {
     }
     m_batteryRows.clear();
     m_lastBatteryKey.clear();
+    // An empty list is still a card child and would reserve a gap above nothing; hiding it keeps the
+    // single-battery card byte-identical to the layout it had before this change.
+    m_batteryList->setVisible(false);
     return;
   }
+  m_batteryList->setVisible(true);
 
   std::string key;
   for (const auto& battery : batteries) {
@@ -1033,6 +1041,8 @@ void PowerTab::syncBatteryHealth() {
   if (m_healthList == nullptr) {
     return;
   }
+  // Same reasoning as the status list: an empty but visible container would reserve a gap in the card.
+  m_healthList->setVisible(multi);
 
   std::string key = std::to_string(batteries.size()) + ':';
   for (const auto& battery : batteries) {
