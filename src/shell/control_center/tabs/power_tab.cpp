@@ -141,6 +141,26 @@ bool PowerTab::shouldShowChargeLimit(const UPowerChargeLimitState& state) noexce
   return hasNumericThreshold || firmwareManaged || chargeLimitControlState(state).visible;
 }
 
+// Interprets the charge-limit state in one place so the charging card and the per-battery info line
+// cannot drift apart: a configured UPower value is only a preset, a disabled preset charges to full,
+// and a limit enforced without the UPower toggle (firmware, TLP) is described by what the kernel
+// applies. Both consumers must reach the same reading — divergence here is what made the configured
+// preset show up as live behaviour above a card claiming full charge.
+PowerTab::ChargeLimitDisplay PowerTab::chargeLimitDisplay(const UPowerChargeLimitState& state) {
+  ChargeLimitDisplay display;
+  display.mode = classifyChargeLimit(state);
+  display.control = chargeLimitControlState(state);
+  display.configured = thresholdBehavior(state.configuredStart, state.configuredEnd);
+  display.effective = thresholdBehavior(state.effectiveStart, state.effectiveEnd);
+  display.restrictive = state.hasRestrictiveThreshold();
+  display.permitsFullCharge = (state.enabledAvailable && !state.enabled && !state.hasRestrictiveThreshold())
+      || (state.effectiveEnd == 100U && (!state.effectiveStart.has_value() || state.effectiveStart == 0U));
+  display.toggleShown = display.control.visible && display.mode != ChargeLimitMode::ExternallyManaged;
+  display.toggleOff = display.toggleShown && !display.control.checked;
+  display.presetActive = display.toggleShown && display.control.checked;
+  return display;
+}
+
 PowerTab::PowerTab(UPowerService* upower, PowerProfilesService* powerProfiles)
     : m_upower(upower), m_powerProfiles(powerProfiles) {}
 
@@ -599,22 +619,25 @@ void PowerTab::rebuildChargeLimits() {
   for (std::size_t i = 0; i < batteries.size() && i < m_chargeLimitRows.size(); ++i) {
     const auto& state = batteries[i].chargeLimit;
     auto& row = m_chargeLimitRows[i];
-    const ChargeLimitMode mode = classifyChargeLimit(state);
-    const bool permitsFullCharge = (state.enabledAvailable && !state.enabled && !state.hasRestrictiveThreshold())
-        || (state.effectiveEnd == 100U && (!state.effectiveStart.has_value() || state.effectiveStart == 0U));
+    const ChargeLimitDisplay limit = chargeLimitDisplay(state);
+    const ChargeLimitMode mode = limit.mode;
+    const ChargeLimitControlState& control = limit.control;
+    const std::string& effective = limit.effective;
+    const std::string& configured = limit.configured;
     if (row.nameLabel != nullptr) {
       row.nameLabel->setText(deviceDisplayName(batteries[i]));
     }
-    const ChargeLimitControlState control = chargeLimitControlState(state);
-    const std::string effective = thresholdBehavior(state.effectiveStart, state.effectiveEnd);
-    const std::string configured = thresholdBehavior(state.configuredStart, state.configuredEnd);
-    const bool presentConfiguredAsPrimary =
-        control.visible && mode != ChargeLimitMode::ExternallyManaged && control.checked && !configured.empty();
-    std::string behavior = control.visible && mode != ChargeLimitMode::ExternallyManaged && !control.checked
-        ? i18n::tr("control-center.power.charging.full-charge")
-        : (presentConfiguredAsPrimary
-               ? configured
-               : (permitsFullCharge ? i18n::tr("control-center.power.charging.full-charge") : effective));
+    const bool presentConfiguredAsPrimary = limit.presetActive && !configured.empty();
+    std::string behavior;
+    if (limit.toggleOff) {
+      behavior = i18n::tr("control-center.power.charging.full-charge");
+    } else if (presentConfiguredAsPrimary) {
+      behavior = configured;
+    } else if (limit.permitsFullCharge) {
+      behavior = i18n::tr("control-center.power.charging.full-charge");
+    } else {
+      behavior = effective;
+    }
     if (behavior.empty()) {
       if (mode == ChargeLimitMode::FirmwareManaged) {
         behavior = i18n::tr("control-center.power.charging.firmware-managed");
@@ -922,24 +945,19 @@ void PowerTab::rebuildBatteries() {
       }
     }
     if (m_batteryRows[i].infoRow != nullptr) {
-      const UPowerChargeLimitState& limit = batteries[i].chargeLimit;
-      const ChargeLimitMode mode = classifyChargeLimit(limit);
-      const ChargeLimitControlState control = chargeLimitControlState(limit);
-      // The charging card is the reference for what is actually happening: a configured UPower value is only a
-      // preset, so it is advertised here only while the limit toggle is on. Toggle off means the battery charges
-      // to full and this slot stays empty instead of claiming stale limits; a limit enforced without the UPower
-      // toggle (firmware, TLP) shows the thresholds the kernel currently applies.
+      const ChargeLimitDisplay limit = chargeLimitDisplay(batteries[i].chargeLimit);
+      // Same reading of the state as the charging card (chargeLimitDisplay): the configured preset is
+      // advertised only while its toggle is on; toggle off means the battery charges to full and this slot
+      // stays empty instead of claiming stale limits; a limit enforced without the UPower toggle (firmware,
+      // TLP) shows the thresholds the kernel currently applies.
       std::string thresholds;
-      const bool toggleShown = control.visible && mode != ChargeLimitMode::ExternallyManaged;
-      if (!toggleShown) {
-        if (limit.hasRestrictiveThreshold()) {
-          thresholds = thresholdBehavior(limit.effectiveStart, limit.effectiveEnd);
+      if (limit.presetActive) {
+        thresholds = limit.configured;
+        if (thresholds.empty() && limit.restrictive) {
+          thresholds = limit.effective;
         }
-      } else if (control.checked) {
-        thresholds = thresholdBehavior(limit.configuredStart, limit.configuredEnd);
-        if (thresholds.empty() && limit.hasRestrictiveThreshold()) {
-          thresholds = thresholdBehavior(limit.effectiveStart, limit.effectiveEnd);
-        }
+      } else if (!limit.toggleShown && limit.restrictive) {
+        thresholds = limit.effective;
       }
       // `charging` above includes PendingCharge so the time row reads "until full", but PendingCharge is a battery
       // waiting at its start threshold — the exact state this line exists to explain. Gate on the charging state
