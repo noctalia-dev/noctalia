@@ -119,6 +119,8 @@ Without explicit roots, the shell keeps its existing application-bundle discover
 
 Plain single-line `Label` text with `TextEllipsize::Middle` uses a compact ellipsis run: remaining width stays outside the text instead of creating a gap next to the ellipsis. Pango still chooses grapheme boundaries and shapes the retained text. Start/end ellipsis, markup and multiline wrapping retain their existing layout.
 
+VirtualGridAdapter can optionally expose strictly increasing section starts beginning at item zero, a fixed header height and pooled noninteractive header nodes. Item indices remain contiguous and each section starts a new row; empty section lists retain the flat layout. VirtualGridLayout supplies the common row/index geometry for layout, hits, area selection, item bounds, keyboard verticalIndex and scroll restoration. Headers and unused cells in short rows are background. Decorations bind separately per visible section so selection artwork cannot cross headings. Signed firstVisibleOffset values retain a heading above the first file; aligned scrollToIndex accepts that signed offset. Minimal reveal includes the heading when it fits with the target row. Section header/decoration nodes are pooled for the viewport plus overscan, and adapter replacement retires them. Consumer-owned grouping, labels, identities and persistence stay outside the library.
+
 ### Comments
 
 Comments explain what the current code does and any non-obvious constraint a reader needs. Do not narrate history, rejected alternatives, or "why we don't do X"; git holds that. If a comment is longer than the code it describes, cut it down.
