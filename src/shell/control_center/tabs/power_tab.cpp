@@ -941,7 +941,11 @@ void PowerTab::rebuildBatteries() {
           thresholds = thresholdBehavior(limit.effectiveStart, limit.effectiveEnd);
         }
       }
-      const bool showThresholds = !charging && !showRate && !showTime && !thresholds.empty();
+      // `charging` above includes PendingCharge so the time row reads "until full", but PendingCharge is a battery
+      // waiting at its start threshold — the exact state this line exists to explain. Gate on the charging state
+      // itself so the threshold behaviour is not hidden precisely when it is the answer the user is looking for.
+      const bool showThresholds =
+          state.state != BatteryState::Charging && !showRate && !showTime && !thresholds.empty();
       if (m_batteryRows[i].thresholdGroup != nullptr) {
         m_batteryRows[i].thresholdGroup->setVisible(showThresholds);
         if (showThresholds && m_batteryRows[i].thresholdLabel != nullptr) {
