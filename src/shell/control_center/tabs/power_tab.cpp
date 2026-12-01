@@ -41,6 +41,23 @@ namespace {
     return i18n::tr("control-center.power.unknown-device");
   }
 
+  // Per-battery blocks must be told apart: two packs reporting the same model (or none at all) would
+  // otherwise render identical rows. On a collision every battery of the set is numbered the way the
+  // bar tooltip already numbers devices, so no single battery is singled out.
+  std::string batteryDisplayName(const std::vector<UPowerDeviceInfo>& batteries, std::size_t index) {
+    std::string name = deviceDisplayName(batteries[index]);
+    if (batteries.size() < 2) {
+      return name;
+    }
+    const auto identical = std::ranges::count_if(batteries, [&name](const UPowerDeviceInfo& battery) {
+      return deviceDisplayName(battery) == name;
+    });
+    if (identical > 1) {
+      name += " (" + std::to_string(index + 1) + ")";
+    }
+    return name;
+  }
+
   std::string thresholdBehavior(const std::optional<std::uint32_t>& start, const std::optional<std::uint32_t>& end) {
     if (start.has_value() && end.has_value()) {
       return i18n::tr(
@@ -816,6 +833,7 @@ void PowerTab::rebuildBatteries() {
     m_batteryRows.clear();
 
     const float scale = contentScale();
+    std::size_t batteryIndex = 0;
     for (const auto& battery : batteries) {
       BatteryStatusRow entry;
       entry.path = battery.path;
@@ -825,7 +843,7 @@ void PowerTab::rebuildBatteries() {
               {.align = FlexAlign::Center, .gap = Style::spaceSm * scale},
               ui::label({
                   .out = &entry.nameLabel,
-                  .text = deviceDisplayName(battery),
+                  .text = batteryDisplayName(batteries, batteryIndex),
                   .fontSize = Style::fontSizeBody * scale,
                   .fontWeight = FontWeight::Bold,
                   .color = colorSpecFromRole(ColorRole::OnSurface),
@@ -912,13 +930,14 @@ void PowerTab::rebuildBatteries() {
       );
       m_batteryList->addChild(std::move(row));
       m_batteryRows.push_back(std::move(entry));
+      ++batteryIndex;
     }
   }
 
   for (std::size_t i = 0; i < m_batteryRows.size() && i < batteries.size(); ++i) {
     const UPowerState& state = batteries[i].state;
     if (m_batteryRows[i].nameLabel != nullptr) {
-      m_batteryRows[i].nameLabel->setText(deviceDisplayName(batteries[i]));
+      m_batteryRows[i].nameLabel->setText(batteryDisplayName(batteries, i));
     }
     if (m_batteryRows[i].pctLabel != nullptr) {
       m_batteryRows[i].pctLabel->setText(std::format("{:.0F}%", state.percentage));
@@ -1062,6 +1081,7 @@ void PowerTab::syncBatteryHealth() {
 
     if (batteries.size() > 1) {
       const float scale = contentScale();
+      std::size_t batteryIndex = 0;
       for (const auto& battery : batteries) {
         HealthRow entry;
         entry.path = battery.path;
@@ -1069,7 +1089,7 @@ void PowerTab::syncBatteryHealth() {
             {.out = &entry.row, .align = FlexAlign::Center, .gap = Style::spaceSm * scale},
             ui::label({
                 .out = &entry.nameLabel,
-                .text = deviceDisplayName(battery),
+                .text = batteryDisplayName(batteries, batteryIndex),
                 .fontSize = Style::fontSizeCaption * scale,
                 .color = colorSpecFromRole(ColorRole::OnSurface),
                 .maxLines = 1,
@@ -1086,6 +1106,7 @@ void PowerTab::syncBatteryHealth() {
         );
         m_healthList->addChild(std::move(row));
         m_healthRows.push_back(std::move(entry));
+        ++batteryIndex;
       }
     }
   }
@@ -1093,7 +1114,7 @@ void PowerTab::syncBatteryHealth() {
   for (std::size_t i = 0; i < m_healthRows.size() && i < batteries.size(); ++i) {
     const std::optional<double> batteryHealth = batteries[i].healthPercent();
     if (m_healthRows[i].nameLabel != nullptr) {
-      m_healthRows[i].nameLabel->setText(deviceDisplayName(batteries[i]));
+      m_healthRows[i].nameLabel->setText(batteryDisplayName(batteries, i));
     }
     if (m_healthRows[i].pctLabel != nullptr) {
       m_healthRows[i].pctLabel->setText(batteryHealth.has_value() ? std::format("{:.0F}%", *batteryHealth) : "--");
