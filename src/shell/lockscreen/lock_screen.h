@@ -5,11 +5,13 @@
 #include "core/timer_manager.h"
 #include "shell/render/lockscreen_transition_types.h"
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -150,6 +152,9 @@ private:
   void invalidatePendingAuthentication();
   void startFingerprint();
   void stopFingerprint();
+  void startSecondAuth();
+  void stopSecondAuth();
+  void noteSecondAuthWake();
   void handleFingerprintStatus(const std::string& message, bool isError);
   static void clearSensitiveString(std::string& value);
   /// Passwordless grace window: any keypress or pointer movement beyond 5px unlocks
@@ -178,6 +183,11 @@ private:
   bool m_statusIsError = false;
   bool m_authenticating = false;
   std::uint64_t m_authGeneration = 0;
+  std::thread m_secondAuthThread;
+  std::atomic<std::int32_t> m_secondAuthPid{-1};
+  std::atomic<bool> m_secondAuthActive{false};
+  std::atomic<std::int64_t> m_secondAuthEndedAtMs{0};
+  std::uint64_t m_secondAuthGeneration = 0;
   bool m_lockPending = false;
   bool m_locked = false;
   bool m_lockStarting = false;

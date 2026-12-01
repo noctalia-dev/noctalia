@@ -619,6 +619,7 @@ struct LockscreenConfig {
   // and on logind resume as a defense in depth.
   int gracePeriodSeconds = 0;
   bool fingerprint = true;
+  std::string secondAuthService;
   bool allowEmptyPassword = false;
   bool blurredDesktop = false;
   std::vector<LockscreenTransition> transitions = {LockscreenTransition::Fade,    LockscreenTransition::Wipe,

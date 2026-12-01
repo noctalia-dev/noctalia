@@ -3,10 +3,12 @@
 // Kept as a separate, minimal executable so distributions whose PAM stack
 // needs extra privileges for unprivileged password checks (e.g. setgid for
 // pam_tcb's password-check helper) can grant them to this helper alone, never
-// to the shell. It takes no arguments and only authenticates the invoking user.
+// to the shell. It only authenticates the invoking user, against the service
+// set at build time or the one given with --service.
 
 #include "auth/pam_helper_protocol.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdint>
 #include <cstdlib>
@@ -14,6 +16,7 @@
 #include <pwd.h>
 #include <security/pam_appl.h>
 #include <string>
+#include <string_view>
 #include <unistd.h>
 #include <vector>
 
@@ -22,6 +25,22 @@
 #endif
 
 namespace {
+
+  // A PAM service name is a file name under /etc/pam.d, never a path.
+  [[nodiscard]] bool isValidServiceName(std::string_view name) {
+    if (name.empty() || name.size() > 64) {
+      return false;
+    }
+    return std::ranges::all_of(name, [](char c) {
+      return (c >= 'a' && c <= 'z')
+          || (c >= 'A' && c <= 'Z')
+          || (c >= '0' && c <= '9')
+          || c == '_'
+          || c == '-'
+          || c == '.'
+          || c == '@';
+    });
+  }
 
   void secureClear(std::string& value) {
     volatile char* ptr = value.empty() ? nullptr : value.data();
@@ -137,7 +156,7 @@ namespace {
     int pamRc = PAM_SUCCESS;
   };
 
-  [[nodiscard]] Outcome authenticate(const std::string& password) {
+  [[nodiscard]] Outcome authenticate(const std::string& password, const std::string& service) {
     const std::string user = currentUsername();
     if (user.empty()) {
       return Outcome{.status = pam_helper::Status::UserUnavailable, .pamRc = PAM_USER_UNKNOWN};
@@ -150,7 +169,7 @@ namespace {
     };
 
     PamHandle pamh;
-    const int startRc = pam_start(NOCTALIA_PAM_SERVICE, user.c_str(), &conv, &pamh.h);
+    const int startRc = pam_start(service.c_str(), user.c_str(), &conv, &pamh.h);
     if (startRc != PAM_SUCCESS || pamh.h == nullptr) {
       return Outcome{.status = pam_helper::Status::StartFailed, .pamRc = startRc};
     }
@@ -177,8 +196,14 @@ namespace {
 
 } // namespace
 
-int main(int argc, char* /*argv*/[]) {
-  if (argc != 1) {
+int main(int argc, char* argv[]) {
+  std::string service = NOCTALIA_PAM_SERVICE;
+  if (argc == 3 && std::string_view(argv[1]) == "--service") {
+    service = argv[2];
+    if (!isValidServiceName(service)) {
+      return pam_helper::kExitProtocolError;
+    }
+  } else if (argc != 1) {
     return pam_helper::kExitProtocolError;
   }
 
@@ -201,7 +226,7 @@ int main(int argc, char* /*argv*/[]) {
     return pam_helper::kExitProtocolError;
   }
 
-  const Outcome outcome = authenticate(password);
+  const Outcome outcome = authenticate(password, service);
   secureClear(password);
 
   const auto status = static_cast<std::uint8_t>(outcome.status);
