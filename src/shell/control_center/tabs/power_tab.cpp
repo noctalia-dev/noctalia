@@ -556,7 +556,8 @@ void PowerTab::rebuildChargeLimits() {
 
     const float scale = contentScale();
     const bool showNames = batteries.size() > 1;
-    for (const auto& battery : batteries) {
+    for (std::size_t batteryIndex = 0; batteryIndex < batteries.size(); ++batteryIndex) {
+      const auto& battery = batteries[batteryIndex];
       ChargeLimitRow entry;
       auto row = ui::column({
           .out = &entry.row,
@@ -566,7 +567,7 @@ void PowerTab::rebuildChargeLimits() {
       row->addChild(
           ui::label({
               .out = &entry.nameLabel,
-              .text = deviceDisplayName(battery),
+              .text = batteryDisplayName(batteries, batteryIndex),
               .fontSize = Style::fontSizeBody * scale,
               .fontWeight = FontWeight::Bold,
               .color = colorSpecFromRole(ColorRole::OnSurface),
@@ -648,7 +649,7 @@ void PowerTab::rebuildChargeLimits() {
     const std::string& effective = limit.effective;
     const std::string& configured = limit.configured;
     if (row.nameLabel != nullptr) {
-      row.nameLabel->setText(deviceDisplayName(batteries[i]));
+      row.nameLabel->setText(batteryDisplayName(batteries, i));
     }
     const bool presentConfiguredAsPrimary = limit.presetActive && !configured.empty();
     std::string behavior;
