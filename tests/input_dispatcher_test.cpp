@@ -4,7 +4,6 @@
 #include "render/scene/node.h"
 #include "tests/test_check.h"
 
-
 #include <memory>
 
 namespace {

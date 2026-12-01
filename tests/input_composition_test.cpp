@@ -1,3 +1,4 @@
+#include "core/input/event_codes.h"
 #include "core/input/key_modifiers.h"
 #include "render/core/renderer.h"
 #include "render/scene/input_area.h"
@@ -7,7 +8,6 @@
 
 #include <cstdlib>
 #include <functional>
-#include "core/input/event_codes.h"
 #include <memory>
 #include <print>
 #include <string>

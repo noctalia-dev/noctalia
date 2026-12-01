@@ -9,9 +9,7 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include <fstream>
-#if defined(__linux__)
-#include <linux/rfkill.h>
-#endif
+#ifdef __linux__
 #include <linux/rfkill.h>
 #endif
 #include <optional>
@@ -19,7 +17,7 @@
 #include <unistd.h>
 #include <vector>
 
-#if defined(__linux__)
+#ifdef __linux__
 
 namespace {
 

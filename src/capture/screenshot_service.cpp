@@ -39,6 +39,7 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
+#include <charconv> // std::from_chars: transitively included on Linux, not on libc++.
 #include <chrono>
 #include <cmath>
 #include <csignal>

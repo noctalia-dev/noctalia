@@ -1,6 +1,7 @@
 #include "capture/color_picker_overlay.h"
 
 #include "core/deferred_call.h"
+#include "core/input/event_codes.h"
 #include "core/input/key_modifiers.h"
 #include "core/input/key_symbols.h"
 #include "core/input/keybind_matcher.h"
@@ -30,7 +31,6 @@
 #include <array>
 #include <cmath>
 #include <format>
-#include "core/input/event_codes.h"
 #include <utility>
 
 namespace capture {

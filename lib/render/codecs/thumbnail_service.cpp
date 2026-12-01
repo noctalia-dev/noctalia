@@ -14,7 +14,6 @@
 #include <filesystem>
 #include <fstream>
 #include <optional>
-
 #include <system_error>
 #include <unistd.h>
 #include <utility>

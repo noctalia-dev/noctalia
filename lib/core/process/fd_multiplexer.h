@@ -3,9 +3,9 @@
 #include <array>
 #include <cstddef>
 #include <fcntl.h>
-#if defined(__linux__)
+#ifdef __linux__
 #include <sys/epoll.h>
-#elif defined(__FreeBSD__)
+#elifdef __FreeBSD__
 #include <sys/event.h>
 #endif
 #include <unistd.h>
@@ -20,9 +20,9 @@ namespace process {
     };
 
     FdMultiplexer() {
-#if defined(__linux__)
+#ifdef __linux__
       m_fd = ::epoll_create1(EPOLL_CLOEXEC);
-#elif defined(__FreeBSD__)
+#elifdef __FreeBSD__
       m_fd = ::kqueue();
       if (m_fd >= 0) {
         const int flags = ::fcntl(m_fd, F_GETFD);
@@ -50,12 +50,12 @@ namespace process {
       if (!valid() || fd < 0) {
         return false;
       }
-#if defined(__linux__)
+#ifdef __linux__
       epoll_event event{};
       event.events = EPOLLIN;
       event.data.fd = fd;
       return ::epoll_ctl(m_fd, EPOLL_CTL_ADD, fd, &event) == 0;
-#elif defined(__FreeBSD__)
+#elifdef __FreeBSD__
       struct kevent event{};
       EV_SET(&event, fd, EVFILT_READ, EV_ADD | EV_ENABLE, 0, 0, nullptr);
       return ::kevent(m_fd, &event, 1, nullptr, 0, nullptr) == 0;
@@ -69,7 +69,7 @@ namespace process {
       if (!valid()) {
         return result;
       }
-#if defined(__linux__)
+#ifdef __linux__
       epoll_event events[8]{};
       const int count = ::epoll_wait(m_fd, events, 8, 0);
       if (count > 0) {
@@ -78,7 +78,7 @@ namespace process {
           result.values[index] = events[index].data.fd;
         }
       }
-#elif defined(__FreeBSD__)
+#elifdef __FreeBSD__
       struct kevent events[8]{};
       const struct timespec timeout{};
       const int count = ::kevent(m_fd, nullptr, 0, events, 8, &timeout);

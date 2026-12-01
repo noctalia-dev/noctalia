@@ -601,23 +601,27 @@ std::vector<ShortcutRegistry::CatalogEntry> ShortcutRegistry::catalog() {
   std::vector<CatalogEntry> result;
   result.reserve(kBuiltinShortcuts.size());
   for (const BuiltinShortcutDescriptor& shortcut : kBuiltinShortcuts) {
-    result.push_back(CatalogEntry{
-        .type = std::string(shortcut.type),
-        .labelKey = std::string(shortcut.labelKey),
-        .icon = std::string(shortcut.icon),
-    });
+    result.push_back(
+        CatalogEntry{
+            .type = std::string(shortcut.type),
+            .labelKey = std::string(shortcut.labelKey),
+            .icon = std::string(shortcut.icon),
+        }
+    );
   }
   scripting::PluginRegistry::instance().ensureScanned();
   for (const auto& entry : scripting::PluginRegistry::instance().entriesOfKind(scripting::PluginEntryKind::Shortcut)) {
     std::string id = entry.fullId();
     std::string label = entry.manifest->name.empty() ? id : entry.manifest->name;
     std::string icon = entry.manifest->icon.empty() ? "puzzle" : entry.manifest->icon;
-    result.push_back(CatalogEntry{
-        .type = std::move(id),
-        .labelKey = std::move(label),
-        .literalLabel = true,
-        .icon = std::move(icon),
-    });
+    result.push_back(
+        CatalogEntry{
+            .type = std::move(id),
+            .labelKey = std::move(label),
+            .literalLabel = true,
+            .icon = std::move(icon),
+        }
+    );
   }
   return result;
 }

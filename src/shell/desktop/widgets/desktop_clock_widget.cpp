@@ -11,6 +11,7 @@
 
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <ctime>
 #include <memory>
 #include <numbers>
@@ -93,7 +94,23 @@ namespace {
     const std::int64_t unixSeconds = duration_cast<seconds>(now.time_since_epoch()).count();
     const std::string formatted = formatTimezoneUnixTime(unixSeconds, "%H:%M:%S", tzName);
     LocalTimeParts result;
-    if (std::sscanf(formatted.c_str(), "%d:%d:%d", &result.hour, &result.minute, &result.second) != 3) {
+    const bool timeParsed = [&] {
+      const char* parsePos = formatted.c_str();
+      char* parseEnd = nullptr;
+      result.hour = static_cast<int>(std::strtol(parsePos, &parseEnd, 10));
+      if (parseEnd == parsePos || *parseEnd != ':') {
+        return false;
+      }
+      parsePos = parseEnd + 1;
+      result.minute = static_cast<int>(std::strtol(parsePos, &parseEnd, 10));
+      if (parseEnd == parsePos || *parseEnd != ':') {
+        return false;
+      }
+      parsePos = parseEnd + 1;
+      result.second = static_cast<int>(std::strtol(parsePos, &parseEnd, 10));
+      return parseEnd != parsePos;
+    }();
+    if (!timeParsed) {
       return currentLocalTimeParts("");
     }
     return result;

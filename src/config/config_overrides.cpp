@@ -1754,10 +1754,9 @@ bool ConfigService::createMonitorOverride(std::string_view barName, std::string_
   if (barIt == m_config.bars.end()) {
     return false;
   }
-  const auto monitorIt = std::find_if(
-      barIt->monitorOverrides.begin(), barIt->monitorOverrides.end(),
-      [match](const BarMonitorOverride& ovr) { return ovr.match == match; }
-  );
+  const auto monitorIt = std::ranges::find_if(barIt->monitorOverrides, [match](const BarMonitorOverride& ovr) {
+    return ovr.match == match;
+  });
   if (monitorIt != barIt->monitorOverrides.end()) {
     return false;
   }
@@ -1803,10 +1802,9 @@ bool ConfigService::renameMonitorOverride(
   if (barIt == m_config.bars.end()) {
     return false;
   }
-  const auto monitorIt = std::find_if(
-      barIt->monitorOverrides.begin(), barIt->monitorOverrides.end(),
-      [newMatch](const BarMonitorOverride& ovr) { return ovr.match == newMatch; }
-  );
+  const auto monitorIt = std::ranges::find_if(barIt->monitorOverrides, [newMatch](const BarMonitorOverride& ovr) {
+    return ovr.match == newMatch;
+  });
   if (monitorIt != barIt->monitorOverrides.end()) {
     return false;
   }

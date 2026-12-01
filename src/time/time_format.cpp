@@ -53,11 +53,11 @@ namespace {
       return std::nullopt;
     }
 
-    const std::time_t raw = static_cast<std::time_t>(unixSeconds);
-    icaltimetype utc = icaltime_from_timet_with_zone(raw, 0, icaltimezone_get_utc_timezone());
+    const auto raw = static_cast<std::time_t>(unixSeconds);
+    icaltimetype utc = icaltime_from_timet_with_zone(raw, false, icaltimezone_get_utc_timezone());
     int isDaylight = 0;
     const int offset = icaltimezone_get_utc_offset_of_utc_time(zone, &utc, &isDaylight);
-    const icaltimetype local = icaltime_from_timet_with_zone(raw, 0, zone);
+    const icaltimetype local = icaltime_from_timet_with_zone(raw, false, zone);
 
     using namespace std::chrono;
     const year_month_day ymd{
@@ -75,7 +75,7 @@ namespace {
     result.tm.tm_hour = local.hour;
     result.tm.tm_min = local.minute;
     result.tm.tm_sec = local.second;
-    result.tm.tm_wday = weekday{localDay}.c_encoding();
+    result.tm.tm_wday = static_cast<int>(weekday{localDay}.c_encoding());
     result.tm.tm_yday = static_cast<int>((localDay - sys_days{ymd.year() / January / 1}).count());
     result.tm.tm_isdst = isDaylight;
     result.tm.tm_gmtoff = offset;

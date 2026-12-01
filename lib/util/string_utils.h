@@ -64,8 +64,7 @@ namespace StringUtils {
     return out;
   }
 
-  template <typename T>
-  inline std::optional<DotDecimalPrefix<T>> parseDotDecimalPrefix(std::string_view text) {
+  template <typename T> inline std::optional<DotDecimalPrefix<T>> parseDotDecimalPrefix(std::string_view text) {
     static_assert(std::is_floating_point_v<T>);
 
     if (text.empty() || text.front() == '+' || std::isspace(static_cast<unsigned char>(text.front())) != 0) {

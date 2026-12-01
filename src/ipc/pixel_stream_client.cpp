@@ -7,6 +7,9 @@
 #include <fcntl.h>
 #include <poll.h>
 #include <sys/mman.h>
+#ifdef __FreeBSD__
+#include <sys/ucred.h> // xucred for LOCAL_PEERCRED.
+#endif
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
@@ -107,9 +110,19 @@ void PixelStreamClient::connect() {
     ::close(fd);
     return;
   }
+#ifdef __linux__
   ucred peer{};
   socklen_t size = sizeof(peer);
   if (::getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &peer, &size) != 0 || peer.uid != ::geteuid()) {
+#elifdef __FreeBSD__
+  // LOCAL_PEERCRED yields an xucred (cr_uid) instead of Linux's ucred (uid).
+  xucred peer{};
+  peer.cr_version = XUCRED_VERSION;
+  socklen_t size = sizeof(peer);
+  if (::getsockopt(fd, SOL_LOCAL, LOCAL_PEERCRED, &peer, &size) != 0 || peer.cr_uid != ::geteuid()) {
+#else
+  if (false) { // no peer-credential API on this platform: skip the same-user check.
+#endif
     kLog.warn("refusing '{}': companion runs as another user", m_path);
     ::close(fd);
     return;

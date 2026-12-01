@@ -373,6 +373,9 @@ int main() {
   }
 
   // ---- digest: once today's time has passed, tomorrow's digest is armed ----
+#if !defined(                                                                                                          \
+    __FreeBSD__                                                                                                        \
+) && !defined(_LIBCPP_HAS_NO_CHRONO_TZDB) // tzdb-dependent case: libc++ without tzdb (FreeBSD) has no current_zone().
   {
     const auto now = system_clock::now();
     auto config = defaultConfig();
@@ -385,6 +388,7 @@ int main() {
     const auto empty = calendar::planReminders(snapshotOf({}), config, {}, std::nullopt, now);
     TEST_CHECK(empty.nextWake == tomorrow);
   }
+#endif
 
   // ---- digestInstantFor validates its input ----
   {
@@ -445,6 +449,9 @@ int main() {
   // ---- all-day coverage: the exclusive end date holds across a short (spring-forward) day ----
   // libstdc++'s current_zone() ignores TZ, so the case uses the host zone's own 2026 transition and
   // only checks the plain date boundaries on hosts without DST.
+#if !defined(                                                                                                          \
+    __FreeBSD__                                                                                                        \
+) && !defined(_LIBCPP_HAS_NO_CHRONO_TZDB) // tzdb-dependent case: libc++ without tzdb (FreeBSD) has no current_zone().
   {
     const auto* zone = current_zone();
     const auto midnight = [zone](local_days day) {
@@ -467,6 +474,7 @@ int main() {
     TEST_CHECK(calendar::allDayEventCoversDate(allDay, midnight(lastDay) + hours{12}));
     TEST_CHECK(!calendar::allDayEventCoversDate(allDay, midnight(lastDay + days{1}) + hours{12}));
   }
+#endif
 
   return 0;
 }

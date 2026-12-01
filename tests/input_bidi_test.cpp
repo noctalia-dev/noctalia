@@ -1,3 +1,4 @@
+#include "core/input/event_codes.h"
 #include "core/input/key_modifiers.h"
 #include "render/core/renderer.h"
 #include "render/core/texture_manager.h"
@@ -13,7 +14,6 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
-#include "core/input/event_codes.h"
 #include <string>
 #include <string_view>
 #include <vector>

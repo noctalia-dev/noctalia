@@ -1,10 +1,11 @@
 #include "render/core/image_resize.h"
 
+#include "render/core/stb_image_resize2_compat.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <limits>
-#include "render/core/stb_image_resize2_compat.h"
 
 namespace {
 

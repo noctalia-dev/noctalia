@@ -1,4 +1,5 @@
 #include "core/files/resource_paths.h"
+#include "core/input/event_codes.h"
 #include "core/timer_manager.h"
 #include "render/core/renderer.h"
 #include "render/scene/input_area.h"
@@ -15,7 +16,6 @@
 #include <cstdlib>
 #include <exception>
 #include <functional>
-#include "core/input/event_codes.h"
 #include <map>
 #include <memory>
 #include <print>

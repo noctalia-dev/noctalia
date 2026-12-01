@@ -4,7 +4,6 @@
 #include "tests/test_check.h"
 
 #include <chrono>
-
 #include <memory>
 #include <string>
 #include <thread>

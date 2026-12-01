@@ -354,7 +354,7 @@ void DesktopWidgetsEditor::syncSurfaces() {
 
   const auto& outputs = m_wayland->outputs();
   std::erase_if(m_surfaces, [&outputs](const auto& surface) {
-    return std::none_of(outputs.begin(), outputs.end(), [&surface](const auto& output) {
+    return std::ranges::none_of(outputs, [&surface](const auto& output) {
       return output.done
           && output.output != nullptr
           && output.hasUsableGeometry()
@@ -2630,7 +2630,7 @@ void DesktopWidgetsEditor::onSecondTick() {
     if (surface->surface == nullptr) {
       continue;
     }
-    const bool wantsSecondTicks = std::any_of(surface->views.begin(), surface->views.end(), [](const auto& entry) {
+    const bool wantsSecondTicks = std::ranges::any_of(surface->views, [](const auto& entry) {
       return entry.second.widget != nullptr && entry.second.widget->wantsSecondTicks();
     });
     if (minuteBoundary) {

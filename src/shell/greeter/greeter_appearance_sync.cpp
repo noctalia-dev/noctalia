@@ -24,7 +24,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
-#if defined(__linux__)
+#ifdef __linux__
 #include <linux/magic.h>
 #endif
 #include <memory>
@@ -33,7 +33,7 @@
 #include <string>
 #include <string_view>
 #include <sys/stat.h>
-#if defined(__FreeBSD__)
+#ifdef __FreeBSD__
 #include <sys/mount.h>
 #else
 #include <sys/vfs.h>
@@ -131,11 +131,11 @@ namespace {
     if (::statfs(executable.c_str(), &filesystemState) != 0) {
       return false;
     }
-#if defined(__linux__)
+#ifdef __linux__
     if (filesystemState.f_type == FUSE_SUPER_MAGIC) {
       return false;
     }
-#elif defined(__FreeBSD__)
+#elifdef __FreeBSD__
     if (std::string_view(filesystemState.f_fstypename) == "fusefs") {
       return false;
     }

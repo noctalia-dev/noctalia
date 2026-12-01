@@ -19,6 +19,12 @@ namespace calendar {
 
     // Local midnight of the day containing `tp`. Falls back to a UTC-anchored day when the time zone
     // database is unavailable, matching how ical_parser degrades.
+#if defined(_LIBCPP_HAS_NO_CHRONO_TZDB)                                                                                \
+    || defined(__FreeBSD__) // libc++ without the tzdb (e.g. FreeBSD): callers degrade to nullopt.
+    std::optional<local_days> localDayOf(system_clock::time_point) { return std::nullopt; }
+
+    std::optional<system_clock::time_point> toSystemLenient(local_seconds) { return std::nullopt; }
+#else
     std::optional<local_days> localDayOf(system_clock::time_point tp) {
       try {
         return floor<days>(current_zone()->to_local(tp));
@@ -35,6 +41,7 @@ namespace calendar {
         return std::nullopt;
       }
     }
+#endif
 
     // `hhmm` ("HH:MM") local time on `day`, or nullopt when `hhmm` is malformed.
     std::optional<system_clock::time_point> digestInstantOn(local_days day, std::string_view hhmm) {

@@ -169,7 +169,6 @@ SharedTextureCache::~SharedTextureCache() {
   if (m_textureManager != nullptr && makeCurrentFor(EntryKey{})) {
     m_textureManager->cleanup();
   }
-
 }
 
 void SharedTextureCache::initialize(GlSharedContext* sharedGl) {
