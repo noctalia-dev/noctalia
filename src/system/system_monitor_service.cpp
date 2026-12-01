@@ -25,14 +25,14 @@
 
 namespace {
 
-  [[nodiscard]] SystemStats makeInitialHistoryStats() {
+  SystemStats makeInitialHistoryStats() {
     SystemStats stats;
     stats.cpuTempC = 40.0;
     return stats;
   }
 
   template <typename T, std::size_t N>
-  [[nodiscard]] std::vector<T> historyWindowFromRing(const std::array<T, N>& ring, int head, int windowSize) {
+  std::vector<T> historyWindowFromRing(const std::array<T, N>& ring, int head, int windowSize) {
     if (windowSize <= 0) {
       return {};
     }
@@ -109,16 +109,12 @@ namespace {
     bool hasVram = false;
   };
 
-  [[nodiscard]] bool hasUsableVram(const GpuVramReading& reading) {
+  bool hasUsableVram(const GpuVramReading& reading) {
     return reading.totalBytes > 0 && reading.usedBytes <= reading.totalBytes;
   }
 
-  // Per-core CPU sampling cadence. Fixed rather than configurable: it is opt-in via
-  // retainCpuCores(), and its only consumers want per-second resolution.
-  constexpr std::chrono::steady_clock::duration kCpuCoreInterval = std::chrono::seconds(1);
-
   // 0 disables a metric; any other value is clamped to the supported poll range.
-  [[nodiscard]] float clampPollSeconds(float seconds) noexcept {
+  float clampPollSeconds(float seconds) noexcept {
     if (seconds <= 0.0F) {
       return SystemConfig::MonitorConfig::kDisabledPollSeconds;
     }
@@ -130,7 +126,7 @@ namespace {
   // Graph history snapshots and scroll timing follow the fastest enabled metric poll so users
   // only configure how often each stat is read, not a separate graph-only cadence. Disabled
   // metrics (0) are ignored; if every metric is disabled the history is disabled too.
-  [[nodiscard]] float effectiveHistoryPollSeconds(const SystemConfig::MonitorConfig& config) noexcept {
+  float effectiveHistoryPollSeconds(const SystemConfig::MonitorConfig& config) noexcept {
     float fastest = SystemConfig::MonitorConfig::kDisabledPollSeconds;
     for (const float seconds :
          {config.cpuPollSeconds, config.gpuPollSeconds, config.memoryPollSeconds, config.networkPollSeconds,
@@ -145,7 +141,13 @@ namespace {
     return fastest;
   }
 
-  [[nodiscard]] double netRxFromStats(const SystemStats& stats, std::string_view interfaceName) {
+  // Tunnels, bridges and VLANs have no device link; their traffic also crosses a physical interface.
+  bool isPhysicalInterface(const std::string& iface) {
+    std::error_code ec;
+    return std::filesystem::exists(std::filesystem::path{"/sys/class/net"} / iface / "device", ec);
+  }
+
+  double netRxFromStats(const SystemStats& stats, std::string_view interfaceName) {
     if (interfaceName.empty()) {
       return stats.netRxBytesPerSec;
     }
@@ -156,7 +158,7 @@ namespace {
     return 0.0;
   }
 
-  [[nodiscard]] double netTxFromStats(const SystemStats& stats, std::string_view interfaceName) {
+  double netTxFromStats(const SystemStats& stats, std::string_view interfaceName) {
     if (interfaceName.empty()) {
       return stats.netTxBytesPerSec;
     }
@@ -167,7 +169,7 @@ namespace {
     return 0.0;
   }
 
-  [[nodiscard]] SystemConfig::MonitorConfig sanitizeMonitorConfig(SystemConfig::MonitorConfig config) {
+  SystemConfig::MonitorConfig sanitizeMonitorConfig(SystemConfig::MonitorConfig config) {
     config.cpuPollSeconds = clampPollSeconds(config.cpuPollSeconds);
     config.gpuPollSeconds = clampPollSeconds(config.gpuPollSeconds);
     config.memoryPollSeconds = clampPollSeconds(config.memoryPollSeconds);
@@ -176,7 +178,7 @@ namespace {
     return config;
   }
 
-  [[nodiscard]] std::chrono::steady_clock::duration pollDuration(float seconds) {
+  std::chrono::steady_clock::duration pollDuration(float seconds) {
     return std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(seconds));
   }
 
@@ -213,11 +215,7 @@ namespace {
     const std::string lbl = StringUtils::toLower(label);
 
     int score = 0;
-    if (name == "amdgpu") {
-      score += 20;
-    } else if (name == "nvidia" || name.contains("nvidia")) {
-      score += 20;
-    } else if (name == "i915" || name == "xe") {
+    if (name == "amdgpu" || name.contains("nvidia") || name == "i915" || name == "xe") {
       score += 20;
     } else if (name == "nouveau") {
       score += 10;
@@ -606,7 +604,7 @@ struct SystemMonitorService::AmdRsmiReader {
 
   [[nodiscard]] bool ready() { return ensureReady(); }
 
-  [[nodiscard]] std::optional<TempSensorReading> readTempSensor() {
+  std::optional<TempSensorReading> readTempSensor() {
     if (!ensureReady()) {
       return std::nullopt;
     }
@@ -629,7 +627,7 @@ struct SystemMonitorService::AmdRsmiReader {
     return std::nullopt;
   }
 
-  [[nodiscard]] std::optional<SysfsGpuUsageReading> readUsage() {
+  std::optional<SysfsGpuUsageReading> readUsage() {
     if (!ensureReady()) {
       return std::nullopt;
     }
@@ -706,7 +704,7 @@ private:
     std::uint32_t effectiveMajor = version.major;
     if (version.major == 1) {
       const bool hasV6Symbol = dlsym(m_library, "rsmi_dev_activity_metric_get") != nullptr;
-      (void)dlerror();
+      dlerror();
       effectiveMajor = hasV6Symbol ? 6U : 5U;
     }
 
@@ -728,20 +726,20 @@ private:
 
     for (std::uint32_t i = 0; i < m_deviceCount; ++i) {
       char name[kRsmiDeviceNameBufferSize]{};
-      (void)m_nameGet(i, name, kRsmiDeviceNameBufferSize);
+      m_nameGet(i, name, kRsmiDeviceNameBufferSize);
 
       std::uint64_t maxPower = 0;
-      (void)m_powerCapGet(i, 0, &maxPower);
+      m_powerCapGet(i, 0, &maxPower);
 
       std::int64_t tempMax = 0;
-      (void)m_tempMetricGet(i, kRsmiTempTypeEdge, kRsmiTempMax, &tempMax);
+      m_tempMetricGet(i, kRsmiTempTypeEdge, kRsmiTempMax, &tempMax);
     }
 
     m_state = State::Ready;
     return true;
   }
 
-  [[nodiscard]] bool failInit() {
+  bool failInit() {
     close();
     m_state = State::Unavailable;
     return false;
@@ -749,13 +747,13 @@ private:
 
   void close() {
     if (m_rsmiInitialized && m_shutdown != nullptr) {
-      (void)m_shutdown();
+      m_shutdown();
     }
     m_rsmiInitialized = false;
     m_deviceCount = 0;
 
     if (m_library != nullptr) {
-      (void)dlclose(m_library);
+      dlclose(m_library);
       m_library = nullptr;
     }
   }
@@ -784,7 +782,7 @@ private:
 struct SystemMonitorService::NvidiaNvmlReader {
   ~NvidiaNvmlReader() { close(); }
 
-  [[nodiscard]] std::optional<TempSensorReading> readGpuTempSensor() {
+  std::optional<TempSensorReading> readGpuTempSensor() {
     if (!ensureReady() || m_devices.empty()) {
       return std::nullopt;
     }
@@ -810,7 +808,7 @@ struct SystemMonitorService::NvidiaNvmlReader {
     return TempSensorReading{.tempC = *bestTemp, .score = 0, .source = source, .isNvidia = true};
   }
 
-  [[nodiscard]] std::optional<double> readGpuUsagePercent() {
+  std::optional<double> readGpuUsagePercent() {
     if (!ensureReady() || m_devices.empty()) {
       return std::nullopt;
     }
@@ -833,7 +831,7 @@ struct SystemMonitorService::NvidiaNvmlReader {
     return totalUsage / static_cast<double>(sampledDevices);
   }
 
-  [[nodiscard]] std::optional<GpuVramReading> readGpuVram() {
+  std::optional<GpuVramReading> readGpuVram() {
     if (!ensureReady() || m_devices.empty()) {
       return std::nullopt;
     }
@@ -918,12 +916,12 @@ private:
     m_devices.clear();
 
     if (m_nvmlInitialized && m_shutdown != nullptr) {
-      (void)m_shutdown();
+      m_shutdown();
     }
     m_nvmlInitialized = false;
 
     if (m_library != nullptr) {
-      (void)dlclose(m_library);
+      dlclose(m_library);
       m_library = nullptr;
     }
   }
@@ -953,14 +951,14 @@ struct SystemMonitorService::IntelGpuReader {
     });
   }
 
-  [[nodiscard]] bool ready() const { return !m_devices.empty(); }
+  bool ready() const { return !m_devices.empty(); }
 
   // The first scan only baselines the counters, so name the source before it can report a value.
-  [[nodiscard]] std::string usageSource() const {
+  std::string usageSource() const {
     return m_devices.empty() ? std::string{} : noctalia::system::intel_gpu::usageSource(m_devices.front());
   }
 
-  [[nodiscard]] std::optional<noctalia::system::intel_gpu::UsageReading> readUsage() {
+  std::optional<noctalia::system::intel_gpu::UsageReading> readUsage() {
     for (const auto& device : m_devices) {
       if (const auto reading = m_samplers[device.pciSlot].sample(device); reading.has_value()) {
         return reading;
@@ -969,7 +967,7 @@ struct SystemMonitorService::IntelGpuReader {
     return std::nullopt;
   }
 
-  [[nodiscard]] std::optional<noctalia::system::intel_gpu::VramReading> readVram() const {
+  std::optional<noctalia::system::intel_gpu::VramReading> readVram() const {
     for (const auto& device : m_devices) {
       if (const auto reading = noctalia::system::intel_gpu::readVram(device); reading.has_value()) {
         return reading;
@@ -1077,17 +1075,30 @@ void SystemMonitorService::releaseCpuCores() {
   m_cpuCoreRefs.fetch_sub(1, std::memory_order_relaxed);
 }
 
+void SystemMonitorService::releaseGpuRef(std::atomic<int>& refs) {
+  {
+    std::scoped_lock lock{m_wakeMutex};
+    if (refs.fetch_sub(1, std::memory_order_relaxed) != 1) {
+      return;
+    }
+    // Drop vendor-library sessions promptly after the last consumer leaves, even with a
+    // long poll interval. Only the sampling thread may destroy the GPU readers.
+    m_wakeGeneration.fetch_add(1, std::memory_order_relaxed);
+  }
+  m_wakeCv.notify_all();
+}
+
 void SystemMonitorService::retainGpuTemp() { m_gpuTempRefs.fetch_add(1, std::memory_order_relaxed); }
 
-void SystemMonitorService::releaseGpuTemp() { m_gpuTempRefs.fetch_sub(1, std::memory_order_relaxed); }
+void SystemMonitorService::releaseGpuTemp() { releaseGpuRef(m_gpuTempRefs); }
 
 void SystemMonitorService::retainGpuUsage() { m_gpuUsageRefs.fetch_add(1, std::memory_order_relaxed); }
 
-void SystemMonitorService::releaseGpuUsage() { m_gpuUsageRefs.fetch_sub(1, std::memory_order_relaxed); }
+void SystemMonitorService::releaseGpuUsage() { releaseGpuRef(m_gpuUsageRefs); }
 
 void SystemMonitorService::retainGpuVram() { m_gpuVramRefs.fetch_add(1, std::memory_order_relaxed); }
 
-void SystemMonitorService::releaseGpuVram() { m_gpuVramRefs.fetch_sub(1, std::memory_order_relaxed); }
+void SystemMonitorService::releaseGpuVram() { releaseGpuRef(m_gpuVramRefs); }
 
 namespace {
   struct DiskStatvfsData {
@@ -1098,7 +1109,7 @@ namespace {
     bool valid = false;
   };
 
-  [[nodiscard]] DiskStatvfsData readDiskStatvfs(const std::string& path) {
+  DiskStatvfsData readDiskStatvfs(const std::string& path) {
     struct statvfs sv{};
     if (::statvfs(path.c_str(), &sv) != 0 || sv.f_blocks == 0) {
       return {};
@@ -1199,7 +1210,7 @@ void SystemMonitorService::start() {
   m_running = true;
   m_prevNetBytes.clear();
   try {
-    m_thread = std::thread([this]() { samplingLoop(); });
+    m_thread = std::thread([this] { samplingLoop(); });
   } catch (...) {
     m_running = false;
     throw;
@@ -1256,6 +1267,7 @@ void SystemMonitorService::samplingLoop() {
   auto prevCpu = cpu_stat::readTotals();
   std::optional<std::vector<cpu_stat::Totals>> prevCpuCores;
   bool cpuCoresWasEnabled = false;
+  noctalia::system::cpu_freq::Reader cpuFreqReader;
   auto nextCpu = Clock::now();
   auto nextCpuCores = Clock::now();
   auto nextGpu = Clock::now();
@@ -1344,7 +1356,7 @@ void SystemMonitorService::samplingLoop() {
       }
 
       nextCpu = now + cpuInterval;
-      const auto freq = noctalia::system::cpu_freq::readFreqs();
+      const auto freq = cpuFreqReader.read();
       {
         std::scoped_lock lock{m_statsMutex};
         m_latest.cpuFreqAvailable = freq.curMhz.has_value();
@@ -1404,6 +1416,9 @@ void SystemMonitorService::samplingLoop() {
         const double scale = intervalSeconds > 0.0 ? 1.0 / intervalSeconds : 1.0;
         double totalRx = 0.0;
         double totalTx = 0.0;
+        double virtualRx = 0.0;
+        double virtualTx = 0.0;
+        bool hasPhysical = false;
         std::unordered_map<std::string, SystemStats::NetThroughput> byInterface;
         for (const auto& [iface, cur] : *currentNetBytes) {
           const auto it = m_prevNetBytes.find(iface);
@@ -1417,11 +1432,19 @@ void SystemMonitorService::samplingLoop() {
               ifaceTx = static_cast<double>(cur.tx - it->second.tx) * scale;
             }
           }
-          if (iface != "lo") {
+          if (isPhysicalInterface(iface)) {
+            hasPhysical = true;
             totalRx += ifaceRx;
             totalTx += ifaceTx;
+          } else if (iface != "lo") {
+            virtualRx += ifaceRx;
+            virtualTx += ifaceTx;
           }
           byInterface.emplace(iface, SystemStats::NetThroughput{.rxBytesPerSec = ifaceRx, .txBytesPerSec = ifaceTx});
+        }
+        if (!hasPhysical) {
+          totalRx = virtualRx;
+          totalTx = virtualTx;
         }
         m_prevNetBytes = *currentNetBytes;
         std::scoped_lock lock{m_statsMutex};
@@ -1569,7 +1592,7 @@ void SystemMonitorService::samplingLoop() {
     considerWake(historyEnabled, nextHistory);
 
     std::unique_lock wakeLock{m_wakeMutex};
-    m_wakeCv.wait_until(wakeLock, nextWake, [this, wakeGeneration]() {
+    m_wakeCv.wait_until(wakeLock, nextWake, [this, wakeGeneration] {
       return !m_running.load() || m_wakeGeneration.load() != wakeGeneration;
     });
   }
@@ -1892,18 +1915,6 @@ SystemMonitorService::readGpuVramData(NvidiaDisplayDeviceState nvidiaDisplayStat
     return std::nullopt;
   }
   return GpuVramData{.usedBytes = combined->usedBytes, .totalBytes = combined->totalBytes, .source = combined->source};
-}
-
-std::optional<double> SystemMonitorService::readGpuTempCelsius() {
-  return readGpuTempData(detectNvidiaPciDisplayDeviceState()).tempC;
-}
-
-std::optional<double> SystemMonitorService::readGpuUsagePercent() {
-  return readGpuUsageData(detectNvidiaPciDisplayDeviceState()).percent;
-}
-
-std::optional<SystemMonitorService::GpuVramData> SystemMonitorService::readGpuVram() {
-  return readGpuVramData(detectNvidiaPciDisplayDeviceState());
 }
 
 std::optional<std::unordered_map<std::string, SystemMonitorService::NetIfaceBytes>>

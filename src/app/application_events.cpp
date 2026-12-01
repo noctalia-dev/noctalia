@@ -4,7 +4,11 @@
 #include "core/log.h"
 #include "dbus/bluetooth/bluetooth_service.h"
 #include "dbus/network/inetwork_service.h"
+#include "pipewire/sound_player.h"
 #include "render/backend/render_backend.h"
+#include "render/codecs/icon_color_scheme.h"
+#include "system/icon_resolver.h"
+#include "ui/palette.h"
 
 #include <algorithm>
 #include <chrono>
@@ -31,11 +35,28 @@ namespace {
 } // namespace
 
 void Application::onIconThemeChanged() {
-  kLog.info("system icon theme changed; refreshing icon consumers");
+  kLog.info("system icons changed; refreshing icon consumers");
+  updateIconColorScheme();
+  refreshIconConsumers();
+}
+
+void Application::refreshIconConsumers() {
   m_bar.reload();
-  m_dock.reload();
+  m_dock.onIconThemeChanged();
   m_panelManager.onIconThemeChanged();
   m_notificationToast.requestLayout();
+}
+
+bool Application::updateIconColorScheme() {
+  auto roots = IconResolver::colorSchemeThemeRoots();
+  if (roots == m_iconColorSchemeRoots && (roots.empty() || palette == m_iconColorSchemePalette)) {
+    return false;
+  }
+  codecs::setIconColorScheme(roots, palette);
+  m_iconColorSchemeRoots = std::move(roots);
+  m_iconColorSchemePalette = palette;
+  m_asyncTextureCache.reloadResidentTextures();
+  return true;
 }
 
 void Application::onGraphicsReset(RenderGraphicsResetStatus status) {
@@ -44,7 +65,7 @@ void Application::onGraphicsReset(RenderGraphicsResetStatus status) {
     return;
   }
   m_graphicsRecoveryScheduled = true;
-  DeferredCall::callLater([this]() { recoverGraphicsAfterReset(); });
+  DeferredCall::callLater([this] { recoverGraphicsAfterReset(); });
 }
 
 void Application::recoverGraphicsAfterReset() {
@@ -94,12 +115,12 @@ void Application::recoverGraphicsAfterReset() {
         delay.count(), e.what()
     );
     m_graphicsRecoveryScheduled = true;
-    m_graphicsRecoveryTimer.start(delay, [this]() { recoverGraphicsAfterReset(); });
+    m_graphicsRecoveryTimer.start(delay, [this] { recoverGraphicsAfterReset(); });
   }
 }
 
 void Application::requestAllSurfacesRedraw() {
-  DeferredCall::callLater([this]() {
+  DeferredCall::callLater([this] {
     m_bar.requestRedraw();
     m_dock.requestRedraw();
     m_desktopWidgetsController.requestRedraw();
@@ -110,6 +131,7 @@ void Application::requestAllSurfacesRedraw() {
     m_colorPickerDialogPopup.requestRedraw();
     m_glyphPickerDialogPopup.requestRedraw();
     m_fileDialogPopup.requestRedraw();
+    m_searchPickerDialogPopup.requestRedraw();
   });
 }
 
@@ -117,7 +139,29 @@ void Application::onUpowerStateChangedForHooks() {
   if (m_upowerService == nullptr) {
     return;
   }
-  for (const auto& event : m_batteryHookState.update(m_upowerService->state())) {
+  const auto& state = m_upowerService->state();
+  // Without a system battery the default state follows the lowest-charged peripheral. When that
+  // selection moves to another device, rebaseline instead of reporting the new device's charge
+  // state as a plug/unplug or a battery hook transition.
+  if (const auto& peripheralPath = m_upowerService->statePeripheralPath();
+      peripheralPath != m_prevBatteryPeripheralPathForEvents) {
+    m_prevBatteryPeripheralPathForEvents = peripheralPath;
+    m_prevBatteryPluggedForEvents = m_upowerService->externalPowerConnected();
+    m_batteryHookState.reset(state);
+    return;
+  }
+  const auto plugged = m_upowerService->externalPowerConnected();
+  if (plugged.has_value()) {
+    if (m_prevBatteryPluggedForEvents.has_value()
+        && *m_prevBatteryPluggedForEvents != *plugged
+        && m_soundPlayer != nullptr) {
+      m_soundPlayer->play(*plugged ? SoundPlayer::kEventPowerPlug : SoundPlayer::kEventPowerUnplug);
+    }
+    m_prevBatteryPluggedForEvents = plugged;
+  } else if (!state.isPresent) {
+    m_prevBatteryPluggedForEvents.reset();
+  }
+  for (const auto& event : m_batteryHookState.update(state)) {
     if (event.env.empty()) {
       m_hookManager.fire(event.kind);
     } else {

@@ -1,8 +1,12 @@
 #pragma once
 
 #include "capture/annotation_overlay.h"
+#include "capture/color_picker_overlay.h"
+#include "capture/screenshot_backdrop.h"
 #include "capture/screenshot_capture.h"
 #include "capture/screenshot_region_overlay.h"
+#include "capture/toplevel_thumbnail_capture.h"
+#include "config/config_types.h"
 
 #include <cstdint>
 #include <expected>
@@ -18,12 +22,16 @@ class CompositorPlatform;
 class ConfigService;
 class IpcService;
 class NotificationManager;
-struct Config;
 class RenderContext;
 class WaylandConnection;
+class SoundPlayer;
 struct KeyboardEvent;
 struct PointerEvent;
 struct wl_output;
+
+namespace noctalia::cli {
+  struct Command;
+} // namespace noctalia::cli
 
 class ScreenshotService {
 public:
@@ -36,9 +44,20 @@ public:
     bool rememberLastRegion = false;
     bool showCursor = false;
     bool annotate = false;
+    bool skipAnnotateOnCopySave = false;
+    bool closeOnCopy = true;
+    bool closeOnSave = true;
+    bool copyOnClose = false;
     std::string pipeCommand;
     std::string directory;
     std::string filenamePattern;
+    bool appendModeSuffix = true;
+    ScreenshotFormat format = ScreenshotFormat::Png;
+    std::int32_t quality = 90;
+    // Set from the annotation editor's backdrop panel; applied to the final image just before encoding.
+    std::optional<capture::ScreenshotBackdrop> backdrop;
+
+    bool operator==(const OutputOptions&) const = default;
   };
 
   ScreenshotService(
@@ -47,29 +66,35 @@ public:
   );
   ~ScreenshotService();
 
-  [[nodiscard]] bool available() const noexcept;
+  bool available() const noexcept;
 
   void captureFullscreen(const OutputOptions& options, wl_output* output = nullptr);
   void captureFullscreenInteractive(RenderContext& renderContext, const OutputOptions& options);
-  void beginRegionCapture(RenderContext& renderContext, const OutputOptions& options);
+  void beginRegionCapture(RenderContext& renderContext, const OutputOptions& options, bool rememberTarget = true);
   void beginFullscreenCapture(RenderContext& renderContext, const OutputOptions& options);
   // freezeFirst selects the frozen annotator (screenshot-annotate); otherwise the overlay
   // starts transparent over the running desktop (annotate).
   void beginAnnotation(RenderContext& renderContext, const OutputOptions& options, bool freezeFirst);
+  // Freezes every output and opens the color picker; the pick lands on the clipboard as #RRGGBB.
+  void beginColorPick(RenderContext& renderContext);
   // Opens the annotator on an image decoded from disk, with no screencopy involved.
   // Returns the reason when the file cannot be decoded or no output can host the editor.
   [[nodiscard]] std::expected<void, std::string>
   beginImageFileAnnotation(RenderContext& renderContext, const std::string& path, const OutputOptions& options);
-  [[nodiscard]] bool overlayBusy() const noexcept;
+  bool overlayBusy() const noexcept;
 
   void onOutputChange();
 
-  [[nodiscard]] bool onPointerEvent(const PointerEvent& event);
-  [[nodiscard]] bool onKeyboardEvent(const KeyboardEvent& event);
+  bool onPointerEvent(const PointerEvent& event);
+  bool onKeyboardEvent(const KeyboardEvent& event);
+  // Seat modifier change; refreshes the gesture cursor without pointer motion.
+  void onModifiersChanged();
 
-  [[nodiscard]] static OutputOptions outputOptionsFromConfig(const Config& config);
+  static OutputOptions outputOptionsFromConfig(const Config& config);
 
   void registerIpc(IpcService& ipc, const ConfigService& configService);
+
+  void setSoundPlayer(SoundPlayer* soundPlayer);
 
 private:
   struct PendingCapture {
@@ -109,7 +134,7 @@ private:
     std::size_t next = 0;
   };
 
-  enum class FreezeTarget : std::uint8_t { Region, Annotation };
+  enum class FreezeTarget : std::uint8_t { Region, Annotation, ColorPicker };
 
   struct FreezeRequest {
     wl_output* output = nullptr;
@@ -125,6 +150,7 @@ private:
       wl_output* output, std::optional<LogicalRect> region, const std::string& labelBase, const OutputOptions& options,
       int pathSuffix = 0
   );
+  void captureWindow(ext_foreign_toplevel_handle_v1* handle, const OutputOptions& options);
   void ensureRegionOverlay();
   void startRegionOverlay(RenderContext& renderContext);
   void startFullscreenOverlay(RenderContext& renderContext);
@@ -136,10 +162,12 @@ private:
   void abortFreezeCapture(const std::string& message);
   void cancelRegionCapture();
   void ensureAnnotationOverlay();
+  void ensureColorPickerOverlay();
+  void deliverPickedColor(const capture::PickedColor& color);
   void beginImageAnnotation(
       capture::ScreenshotImage image, const OutputOptions& options, std::optional<std::filesystem::path> destPath
   );
-  [[nodiscard]] capture::AnnotationToolState loadAnnotationToolState() const;
+  capture::AnnotationToolState loadAnnotationToolState() const;
   void persistAnnotationToolState(std::string_view key, std::string_view value);
   void deliverFrozenRegion(LogicalRect region, wl_output* output, const OutputOptions& options);
   void deliverFrozenGlobalRegion(LogicalRect globalRegion, const OutputOptions& options);
@@ -166,18 +194,29 @@ private:
   );
   bool
   finishDelivery(ScreencopyImage image, const OutputOptions& options, std::optional<std::filesystem::path> destPath);
+  void applyEditorBackdrop(OutputOptions& options) const;
+  void persistScreenshotBackdrop(const capture::ScreenshotBackdropSettings& backdrop);
+  capture::ScreenshotBackdropSettings loadScreenshotBackdrop() const;
   void onCaptureComplete(
-      std::optional<capture::ScreenshotImage> image, const std::string& error, OutputOptions options,
+      std::optional<capture::ScreenshotImage> image, const std::string& error, const OutputOptions& options,
       std::optional<std::filesystem::path> destPath
   );
-  [[nodiscard]] wl_output* preferredCaptureOutput() const;
-  [[nodiscard]] std::filesystem::path outputDirectory(const OutputOptions& options) const;
-  [[nodiscard]] std::filesystem::path
+  wl_output* preferredCaptureOutput() const;
+  // Focused window: compositor window id (Hyprland mapping or exact identity backend), else the
+  // wlr activated toplevel matched by title and app id. Exact-identity backends fail explicitly
+  // while the id join is pending instead of falling back to the title join.
+  std::expected<ext_foreign_toplevel_handle_v1*, std::string> resolveFocusedCaptureTarget() const;
+  // A picker or the annotator takes compositor focus, so record the target before either opens.
+  void rememberAnnotationCaptureTarget();
+  ext_foreign_toplevel_handle_v1* liveAnnotationCaptureTarget() const;
+  std::filesystem::path outputDirectory(const OutputOptions& options) const;
+  std::filesystem::path
   makeScreenshotPath(const OutputOptions& options, const std::string& labelBase, int suffix = 0) const;
   void notifySaved(const std::filesystem::path& path);
   void notifyError(const std::string& message);
   void rememberRegion(const LogicalRect& region);
-  [[nodiscard]] std::optional<LogicalRect> loadRememberedRegion() const;
+  std::optional<LogicalRect> loadRememberedRegion() const;
+  void playCaptureSound();
 
   WaylandConnection& m_wayland;
   CompositorPlatform& m_platform;
@@ -185,6 +224,7 @@ private:
   ConfigService& m_configService;
   ClipboardService* m_clipboard = nullptr;
   ScreenshotCapture m_capture;
+  ToplevelThumbnailCapture m_toplevelCapture;
   std::unique_ptr<capture::ScreenshotRegionOverlay> m_regionOverlay;
   std::vector<PendingCapture> m_captureQueue;
   std::unique_ptr<AllOutputsBatch> m_allOutputsBatch;
@@ -194,8 +234,24 @@ private:
   bool m_regionFullscreenPick = false;
   std::vector<capture::FrozenScreenshot> m_frozenScreenshots;
   std::unique_ptr<capture::AnnotationOverlay> m_annotationOverlay;
+  std::unique_ptr<capture::ColorPickerOverlay> m_colorPickerOverlay;
+  ext_foreign_toplevel_handle_v1* m_annotationCaptureTarget = nullptr;
+  std::string m_annotationCaptureError;
   std::vector<FreezeRequest> m_pendingFreezeCaptures;
   std::optional<PendingDelivery> m_pendingDelivery;
   FreezeTarget m_freezeTarget = FreezeTarget::Region;
   bool m_freezeCaptureActive = false;
+  SoundPlayer* m_soundPlayer = nullptr;
 };
+
+struct ScreenshotIpcRequest {
+  ScreenshotService::OutputOptions options;
+  std::string target; // screenshot-fullscreen target / annotate path; empty when omitted
+};
+
+// Applies `noctalia msg <command>` flags on top of `base` (the [shell.screenshot] snapshot).
+// The error string is the complete IPC response: an "error: ...\n" line, or the help text.
+std::expected<ScreenshotIpcRequest, std::string> parseScreenshotIpcRequest(
+    const noctalia::cli::Command& command, std::string_view args, ScreenshotService::OutputOptions base,
+    std::optional<std::string_view> callerCwd
+);

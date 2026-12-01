@@ -1,5 +1,6 @@
 #include "config/config_types.h"
 
+#include "config/schema/ranges.h"
 #include "core/input/key_modifiers.h"
 #include "render/core/color.h"
 #include "util/string_utils.h"
@@ -7,9 +8,11 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
+#include <initializer_list>
 #include <stdexcept>
 #include <utility>
 #include <xkbcommon/xkbcommon-keysyms.h>
@@ -178,12 +181,18 @@ std::vector<KeyChord> defaultKeybindSet(KeybindAction action) {
     return {{.sym = XKB_KEY_Tab, .modifiers = 0}};
   case KeybindAction::TabPrevious:
     return {{.sym = XKB_KEY_ISO_Left_Tab, .modifiers = KeyMod::Shift}};
+  case KeybindAction::CategoryNext:
+    return {{.sym = XKB_KEY_Tab, .modifiers = KeyMod::Ctrl}};
+  case KeybindAction::CategoryPrevious:
+    return {{.sym = XKB_KEY_ISO_Left_Tab, .modifiers = KeyMod::Ctrl | KeyMod::Shift}};
   case KeybindAction::Delete:
     return {{.sym = XKB_KEY_Delete, .modifiers = 0}};
   case KeybindAction::Copy:
     return {{.sym = XKB_KEY_c, .modifiers = KeyMod::Ctrl}};
   case KeybindAction::Save:
     return {{.sym = XKB_KEY_s, .modifiers = KeyMod::Ctrl}};
+  case KeybindAction::SelectAll:
+    return {{.sym = XKB_KEY_a, .modifiers = KeyMod::Ctrl}};
   }
   return {};
 }
@@ -270,20 +279,6 @@ std::string WidgetConfig::getString(const std::string& key, const std::string& f
   return decoded.value_or(fallback);
 }
 
-std::vector<std::string>
-WidgetConfig::getStringList(const std::string& key, const std::vector<std::string>& fallback) const {
-  const auto* value = findSetting(key);
-  const auto decoded =
-      value != nullptr ? noctalia::config::widgetSettingValueAs<std::vector<std::string>>(*value) : std::nullopt;
-  return decoded.value_or(fallback);
-}
-
-std::int64_t WidgetConfig::getInt(const std::string& key, std::int64_t fallback) const {
-  const auto* value = findSetting(key);
-  const auto decoded = value != nullptr ? noctalia::config::widgetSettingValueAs<std::int64_t>(*value) : std::nullopt;
-  return decoded.value_or(fallback);
-}
-
 double WidgetConfig::getDouble(const std::string& key, double fallback) const {
   const auto* value = findSetting(key);
   const auto decoded = value != nullptr ? noctalia::config::widgetSettingValueAs<double>(*value) : std::nullopt;
@@ -318,15 +313,6 @@ std::optional<ColorSpec> WidgetConfig::getOptionalColorSpec(const std::string& k
   return noctalia::config::widgetSettingValueAs<ColorSpec>(*value, context.empty() ? std::string_view(key) : context);
 }
 
-std::unordered_map<std::string, std::string>
-WidgetConfig::getStringMap(const std::string& key, const std::unordered_map<std::string, std::string>& fallback) const {
-  const auto it = tables.find(key);
-  if (it == tables.end()) {
-    return fallback;
-  }
-  return it->second;
-}
-
 bool WidgetConfig::hasSetting(const std::string& key) const { return findSetting(key) != nullptr; }
 
 WidgetBarCapsuleSpec resolveWidgetBarCapsuleSpec(const BarConfig& bar, const WidgetConfig* widget) {
@@ -359,6 +345,13 @@ WidgetBarCapsuleSpec resolveWidgetBarCapsuleSpec(const BarConfig& bar, const Wid
           0.0F, 80.0F
       );
     }
+  }
+  spec.borderWidth = bar.widgetCapsuleBorderWidth;
+  if (widget != nullptr && widget->hasSetting("capsule_border_width")) {
+    spec.borderWidth = noctalia::config::schema::applyRange(
+        static_cast<float>(widget->getDouble("capsule_border_width", static_cast<double>(spec.borderWidth))),
+        noctalia::config::schema::kBarCapsuleBorderWidthRange
+    );
   }
   spec.opacity = bar.widgetCapsuleOpacity;
   if (widget != nullptr && widget->hasSetting("capsule_opacity")) {
@@ -482,6 +475,7 @@ WidgetBarCapsuleSpec capsuleSpecFromGroup(const BarConfig& bar, const BarCapsule
   spec.group = group.id;
   spec.fill = group.fill;
   spec.border = group.borderSpecified ? group.border : std::nullopt;
+  spec.borderWidth = group.borderWidth;
   spec.foreground = group.foreground;
   spec.padding = group.padding;
   // "Auto" radius (no explicit group radius) inherits the bar's capsule radius; unset at both levels = pill.
@@ -495,6 +489,12 @@ WidgetBarCapsuleSpec capsuleSpecFromGroup(const BarConfig& bar, const BarCapsule
   spec.opacity = group.opacity;
   spec.accordion = group.accordion;
   spec.accordionDirection = group.accordionDirection;
+  spec.accordionDurationMs = group.accordionDurationMs.has_value()
+      ? std::optional<float>{static_cast<float>(*group.accordionDurationMs)}
+      : std::nullopt;
+  spec.accordionDelayMs = group.accordionDelayMs.has_value()
+      ? std::optional<float>{static_cast<float>(*group.accordionDelayMs)}
+      : std::nullopt;
   spec.widgetSpacing =
       group.widgetSpacing.has_value() ? std::optional<float>{static_cast<float>(*group.widgetSpacing)} : std::nullopt;
   spec.hoverHighlight = bar.hoverHighlight;
@@ -512,6 +512,28 @@ std::string capsuleGroupTokenId(std::string_view laneEntry) {
 
 std::string makeCapsuleGroupToken(std::string_view groupId) {
   return std::string(kCapsuleGroupTokenPrefix) + std::string(groupId);
+}
+
+std::optional<LengthSpec> parsePercentLength(std::string_view text) {
+  const std::string trimmed = StringUtils::trim(text);
+  if (trimmed.size() < 2 || trimmed.back() != '%') {
+    return std::nullopt;
+  }
+  const std::string_view digits(trimmed.data(), trimmed.size() - 1);
+  std::int32_t value = 0;
+  const auto [ptr, ec] = std::from_chars(digits.data(), digits.data() + digits.size(), value);
+  if (ec != std::errc{} || ptr != digits.data() + digits.size()) {
+    return std::nullopt;
+  }
+  return LengthSpec::fromPercent(value);
+}
+
+std::string formatLength(const LengthSpec& length) {
+  std::string text = std::to_string(length.value);
+  if (length.unit == LengthSpec::Unit::Percent) {
+    text.push_back('%');
+  }
+  return text;
 }
 
 float resolveWidgetContentScale(float barScale, const WidgetConfig* widget, std::string_view context) {
@@ -569,6 +591,7 @@ CommonWidgetOptions resolveCommonWidgetOptions(
 ) {
   CommonWidgetOptions options;
   options.interactive = widgetType != "spacer";
+  options.showTooltip = bar.showTooltip;
   options.contentScale = resolveWidgetContentScale(barScale, widget);
   options.fontScale = resolveWidgetFontScale(bar.fontScale, widget);
   options.capsule = resolveWidgetBarCapsuleSpec(bar, widget);
@@ -579,6 +602,7 @@ CommonWidgetOptions resolveCommonWidgetOptions(
   options.enabled = widget->getBool("enabled", true);
   options.anchor = widget->getBool("anchor", false);
   options.interactive = widget->getBool("interactive", options.interactive);
+  options.showTooltip = widget->getBool("show_tooltip", options.showTooltip);
   options.color = widget->getOptionalColorSpec("color", "widget.color");
   options.iconColor = widget->getOptionalColorSpec("icon_color", "widget.icon_color");
   if (const auto* fontWeight = widget->findSetting("font_weight");
@@ -586,6 +610,8 @@ CommonWidgetOptions resolveCommonWidgetOptions(
     options.labelFontWeight = std::get<std::int64_t>(*fontWeight);
   }
   options.labelFontFamily = widget->getString("font_family");
+  options.customLabel = widget->getString("custom_label");
+  options.showGlyph = widget->getBool("show_glyph", true);
   options.scrollRepeat = widget->getString("scroll_repeat", "auto");
   options.enableScroll = widget->getBool("enable_scroll", true);
   return options;
@@ -620,8 +646,6 @@ std::string colorSpecToConfigString(const ColorSpec& spec) {
   return colorToConfigString(color);
 }
 
-std::optional<HookKind> hookKindFromKey(std::string_view key) { return enumFromKey(kHookKinds, key); }
-
 std::string_view hookKindKey(HookKind kind) {
   const std::string_view key = enumToKey(kHookKinds, kind);
   return key.empty() ? "unknown" : key;
@@ -635,10 +659,146 @@ bool outputMatchesSelector(const std::string& match, const WaylandOutput& output
 
   // Each identity field is searched independently so selector semantics don't depend on
   // whether the compositor advertised output management, nor on any join order.
-  for (const std::string* field : {&output.description, &output.make, &output.model, &output.serialNumber}) {
-    if (StringUtils::containsWholeToken(*field, match)) {
-      return true;
-    }
+  return std::ranges::any_of(
+      std::initializer_list{&output.description, &output.make, &output.model, &output.serialNumber},
+      [&](const std::string* field) { return StringUtils::containsWholeToken(*field, match); }
+  );
+}
+
+DockConfig resolveDockMonitorOverride(const DockConfig& base, const DockMonitorOverride& override) {
+  DockConfig resolved = base;
+  resolved.monitorOverrides.clear();
+
+  if (override.enabled) {
+    resolved.enabled = *override.enabled;
   }
-  return false;
+  if (override.position) {
+    resolved.position = *override.position;
+  }
+  if (override.activeMonitorOnly) {
+    resolved.activeMonitorOnly = *override.activeMonitorOnly;
+  }
+  if (override.iconSize) {
+    resolved.iconSize = *override.iconSize;
+  }
+  if (override.iconShadow) {
+    resolved.iconShadow = *override.iconShadow;
+  }
+  if (override.iconSaturation) {
+    resolved.iconSaturation = *override.iconSaturation;
+  }
+  if (override.colorizeIcons) {
+    resolved.colorizeIcons = *override.colorizeIcons;
+  }
+  if (override.mainAxisPadding) {
+    resolved.mainAxisPadding = *override.mainAxisPadding;
+  }
+  if (override.crossAxisPadding) {
+    resolved.crossAxisPadding = *override.crossAxisPadding;
+  }
+  if (override.itemSpacing) {
+    resolved.itemSpacing = *override.itemSpacing;
+  }
+  if (override.backgroundOpacity) {
+    resolved.backgroundOpacity = *override.backgroundOpacity;
+  }
+  if (override.compositorBlur) {
+    resolved.compositorBlur = *override.compositorBlur;
+  }
+  if (override.border) {
+    resolved.border = *override.border;
+  }
+  if (override.borderWidth) {
+    resolved.borderWidth = *override.borderWidth;
+  }
+  if (override.radius) {
+    resolved.radius = *override.radius;
+    resolved.radiusTopLeft = *override.radius;
+    resolved.radiusTopRight = *override.radius;
+    resolved.radiusBottomLeft = *override.radius;
+    resolved.radiusBottomRight = *override.radius;
+  }
+  if (override.radiusTopLeft) {
+    resolved.radiusTopLeft = *override.radiusTopLeft;
+  }
+  if (override.radiusTopRight) {
+    resolved.radiusTopRight = *override.radiusTopRight;
+  }
+  if (override.radiusBottomLeft) {
+    resolved.radiusBottomLeft = *override.radiusBottomLeft;
+  }
+  if (override.radiusBottomRight) {
+    resolved.radiusBottomRight = *override.radiusBottomRight;
+  }
+  if (override.concaveEdgeCorners) {
+    resolved.concaveEdgeCorners = *override.concaveEdgeCorners;
+  }
+  if (override.marginEnds) {
+    resolved.marginEnds = *override.marginEnds;
+  }
+  if (override.marginEdge) {
+    resolved.marginEdge = *override.marginEdge;
+  }
+  if (override.shadow) {
+    resolved.shadow = *override.shadow;
+  }
+  if (override.showRunning) {
+    resolved.showRunning = *override.showRunning;
+  }
+  if (override.autoHide) {
+    resolved.autoHide = *override.autoHide;
+  }
+  if (override.smartAutoHide) {
+    resolved.smartAutoHide = *override.smartAutoHide;
+  }
+  if (override.autoHideRevealDelayMs) {
+    resolved.autoHideRevealDelayMs = *override.autoHideRevealDelayMs;
+  }
+  if (override.layer) {
+    resolved.layer = *override.layer;
+  }
+  if (override.reserveSpace) {
+    resolved.reserveSpace = *override.reserveSpace;
+  }
+  if (override.activeScale) {
+    resolved.activeScale = *override.activeScale;
+  }
+  if (override.inactiveScale) {
+    resolved.inactiveScale = *override.inactiveScale;
+  }
+  if (override.magnification) {
+    resolved.magnification = *override.magnification;
+  }
+  if (override.magnificationScale) {
+    resolved.magnificationScale = *override.magnificationScale;
+  }
+  if (override.activeOpacity) {
+    resolved.activeOpacity = *override.activeOpacity;
+  }
+  if (override.inactiveOpacity) {
+    resolved.inactiveOpacity = *override.inactiveOpacity;
+  }
+  if (override.showDots) {
+    resolved.showDots = *override.showDots;
+  }
+  if (override.showInstanceCount) {
+    resolved.showInstanceCount = *override.showInstanceCount;
+  }
+  if (override.launcherPosition) {
+    resolved.launcherPosition = *override.launcherPosition;
+  }
+  if (override.launcherIcon) {
+    resolved.launcherIcon = *override.launcherIcon;
+  }
+  if (override.launcherCustomImage) {
+    resolved.launcherCustomImage = *override.launcherCustomImage;
+  }
+  if (override.launcherCustomImageColorize) {
+    resolved.launcherCustomImageColorize = *override.launcherCustomImageColorize;
+  }
+  if (override.pinned) {
+    resolved.pinned = *override.pinned;
+  }
+
+  return resolved;
 }

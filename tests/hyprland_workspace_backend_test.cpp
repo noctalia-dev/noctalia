@@ -1,11 +1,13 @@
 #include "compositors/hyprland/hyprland_runtime.h"
 #include "compositors/hyprland/hyprland_workspace_backend.h"
+#include "tests/test_check.h"
 
 #include <atomic>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
-#include <iostream>
 #include <optional>
+#include <print>
 #include <string>
 #include <string_view>
 #include <sys/socket.h>
@@ -18,7 +20,11 @@ namespace {
 
   enum class SnapshotSchema {
     Legacy,
-    Stable,
+    LegacySpecialOpen,
+    TypedIdentity,
+    TypedSpecialOverlay,
+    TypedSpecialOverlayClosed,
+    NormalIdentity,
     Mixed,
     Malformed,
   };
@@ -36,9 +42,61 @@ namespace {
     {"name": "WAYLAND-1", "activeWorkspace": {"id": 8, "name": "8"}}
   ])";
 
-  // Named and numbered workspaces may have the same address in the stable-identity schema.
+  // Hyprland keeps the regular workspace active while a special one covers it.
+  constexpr std::string_view kLegacySpecialOpenWorkspacesJson = R"([
+    {"id": 8, "name": "8", "monitor": "WAYLAND-1"},
+    {"id": -99, "name": "special:special", "monitor": "WAYLAND-1"}
+  ])";
+
+  constexpr std::string_view kLegacySpecialOpenMonitorsJson = R"([
+    {
+      "name": "WAYLAND-1",
+      "activeWorkspace": {"id": 8, "name": "8"},
+      "specialWorkspace": {"id": -99, "name": "special:special"}
+    }
+  ])";
+
+  constexpr std::string_view kLegacySpecialOpenClientsJson = R"([
+    {
+      "address": "0x101",
+      "workspace": {"id": 8, "name": "8"},
+      "class": "org.example.Numbered",
+      "initialClass": "org.example.Numbered",
+      "title": "Regular window",
+      "at": [10, 7]
+    },
+    {
+      "address": "0x102",
+      "workspace": {"id": -99, "name": "special:special"},
+      "class": "org.example.Scratch",
+      "initialClass": "org.example.Scratch",
+      "title": "Scratch window",
+      "at": [0, 0]
+    }
+  ])";
+
+  constexpr std::string_view kLegacyClientsJson = R"([
+    {
+      "address": "0x100",
+      "workspace": {"id": -1337, "name": "0"},
+      "class": "org.example.Named",
+      "initialClass": "org.example.Named",
+      "title": "Named window",
+      "at": [30, 4]
+    },
+    {
+      "address": "0x101",
+      "workspace": {"id": 8, "name": "8"},
+      "class": "org.example.Numbered",
+      "initialClass": "org.example.Numbered",
+      "title": "Numbered window",
+      "at": [10, 7]
+    }
+  ])";
+
+  // Named and numbered workspaces may have the same address in the typed-identity schema.
   // The backend must retain the kind in its public key so joins remain unambiguous.
-  constexpr std::string_view kStableWorkspacesJson = R"([
+  constexpr std::string_view kTypedWorkspacesJson = R"([
     {"address": "8", "type": "named", "name": "Named Eight", "monitor": "WAYLAND-1"},
     {"address": "10", "type": "numbered", "name": "Ten", "monitor": "WAYLAND-2"},
     {"address": "2", "type": "numbered", "name": "Two", "monitor": "WAYLAND-1"},
@@ -47,12 +105,12 @@ namespace {
     {"address": "special:scratch", "type": "special", "name": "Scratch", "monitor": "WAYLAND-1"}
   ])";
 
-  constexpr std::string_view kStableMonitorsJson = R"([
+  constexpr std::string_view kTypedMonitorsJson = R"([
     {"name": "WAYLAND-1", "activeWorkspace": {"address": "8", "type": "named", "name": "Named Eight"}},
     {"name": "WAYLAND-2", "activeWorkspace": {"address": "10", "type": "numbered", "name": "Ten"}}
   ])";
 
-  constexpr std::string_view kStableClientsJson = R"([
+  constexpr std::string_view kTypedClientsJson = R"([
     {
       "address": "0x100",
       "workspace": {"address": "8", "type": "named", "name": "Named Eight"},
@@ -88,6 +146,107 @@ namespace {
     }
   ])";
 
+  // The normal-identity schema reports all ordinary workspaces as "normal" and
+  // distinguishes numbered workspaces with an optional numeric id.
+  constexpr std::string_view kNormalWorkspacesJson = R"([
+    {"address": "8", "type": "normal", "name": "Named Eight", "monitor": "WAYLAND-1"},
+    {"address": "10", "id": 10, "type": "normal", "name": "Ten", "monitor": "WAYLAND-2"},
+    {"address": "2", "id": 2, "type": "normal", "name": "Two", "monitor": "WAYLAND-1"},
+    {"address": "8", "id": 8, "type": "normal", "name": "Eight", "monitor": "WAYLAND-1"},
+    {"address": "alpha", "type": "normal", "name": "Alpha", "monitor": "WAYLAND-1"},
+    {"address": "special:scratch", "type": "special", "name": "Scratch", "monitor": "WAYLAND-1"}
+  ])";
+
+  constexpr std::string_view kNormalMonitorsJson = R"([
+    {"name": "WAYLAND-1", "activeWorkspace": {"address": "8", "type": "normal", "name": "Named Eight"}},
+    {"name": "WAYLAND-2", "activeWorkspace": {"address": "10", "id": 10, "type": "normal", "name": "Ten"}}
+  ])";
+
+  constexpr std::string_view kNormalClientsJson = R"([
+    {
+      "address": "0x100",
+      "workspace": {"address": "8", "type": "normal", "name": "Named Eight"},
+      "class": "org.example.Named",
+      "initialClass": "org.example.Named",
+      "title": "Named window",
+      "at": [30, 4]
+    },
+    {
+      "address": "0x101",
+      "workspace": {"address": "8", "id": 8, "type": "normal", "name": "Eight"},
+      "class": "org.example.Numbered",
+      "initialClass": "org.example.Numbered",
+      "title": "Numbered window",
+      "at": [10, 7]
+    },
+    {
+      "address": "0x102",
+      "workspace": {"address": "10", "id": 10, "type": "normal", "name": "Ten"},
+      "class": "org.example.Remote",
+      "initialClass": "org.example.Remote",
+      "title": "Other output",
+      "at": [0, 0]
+    },
+    {
+      "address": "0x103",
+      "workspace": {"address": "alpha", "type": "normal", "name": "Alpha"},
+      "class": "",
+      "initialClass": "org.example.Alpha",
+      "title": "Alpha\nwindow",
+      "at": [20, 1],
+      "urgent": true
+    }
+  ])";
+
+  // Only one of the two monitors has a special workspace open, so the overlay must be
+  // reported per output.
+  constexpr std::string_view kTypedSpecialOverlayWorkspacesJson = R"([
+    {"address": "8", "type": "numbered", "name": "Eight", "monitor": "WAYLAND-1"},
+    {"address": "10", "type": "numbered", "name": "Ten", "monitor": "WAYLAND-2"},
+    {"address": "special:magic", "type": "special", "name": "Scratch", "monitor": "WAYLAND-1"}
+  ])";
+
+  constexpr std::string_view kTypedSpecialOverlayMonitorsJson = R"([
+    {
+      "name": "WAYLAND-1",
+      "activeWorkspace": {"address": "8", "type": "numbered", "name": "Eight"},
+      "specialWorkspace": {"address": "special:magic", "type": "special", "name": "Scratch"}
+    },
+    {"name": "WAYLAND-2", "activeWorkspace": {"address": "10", "type": "numbered", "name": "Ten"}}
+  ])";
+
+  constexpr std::string_view kTypedSpecialOverlayClosedMonitorsJson = R"([
+    {"name": "WAYLAND-1", "activeWorkspace": {"address": "8", "type": "numbered", "name": "Eight"}},
+    {"name": "WAYLAND-2", "activeWorkspace": {"address": "10", "type": "numbered", "name": "Ten"}}
+  ])";
+
+  constexpr std::string_view kTypedSpecialOverlayClientsJson = R"([
+    {
+      "address": "0x101",
+      "workspace": {"address": "8", "type": "numbered", "name": "Eight"},
+      "class": "org.example.Eight",
+      "initialClass": "org.example.Eight",
+      "title": "Eight window",
+      "at": [10, 7]
+    },
+    {
+      "address": "0x102",
+      "workspace": {"address": "special:magic", "type": "special", "name": "Scratch"},
+      "class": "org.example.Scratch",
+      "initialClass": "org.example.Scratch",
+      "title": "Scratch window",
+      "at": [0, 0]
+    },
+    {
+      "address": "0x103",
+      "workspace": {"address": "10", "type": "numbered", "name": "Ten"},
+      "class": "org.example.Ten",
+      "initialClass": "org.example.Ten",
+      "title": "Ten window",
+      "at": [0, 0]
+    }
+  ])";
+
   constexpr std::string_view kMixedWorkspacesJson = R"([
     {"address": "8", "type": "named", "name": "Named Eight", "monitor": "WAYLAND-1"},
     {"id": 2, "name": "Two", "monitor": "WAYLAND-1"}
@@ -101,11 +260,11 @@ namespace {
     {"name": "WAYLAND-1", "activeWorkspace": {"address": "8", "type": "numbered", "name": "Eight"}}
   ])";
 
-  bool check(bool condition, std::string_view message) {
-    if (!condition) {
-      std::cerr << "FAIL: " << message << '\n';
-    }
-    return condition;
+  std::string gRuntimeDir;
+
+  void removeRuntimeDir() {
+    std::error_code ec;
+    std::filesystem::remove_all(gRuntimeDir, ec);
   }
 
   std::string replyFor(std::string_view command, SnapshotSchema schema) {
@@ -113,8 +272,16 @@ namespace {
       switch (schema) {
       case SnapshotSchema::Legacy:
         return std::string(kLegacyWorkspacesJson);
-      case SnapshotSchema::Stable:
-        return std::string(kStableWorkspacesJson);
+      case SnapshotSchema::LegacySpecialOpen:
+        return std::string(kLegacySpecialOpenWorkspacesJson);
+      case SnapshotSchema::TypedIdentity:
+        return std::string(kTypedWorkspacesJson);
+      case SnapshotSchema::TypedSpecialOverlay:
+        return std::string(kTypedSpecialOverlayWorkspacesJson);
+      case SnapshotSchema::TypedSpecialOverlayClosed:
+        return std::string(kTypedSpecialOverlayWorkspacesJson);
+      case SnapshotSchema::NormalIdentity:
+        return std::string(kNormalWorkspacesJson);
       case SnapshotSchema::Mixed:
         return std::string(kMixedWorkspacesJson);
       case SnapshotSchema::Malformed:
@@ -125,10 +292,37 @@ namespace {
       if (schema == SnapshotSchema::Legacy) {
         return std::string(kLegacyMonitorsJson);
       }
-      return std::string(schema == SnapshotSchema::Stable ? kStableMonitorsJson : kRejectedMonitorsJson);
+      if (schema == SnapshotSchema::LegacySpecialOpen) {
+        return std::string(kLegacySpecialOpenMonitorsJson);
+      }
+      if (schema == SnapshotSchema::TypedIdentity) {
+        return std::string(kTypedMonitorsJson);
+      }
+      if (schema == SnapshotSchema::TypedSpecialOverlay) {
+        return std::string(kTypedSpecialOverlayMonitorsJson);
+      }
+      if (schema == SnapshotSchema::TypedSpecialOverlayClosed) {
+        return std::string(kTypedSpecialOverlayClosedMonitorsJson);
+      }
+      return std::string(schema == SnapshotSchema::NormalIdentity ? kNormalMonitorsJson : kRejectedMonitorsJson);
     }
     if (command.contains("j/clients")) {
-      return schema == SnapshotSchema::Stable ? std::string(kStableClientsJson) : "[]";
+      if (schema == SnapshotSchema::Legacy) {
+        return std::string(kLegacyClientsJson);
+      }
+      if (schema == SnapshotSchema::LegacySpecialOpen) {
+        return std::string(kLegacySpecialOpenClientsJson);
+      }
+      if (schema == SnapshotSchema::TypedIdentity) {
+        return std::string(kTypedClientsJson);
+      }
+      if (schema == SnapshotSchema::TypedSpecialOverlay) {
+        return std::string(kTypedSpecialOverlayClientsJson);
+      }
+      if (schema == SnapshotSchema::TypedSpecialOverlayClosed) {
+        return std::string(kTypedSpecialOverlayClientsJson);
+      }
+      return schema == SnapshotSchema::NormalIdentity ? std::string(kNormalClientsJson) : "[]";
     }
     if (command.contains("j/status")) {
       return R"({"configProvider": "lua"})";
@@ -164,25 +358,14 @@ namespace {
 
   int createListener(const std::string& socketPath) {
     const int listener = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
-    if (!check(listener >= 0, "socket() failed")) {
-      return -1;
-    }
+    TEST_CHECK(listener >= 0);
 
     sockaddr_un address{};
     address.sun_family = AF_UNIX;
-    if (!check(socketPath.size() < sizeof(address.sun_path), "socket path too long")) {
-      ::close(listener);
-      return -1;
-    }
+    TEST_CHECK(socketPath.size() < sizeof(address.sun_path));
     std::memcpy(address.sun_path, socketPath.c_str(), socketPath.size() + 1);
-    if (!check(::bind(listener, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) == 0, "bind() failed")) {
-      ::close(listener);
-      return -1;
-    }
-    if (!check(::listen(listener, 8) == 0, "listen() failed")) {
-      ::close(listener);
-      return -1;
-    }
+    TEST_CHECK(::bind(listener, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) == 0);
+    TEST_CHECK(::listen(listener, 8) == 0);
     return listener;
   }
 
@@ -197,23 +380,22 @@ namespace {
     return out;
   }
 
-  bool
-  hasIds(std::string_view what, const std::vector<Workspace>& workspaces, const std::vector<std::string>& expected) {
+  void
+  checkIds(std::string_view what, const std::vector<Workspace>& workspaces, const std::vector<std::string>& expected) {
     std::vector<std::string> actual;
     actual.reserve(workspaces.size());
     for (const auto& workspace : workspaces) {
       actual.push_back(workspace.id);
     }
-    if (actual == expected) {
-      return true;
+    if (actual != expected) {
+      std::println(stderr, "{} has unexpected workspace order: {}", what, describe(workspaces));
     }
-    std::cerr << "FAIL: " << what << " has unexpected workspace order: " << describe(workspaces) << '\n';
-    return false;
+    TEST_CHECK(actual == expected);
   }
 
-  bool orderedByLegacyId(const char* what, const std::vector<Workspace>& workspaces) {
+  void checkLegacyOrder(const char* what, const std::vector<Workspace>& workspaces) {
     static const std::vector<std::string> expected{"-1338", "-1337", "8"};
-    return hasIds(what, workspaces, expected);
+    checkIds(what, workspaces, expected);
   }
 
   const Workspace* findWorkspace(const std::vector<Workspace>& workspaces, std::string_view id) {
@@ -252,148 +434,229 @@ namespace {
     return true;
   }
 
-} // namespace
+  void checkLegacySnapshot(HyprlandWorkspaceBackend& backend) {
+    const auto all = backend.all();
+    checkLegacyOrder("legacy all()", all);
+    checkLegacyOrder("legacy forOutput()", backend.forOutput(reinterpret_cast<wl_output*>(0x1)));
 
-int main() {
-  const std::string runtimeDir = "/tmp/noctalia-hypr-workspace-test-" + std::to_string(::getpid());
-  const std::string signature = "test";
-  const std::string socketDir = runtimeDir + "/hypr/" + signature;
+    const auto* named = findWorkspace(all, "-1337");
+    const auto* numbered = findWorkspace(all, "8");
+    TEST_CHECK(named != nullptr && named->occupied && !named->active);
+    TEST_CHECK(numbered != nullptr && numbered->occupied && numbered->active);
 
-  std::error_code ec;
-  std::filesystem::create_directories(socketDir, ec);
-  if (!check(!ec, "cannot create test socket directory")) {
-    return 1;
+    const auto appIds = backend.appIdsByWorkspace(nullptr);
+    TEST_CHECK(appIds.contains("0") && appIds.at("0") == std::vector<std::string>{"org.example.Named"});
+    TEST_CHECK(appIds.contains("8") && appIds.at("8") == std::vector<std::string>{"org.example.Numbered"});
+
+    const auto windows = backend.workspaceWindows(reinterpret_cast<wl_output*>(0x1));
+    const auto* namedWindow = findWindow(windows, "100");
+    const auto* numberedWindow = findWindow(windows, "101");
+    TEST_CHECK(windows.size() == 2);
+    TEST_CHECK(namedWindow != nullptr && namedWindow->workspaceKey == "0" && namedWindow->appId == "org.example.Named");
+    TEST_CHECK(
+        numberedWindow != nullptr
+        && numberedWindow->workspaceKey == "8"
+        && numberedWindow->appId == "org.example.Numbered"
+    );
   }
 
-  const int requestListener = createListener(socketDir + "/.socket.sock");
-  if (requestListener < 0) {
-    return 1;
-  }
-  const int eventListener = createListener(socketDir + "/.socket2.sock");
-  if (eventListener < 0) {
-    ::close(requestListener);
-    return 1;
-  }
-
-  std::atomic_bool stop{false};
-  std::atomic schema{SnapshotSchema::Legacy};
-  std::thread server([&]() { serve(requestListener, stop, schema); });
-
-  // The runtime resolves its socket paths from the environment on construction.
-  ::setenv("XDG_RUNTIME_DIR", runtimeDir.c_str(), 1);
-  ::setenv("HYPRLAND_INSTANCE_SIGNATURE", signature.c_str(), 1);
-
-  bool ok = true;
-  {
-    compositors::hyprland::HyprlandRuntime runtime;
-    HyprlandWorkspaceBackend backend([](wl_output*) { return std::string("WAYLAND-1"); }, runtime);
-    backend.syncFromCompositor();
-
-    ok = orderedByLegacyId("legacy all()", backend.all()) && ok;
-    ok = orderedByLegacyId("legacy forOutput()", backend.forOutput(reinterpret_cast<wl_output*>(0x1))) && ok;
-  }
-
-  schema.store(SnapshotSchema::Stable);
-  {
-    compositors::hyprland::HyprlandRuntime runtime;
-    HyprlandWorkspaceBackend backend([](wl_output*) { return std::string("WAYLAND-1"); }, runtime);
-    ok = check(backend.connectSocket(), "stable backend must connect to the event socket") && ok;
+  void checkAddressIdentitySnapshot(HyprlandWorkspaceBackend& backend, std::string_view schemaName) {
+    const auto message = [schemaName](std::string_view detail) {
+      return std::string(schemaName) + ": " + std::string(detail);
+    };
 
     const auto all = backend.all();
-    ok = hasIds("stable all()", all, {"name:alpha", "name:8", "2", "8", "10"}) && ok;
-    ok = hasIds(
-             "stable forOutput()", backend.forOutput(reinterpret_cast<wl_output*>(0x1)),
-             {"name:alpha", "name:8", "2", "8"}
-         )
-        && ok;
+    checkIds(message("all()"), all, {"name:alpha", "name:8", "2", "8", "10"});
+    checkIds(
+        message("forOutput()"), backend.forOutput(reinterpret_cast<wl_output*>(0x1)), {"name:alpha", "name:8", "2", "8"}
+    );
 
     const auto* namedEight = findWorkspace(all, "name:8");
     const auto* numberedEight = findWorkspace(all, "8");
     const auto* ten = findWorkspace(all, "10");
     const auto* two = findWorkspace(all, "2");
     const auto* alpha = findWorkspace(all, "name:alpha");
-    ok =
-        check(namedEight != nullptr && namedEight->active && namedEight->occupied, "named address 8 join failed") && ok;
-    ok = check(
-             numberedEight != nullptr && !numberedEight->active && numberedEight->occupied,
-             "numbered address 8 join collided with named address 8"
-         )
-        && ok;
-    ok = check(ten != nullptr && ten->active && ten->occupied, "second-monitor active/client join failed") && ok;
-    ok = check(two != nullptr && !two->active && !two->occupied, "empty numbered workspace flags are incorrect") && ok;
-    ok = check(alpha != nullptr && alpha->occupied && alpha->urgent, "named client/urgent join failed") && ok;
+    TEST_CHECK(namedEight != nullptr && namedEight->active && namedEight->occupied);
+    TEST_CHECK(numberedEight != nullptr && !numberedEight->active && numberedEight->occupied);
+    TEST_CHECK(ten != nullptr && ten->active && ten->occupied);
+    TEST_CHECK(two != nullptr && !two->active && !two->occupied);
+    TEST_CHECK(alpha != nullptr && alpha->occupied && alpha->urgent);
 
     const auto appIds = backend.appIdsByWorkspace(nullptr);
-    ok = check(appIds.size() == 4, "stable client assignments have unexpected keys") && ok;
-    ok = check(
-             appIds.contains("name:8") && appIds.at("name:8") == std::vector<std::string>{"org.example.Named"},
-             "named address 8 app assignment failed"
-         )
-        && ok;
-    ok = check(
-             appIds.contains("8") && appIds.at("8") == std::vector<std::string>{"org.example.Numbered"},
-             "numbered address 8 app assignment failed"
-         )
-        && ok;
-    ok = check(
-             appIds.contains("10") && appIds.at("10") == std::vector<std::string>{"org.example.Remote"},
-             "numbered workspace app assignment failed"
-         )
-        && ok;
-    ok = check(
-             appIds.contains("name:alpha") && appIds.at("name:alpha") == std::vector<std::string>{"org.example.Alpha"},
-             "initialClass fallback assignment failed"
-         )
-        && ok;
+    TEST_CHECK(appIds.size() == 4);
+    TEST_CHECK(appIds.contains("name:8") && appIds.at("name:8") == std::vector<std::string>{"org.example.Named"});
+    TEST_CHECK(appIds.contains("8") && appIds.at("8") == std::vector<std::string>{"org.example.Numbered"});
+    TEST_CHECK(appIds.contains("10") && appIds.at("10") == std::vector<std::string>{"org.example.Remote"});
+    TEST_CHECK(
+        appIds.contains("name:alpha") && appIds.at("name:alpha") == std::vector<std::string>{"org.example.Alpha"}
+    );
 
     const auto windows = backend.workspaceWindows(reinterpret_cast<wl_output*>(0x1));
     const auto* namedWindow = findWindow(windows, "100");
     const auto* numberedWindow = findWindow(windows, "101");
     const auto* alphaWindow = findWindow(windows, "103");
-    ok = check(windows.size() == 3, "output-filtered stable window assignments have unexpected size") && ok;
-    ok = check(
-             namedWindow != nullptr
-                 && namedWindow->workspaceKey == "name:8"
-                 && namedWindow->appId == "org.example.Named",
-             "named address 8 window assignment failed"
-         )
-        && ok;
-    ok = check(
-             numberedWindow != nullptr
-                 && numberedWindow->workspaceKey == "8"
-                 && numberedWindow->appId == "org.example.Numbered",
-             "numbered address 8 window assignment failed"
-         )
-        && ok;
-    ok =
-        check(
-            alphaWindow != nullptr && alphaWindow->workspaceKey == "name:alpha" && alphaWindow->title == "Alpha window",
-            "named workspace window data failed"
-        )
-        && ok;
+    TEST_CHECK(windows.size() == 3);
+    TEST_CHECK(
+        namedWindow != nullptr && namedWindow->workspaceKey == "name:8" && namedWindow->appId == "org.example.Named"
+    );
+    TEST_CHECK(
+        numberedWindow != nullptr
+        && numberedWindow->workspaceKey == "8"
+        && numberedWindow->appId == "org.example.Numbered"
+    );
+    TEST_CHECK(
+        alphaWindow != nullptr && alphaWindow->workspaceKey == "name:alpha" && alphaWindow->title == "Alpha window"
+    );
+
     auto& eventHandler = static_cast<compositors::hyprland::HyprlandEventHandler&>(backend);
     eventHandler.handleEvent("activewindowv2", "0x100");
-    ok = check(backend.focusedWindowId() == std::optional<std::string>{"100"}, "focused window event was lost") && ok;
+    TEST_CHECK(backend.focusedWindowId() == std::optional<std::string>{"100"});
+  }
+
+  void checkLegacySpecialWorkspaceOpen(HyprlandWorkspaceBackend& backend) {
+    auto* output = reinterpret_cast<wl_output*>(0x1);
+
+    const auto all = backend.all();
+    checkIds("legacy special all()", all, {"8"});
+    checkIds("legacy special forOutput()", backend.forOutput(output), {"8"});
+
+    // "Is anything active" is therefore no hint that a special workspace covers it.
+    const auto* numbered = findWorkspace(all, "8");
+    TEST_CHECK(numbered != nullptr && numbered->active);
+
+    // The overlay key must use the same spelling as the window assignments of its windows.
+    TEST_CHECK(backend.openOverlayWorkspaceKeys(output) == std::vector<std::string>{"special:special"});
+    TEST_CHECK(backend.openOverlayWorkspaceKeys(nullptr) == std::vector<std::string>{"special:special"});
+
+    const auto windows = backend.workspaceWindows(output);
+    const auto* scratch = findWindow(windows, "102");
+    TEST_CHECK(
+        scratch != nullptr && scratch->workspaceKey == "special:special" && scratch->appId == "org.example.Scratch"
+    );
+    TEST_CHECK(windows.size() == 2);
+  }
+
+  void checkPerOutputSpecialWorkspace(HyprlandWorkspaceBackend& backend) {
+    auto* left = reinterpret_cast<wl_output*>(0x1);
+    auto* right = reinterpret_cast<wl_output*>(0x2);
+
+    checkIds("overlay all()", backend.all(), {"8", "10"});
+    checkIds("overlay forOutput(left)", backend.forOutput(left), {"8"});
+    checkIds("overlay forOutput(right)", backend.forOutput(right), {"10"});
+
+    TEST_CHECK(backend.openOverlayWorkspaceKeys(left) == std::vector<std::string>{"special:magic"});
+    TEST_CHECK(backend.openOverlayWorkspaceKeys(right).empty());
+    TEST_CHECK(backend.openOverlayWorkspaceKeys(nullptr) == std::vector<std::string>{"special:magic"});
+
+    const auto leftWindows = backend.workspaceWindows(left);
+    const auto* scratchWindow = findWindow(leftWindows, "102");
+    TEST_CHECK(leftWindows.size() == 2);
+    TEST_CHECK(scratchWindow != nullptr && scratchWindow->workspaceKey == "special:magic");
+    const auto rightWindows = backend.workspaceWindows(right);
+    const auto* tenWindow = findWindow(rightWindows, "103");
+    TEST_CHECK(rightWindows.size() == 1 && tenWindow != nullptr && tenWindow->workspaceKey == "10");
+  }
+
+  // Toggling an already-populated special workspace changes no window, so the switcher only
+  // learns about it when activespecialv2 refreshes the monitor snapshot.
+  void checkSpecialWorkspaceToggle(HyprlandWorkspaceBackend& backend, std::atomic<SnapshotSchema>& schema) {
+    auto* left = reinterpret_cast<wl_output*>(0x1);
+    auto& eventHandler = static_cast<compositors::hyprland::HyprlandEventHandler&>(backend);
+
+    TEST_CHECK(backend.openOverlayWorkspaceKeys(left) == std::vector<std::string>{"special:magic"});
+
+    schema.store(SnapshotSchema::TypedSpecialOverlayClosed);
+    eventHandler.handleEvent("activespecialv2", "special:magic,special:magic");
+    TEST_CHECK(backend.openOverlayWorkspaceKeys(left).empty());
+
+    schema.store(SnapshotSchema::TypedSpecialOverlay);
+    eventHandler.handleEvent("activespecial", "special:magic");
+    TEST_CHECK(backend.openOverlayWorkspaceKeys(left) == std::vector<std::string>{"special:magic"});
+  }
+
+} // namespace
+
+int main() {
+  gRuntimeDir = "/tmp/noctalia-hypr-workspace-test-" + std::to_string(::getpid());
+  const std::string& runtimeDir = gRuntimeDir;
+  const std::string signature = "test";
+  const std::string socketDir = runtimeDir + "/hypr/" + signature;
+
+  std::error_code ec;
+  std::filesystem::create_directories(socketDir, ec);
+  std::atexit(removeRuntimeDir);
+  TEST_CHECK(!ec);
+
+  const int requestListener = createListener(socketDir + "/.socket.sock");
+  const int eventListener = createListener(socketDir + "/.socket2.sock");
+
+  std::atomic_bool stop{false};
+  std::atomic schema{SnapshotSchema::Legacy};
+  std::thread server([&] { serve(requestListener, stop, schema); });
+
+  // The runtime resolves its socket paths from the environment on construction.
+  ::setenv("XDG_RUNTIME_DIR", runtimeDir.c_str(), 1);
+  ::setenv("HYPRLAND_INSTANCE_SIGNATURE", signature.c_str(), 1);
+
+  {
+    compositors::hyprland::HyprlandRuntime runtime;
+    HyprlandWorkspaceBackend backend([](wl_output*) { return std::string("WAYLAND-1"); }, runtime);
+    backend.syncFromCompositor();
+
+    checkLegacySnapshot(backend);
+  }
+
+  schema.store(SnapshotSchema::TypedIdentity);
+  {
+    compositors::hyprland::HyprlandRuntime runtime;
+    HyprlandWorkspaceBackend backend([](wl_output*) { return std::string("WAYLAND-1"); }, runtime);
+    TEST_CHECK(backend.connectSocket());
+    checkAddressIdentitySnapshot(backend, "typed identity");
 
     const auto lastGood = backend.all();
     const auto lastGoodApps = backend.appIdsByWorkspace(nullptr);
+    auto& eventHandler = static_cast<compositors::hyprland::HyprlandEventHandler&>(backend);
     schema.store(SnapshotSchema::Mixed);
     eventHandler.handleEvent("configreloaded", "");
-    ok = check(sameWorkspaces(backend.all(), lastGood), "mixed-schema snapshot replaced the last good state") && ok;
-    ok = check(
-             backend.appIdsByWorkspace(nullptr) == lastGoodApps,
-             "mixed-schema snapshot changed the last good client assignments"
-         )
-        && ok;
+    TEST_CHECK(sameWorkspaces(backend.all(), lastGood));
+    TEST_CHECK(backend.appIdsByWorkspace(nullptr) == lastGoodApps);
 
     schema.store(SnapshotSchema::Malformed);
     eventHandler.handleEvent("configreloaded", "");
-    ok = check(sameWorkspaces(backend.all(), lastGood), "malformed snapshot replaced the last good state") && ok;
-    ok = check(
-             backend.appIdsByWorkspace(nullptr) == lastGoodApps,
-             "malformed snapshot changed the last good client assignments"
-         )
-        && ok;
+    TEST_CHECK(sameWorkspaces(backend.all(), lastGood));
+    TEST_CHECK(backend.appIdsByWorkspace(nullptr) == lastGoodApps);
+  }
+
+  schema.store(SnapshotSchema::NormalIdentity);
+  {
+    compositors::hyprland::HyprlandRuntime runtime;
+    HyprlandWorkspaceBackend backend([](wl_output*) { return std::string("WAYLAND-1"); }, runtime);
+    TEST_CHECK(backend.connectSocket());
+    checkAddressIdentitySnapshot(backend, "normal identity");
+  }
+
+  schema.store(SnapshotSchema::LegacySpecialOpen);
+  {
+    compositors::hyprland::HyprlandRuntime runtime;
+    HyprlandWorkspaceBackend backend([](wl_output*) { return std::string("WAYLAND-1"); }, runtime);
+    backend.syncFromCompositor();
+
+    checkLegacySpecialWorkspaceOpen(backend);
+  }
+
+  schema.store(SnapshotSchema::TypedSpecialOverlay);
+  {
+    compositors::hyprland::HyprlandRuntime runtime;
+    HyprlandWorkspaceBackend backend(
+        [](wl_output* output) {
+          return output == reinterpret_cast<wl_output*>(0x2) ? std::string("WAYLAND-2") : std::string("WAYLAND-1");
+        },
+        runtime
+    );
+    backend.syncFromCompositor();
+
+    checkPerOutputSpecialWorkspace(backend);
+    checkSpecialWorkspaceToggle(backend, schema);
   }
 
   stop.store(true);
@@ -401,7 +664,6 @@ int main() {
   ::close(requestListener);
   server.join();
   ::close(eventListener);
-  std::filesystem::remove_all(runtimeDir, ec);
 
-  return ok ? 0 : 1;
+  return 0;
 }

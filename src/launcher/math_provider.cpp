@@ -1,29 +1,34 @@
 #include "launcher/math_provider.h"
 
 #include "config/config_service.h"
+#include "core/log.h"
 #include "i18n/i18n.h"
 #include "net/http_client.h"
-#include "wayland/clipboard_service.h"
+#include "shell/wayland/clipboard_service.h"
 
+#include <algorithm>
 #include <cctype>
 #include <filesystem>
+#include <libqalculate/BuiltinFunctions.h>
 #include <libqalculate/Calculator.h>
+#include <libqalculate/Function.h>
+#include <libqalculate/util.h>
 #include <memory>
 #include <string>
 
 namespace {
+
+  constexpr Logger kLog("math");
+
+  constexpr Inotify::WatchMask kDefinitionsWatchMask =
+      IN_CLOSE_WRITE | IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO | IN_DELETE_SELF | IN_MOVE_SELF;
 
   // Cheap pre-filter: the provider participates in global search on every keystroke,
   // so reject anything without a digit to avoid evaluating plain search text
   // (e.g. "firefox"). Letters/spaces are kept so unit and currency conversions
   // like "10 cm to in" or "5 USD to EUR" still reach libqalculate.
   bool looksLikeMath(std::string_view text) {
-    for (char c : text) {
-      if (c >= '0' && c <= '9') {
-        return true;
-      }
-    }
-    return false;
+    return std::ranges::any_of(text, [&](char c) { return c >= '0' && c <= '9'; });
   }
 
   std::string trimmed(std::string_view text) {
@@ -50,18 +55,76 @@ MathProvider::~MathProvider() = default;
 std::string MathProvider::displayName() const { return i18n::tr("launcher.providers.calculator.title"); }
 
 void MathProvider::initialize() {
+  m_definitionsDir = std::filesystem::path(getLocalDataDir()) / "definitions";
+  watchDefinitionsDir();
+}
+
+Calculator* MathProvider::calculator() const {
+  if (!m_calc) {
+    rebuildCalculator();
+    refreshExchangeRates();
+  }
+  return m_calc.get();
+}
+
+void MathProvider::reset() { m_calc.reset(); }
+
+void MathProvider::onLauncherOpened() {
+  bool changed = false;
+  bool watchLost = false;
+  m_inotify.drain([&changed, &watchLost](const inotify_event* event) {
+    changed = true;
+    if ((event->mask & (IN_DELETE_SELF | IN_MOVE_SELF)) != 0) {
+      watchLost = true;
+    }
+  });
+  if (watchLost && m_definitionsWatcher.has_value()) {
+    m_inotify.unwatch(*m_definitionsWatcher);
+    m_definitionsWatcher.reset();
+  }
+
+  // No watch but the directory exists: it was created since the last open.
+  if (!m_definitionsWatcher.has_value() && watchDefinitionsDir()) {
+    changed = true;
+  }
+  // Without a calculator yet there is nothing to reload: the first build reads the current definitions.
+  if (!changed || !m_calc) {
+    return;
+  }
+
+  kLog.debug("libqalculate user definitions changed, reloading");
+  rebuildCalculator();
+}
+
+void MathProvider::rebuildCalculator() const {
+  // Calculator::reset() leaves lazily cached items (e.g. the radian unit) dangling, full recreation instead.
+  // Destroy the old instance first: ~Calculator clears the global CALCULATOR pointer the new one sets.
+  m_calc.reset();
   m_calc = std::make_unique<Calculator>();
   // Load any cached rates before definitions so currency units pick them up.
   m_calc->loadExchangeRates();
   m_calc->loadGlobalDefinitions();
-  // Pre-warm internal state (GMP randstate) so the destructor path is safe.
-  m_calc->calculate("0");
-  m_calc->clearMessages();
-  refreshExchangeRates();
+  m_calc->loadLocalDefinitions();
+  // These run programs or touch files, so a pasted expression could execute code while it is typed.
+  // Must run after loadLocalDefinitions(), which re-activates any inactive non-local function.
+  for (const int id : {FUNCTION_ID_COMMAND, FUNCTION_ID_PLOT, FUNCTION_ID_LOAD, FUNCTION_ID_EXPORT}) {
+    if (MathFunction* function = m_calc->getFunctionById(id); function != nullptr) {
+      function->setActive(false);
+    }
+  }
 }
 
-void MathProvider::refreshExchangeRates() {
-  if (m_httpClient == nullptr || m_config == nullptr || !m_calc) {
+bool MathProvider::watchDefinitionsDir() {
+  std::error_code ec;
+  if (!std::filesystem::is_directory(m_definitionsDir, ec)) {
+    return false;
+  }
+  m_definitionsWatcher = m_inotify.watch(m_definitionsDir, kDefinitionsWatchMask);
+  return m_definitionsWatcher.has_value();
+}
+
+void MathProvider::refreshExchangeRates() const {
+  if (m_exchangeRatesRequested || m_httpClient == nullptr || m_config == nullptr || !m_calc) {
     return;
   }
   if (m_config->config().shell.offlineMode
@@ -69,6 +132,8 @@ void MathProvider::refreshExchangeRates() {
       || !m_calc->canFetch()) {
     return;
   }
+  // The calculator is rebuilt per launcher session; one download per process is enough.
+  m_exchangeRatesRequested = true;
 
   std::vector<std::pair<std::string, std::filesystem::path>> sources;
   for (int i = 1;; ++i) {
@@ -91,8 +156,8 @@ void MathProvider::refreshExchangeRates() {
     std::error_code ec;
     std::filesystem::create_directories(path.parent_path(), ec);
     m_httpClient->download(url, path, [this, remaining](bool) {
-      if (--(*remaining) == 0) {
-        // All sources settled; reload whatever landed on disc.
+      if (--(*remaining) == 0 && m_calc) {
+        // All sources settled; reload whatever landed on disc. Without a calculator the next build loads them.
         m_calc->loadExchangeRates();
       }
     });
@@ -110,7 +175,7 @@ std::vector<LauncherResult> MathProvider::queryPrefixed(std::string_view text) c
 
 std::vector<LauncherResult> MathProvider::evaluate(std::string_view text) const {
   const std::string localized = trimmed(text);
-  if (!m_calc || localized.empty()) {
+  if (localized.empty() || calculator() == nullptr) {
     return {};
   }
 

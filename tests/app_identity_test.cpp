@@ -91,6 +91,48 @@ namespace {
     return entry;
   }
 
+  DesktopEntry issueEntry(std::string_view id, std::string_view name, std::string_view icon) {
+    DesktopEntry entry;
+    entry.id = std::string(id);
+    entry.idLower = StringUtils::toLower(entry.id);
+    entry.name = std::string(name);
+    entry.nameLower = StringUtils::toLower(entry.name);
+    entry.icon = std::string(icon);
+    return entry;
+  }
+
+  void testSharedNamespaceDoesNotIdentifyApplication() {
+    const DesktopEntry noctalia = issueEntry("dev.noctalia.Noctalia", "Noctalia", "noctalia");
+    const DesktopEntry luciole = issueEntry("dev.noctalia.luciole", "Luciole", "luciole");
+    const auto shellOnly = std::array<DesktopEntry, 1>{noctalia};
+    TEST_CHECK(!app_identity::findDesktopEntry(luciole.id, shellOnly));
+    const DesktopEntry unresolved = app_identity::resolveRunningDesktopEntry(luciole.id, shellOnly);
+    TEST_CHECK(unresolved.id == luciole.id && unresolved.name == luciole.id);
+    TEST_CHECK(unresolved.icon.empty() && unresolved.exec.empty());
+
+    const auto running =
+        app_identity::resolveRunningApps(std::array<std::string, 2>{noctalia.id, luciole.id}, shellOnly);
+    TEST_CHECK(running.size() == 2);
+    TEST_CHECK(running[0].entry.id == noctalia.id && running[1].entry.id == luciole.id);
+    TEST_CHECK(running[0].entry.icon == noctalia.icon && running[1].entry.icon.empty());
+
+    const auto installed = std::array<DesktopEntry, 2>{noctalia, luciole};
+    const auto matched = app_identity::findDesktopEntry(luciole.id, installed, shellOnly);
+    TEST_CHECK(matched && matched->id == luciole.id && matched->icon == luciole.icon);
+    TEST_CHECK(!app_identity::findDesktopEntry(noctalia.id, std::array<DesktopEntry, 1>{luciole}));
+
+    auto terminal = issueEntry("terminal", "Terminal", "terminal");
+    terminal.startupWmClass = "dev.noctalia.Terminal";
+    TEST_CHECK(!app_identity::findDesktopEntry(luciole.id, std::array<DesktopEntry, 1>{terminal}));
+    TEST_CHECK(!app_identity::findDesktopEntry("noctalia", std::array<DesktopEntry, 1>{terminal}));
+    TEST_CHECK(!app_identity::findDesktopEntry("luciole", shellOnly));
+
+    const auto calculator = issueEntry("org.gnome.Calculator", "Calculator", "calculator");
+    TEST_CHECK(!app_identity::findDesktopEntry("org.gnome.Calendar", std::array<DesktopEntry, 1>{calculator}));
+    const auto editor = issueEntry("com.github.example.Editor", "Editor", "editor");
+    TEST_CHECK(!app_identity::findDesktopEntry("com.github.other.Player", std::array<DesktopEntry, 1>{editor}));
+  }
+
   void testAppImageOriginDetection() {
     namespace fs = std::filesystem;
 
@@ -131,6 +173,21 @@ namespace {
       entry << "[Desktop Entry]\nType=Application\nName=Suffixed AppImage\nExec=/opt/Suffixed.AppImage\n";
     }
     {
+      std::ofstream entry(applications / "env-wrapped.desktop");
+      entry
+          << "[Desktop Entry]\nType=Application\nName=Env Wrapped AppImage\n"
+          << "Exec=env DESKTOPINTEGRATION=1 \"FOO=a b\" "
+          << executable.string()
+          << " %U\n";
+    }
+    {
+      std::ofstream entry(applications / "try-exec.desktop");
+      entry
+          << "[Desktop Entry]\nType=Application\nName=TryExec AppImage\nTryExec="
+          << executable.string()
+          << "\nExec=sh -c launch\n";
+    }
+    {
       std::ofstream binary(bin / "native-app");
       binary << "#!/bin/sh\nexit 0\n";
       chmod((bin / "native-app").c_str(), 0700);
@@ -140,7 +197,15 @@ namespace {
     }
     {
       std::ofstream entry(applications / "native.desktop");
-      entry << "[Desktop Entry]\nType=Application\nName=Native App\nExec=native-app\n";
+      entry
+          << "[Desktop Entry]\nType=Application\nName=Native App\nExec=native-app\n"
+          << "X-AppImage-Homepage=https://example.com/native-app\n";
+    }
+    {
+      std::ofstream entry(applications / "appimage-opt-out.desktop");
+      entry
+          << "[Desktop Entry]\nType=Application\nName=AppImage Opt Out\nExec=native-app\n"
+          << "X-AppImage-Integrate=false\n";
     }
     {
       std::ofstream entry(applications / "path.desktop");
@@ -153,6 +218,14 @@ namespace {
     {
       std::ofstream entry(inaccessibleApplications / "inaccessible.desktop");
       entry << "[Desktop Entry]\nType=Application\nName=Inaccessible App\nExec=inaccessible-app\n";
+    }
+    {
+      std::ofstream entry(applications / "userapp-Firefox-ABCD.desktop");
+      entry << "[Desktop Entry]\nType=Application\nName=Firefox\nNoDisplay=true\nExec=firefox\n";
+    }
+    {
+      std::ofstream entry(systemApplications / "firefox.desktop");
+      entry << "[Desktop Entry]\nType=Application\nName=Firefox\nExec=firefox\nIcon=firefox\n";
     }
     chmod(inaccessibleApplications.c_str(), 0000);
 
@@ -176,12 +249,18 @@ namespace {
       const auto it = std::ranges::find(entries, id, &DesktopEntry::id);
       return it == entries.end() ? DesktopEntryOrigin::Unknown : it->origin;
     };
-    TEST_CHECK(findOrigin("metadata") == DesktopEntryOrigin::AppImage);
-    TEST_CHECK(findOrigin("portable") == DesktopEntryOrigin::AppImage);
-    TEST_CHECK(findOrigin("suffix") == DesktopEntryOrigin::AppImage);
-    TEST_CHECK(findOrigin("native") == DesktopEntryOrigin::System);
-    TEST_CHECK(findOrigin("path") == DesktopEntryOrigin::AppImage);
-    TEST_CHECK(findOrigin("shadowed-native") == DesktopEntryOrigin::System);
+    const DesktopEntryOrigin metadataOrigin = findOrigin("metadata");
+    const DesktopEntryOrigin portableOrigin = findOrigin("portable");
+    const DesktopEntryOrigin suffixOrigin = findOrigin("suffix");
+    const DesktopEntryOrigin envWrappedOrigin = findOrigin("env-wrapped");
+    const DesktopEntryOrigin tryExecOrigin = findOrigin("try-exec");
+    const DesktopEntryOrigin nativeOrigin = findOrigin("native");
+    const DesktopEntryOrigin optOutOrigin = findOrigin("appimage-opt-out");
+    const DesktopEntryOrigin pathOrigin = findOrigin("path");
+    const DesktopEntryOrigin shadowedNativeOrigin = findOrigin("shadowed-native");
+    const bool userappHidden =
+        std::ranges::none_of(entries, [](const DesktopEntry& entry) { return entry.id == "userapp-Firefox-ABCD"; });
+    const DesktopEntry firefox = app_identity::resolveRunningDesktopEntry("firefox", entries);
 
     chmod(inaccessibleApplications.c_str(), 0700);
     fs::current_path(savedWorkingDirectory);
@@ -202,6 +281,19 @@ namespace {
       unsetenv("PATH");
     }
     fs::remove_all(root);
+
+    TEST_CHECK(metadataOrigin == DesktopEntryOrigin::AppImage);
+    TEST_CHECK(portableOrigin == DesktopEntryOrigin::AppImage);
+    TEST_CHECK(suffixOrigin == DesktopEntryOrigin::AppImage);
+    TEST_CHECK(envWrappedOrigin == DesktopEntryOrigin::AppImage);
+    TEST_CHECK(tryExecOrigin == DesktopEntryOrigin::AppImage);
+    TEST_CHECK(nativeOrigin == DesktopEntryOrigin::System);
+    TEST_CHECK(optOutOrigin == DesktopEntryOrigin::System);
+    TEST_CHECK(pathOrigin == DesktopEntryOrigin::AppImage);
+    TEST_CHECK(shadowedNativeOrigin == DesktopEntryOrigin::System);
+    TEST_CHECK(userappHidden);
+    TEST_CHECK(firefox.id == "firefox");
+    TEST_CHECK(firefox.icon == "firefox");
   }
 
 } // namespace
@@ -281,6 +373,43 @@ int main() {
   const DesktopEntry ambiguousResolved = app_identity::resolveRunningDesktopEntry("org.kde.easyeffects", ambiguousTail);
   TEST_CHECK(ambiguousResolved.id == "org.kde.easyeffects");
 
+  const DesktopEntry iconlessFirefox = issueEntry("userapp-Firefox-ABCD", "Firefox", "");
+  const DesktopEntry canonicalFirefox = issueEntry("firefox", "Firefox", "firefox");
+  const DesktopEntry rankedFirefox = app_identity::resolveRunningDesktopEntry(
+      "firefox", std::array<DesktopEntry, 2>{iconlessFirefox, canonicalFirefox}
+  );
+  TEST_CHECK(rankedFirefox.id == "firefox");
+  TEST_CHECK(rankedFirefox.icon == "firefox");
+
+  const DesktopEntry threema = issueEntry("ch.threema.threema-desktop", "Threema Beta", "ch.threema.threema-desktop");
+  const DesktopEntry eduVpn = issueEntry("nl.eduvpn.org.eduvpn", "eduVPN", "nl.eduvpn.org.eduvpn");
+  const auto issueApps = app_identity::resolveRunningApps(
+      std::array<std::string, 2>{"Threema", ".eduvpn-gui-wrapped"}, std::array<DesktopEntry, 2>{threema, eduVpn}
+  );
+  TEST_CHECK(issueApps.size() == 2);
+  TEST_CHECK(issueApps[0].entry.id == "ch.threema.threema-desktop");
+  TEST_CHECK(issueApps[0].entry.icon == "ch.threema.threema-desktop");
+  TEST_CHECK(issueApps[1].entry.id == "nl.eduvpn.org.eduvpn");
+  TEST_CHECK(issueApps[1].entry.icon == "nl.eduvpn.org.eduvpn");
+
+  const auto ambiguousWrapper = std::array<DesktopEntry, 2>{
+      issueEntry("org.alpha.eduvpn", "Alpha VPN", "alpha-eduvpn"),
+      issueEntry("org.beta.eduvpn", "Beta VPN", "beta-eduvpn"),
+  };
+  const DesktopEntry unresolvedWrapper =
+      app_identity::resolveRunningDesktopEntry(".eduvpn-gui-wrapped", ambiguousWrapper);
+  TEST_CHECK(unresolvedWrapper.id == ".eduvpn-gui-wrapped");
+  TEST_CHECK(unresolvedWrapper.icon.empty());
+
+  DesktopEntry steam = issueEntry("steam", "Steam", "steam");
+  DesktopEntry steamGame = issueEntry("terraria", "Terraria", "terraria");
+  steamGame.exec = "steam steam://rungameid/105600";
+  const DesktopEntry resolvedSteamGame =
+      app_identity::resolveRunningDesktopEntry("steam_app_105600", std::array<DesktopEntry, 2>{steam, steamGame});
+  TEST_CHECK(resolvedSteamGame.id == "terraria");
+  TEST_CHECK(resolvedSteamGame.startupWmClass == "steam_app_105600");
+
+  testSharedNamespaceDoesNotIdentifyApplication();
   testAppImageOriginDetection();
 
   return 0;
