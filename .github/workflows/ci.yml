@@ -11,6 +11,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  release-policy:
+    name: Maintainer public key checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Check maintainer public keys
+        run: python3 .github/workflows/scripts/verify_release_tag.py check-policy --policy .
+
   format:
     name: clang-format
     runs-on: ubuntu-latest
