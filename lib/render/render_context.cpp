@@ -80,7 +80,7 @@ void RenderContext::initialize(GlSharedContext& shared) {
   m_backend = createDefaultRenderBackend();
   m_backend->initialize(shared);
 
-  // Pango handles font fallback via Fontconfig automatically — no explicit chain.
+  // Pango handles font fallback via Fontconfig automatically; no explicit chain.
   m_backend->textureManager().probeExtensions();
   m_textRenderer.initialize(m_backend.get(), &m_backend->textureManager());
   m_glyphRenderer.initialize(
@@ -382,9 +382,9 @@ void RenderContext::renderNode(
   case NodeType::Image: {
     const auto* img = static_cast<const ImageNode*>(node);
     if (img->textureId() != 0) {
-      // Rotated or skewed transforms keep their fractional origin; snapping them jumps whole pixels per frame.
+      // Rotated, skewed, or scaled transforms keep their fractional origin; snapping them jumps whole pixels per frame.
       Mat3 imageTransform = worldTransform;
-      if (isAxisAligned(imageTransform)) {
+      if (isUnitAxisAligned(imageTransform)) {
         imageTransform.m[6] = snapToBufferPixel(imageTransform.m[6], renderScale);
         imageTransform.m[7] = snapToBufferPixel(imageTransform.m[7], renderScale);
       }
@@ -478,7 +478,7 @@ void RenderContext::renderNode(
     break;
   }
 
-  // Fast path: children are already in zIndex order (the common case — most
+  // Fast path: children are already in zIndex order (the common case: most
   // callers never touch zIndex, or set it identically across siblings). Skip
   // allocating/sorting a side vector and iterate the child list directly.
   // Only fall back to the sorted copy when there's an actual out-of-order
@@ -542,7 +542,7 @@ void RenderContext::cleanup() {
     m_backend->makeCurrentNoSurface();
   }
 
-  // Text renderers first — they destroy GL textures and need a current context.
+  // Text renderers first: they destroy GL textures and need a current context.
   m_textRenderer.cleanup();
   m_glyphRenderer.cleanup();
 
