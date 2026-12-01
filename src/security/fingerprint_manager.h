@@ -3,6 +3,7 @@
 #include "core/timer_manager.h"
 #include "security/fingerprint_status.h"
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
@@ -54,7 +55,8 @@ public:
   void deleteFinger(const std::string& finger);
   void startEnroll(const std::string& finger);
   void startVerify();
-  // Stops a running enroll/verify and releases the reader.
+  // Stops a running enroll/verify and releases the reader. Ignored while deleting (fprintd has
+  // no cancel call for DeleteEnrolledFinger).
   void cancel();
   // Clears the outcome of the last operation (status line, matched finger).
   void clearStatus();
@@ -78,10 +80,10 @@ public:
 private:
   [[nodiscard]] const FingerprintDevice* selected() const;
   [[nodiscard]] std::string touchPrompt() const;
-  void readDevices(std::vector<sdbus::ObjectPath> paths);
+  void readDevices(const std::vector<sdbus::ObjectPath>& paths);
   bool ensureDeviceProxy();
   void loadEnrolled();
-  void claimThen(std::function<void()> next);
+  void claimThen(std::uint64_t generation, std::function<void()> next);
   void release();
   void finishOperation();
   void handleScanStatus(Mode mode, const std::string& result, bool done);
@@ -105,6 +107,7 @@ private:
   std::vector<std::string> m_enrolled;
 
   Mode m_mode = Mode::Idle;
+  std::uint64_t m_operationGeneration = 0;
   bool m_claimed = false;
   bool m_claiming = false;
   std::string m_enrollFinger;
