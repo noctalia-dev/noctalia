@@ -255,7 +255,7 @@ void PowerTab::buildStatusCard(Flex& root, float scale) {
   card->addChild(makeCardHeaderRow(i18n::tr("control-center.power.battery"), scale));
 
   auto topRow = ui::row(
-      {.align = FlexAlign::Center, .gap = Style::spaceSm * scale},
+      {.out = &m_topRow, .align = FlexAlign::Center, .gap = Style::spaceSm * scale},
       ui::glyph({
           .out = &m_statusGlyph,
           .glyph = batteryGlyphName(0.0, BatteryState::Unknown),
@@ -474,6 +474,7 @@ void PowerTab::buildPeripheralsCard(Flex& root, float scale) {
 void PowerTab::onClose() {
   m_root = nullptr;
   m_statusCard = nullptr;
+  m_topRow = nullptr;
   m_statusGlyph = nullptr;
   m_percentLabel = nullptr;
   m_stateLabel = nullptr;
@@ -736,6 +737,11 @@ void PowerTab::syncBatteryStatus() {
   // With several batteries each gets its own full block below; the aggregate
   // numbers would only be a weighted blur on top of them.
   const bool multi = laptopBatteries(*m_upower).size() > 1;
+  // With every aggregate row hidden the top row would be an empty strip still counting as a card
+  // child, adding a gap the single-battery card never had; hide the row itself instead.
+  if (m_topRow != nullptr) {
+    m_topRow->setVisible(!multi);
+  }
   if (m_statusGlyph != nullptr) {
     m_statusGlyph->setVisible(!multi);
   }

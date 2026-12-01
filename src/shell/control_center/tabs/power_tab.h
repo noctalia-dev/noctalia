@@ -87,6 +87,7 @@ private:
 
   // Battery status
   Flex* m_statusCard = nullptr;
+  Flex* m_topRow = nullptr;
   Glyph* m_statusGlyph = nullptr;
   Label* m_percentLabel = nullptr;
   Label* m_stateLabel = nullptr;
