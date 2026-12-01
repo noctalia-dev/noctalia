@@ -1,5 +1,6 @@
 #include "shell/control_center/tabs/power_tab.h"
 
+#include "core/ui_phase.h"
 #include "dbus/power/power_profiles_service.h"
 #include "dbus/upower/upower_service.h"
 #include "i18n/i18n.h"
@@ -526,6 +527,7 @@ void PowerTab::doUpdate(Renderer& /*renderer*/) {
 }
 
 void PowerTab::rebuildChargeLimits() {
+  uiAssertNotRendering("PowerTab::rebuildChargeLimits");
   if (m_chargingCard == nullptr || m_chargingList == nullptr || m_upower == nullptr) {
     return;
   }
@@ -795,6 +797,7 @@ void PowerTab::syncBatteryStatus() {
 }
 
 void PowerTab::rebuildBatteries() {
+  uiAssertNotRendering("PowerTab::rebuildBatteries");
   if (m_batteryList == nullptr || m_upower == nullptr) {
     return;
   }
@@ -1121,6 +1124,7 @@ void PowerTab::syncBatteryHealth() {
 }
 
 void PowerTab::rebuildPeripherals() {
+  uiAssertNotRendering("PowerTab::rebuildPeripherals");
   if (m_peripheralsCard == nullptr || m_peripheralsList == nullptr || m_upower == nullptr) {
     return;
   }
