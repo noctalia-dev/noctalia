@@ -57,7 +57,10 @@ namespace scripting {
   inline constexpr std::uint32_t kRingPluginApiVersion = 55;
   inline constexpr std::uint32_t kNotificationActionsPluginApiVersion = 56;
   inline constexpr std::uint32_t kPanelCaptureKeysRepeatPluginApiVersion = 57;
-  inline constexpr std::uint32_t kCurrentPluginApiVersion = kPanelCaptureKeysRepeatPluginApiVersion;
+  inline constexpr std::uint32_t kNightLightTemperaturePluginApiVersion = 58;
+  inline constexpr std::uint32_t kOutputPixelSizePluginApiVersion = 59;
+  inline constexpr std::uint32_t kUiSegmentedPluginApiVersion = 60;
+  inline constexpr std::uint32_t kCurrentPluginApiVersion = kUiSegmentedPluginApiVersion;
 
   static_assert(kOldestSupportedPluginApiVersion <= kCurrentPluginApiVersion);
 

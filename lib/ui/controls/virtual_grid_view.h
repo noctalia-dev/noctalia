@@ -52,6 +52,8 @@ public:
   virtual void releaseTile(Node& /*tile*/, Renderer& /*renderer*/) {}
   // Called before binding/layout with actual viewport visibility, excluding overscan.
   virtual void setTileVisible(Node&, bool) {}
+  // Called just before the grid destroys a pooled tile, so state keyed by the tile can be dropped.
+  virtual void destroyTile(Node& /*tile*/) {}
 
   // Optional: respond to an activation gesture (click). The grid still
   // updates its own selection state and fires onSelectionChanged.
@@ -148,6 +150,8 @@ public:
   void setSquareCells(bool square);     // Cell height tracks cell width.
   void setColumnGap(float gap);
   void setRowGap(float gap);
+  // Empty space before the first and after the last column; presses there count as background.
+  void setContentInsetH(float inset);
   void setOverscanRows(std::size_t rows);
   // wp_cursor_shape value applied while the pointer is over a cell (0 = inherit).
   void setItemCursorShape(std::uint32_t shape);
@@ -233,6 +237,7 @@ private:
   float m_cellHeight = 96.0F;
   bool m_squareCells = true;
   float m_columnGap = 4.0F;
+  float m_contentInsetH = 0.0F;
   float m_rowGap = 4.0F;
   std::size_t m_overscanRows = 2;
   std::uint32_t m_itemCursorShape = 0;

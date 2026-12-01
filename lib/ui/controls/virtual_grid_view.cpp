@@ -127,6 +127,7 @@ void VirtualGridView::setAdapter(VirtualGridAdapter* adapter) {
     if (tile != nullptr) {
       if (previousAdapter != nullptr) {
         previousAdapter->setTileVisible(*tile, false);
+        previousAdapter->destroyTile(*tile);
       }
       m_canvas->removeChild(tile);
     }
@@ -210,6 +211,11 @@ void VirtualGridView::setSquareCells(bool square) {
 
 void VirtualGridView::setColumnGap(float gap) {
   m_columnGap = std::max(0.0F, gap);
+  notifyDataChanged();
+}
+
+void VirtualGridView::setContentInsetH(float inset) {
+  m_contentInsetH = std::max(0.0F, inset);
   notifyDataChanged();
 }
 
@@ -340,6 +346,7 @@ void VirtualGridView::doLayout(Renderer& renderer) {
   };
 
   auto resolveMetrics = [this](float availableW) {
+    availableW = std::max(0.0F, availableW - 2.0F * m_contentInsetH);
     GridMetrics metrics;
     metrics.columns = m_columns > 0
         ? std::max<std::size_t>(1, m_columns)
@@ -522,7 +529,7 @@ void VirtualGridView::doLayout(Renderer& renderer) {
 
         slotActive[slot] = true;
 
-        const float x = static_cast<float>(visualCol(col)) * (cellW + m_columnGap);
+        const float x = m_contentInsetH + static_cast<float>(visualCol(col)) * (cellW + m_columnGap);
         const float y = static_cast<float>(row) * (cellH + m_rowGap);
         tile->setPosition(x, y);
         tile->setSize(cellW, cellH);
@@ -587,7 +594,8 @@ void VirtualGridView::doLayout(Renderer& renderer) {
       );
       m_decoration->arrange(
           renderer,
-          {0, static_cast<float>(firstRow) * rowStride, viewportW,
+          {m_contentInsetH, static_cast<float>(firstRow) * rowStride,
+           std::max(0.0F, viewportW - 2.0F * m_contentInsetH),
            static_cast<float>(visibleRowCount) * rowStride - m_rowGap}
       );
     }
@@ -714,7 +722,7 @@ void VirtualGridView::onPoolTooltipMotion(std::size_t slot, float localX, float 
   const auto column = index % m_layoutColumns;
   const auto row = index / m_layoutColumns;
   onPointerMotion(
-      static_cast<float>(visualCol(column)) * (m_cellWidth + m_columnGap) + localX,
+      m_contentInsetH + static_cast<float>(visualCol(column)) * (m_cellWidth + m_columnGap) + localX,
       static_cast<float>(row) * (m_cellHeightResolved + m_rowGap) + localY
   );
 }
@@ -867,16 +875,19 @@ void VirtualGridView::updateAreaSelection(float localX, float localY) {
   std::vector<std::size_t> indices;
   if (m_itemCount > 0 && m_layoutColumns > 0 && m_cellWidth > 0 && m_cellHeightResolved > 0) {
     const float strideX = m_cellWidth + m_columnGap, strideY = m_cellHeightResolved + m_rowGap;
+    // Columns start after the content inset.
+    const float left = m_selectionRect.x - m_contentInsetH, contentRight = right - m_contentInsetH;
     const auto firstRow = static_cast<std::size_t>(m_selectionRect.y / strideY);
     const auto lastRow = std::min(static_cast<std::size_t>(bottom / strideY), (m_itemCount - 1) / m_layoutColumns);
-    const auto firstCol = static_cast<std::size_t>(m_selectionRect.x / strideX);
-    const auto lastCol = std::min(static_cast<std::size_t>(right / strideX), m_layoutColumns - 1);
+    const auto firstCol = static_cast<std::size_t>(std::max(0.0F, left) / strideX);
+    const auto lastCol =
+        std::min(static_cast<std::size_t>(std::max(0.0F, contentRight) / strideX), m_layoutColumns - 1);
     for (std::size_t row = firstRow; row <= lastRow; ++row) {
       for (std::size_t col = firstCol; col <= lastCol; ++col) {
         const auto index = row * m_layoutColumns + visualCol(col);
         if (index < m_itemCount
-            && right > static_cast<float>(col) * strideX
-            && m_selectionRect.x < static_cast<float>(col) * strideX + m_cellWidth
+            && contentRight > static_cast<float>(col) * strideX
+            && left < static_cast<float>(col) * strideX + m_cellWidth
             && bottom > static_cast<float>(row) * strideY
             && m_selectionRect.y < static_cast<float>(row) * strideY + m_cellHeightResolved) {
           indices.push_back(index);
@@ -924,7 +935,7 @@ bool VirtualGridView::absoluteAnchorForIndex(std::size_t index, float& outX, flo
   const auto col = visualCol(index % m_layoutColumns);
   const auto row = index / m_layoutColumns;
   Node::mapToScene(
-      m_inputArea, static_cast<float>(col) * (m_cellWidth + m_columnGap) + m_cellWidth * 0.5F,
+      m_inputArea, m_contentInsetH + static_cast<float>(col) * (m_cellWidth + m_columnGap) + m_cellWidth * 0.5F,
       static_cast<float>(row) * (m_cellHeightResolved + m_rowGap) + m_cellHeightResolved * 0.5F, outX, outY
   );
   return true;
@@ -949,7 +960,7 @@ std::optional<LayoutRect> VirtualGridView::itemRect(std::size_t index) const noe
   }
   const auto col = visualCol(index % m_layoutColumns);
   const auto row = index / m_layoutColumns;
-  const float x = static_cast<float>(col) * (m_cellWidth + m_columnGap);
+  const float x = m_contentInsetH + static_cast<float>(col) * (m_cellWidth + m_columnGap);
   const float y = static_cast<float>(row) * (m_cellHeightResolved + m_rowGap);
   float left = 0, top = 0, right = 0, bottom = 0;
   Node::mapToScene(m_inputArea, x, y, left, top);
@@ -969,6 +980,7 @@ std::optional<std::size_t> VirtualGridView::indexAt(float localX, float localY, 
   if (m_layoutColumns == 0 || m_cellWidth <= 0.0F || m_cellHeightResolved <= 0.0F || m_itemCount == 0) {
     return std::nullopt;
   }
+  localX -= m_contentInsetH;
   const float colStride = m_cellWidth + m_columnGap;
   const float rowStride = m_cellHeightResolved + m_rowGap;
   if (localX < 0.0F
@@ -1012,7 +1024,7 @@ void VirtualGridView::cellLocalAt(
   const float rowStride = m_cellHeightResolved + m_rowGap;
   const auto col = visualCol(index % m_layoutColumns);
   const auto row = index / m_layoutColumns;
-  cellLocalX = localX - static_cast<float>(col) * colStride;
+  cellLocalX = localX - m_contentInsetH - static_cast<float>(col) * colStride;
   cellLocalY = localY - static_cast<float>(row) * rowStride;
 }
 

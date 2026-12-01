@@ -330,7 +330,10 @@ namespace settings {
     if (value == "added_at_desc") {
       return SortMode::AddedAtDesc;
     }
-    return SortMode::NameAsc;
+    if (value == "name_asc") {
+      return SortMode::NameAsc;
+    }
+    return SortMode::MostRecommended;
   }
 
   std::string_view PluginStoreContent::sortModeStateValue(SortMode mode) {

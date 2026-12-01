@@ -663,6 +663,9 @@ LockSurface::LockSurface(WaylandConnection& connection, ConfigService* config) :
 }
 
 LockSurface::~LockSurface() {
+  if (m_widgetsHost != nullptr) {
+    m_widgetsHost->detachSurface(*this);
+  }
   invalidateSleepFrame();
   m_aliveGuard.reset();
   releaseCaptureTextures();
@@ -1035,22 +1038,6 @@ void LockSurface::setOnCycleLayout(std::function<void()> onCycleLayout) { m_onCy
 
 void LockSurface::setOnPasswordChanged(std::function<void(const std::string&)> onPasswordChanged) {
   m_onPasswordChanged = std::move(onPasswordChanged);
-}
-
-void LockSurface::selectAllPassword() {
-  if (m_passwordField == nullptr) {
-    return;
-  }
-  m_passwordField->selectAll();
-  requestLayout();
-}
-
-void LockSurface::clearPasswordSelection() {
-  if (m_passwordField == nullptr) {
-    return;
-  }
-  m_passwordField->clearSelection();
-  requestLayout();
 }
 
 void LockSurface::onPointerEvent(const PointerEvent& event) {
@@ -2206,7 +2193,6 @@ void LockSurface::applyWallpaperTexture() {
 void LockSurface::releaseCaptureTextures() {
   if (renderContext() == nullptr) {
     m_blurredWallpaperTexture = {};
-    m_captureSourceTexture = {};
     m_blurredDesktopTexture = {};
     m_transitionCaptureTexture = {};
     m_blurCache.destroy();
@@ -2219,10 +2205,6 @@ void LockSurface::releaseCaptureTextures() {
   if (m_blurredWallpaperTexture.id != 0) {
     tm.unload(m_blurredWallpaperTexture);
     m_blurredWallpaperTexture = {};
-  }
-  if (m_captureSourceTexture.id != 0) {
-    tm.unload(m_captureSourceTexture);
-    m_captureSourceTexture = {};
   }
   if (m_blurredDesktopTexture.id != 0) {
     tm.unload(m_blurredDesktopTexture);
@@ -2255,17 +2237,13 @@ void LockSurface::applyBlurredDesktopTexture() {
 
   renderer->makeCurrent(renderTarget());
   auto& tm = renderer->textureManager();
-  if (m_captureSourceTexture.id != 0) {
-    tm.unload(m_captureSourceTexture);
-    m_captureSourceTexture = {};
-  }
   if (m_blurredDesktopTexture.id != 0) {
     tm.unload(m_blurredDesktopTexture);
     m_blurredDesktopTexture = {};
   }
 
-  m_captureSourceTexture = tm.loadFromRgba(capture.rgba.data(), texW, texH, false);
-  if (m_captureSourceTexture.id == 0) {
+  TextureHandle source = tm.loadFromRgba(capture.rgba.data(), texW, texH, false);
+  if (source.id == 0) {
     return;
   }
 
@@ -2273,8 +2251,12 @@ void LockSurface::applyBlurredDesktopTexture() {
   const float blurRadius = m_blurIntensity * 40.0F;
   const std::uint32_t blurWidth = renderTarget().bufferWidth();
   const std::uint32_t blurHeight = renderTarget().bufferHeight();
+  // Only reached for a new capture; GL reuses freed texture names, so the id-keyed cache must not skip the rebuild.
+  m_blurCache.invalidate();
   m_blurredDesktopTexture =
-      m_blurCache.get(renderer->backend(), m_captureSourceTexture, blurWidth, blurHeight, blurRadius, kBlurRounds);
+      m_blurCache.get(renderer->backend(), source, blurWidth, blurHeight, blurRadius, kBlurRounds);
+  // The blurred copy is all that is drawn; drop the full-resolution source.
+  tm.unload(source);
   if (m_blurredDesktopTexture.id == 0) {
     return;
   }
@@ -2321,7 +2303,6 @@ void LockSurface::prepareForGraphicsReset() noexcept {
   m_blurCache.abandon();
   m_wallpaperBlurCache.abandon();
   m_blurredWallpaperTexture = {};
-  m_captureSourceTexture = {};
   m_blurredDesktopTexture = {};
   m_transitionCaptureTexture = {};
   m_captureDirty = true;

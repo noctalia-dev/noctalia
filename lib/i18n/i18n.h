@@ -19,7 +19,8 @@
 //
 // Trailing arguments are alternating name/value pairs. Values may be any type
 // formattable by std::format; names must be convertible to string_view.
-// A missing key renders as "!!key!!" so untranslated strings are visible.
+// A key the active language lacks falls back to English. A key missing from English too renders as
+// "!!key!!" so the bug is visible. An empty key renders as "".
 
 namespace i18n {
 
@@ -58,6 +59,9 @@ namespace i18n {
 
   template <typename... Args> std::string tr(std::string_view key, Args&&... args) {
     static_assert(sizeof...(Args) % 2 == 0, "i18n::tr() requires an even number of trailing args (name, value pairs)");
+    if (key.empty()) {
+      return {};
+    }
     auto raw = Service::instance().lookup(key);
     if (raw.empty()) {
       return std::format("!!{}!!", key);

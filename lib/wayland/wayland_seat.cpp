@@ -132,6 +132,21 @@ void WaylandSeat::setCursorShape(std::uint32_t serial, std::uint32_t shape) {
   wp_cursor_shape_device_v1_set_shape(m_cursorShapeDevice, effectiveSerial, shape);
 }
 
+void WaylandSeat::hideCursor(std::uint32_t serial) {
+  if (m_pointer == nullptr) {
+    return;
+  }
+  const std::uint32_t effectiveSerial = m_pointerEnterSerial != 0 ? m_pointerEnterSerial : serial;
+  if (effectiveSerial == 0) {
+    return;
+  }
+  // A null cursor surface hides the pointer over the focused surface. Forget the last shape so the
+  // next setCursorShape on this enter serial is sent instead of deduplicated against a stale value.
+  m_lastCursorShapeSerial = effectiveSerial;
+  m_lastCursorShape = 0;
+  wl_pointer_set_cursor(m_pointer, effectiveSerial, nullptr, 0, 0);
+}
+
 void WaylandSeat::forgetSurface(wl_surface* surface) noexcept {
   if (surface == nullptr) {
     return;
@@ -336,6 +351,9 @@ void WaylandSeat::handlePointerButton(
   auto* self = static_cast<WaylandSeat*>(data);
   self->m_lastSerial = serial;
   self->m_lastInputSource = InputSource::Pointer;
+  if (state == WL_POINTER_BUTTON_STATE_PRESSED && self->m_composeState != nullptr) {
+    xkb_compose_state_reset(self->m_composeState);
+  }
   self->m_pendingPointerEvents.push_back(
       PointerEvent{
           .type = PointerEvent::Type::Button,
@@ -468,6 +486,9 @@ void WaylandSeat::handleTouchDown(
   auto* self = static_cast<WaylandSeat*>(data);
   if (self->m_activeTouchId != -1) {
     return;
+  }
+  if (self->m_composeState != nullptr) {
+    xkb_compose_state_reset(self->m_composeState);
   }
   self->m_activeTouchId = id;
   self->m_touchSurface = surface;
@@ -696,6 +717,9 @@ void WaylandSeat::handleKeyboardLeave(
 ) {
   auto* self = static_cast<WaylandSeat*>(data);
   self->m_repeatActive = false;
+  if (self->m_composeState != nullptr) {
+    xkb_compose_state_reset(self->m_composeState);
+  }
   if (self->m_lastKeyboardSurface == surface) {
     self->m_lastKeyboardSurface = nullptr;
   }
