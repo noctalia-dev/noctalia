@@ -922,8 +922,25 @@ void PowerTab::rebuildBatteries() {
       }
     }
     if (m_batteryRows[i].infoRow != nullptr) {
-      const std::string thresholds =
-          thresholdBehavior(batteries[i].chargeLimit.configuredStart, batteries[i].chargeLimit.configuredEnd);
+      const UPowerChargeLimitState& limit = batteries[i].chargeLimit;
+      const ChargeLimitMode mode = classifyChargeLimit(limit);
+      const ChargeLimitControlState control = chargeLimitControlState(limit);
+      // The charging card is the reference for what is actually happening: a configured UPower value is only a
+      // preset, so it is advertised here only while the limit toggle is on. Toggle off means the battery charges
+      // to full and this slot stays empty instead of claiming stale limits; a limit enforced without the UPower
+      // toggle (firmware, TLP) shows the thresholds the kernel currently applies.
+      std::string thresholds;
+      const bool toggleShown = control.visible && mode != ChargeLimitMode::ExternallyManaged;
+      if (!toggleShown) {
+        if (limit.hasRestrictiveThreshold()) {
+          thresholds = thresholdBehavior(limit.effectiveStart, limit.effectiveEnd);
+        }
+      } else if (control.checked) {
+        thresholds = thresholdBehavior(limit.configuredStart, limit.configuredEnd);
+        if (thresholds.empty() && limit.hasRestrictiveThreshold()) {
+          thresholds = thresholdBehavior(limit.effectiveStart, limit.effectiveEnd);
+        }
+      }
       const bool showThresholds = !charging && !showRate && !showTime && !thresholds.empty();
       if (m_batteryRows[i].thresholdGroup != nullptr) {
         m_batteryRows[i].thresholdGroup->setVisible(showThresholds);
