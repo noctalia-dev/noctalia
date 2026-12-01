@@ -732,8 +732,7 @@ void PowerTab::syncBatteryStatus() {
 
   // With several batteries each gets its own full block below; the aggregate
   // numbers would only be a weighted blur on top of them.
-  const bool multi =
-      std::ranges::count_if(laptopBatteries(*m_upower), [](const UPowerDeviceInfo& d) { return d.isPresent; }) > 1;
+  const bool multi = laptopBatteries(*m_upower).size() > 1;
   if (m_statusGlyph != nullptr) {
     m_statusGlyph->setVisible(!multi);
   }
@@ -833,10 +832,8 @@ void PowerTab::rebuildBatteries() {
     m_batteryRows.clear();
 
     const float scale = contentScale();
-    std::size_t batteryIndex = 0;
-    for (const auto& battery : batteries) {
+    for (std::size_t batteryIndex = 0; batteryIndex < batteries.size(); ++batteryIndex) {
       BatteryStatusRow entry;
-      entry.path = battery.path;
       auto row = ui::column(
           {.out = &entry.row, .align = FlexAlign::Stretch, .gap = Style::spaceXs * scale},
           ui::row(
@@ -930,7 +927,6 @@ void PowerTab::rebuildBatteries() {
       );
       m_batteryList->addChild(std::move(row));
       m_batteryRows.push_back(std::move(entry));
-      ++batteryIndex;
     }
   }
 
@@ -1081,10 +1077,8 @@ void PowerTab::syncBatteryHealth() {
 
     if (batteries.size() > 1) {
       const float scale = contentScale();
-      std::size_t batteryIndex = 0;
-      for (const auto& battery : batteries) {
+      for (std::size_t batteryIndex = 0; batteryIndex < batteries.size(); ++batteryIndex) {
         HealthRow entry;
-        entry.path = battery.path;
         auto row = ui::row(
             {.out = &entry.row, .align = FlexAlign::Center, .gap = Style::spaceSm * scale},
             ui::label({
@@ -1106,7 +1100,6 @@ void PowerTab::syncBatteryHealth() {
         );
         m_healthList->addChild(std::move(row));
         m_healthRows.push_back(std::move(entry));
-        ++batteryIndex;
       }
     }
   }

@@ -98,7 +98,6 @@ private:
   Flex* m_batteryList = nullptr;
 
   struct BatteryStatusRow {
-    std::string path;
     Flex* row = nullptr;
     Label* nameLabel = nullptr;
     Label* pctLabel = nullptr;
@@ -148,7 +147,6 @@ private:
   Flex* m_healthList = nullptr;
 
   struct HealthRow {
-    std::string path;
     Flex* row = nullptr;
     Label* nameLabel = nullptr;
     Label* pctLabel = nullptr;
