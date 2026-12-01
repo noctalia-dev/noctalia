@@ -8,8 +8,8 @@
 
 inline bool isUnitAxisAligned(const Mat3& transform) {
   constexpr float kAxisAlignedEpsilon = 0.0001F;
-  return std::abs(transform.m[0] - 1.0F) <= kAxisAlignedEpsilon
-      && std::abs(transform.m[4] - 1.0F) <= kAxisAlignedEpsilon
+  return std::abs(std::abs(transform.m[0]) - 1.0F) <= kAxisAlignedEpsilon
+      && std::abs(std::abs(transform.m[4]) - 1.0F) <= kAxisAlignedEpsilon
       && std::abs(transform.m[1]) <= kAxisAlignedEpsilon
       && std::abs(transform.m[3]) <= kAxisAlignedEpsilon;
 }
