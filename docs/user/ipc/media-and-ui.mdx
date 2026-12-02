@@ -151,9 +151,6 @@ In picker mode, choose a connector from the top bar on any screen, or click the 
 | `--show-cursor` / `--no-show-cursor`                               | flag                         | Overrides `show_cursor`.                |
 | `--annotate` / `--no-annotate`                                     | flag                         | Overrides `annotate`.                   |
 | `--skip-annotate-on-copy-save` / `--no-skip-annotate-on-copy-save` | flag                         | Overrides `skip_annotate_on_copy_save`. |
-| `--close-on-copy` / `--no-close-on-copy`                           | flag                         | Overrides `close_on_copy`.              |
-| `--close-on-save` / `--no-close-on-save`                           | flag                         | Overrides `close_on_save`.              |
-| `--copy-on-close` / `--no-copy-on-close`                           | flag                         | Overrides `copy_on_close`.              |
 | `--pipe-command <command>`                                         | shell command                | Overrides `pipe_command`.               |
 | `--directory <dir>`                                                | path                         | Overrides `directory`.                  |
 | `--filename-pattern <pattern>`                                     | pattern                      | Overrides `filename_pattern`.           |
@@ -202,7 +199,7 @@ left = "screenshot-region --annotate"
 - The image opens centered at native size on the focused output, scaled down if it does not fit.
 - Relative paths resolve against the command's directory, and `~` expands.
 - The pointer button is disabled and **Freeze** is not offered.
-- **Copy** and **Save** deliver the annotated PNG; **Done** applies the `[shell.screenshot]` output policy.
+- **Done** applies the `[shell.screenshot]` output policy; **Copy** and **Save** apply it too, adding the clipboard or a saved file.
 - Saving never overwrites the source: it writes a new PNG to the screenshot folder using the configured filename pattern.
 
 A hidden desktop entry, `dev.noctalia.Noctalia.Annotator.desktop`, runs `noctalia msg annotate` on a chosen file. File managers list it as **Noctalia Image Annotator** under **Open With** for supported image types. Noctalia must already be running.
@@ -239,10 +236,10 @@ Pointer:
 - In live annotation, freeze with **Z** first.
 - Window capture never includes the pointer, so `show_cursor` does not apply and the button stays disabled.
 
-Closing and copying:
+Closing:
 
-- `[shell.screenshot].close_on_copy` and `close_on_save` default to `true`: a successful copy or save closes the editor. Set either to `false` to keep editing. Failures leave the editor open.
-- With `[shell.screenshot].copy_on_close = true`, closing (**`[keybinds].cancel`** or the close button) first copies the annotated image.
+- **Done** (**Enter**), **Copy** and **Save** deliver and close the editor; a failed copy or save keeps it open. See [Annotation editor](/noctalia/desktop/screenshots/#annotation-editor) for how they combine with the output policy.
+- **`[keybinds].cancel`** and the close button discard the edit.
 
 Capture again (toolbar popover):
 

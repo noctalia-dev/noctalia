@@ -5,6 +5,7 @@
 #include "notification/notification_display_name.h"
 #include "notification/notification_filter.h"
 #include "notification/notification_history_store.h"
+#include "notification/notification_image.h"
 #include "pipewire/sound_player.h"
 #include "util/file_utils.h"
 #include "util/string_utils.h"
@@ -19,6 +20,8 @@ namespace {
   constexpr auto kImplicitDuplicateWindow = std::chrono::seconds(1);
   // Bounds memory and the per-Notify duplicate scan against senders that flood never-expiring notifications.
   constexpr std::size_t kMaxLiveNotifications = 100;
+  // Toasts draw image-data at most 45 logical px and history rows at 36, so 256 covers combined scales up to ~5.
+  constexpr int kMaxLiveImageSide = 256;
   constexpr std::string_view urgencyStr(Urgency u) noexcept {
     switch (u) {
     case Urgency::Low:
@@ -289,6 +292,11 @@ uint32_t NotificationManager::addOrReplace(NotificationRequest request) {
         kMaxNotificationActions
     );
     actions.resize(kMaxNotificationActions * 2);
+  }
+
+  // Live notifications keep image-data only at display size; unusable metadata cannot be drawn at all.
+  if (imageData.has_value() && !shrinkNotificationImage(*imageData, kMaxLiveImageSide)) {
+    imageData.reset();
   }
 
   // Apps that send no icon may still name their desktop entry; use its Icon= as the app icon.

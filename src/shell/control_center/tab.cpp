@@ -1,8 +1,10 @@
 #include "shell/control_center/tab.h"
 
 #include "ui/builders.h"
+#include "ui/controls/collapsible.h"
 
 #include <memory>
+#include <utility>
 
 namespace control_center {
 
@@ -38,6 +40,60 @@ namespace control_center {
             .flexGrow = 1.0F,
         })
     );
+  }
+
+  void applyExpandableRowStyle(Collapsible& row, float scale) {
+    row.setScale(scale);
+    row.setStyleRadius(Style::radiusMd, scale);
+    row.setFill(colorSpecFromRole(ColorRole::Surface));
+    row.clearBorder();
+  }
+
+  std::unique_ptr<Flex> makeExpandableRowHeader(float scale) {
+    auto header = ui::row(
+        {.align = FlexAlign::Center, .gap = Style::spaceSm * scale, .minHeight = Style::controlHeightLg * scale}
+    );
+    header->setPadding(Style::spaceSm * scale, Style::spaceMd * scale);
+    return header;
+  }
+
+  std::unique_ptr<Flex> makeExpandableRowBody(float scale) {
+    return ui::column({
+        .align = FlexAlign::Stretch,
+        .gap = Style::spaceSm * scale,
+        .configure = [scale](Flex& col) {
+          col.setPadding(
+              Style::spaceXs * scale, Style::spaceMd * scale, Style::spaceSm * scale, Style::spaceMd * scale
+          );
+        },
+    });
+  }
+
+  std::unique_ptr<Flex> makeExpandableRowDetail(const std::string& label, std::unique_ptr<Node> control, float scale) {
+    auto row = ui::row(
+        {.align = FlexAlign::Center, .gap = Style::spaceSm * scale},
+        ui::label({
+            .text = label,
+            .fontSize = Style::fontSizeCaption * scale,
+            .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+            .flexGrow = 1.0F,
+        })
+    );
+    row->addChild(std::move(control));
+    return row;
+  }
+
+  std::unique_ptr<Button>
+  makeRowActionButton(std::string glyph, ButtonVariant variant, float scale, std::function<void()> onClick) {
+    return ui::button({
+        .glyph = std::move(glyph),
+        .glyphSize = Style::fontSizeBody * scale,
+        .variant = variant,
+        .padding = Style::spaceXs * scale,
+        .styleRadius = Style::radiusSm,
+        .styleRadiusScale = scale,
+        .onClick = std::move(onClick),
+    });
   }
 
 } // namespace control_center

@@ -236,6 +236,19 @@ namespace noctalia::theme {
     m_warningCallback = std::move(callback);
   }
 
+  void TemplateApplyService::setHeld(bool held) const {
+    {
+      std::scoped_lock lock(m_mutex);
+      if (m_held == held) {
+        return;
+      }
+      m_held = held;
+    }
+    if (!held) {
+      m_cv.notify_one();
+    }
+  }
+
   void TemplateApplyService::apply(
       const GeneratedPalette& palette, std::string_view defaultMode, bool force, bool paletteChanged
   ) const {
@@ -652,6 +665,9 @@ namespace noctalia::theme {
             quietUntil = std::chrono::steady_clock::now() + kRequestQuietWindow;
           }
         }
+
+        // A held service applies nothing until released; the newest request is kept.
+        m_cv.wait(lock, [this] { return m_shutdown || !m_held; });
 
         if (m_shutdown) {
           return;

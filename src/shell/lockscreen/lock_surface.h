@@ -199,7 +199,6 @@ private:
   SharedTextureCache::Lease m_wallpaperLease;
   SharedTextureCache::Lease m_pendingWallpaperLease;
   TextureHandle m_blurredWallpaperTexture{};
-  TextureHandle m_captureSourceTexture{};
   TextureHandle m_blurredDesktopTexture{};
   TextureHandle m_transitionCaptureTexture{};
   BlurCache m_blurCache;

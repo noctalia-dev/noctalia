@@ -21,10 +21,10 @@ namespace {
   constexpr float kCompactMenuPadding = 4.0F;
   constexpr float kCompactItemHeight = 28.0F;
   constexpr float kCompactSeparatorHeight = 6.0F;
-  constexpr float kMenuFontSize = Style::fontSizeCaption;
-  constexpr float kMenuGlyphSize = Style::fontSizeCaption - 1.0F;
+  float menuFontSize(bool bodyText) noexcept { return bodyText ? Style::fontSizeBody : Style::fontSizeCaption; }
+  float menuGlyphSize(bool bodyText) noexcept { return menuFontSize(bodyText) - 1.0F; }
   // Leading check/radio and glyph columns: the glyph plus a small gap before the label (or leading visual).
-  constexpr float kToggleSlot = kMenuGlyphSize + Style::spaceXs;
+  float toggleSlotWidth(bool bodyText) noexcept { return menuGlyphSize(bodyText) + Style::spaceXs; }
 
   float safeScale(float scale) noexcept { return std::max(0.1F, scale); }
 
@@ -62,8 +62,8 @@ namespace {
     return entry.hasSubmenu ? (14.0F + (hasShortcut(entry) ? Style::spaceSm : 0.0F)) * scale : 0.0F;
   }
 
-  float shortcutWidth(Renderer& renderer, const ContextMenuControlEntry& entry, float scale) {
-    return hasShortcut(entry) ? std::ceil(renderer.measureText(*entry.shortcut, kMenuFontSize * scale).width) : 0.0F;
+  float shortcutWidth(Renderer& renderer, const ContextMenuControlEntry& entry, float fontSize) {
+    return hasShortcut(entry) ? std::ceil(renderer.measureText(*entry.shortcut, fontSize).width) : 0.0F;
   }
 
   bool isInteractive(const ContextMenuControlEntry& entry) {
@@ -75,15 +75,15 @@ namespace {
 
   // Horizontal space the entry's leading indicator dot / swatch strip occupies, including its
   // trailing gap. The strip's metrics are font-derived, so this is layout-independent.
-  float leadingVisualSlot(const ContextMenuControlEntry& entry, float scale) {
+  float leadingVisualSlot(const ContextMenuControlEntry& entry, float scale, float fontSize) {
     if (!entry.swatchPreview.empty()) {
       ColorSwatchPreviewStrip strip;
-      strip.setMetricsFromFontSize(kMenuFontSize * scale);
+      strip.setMetricsFromFontSize(fontSize);
       strip.setPreview(entry.swatchPreview);
       return strip.preferredWidth() + Style::spaceSm * scale;
     }
     if (entry.indicatorColor.has_value()) {
-      return std::round(kMenuFontSize * scale) + Style::spaceSm * scale;
+      return std::round(fontSize) + Style::spaceSm * scale;
     }
     return 0.0F;
   }
@@ -109,7 +109,9 @@ namespace {
     });
   }
 
-  float glyphSlot(bool reserve, float scale) { return reserve ? kToggleSlot * scale : 0.0F; }
+  float glyphSlot(bool reserve, float scale, bool bodyText) {
+    return reserve ? toggleSlotWidth(bodyText) * scale : 0.0F;
+  }
 
   float leadingIconStart(const ContextMenuControlEntry& entry, float scale, float toggleSlot) {
     return 8.0F * scale + entryIndent(entry, scale) + toggleSlot;
@@ -162,6 +164,15 @@ void ContextMenuControl::setCompact(bool compact) {
     return;
   }
   m_compact = compact;
+  m_needsRebuild = true;
+  markLayoutDirty();
+}
+
+void ContextMenuControl::setBodyText(bool bodyText) {
+  if (m_bodyText == bodyText) {
+    return;
+  }
+  m_bodyText = bodyText;
   m_needsRebuild = true;
   markLayoutDirty();
 }
@@ -294,21 +305,22 @@ float ContextMenuControl::preferredHeight() const {
 
 float ContextMenuControl::preferredWidth(
     Renderer& renderer, const std::vector<ContextMenuControlEntry>& entries, float scale, bool reserveToggleSpace,
-    bool compact
+    bool compact, bool bodyText
 ) {
   scale = safeScale(scale);
   const bool reserveGlyph = anyGlyph(entries);
+  const float fontSize = menuFontSize(bodyText) * scale;
   float maxRowWidth = 0.0F;
   for (const ContextMenuControlEntry& entry : entries) {
     if (entry.separator || entry.label.empty()) {
       continue;
     }
-    const float toggleSlot = (reserveToggleSpace || entry.hasToggle()) ? kToggleSlot * scale : 0.0F;
-    const float glyphSlotWidth = glyphSlot(reserveGlyph, scale);
-    const float leadingVisualWidth = leadingVisualSlot(entry, scale);
+    const float toggleSlot = (reserveToggleSpace || entry.hasToggle()) ? toggleSlotWidth(bodyText) * scale : 0.0F;
+    const float glyphSlotWidth = glyphSlot(reserveGlyph, scale, bodyText);
+    const float leadingVisualWidth = leadingVisualSlot(entry, scale, fontSize);
     const FontWeight weight = entry.header ? FontWeight::Bold : FontWeight::Normal;
-    const float textWidth = std::ceil(renderer.measureText(entry.label, kMenuFontSize * scale, {weight}).width);
-    const float acceleratorWidth = shortcutWidth(renderer, entry, scale);
+    const float textWidth = std::ceil(renderer.measureText(entry.label, fontSize, {weight}).width);
+    const float acceleratorWidth = shortcutWidth(renderer, entry, fontSize);
     const float acceleratorGap = acceleratorWidth > 0.0F ? Style::spaceMd * scale : 0.0F;
     const float sidePadding = 16.0F * scale + submenuSlot(entry, scale);
     maxRowWidth = std::max(
@@ -372,6 +384,8 @@ void ContextMenuControl::rebuildRows(Renderer& renderer) {
   const std::size_t visibleItems = std::min(m_entries.size(), m_maxVisible);
   const float rowWidth = width() - menuPadding * 2.0F;
   const bool reserveGlyph = anyGlyph(m_entries);
+  const float fontSize = menuFontSize(m_bodyText) * scale;
+  const float glyphSize = menuGlyphSize(m_bodyText) * scale;
   // Concentric with the container: the highlight is inset by menuPadding, so its
   // radius tracks the container radius minus that inset at any corner roundness.
   const float highlightRadius = std::max(0.0F, Style::scaledRadiusLg(scale) - menuPadding);
@@ -424,15 +438,15 @@ void ContextMenuControl::rebuildRows(Renderer& renderer) {
           })
       );
 
-      const float toggleSlot = (m_reserveToggleSpace || entry.hasToggle()) ? kToggleSlot * scale : 0.0F;
-      const float glyphSlotWidth = glyphSlot(reserveGlyph, scale);
+      const float toggleSlot = (m_reserveToggleSpace || entry.hasToggle()) ? toggleSlotWidth(m_bodyText) * scale : 0.0F;
+      const float glyphSlotWidth = glyphSlot(reserveGlyph, scale, m_bodyText);
       const float indent = entryIndent(entry, scale);
       const std::string_view toggleGlyph = toggleGlyphName(entry);
       if (!toggleGlyph.empty()) {
         auto glyph = ui::glyph({
             .out = &togglePtr,
             .glyph = std::string(toggleGlyph),
-            .glyphSize = kMenuGlyphSize * scale,
+            .glyphSize = glyphSize,
             .color = entry.enabled ? enabledItemColor(entry.destructive) : disabledItemColor(entry.destructive),
         });
         glyph->measure(renderer);
@@ -444,7 +458,7 @@ void ContextMenuControl::rebuildRows(Renderer& renderer) {
         auto icon = ui::glyph({
             .out = &iconPtr,
             .glyph = entry.glyph,
-            .glyphSize = kMenuGlyphSize * scale,
+            .glyphSize = glyphSize,
             .color = entry.enabled ? enabledItemColor(entry.destructive) : disabledItemColor(entry.destructive),
         });
         icon->measure(renderer);
@@ -452,10 +466,10 @@ void ContextMenuControl::rebuildRows(Renderer& renderer) {
         row->addChild(std::move(icon));
       }
 
-      const float leadingSlot = leadingVisualSlot(entry, scale);
+      const float leadingSlot = leadingVisualSlot(entry, scale, fontSize);
       if (!entry.swatchPreview.empty()) {
         auto strip = std::make_unique<ColorSwatchPreviewStrip>();
-        strip->setMetricsFromFontSize(kMenuFontSize * scale);
+        strip->setMetricsFromFontSize(fontSize);
         strip->setPreview(entry.swatchPreview);
         strip->setPosition(
             8.0F * scale + indent + toggleSlot + glyphSlotWidth,
@@ -463,7 +477,7 @@ void ContextMenuControl::rebuildRows(Renderer& renderer) {
         );
         row->addChild(std::move(strip));
       } else if (entry.indicatorColor.has_value()) {
-        const float dotSize = std::round(kMenuFontSize * scale);
+        const float dotSize = std::round(fontSize);
         auto dot = std::make_unique<Box>();
         dot->setFill(*entry.indicatorColor);
         dot->setBorder(colorSpecFromRole(ColorRole::OutlineVariant), 1.5F);
@@ -477,21 +491,19 @@ void ContextMenuControl::rebuildRows(Renderer& renderer) {
       const float available =
           std::max(0.0F, rowWidth - 16.0F * scale - indent - toggleSlot - glyphSlotWidth - leadingSlot - chevronSlot);
       const float naturalLabelWidth = std::ceil(
-          renderer
-              .measureText(entry.label, kMenuFontSize * scale, {entry.header ? FontWeight::Bold : FontWeight::Normal})
-              .width
+          renderer.measureText(entry.label, fontSize, {entry.header ? FontWeight::Bold : FontWeight::Normal}).width
       );
       const float naturalGap = hasShortcut(entry) ? Style::spaceMd * scale : 0.0F;
       const float acceleratorBudget = available > naturalGap
           ? std::max((available - naturalGap) * 0.45F, available - naturalLabelWidth - naturalGap)
           : 0.0F;
-      const float acceleratorWidth = std::min(acceleratorBudget, shortcutWidth(renderer, entry, scale));
+      const float acceleratorWidth = std::min(acceleratorBudget, shortcutWidth(renderer, entry, fontSize));
       const float acceleratorGap = acceleratorWidth > 0.0F ? Style::spaceMd * scale : 0.0F;
       const float labelWidth = std::max(0.0F, available - acceleratorWidth - acceleratorGap);
       auto label = ui::label({
           .out = &labelPtr,
           .text = entry.label,
-          .fontSize = kMenuFontSize * scale,
+          .fontSize = fontSize,
           .fontWeight = entry.header ? FontWeight::Bold : FontWeight::Normal,
           .color = entry.header ? colorSpecFromRole(ColorRole::OnSurfaceVariant)
               : entry.enabled   ? enabledItemColor(entry.destructive)
@@ -511,7 +523,7 @@ void ContextMenuControl::rebuildRows(Renderer& renderer) {
         auto shortcut = ui::label({
             .out = &shortcutPtr,
             .text = entry.shortcut,
-            .fontSize = kMenuFontSize * scale,
+            .fontSize = fontSize,
             .color = shortcutColor(entry.enabled, false, entry.destructive),
             .maxWidth = acceleratorWidth,
             .maxLines = 1,
@@ -528,7 +540,7 @@ void ContextMenuControl::rebuildRows(Renderer& renderer) {
         auto chevron = ui::glyph({
             .out = &chevronPtr,
             .glyph = m_submenuDirection == ContextSubmenuDirection::Right ? "chevron-right" : "chevron-left",
-            .glyphSize = kMenuGlyphSize * scale,
+            .glyphSize = glyphSize,
             .color = entry.enabled ? enabledItemColor(entry.destructive) : disabledItemColor(entry.destructive),
         });
         chevron->measure(renderer);
@@ -550,7 +562,7 @@ void ContextMenuControl::rebuildRows(Renderer& renderer) {
           ui::label({
               .out = &labelPtr,
               .text = "",
-              .fontSize = kMenuFontSize * scale,
+              .fontSize = fontSize,
               .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
           })
       );
