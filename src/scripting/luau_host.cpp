@@ -74,6 +74,8 @@ namespace {
   constexpr int kMaxGlobalAsyncCommands = 32;
   constexpr std::size_t kMaxAsyncFileReadsPerHost = 4;
   constexpr std::size_t kMaxAsyncFileBytes = 4 * 1024 * 1024;
+  // First read of readFileAsync; only files that fill it get a kMaxAsyncFileBytes buffer.
+  constexpr std::size_t kAsyncFileFirstReadBytes = 64 * 1024;
   constexpr std::size_t kMaxAsyncProcessMatchesPerHost = 16;
   constexpr int kMaxGlobalAsyncProcessMatches = 64;
   // Identical call failures inside this window collapse into one logged line.
@@ -2914,18 +2916,23 @@ bool LuauHost::startAsyncFileRead(std::filesystem::path path, int callbackRef) {
       return;
     }
 
-    std::string contents(kMaxAsyncFileBytes + 1, '\0');
+    std::string contents(kAsyncFileFirstReadBytes, '\0');
     file.read(contents.data(), static_cast<std::streamsize>(contents.size()));
-    const auto read = file.gcount();
+    auto read = static_cast<std::size_t>(file.gcount());
+    if (file) {
+      contents.resize(kMaxAsyncFileBytes + 1);
+      file.read(contents.data() + read, static_cast<std::streamsize>(contents.size() - read));
+      read += static_cast<std::size_t>(file.gcount());
+    }
     if (file.bad()) {
       handler(hostId, callbackRef, false, {}, "cannot read file");
       return;
     }
-    if (read > static_cast<std::streamsize>(kMaxAsyncFileBytes)) {
+    if (read > kMaxAsyncFileBytes) {
       handler(hostId, callbackRef, false, {}, "file too large");
       return;
     }
-    contents.resize(static_cast<std::size_t>(read));
+    contents.resize(read);
     handler(hostId, callbackRef, true, std::move(contents), {});
   });
   if (!queued) {
