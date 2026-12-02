@@ -45,9 +45,6 @@ public:
     bool showCursor = false;
     bool annotate = false;
     bool skipAnnotateOnCopySave = false;
-    bool closeOnCopy = true;
-    bool closeOnSave = true;
-    bool copyOnClose = false;
     std::string pipeCommand;
     std::string directory;
     std::string filenamePattern;

@@ -3707,21 +3707,9 @@
           "description": "Append a capture-mode suffix such as -region, -annotated, -window, or -desktop to saved filenames",
           "label": "Append Mode Suffix"
         },
-        "screenshot-close-on-copy": {
-          "description": "Close after a successful copy from the editor, including when opened directly",
-          "label": "Close Editor After Copying"
-        },
-        "screenshot-close-on-save": {
-          "description": "Close after a successful save from the editor, including when opened directly",
-          "label": "Close Editor After Saving"
-        },
         "screenshot-confirm-region": {
           "description": "After drawing a region, keep the overlay open until you confirm with Enter or Space",
           "label": "Confirm Region"
-        },
-        "screenshot-copy-on-close": {
-          "description": "Copy the annotated image to the clipboard when closing the editor with the cancel key or close button",
-          "label": "Copy on Close"
         },
         "screenshot-copy-to-clipboard": {
           "description": "Place the captured PNG on the clipboard selection",
