@@ -329,7 +329,7 @@ noctalia_ui_system_wuffs = get_option('system_libraries')
 subdir('lib')
 
 # Shared desktop-widget presentations use the UI core configured above.
-subdir('desktop-widgets')
+subdir('src/shell/desktop/widgets')
 
 # ── Shell Wayland protocols ───────────────────────────────────────────────────
 # Generates a (header, source) pair from a protocol XML path/target.

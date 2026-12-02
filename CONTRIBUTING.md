@@ -53,7 +53,7 @@ Direct project dependencies are listed below; transitive dependencies are owned 
 
 Run `just format` before committing and `just format-check` to check. Both run a code half (`format-code`, `format-code-check`) and a docs half (`format-docs`, `format-docs-check`), which you can also run on their own.
 
-Code formatting accepts [clang-format](https://clang.llvm.org/docs/ClangFormat.html) 23 or newer and covers `lib/`, `desktop-widgets/`, `src/`, and `tests/`. The code recipes reject formatter versions older than 23 and print the version in use.
+Code formatting accepts [clang-format](https://clang.llvm.org/docs/ClangFormat.html) 23 or newer and covers `lib/`, `src/`, and `tests/`. The code recipes reject formatter versions older than 23 and print the version in use.
 
 CI runs `just format-code-check` and `just lint` on Arch with clang-format and clang-tidy 23, and fails if the installed major differs. Newer versions may produce different formatting or diagnostics, so a local check with a newer toolchain does not guarantee CI will pass. Use version 23 to reproduce or resolve CI formatting and lint failures.
 
@@ -100,22 +100,22 @@ D-Bus wire-protocol string literals, such as `player["bus_name"]`, stay snake_ca
 
 ### Source Conventions
 
-- `lib/`, `desktop-widgets/` and `src/` are the include roots; project includes are relative to them (`#include "ui/controls/button.h"`, `#include "app/application.h"`).
+- `lib/`, `src/` and the shared presentation target in `src/shell/desktop/widgets/` are the include roots; project includes are relative to them (`#include "ui/controls/button.h"`, `#include "app/application.h"`).
 - `lib/` (`core`, `i18n`, `render`, `ui`, `util`, `wayland`) is the self-contained `noctalia-ui` library (`noctalia_ui_dep`) plus the opt-in codec pack (`noctalia_ui_codecs_dep`, `lib/render/codecs/`). It compiles with only `lib/` and its own generated protocol headers on the include path, so it cannot include shell code from `src/`, and nothing in `lib/` references files outside it. Code that only the shell uses belongs in `src/`, even when it looks generic. See ARCHITECTURE.md for what the application supplies at startup.
-- `lib/meson.build` lists every library source, finds the library's dependencies, and generates the Wayland protocols the library binds from `lib/protocols/` and wayland-protocols; the root `meson.build` lists every shell source, generates the shell-only protocols, and runs `subdir('lib')`. `desktop-widgets/meson.build` separately defines the shared presentation library using the existing UI dependency. There are no other application per-directory build files.
+- `lib/meson.build` lists every library source, finds the library's dependencies, and generates the Wayland protocols the library binds from `lib/protocols/` and wayland-protocols; the root `meson.build` lists every shell source, generates the shell-only protocols, and runs `subdir('lib')`. `src/shell/desktop/widgets/meson.build` separately defines the shared presentation library using the existing UI dependency. There are no other application per-directory build files.
 - Library tests link `noctalia_ui_dep` (or `noctalia_ui_codecs_dep`) and `tests/test_identity.cpp`, which sets the shell's identity before `main()`. Tests of shell code link `noctalia_core_dep`, which includes `tests/test_shell_library.cpp`: it calls `configureSharedLibrary()` before `main()`, as the shell does.
 - Headers and sources are co-located; there is no separate `include/` tree.
 - Use `[[nodiscard]]` only where ignoring the result is likely a bug: a call with side effects that reports failure or hands back something the caller must own, consume or keep (a handle, token or id), and `&&` builders. Mark result and status types with `struct [[nodiscard]] Name` instead of each function that returns them. Getters and pure functions go without it.
 
 ### Shared desktop-widget library
 
-`desktop-widgets/` is the shared `noctalia-desktop-widgets` static library, maintained here alongside `lib/` and sharing Noctalia's VERSION/release history. Configure `subdir('lib')` first, then `subdir('desktop-widgets')`, and link `noctalia_desktop_widgets_dep`; both use the same `noctalia_ui_dep`. The subtree is its own include root, with ordinary Node classes, setters and `doLayout(Renderer&)` hooks.
+`src/shell/desktop/widgets/` contains the shared `noctalia-desktop-widgets` static library alongside the shell adapters, sharing Noctalia's VERSION/release history. Configure `subdir('lib')` first, then `subdir('src/shell/desktop/widgets')`, and link `noctalia_desktop_widgets_dep`; both use the same `noctalia_ui_dep`. The presentation target uses this directory as its include root, with ordinary Node classes, setters and `doLayout(Renderer&)` hooks.
 
 All eleven built-in desktop-widget presentations live here, with one file pair per widget; Clock styles and Sysmon graphs/gauges remain options of their respective widget. Service-free Graph/audio controls and their GLES programs live under `visuals/` and `widget_render/`, and shell/bar consumers use those same controls.
 
 `LabelWidget` uses `label_widget.h`; opacity comes from Node. Hosts own config validation, backgrounds, fitting, placement, services and actions. The shell Calendar adapter supplies month/event content through the existing calendar view helpers; the shared widget owns its chrome and layout. Media artwork resolution/downloads and Sticker GIF decoding/timers remain host-owned. Plugin runtime adapters and the greeter login-box preview stay in the shell.
 
-External consumers mirror the subtree and root LICENSE from Noctalia's working tree, then verify against their own UI-core copy. Make shared fixes here first and resync consumers; mirroring does not require an upstream commit or revision manifest. Build files never read outside the subtree. Temporary consumer/render checks stay under `/tmp`.
+External consumers mirror the shared presentation files, `meson.build`, `visuals/` and `widget_render/`, plus Noctalia's root LICENSE, then verify against their own UI-core copy. Exclude shell-owned `desktop_*` files and `plugin_desktop_widget.*`; the greeter's `tools/sync-desktopwidgets.sh` applies those filters. Make shared fixes here first and resync consumers; mirroring does not require an upstream commit or revision manifest. Build files never read outside the subtree. Temporary consumer/render checks stay under `/tmp`.
 
 ### Standalone UI library consumers
 
