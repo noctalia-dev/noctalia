@@ -55,6 +55,7 @@ public:
   void luaSetFont(std::string_view family, std::string_view baseline);
   void luaSetColor(std::string_view role, std::string_view mode);
   void luaSetGlyphColor(std::string_view role, std::string_view mode);
+  void luaSetCapsuleFill(std::string_view color);
   void luaSetVisible(bool visible);
   void luaSetUpdateInterval(float ms);
   void setUpdateDeferralCallback(std::function<bool()> callback);

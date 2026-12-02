@@ -554,6 +554,20 @@ void PluginWidget::luaSetGlyphColor(std::string_view role, std::string_view mode
   }
 }
 
+void PluginWidget::luaSetCapsuleFill(std::string_view color) {
+  std::optional<ColorSpec> next;
+  if (!color.empty()) {
+    next = scriptColorFromToken(color);
+    if (!next.has_value()) {
+      kLog.warn("plugin widget '{}': unknown capsule fill color '{}'", m_entryId, color);
+    }
+  }
+  if (next != barCapsuleFillOverride()) {
+    setBarCapsuleFillOverride(next);
+    m_dirty = true;
+  }
+}
+
 void PluginWidget::luaSetUpdateInterval(float ms) {
   m_updateIntervalMs = std::max(16, static_cast<int>(ms));
   startUpdateTimer();
@@ -757,6 +771,9 @@ void PluginWidget::applyScriptPatch(const scripting::ScriptPatch& patch) {
   if (patch.glyphColor.has_value()) {
     luaSetGlyphColor(patch.glyphColor->role, patch.glyphColor->mode);
   }
+  if (patch.capsuleFill.has_value()) {
+    luaSetCapsuleFill(*patch.capsuleFill);
+  }
   if (patch.visible.has_value()) {
     luaSetVisible(*patch.visible);
   }
@@ -795,6 +812,7 @@ void PluginWidget::applyUiTreePatch(const ui::UiTreeNode& patchTree) {
 scripting::ScriptSnapshot PluginWidget::makeScriptSnapshot() const {
   return scripting::ScriptSnapshot{
       .isVertical = m_isVertical,
+      .hasCapsule = ownsBarCapsule(),
       .outputName = m_outputName,
       .barName = m_barName,
       .focusedOutputName = focusedOutputName(),
@@ -907,6 +925,7 @@ void PluginWidget::reloadScript() {
   m_imageHeight = 0.0F;
   m_textColor = {};
   m_glyphColor = {};
+  setBarCapsuleFillOverride(std::nullopt);
   m_updateIntervalMs = 250;
   m_imageWatch = false;
   m_imageDirty = true;

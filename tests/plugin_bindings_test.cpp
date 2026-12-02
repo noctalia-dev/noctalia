@@ -9,6 +9,7 @@
 
 #include <cstddef>
 #include <cstdlib>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -89,6 +90,26 @@ order = ["a", "b"]
   checkConfigSetting("shell.nested", "assert(v.name == 'section' and v.enabled == false)");
   checkConfigSetting("bar.order[0]", "assert(v == 'a')");
   checkConfigSetting("shell.nope", "assert(v == nil)");
+  // barWidget.setCapsuleFill: a color token sets the override; nil or no argument restores the
+  // configured fill (an empty token); anything else is rejected.
+  context.patch = {};
+  TEST_CHECK(runLuau(state, "=capsule-fill-set", "barWidget.setCapsuleFill('error')"));
+  TEST_CHECK(context.patch.capsuleFill == std::optional<std::string>("error"));
+  context.patch = {};
+  TEST_CHECK(runLuau(state, "=capsule-fill-nil", "barWidget.setCapsuleFill(nil)"));
+  TEST_CHECK(context.patch.capsuleFill == std::optional<std::string>(""));
+  context.patch = {};
+  TEST_CHECK(runLuau(state, "=capsule-fill-none", "barWidget.setCapsuleFill()"));
+  TEST_CHECK(context.patch.capsuleFill == std::optional<std::string>(""));
+  context.patch = {};
+  TEST_CHECK(!runLuau(state, "=capsule-fill-table", "barWidget.setCapsuleFill({})"));
+  TEST_CHECK(!context.patch.capsuleFill.has_value());
+
+  context.snapshot.hasCapsule = true;
+  TEST_CHECK(runLuau(state, "=has-capsule", "assert(barWidget.hasCapsule() == true)"));
+  context.snapshot.hasCapsule = false;
+  TEST_CHECK(runLuau(state, "=no-capsule", "assert(barWidget.hasCapsule() == false)"));
+
   TEST_CHECK(runLuau(state, "=ui-prelude", scripting::kUiPrelude));
   TEST_CHECK(runLuau(state, "=empty-accepts", "panel.render(ui.dropZone({ accepts = {} }))"));
   TEST_CHECK(context.patch.uiTree.has_value());

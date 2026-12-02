@@ -81,9 +81,10 @@ float Widget::resolvedBarCapsuleRadius(float width, float height) const noexcept
   return std::clamp(*m_barCapsuleSpec.radius * m_contentScale, 0.0F, maxRadius);
 }
 
-void Widget::setBarCapsuleScene(Node* shell, Box* box) noexcept {
+void Widget::setBarCapsuleScene(Node* shell, Box* box, bool shared) noexcept {
   m_capsuleShell = shell;
   m_capsuleBox = box;
+  m_capsuleShared = shared;
 }
 
 void Widget::setNonInteractive(bool nonInteractive) noexcept {
