@@ -3,8 +3,8 @@
 #include "core/log.h"
 #include "lua.h"
 #include "lualib.h"
+#include "scripting/ui/ui_tree.h"
 #include "scripting/ui_handler_table.h"
-#include "ui/ui_tree.h"
 
 #include <algorithm>
 #include <cmath>
@@ -85,6 +85,26 @@ namespace {
     }
     lua_pop(L, 1);
     return out;
+  }
+
+  // Tri-state field reader for segmented option tables: an absent key,
+  // a string, or a present wrong-typed value (reported, never coerced).
+  struct OptionField {
+    std::optional<std::string> value;
+    bool invalid = false;
+  };
+  OptionField tableOptionField(lua_State* L, int tableIndex, const char* key) {
+    OptionField field;
+    lua_getfield(L, tableIndex, key);
+    if (lua_type(L, -1) == LUA_TSTRING) {
+      size_t len = 0;
+      const char* value = lua_tolstring(L, -1, &len);
+      field.value = std::string(value, len);
+    } else if (!lua_isnil(L, -1)) {
+      field.invalid = true;
+    }
+    lua_pop(L, 1);
+    return field;
   }
 
   std::optional<std::string> tableStringField(lua_State* L, int tableIndex, const char* key) {
@@ -378,9 +398,12 @@ namespace {
   constexpr int kUiTreeMaxChildren = 256;
 
   // Reads the value at `index` into a UiTreeValue. A table is read as a number
-  // array (graph data) or a string array (select options) — its element type is
-  // decided by the first element and must be uniform; any other shape is rejected.
-  bool readUiTreeValue(lua_State* L, int index, std::string_view propName, ui::UiTreeValue& out) {
+  // array (graph data) or a string array (select options) - its element type is
+  // decided by the first element and must be uniform; any other shape is
+  // rejected. The segmented `options` prop is the one exception: it mixes bare
+  // strings with { label, value?, glyph? } tables in a single array.
+  bool
+  readUiTreeValue(lua_State* L, int index, std::string_view nodeType, std::string_view propName, ui::UiTreeValue& out) {
     switch (lua_type(L, index)) {
     case LUA_TBOOLEAN:
       out = lua_toboolean(L, index) != 0;
@@ -396,6 +419,57 @@ namespace {
     }
     case LUA_TTABLE: {
       const int count = lua_objlen(L, index);
+      if (nodeType == "segmented" && propName == "options") {
+        std::vector<ui::UiOption> options;
+        for (int i = 1; i <= count; ++i) {
+          lua_rawgeti(L, index, i);
+          ui::UiOption option;
+          if (lua_type(L, -1) == LUA_TSTRING) {
+            size_t len = 0;
+            const char* value = lua_tolstring(L, -1, &len);
+            option.label.assign(value, len);
+            if (option.label.empty()) {
+              lua_pop(L, 1);
+              return false; // a blank segment: the label-or-glyph rule applies to strings too
+            }
+            option.value = option.label;
+          } else if (lua_istable(L, -1)) {
+            const auto label = tableOptionField(L, -1, "label");
+            const auto valueField = tableOptionField(L, -1, "value");
+            const auto glyph = tableOptionField(L, -1, "glyph");
+            const auto tooltip = tableOptionField(L, -1, "tooltip");
+            if (label.invalid || valueField.invalid || glyph.invalid || tooltip.invalid) {
+              lua_pop(L, 1);
+              return false; // wrong-typed field: reject loudly, never coerce it
+            }
+            option.label = label.value.value_or(std::string{});
+            option.glyph = glyph.value.value_or(std::string{});
+            option.tooltip = tooltip.value.value_or(std::string{});
+            if (option.label.empty()) {
+              // Glyph-only options stay glyph-only (no label backfill) and must
+              // carry an explicit value and a tooltip explaining the option;
+              // neither label nor glyph is invalid.
+              if (option.glyph.empty()
+                  || !valueField.value.has_value()
+                  || valueField.value->empty()
+                  || option.tooltip.empty()) {
+                lua_pop(L, 1);
+                return false;
+              }
+              option.value = *valueField.value;
+            } else {
+              option.value = valueField.value.value_or(option.label); // absent value defaults to label
+            }
+          } else {
+            lua_pop(L, 1);
+            return false;
+          }
+          options.push_back(std::move(option));
+          lua_pop(L, 1);
+        }
+        out = std::move(options);
+        return true;
+      }
       // An empty Luau table is shapeless while UiTreeValue holds exactly one
       // array type, so the element type must be decided here at read time:
       // empty tables default to graph data (numbers), except the drop-zone
@@ -524,7 +598,7 @@ namespace {
             out.props.emplace(std::string(propName), registerUiHandler(L, read, path, propName));
           } else {
             ui::UiTreeValue value;
-            if (readUiTreeValue(L, -1, propName, value)) {
+            if (readUiTreeValue(L, -1, out.type, propName, value)) {
               out.props.emplace(std::string(propName), std::move(value));
             } else {
               kLog.warn(
@@ -607,6 +681,16 @@ namespace {
       {"render", luau_ui_render},
       {"setWantsSecondTicks", luau_ui_setWantsSecondTicks},
       {"setNeedsFrameTick", luau_ui_setNeedsFrameTick},
+      {"setVisible", luau_setVisible},
+      {nullptr, nullptr},
+  };
+
+  // layer.*: declarative UI tree for a [[layer]] entry. One runtime runs per output, and
+  // outputName() names the output this instance draws on.
+  const luaL_Reg kLayerLib[] = {
+      {"render", luau_ui_render},
+      {"setNeedsFrameTick", luau_ui_setNeedsFrameTick},
+      {"outputName", luau_outputName},
       {nullptr, nullptr},
   };
 
@@ -631,12 +715,17 @@ namespace {
   ) {
     lua_getfield(L, tableIndex, field);
     if (lua_type(L, -1) != LUA_TSTRING) {
-      luaL_error(L, "panel.openContextMenu: %s must be a string", description.data());
+      luaL_error(
+          L, "panel.openContextMenu: %.*s must be a string", static_cast<int>(description.size()), description.data()
+      );
     }
     std::size_t len = 0;
     const char* value = lua_tolstring(L, -1, &len);
     if (len == 0 || len > maxBytes) {
-      luaL_error(L, "panel.openContextMenu: %s must contain 1..%zu bytes", description.data(), maxBytes);
+      luaL_error(
+          L, "panel.openContextMenu: %.*s must contain 1..%zu bytes", static_cast<int>(description.size()),
+          description.data(), maxBytes
+      );
     }
     std::string out(value, len);
     lua_pop(L, 1);
@@ -829,15 +918,15 @@ namespace scripting {
     std::visit(
         [L](const auto& val) {
           using T = std::decay_t<decltype(val)>;
-          if constexpr (std::is_same_v<T, bool>)
+          if constexpr (std::is_same_v<T, bool>) {
             lua_pushboolean(L, val ? 1 : 0);
-          else if constexpr (std::is_same_v<T, std::int64_t>)
+          } else if constexpr (std::is_same_v<T, std::int64_t>) {
             lua_pushnumber(L, static_cast<double>(val));
-          else if constexpr (std::is_same_v<T, double>)
+          } else if constexpr (std::is_same_v<T, double>) {
             lua_pushnumber(L, val);
-          else if constexpr (std::is_same_v<T, std::string>)
+          } else if constexpr (std::is_same_v<T, std::string>) {
             lua_pushlstring(L, val.data(), val.size());
-          else if constexpr (std::is_same_v<T, std::vector<std::string>>) {
+          } else if constexpr (std::is_same_v<T, std::vector<std::string>>) {
             lua_createtable(L, static_cast<int>(val.size()), 0);
             for (size_t i = 0; i < val.size(); ++i) {
               lua_pushlstring(L, val[i].data(), val[i].size());
@@ -881,6 +970,8 @@ namespace scripting {
     luaL_register(L, "desktopWidget", kDesktopWidgetLib);
     lua_pop(L, 1);
     luaL_register(L, "panel", kPanelLib);
+    lua_pop(L, 1);
+    luaL_register(L, "layer", kLayerLib);
     lua_pop(L, 1);
   }
 

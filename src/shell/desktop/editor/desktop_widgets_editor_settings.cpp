@@ -1,4 +1,3 @@
-#include "core/files/directory_scanner.h"
 #include "cursor-shape-v1-client-protocol.h"
 #include "i18n/i18n.h"
 #include "render/core/render_styles.h"
@@ -6,20 +5,21 @@
 #include "render/scene/input_area.h"
 #include "shell/desktop/desktop_widget_settings_registry.h"
 #include "shell/desktop/editor/desktop_widgets_editor.h"
+#include "shell/dialogs/file_dialog.h"
+#include "shell/dialogs/glyph_picker_dialog.h"
 #include "shell/lockscreen/lockscreen_login_box.h"
 #include "shell/settings/color_spec_picker.h"
 #include "shell/settings/path_browse.h"
 #include "shell/settings/settings_content_common.h"
 #include "shell/settings/widget_settings_registry.h"
+#include "shell/wayland/layer_surface.h"
+#include "system/directory_scanner.h"
 #include "ui/builders.h"
 #include "ui/controls/input.h"
 #include "ui/controls/list_editor.h"
 #include "ui/controls/slider.h"
-#include "ui/dialogs/file_dialog.h"
-#include "ui/dialogs/glyph_picker_dialog.h"
 #include "ui/palette.h"
 #include "ui/style.h"
-#include "wayland/layer_surface.h"
 
 #include <algorithm>
 #include <cmath>
@@ -108,12 +108,7 @@ namespace {
     }
     auto matches = [&](const std::string& key, const std::vector<std::string>& values) {
       const auto current = settingValueAsString(s, key, allSpecs);
-      for (const auto& val : values) {
-        if (val == current) {
-          return true;
-        }
-      }
-      return false;
+      return std::ranges::contains(values, current);
     };
     for (const auto& cond : spec.visibleWhen->all) {
       if (!matches(cond.key, cond.values)) {
@@ -123,21 +118,11 @@ namespace {
     if (spec.visibleWhen->any.empty()) {
       return true;
     }
-    for (const auto& cond : spec.visibleWhen->any) {
-      if (matches(cond.key, cond.values)) {
-        return true;
-      }
-    }
-    return false;
+    return std::ranges::any_of(spec.visibleWhen->any, [&](const auto& cond) { return matches(cond.key, cond.values); });
   }
 
   bool hasVisibleSpecs(const std::vector<settings::WidgetSettingSpec>& specs, const Settings& s) {
-    for (const auto& spec : specs) {
-      if (isSpecVisible(spec, s, specs)) {
-        return true;
-      }
-    }
-    return false;
+    return std::ranges::any_of(specs, [&](const auto& spec) { return isSpecVisible(spec, s, specs); });
   }
 
   bool settingChangeAffectsInspectorVisibility(std::string_view type, std::string_view changedKey) {
@@ -253,7 +238,7 @@ namespace {
 
     valueInput->setOnChange([valueInputPtr](const std::string& /*text*/) { valueInputPtr->setInvalid(false); });
     valueInput->setOnSubmit([commitInputText](const std::string& text) { commitInputText(text); });
-    valueInput->setOnFocusLoss([commitInputText, valueInputPtr]() { commitInputText(valueInputPtr->value()); });
+    valueInput->setOnFocusLoss([commitInputText, valueInputPtr] { commitInputText(valueInputPtr->value()); });
 
     return ui::row(
         {
@@ -325,7 +310,7 @@ namespace {
   }
 
   std::unique_ptr<Flex> makeColorSpecRow(
-      std::string_view labelText, const std::string& key, std::string fallbackValue, const Settings& s,
+      std::string_view labelText, const std::string& key, const std::string& fallbackValue, const Settings& s,
       DesktopWidgetsEditor* editor
   ) {
     settings::ColorSpecSelectOptions options{
@@ -340,7 +325,7 @@ namespace {
     };
     auto select = settings::makeColorSpecSelect(
         std::move(options), [editor, key](std::string value) { editor->applySettingChange(key, std::move(value)); },
-        []() {}
+        [] {}
     );
     return makeRow(labelText, std::move(select));
   }
@@ -362,7 +347,7 @@ namespace {
         .minHeight = Style::controlHeightSm,
         .paddingV = Style::spaceXs,
         .paddingH = Style::spaceSm,
-        .onClick = [editor, key, currentValue = value]() {
+        .onClick = [editor, key, currentValue = value] {
           GlyphPickerDialogOptions options;
           if (!currentValue.empty()) {
             options.initialGlyph = currentValue;
@@ -417,27 +402,10 @@ namespace {
 
     auto listEditor = std::make_unique<ListEditor>();
     listEditor->setAddPlaceholder(i18n::tr("settings.controls.list.add-entry-placeholder"));
-    listEditor->setItems(items);
-    listEditor->setOnAddRequested([editor, key, items](std::string value) mutable {
-      if (value.empty()) {
-        return;
-      }
-      items.push_back(std::move(value));
-      editor->applySettingChange(key, items);
-    });
-    listEditor->setOnRemoveRequested([editor, key, items](std::size_t index) mutable {
-      if (index >= items.size()) {
-        return;
-      }
-      items.erase(items.begin() + static_cast<std::ptrdiff_t>(index));
-      editor->applySettingChange(key, items);
-    });
-    listEditor->setOnMoveRequested([editor, key, items](std::size_t from, std::size_t to) mutable {
-      if (from >= items.size() || to >= items.size() || from == to) {
-        return;
-      }
-      std::swap(items[from], items[to]);
-      editor->applySettingChange(key, items);
+    listEditor->setAddLabel(i18n::tr("settings.controls.list.add-entry"));
+    listEditor->setDragTooltip(i18n::tr("settings.controls.list.drag"));
+    wireListEditor(*listEditor, std::move(items), [editor, key](const std::vector<std::string>& values) {
+      editor->applySettingChange(key, values);
     });
     row->addChild(std::move(listEditor));
     return row;
@@ -507,7 +475,7 @@ namespace {
               .variant = ButtonVariant::Ghost,
               .minWidth = Style::controlHeightSm,
               .minHeight = Style::controlHeightSm,
-              .onClick = [editor, key, entries, entryKey]() mutable {
+              .onClick = [editor, key, entries, entryKey] mutable {
                 entries.erase(entryKey);
                 editor->applySettingChange(key, entries);
               },
@@ -549,7 +517,7 @@ namespace {
             .variant = ButtonVariant::Ghost,
             .minWidth = Style::controlHeightSm,
             .minHeight = Style::controlHeightSm,
-            .onClick = [editor, key, entries = std::move(entries), keyInput, valueInput]() mutable {
+            .onClick = [editor, key, entries = std::move(entries), keyInput, valueInput] mutable {
               if (keyInput == nullptr
                   || valueInput == nullptr
                   || keyInput->value().empty()
@@ -586,7 +554,7 @@ namespace {
         .minHeight = Style::controlHeightSm,
         .paddingV = Style::spaceXs,
         .paddingH = Style::spaceSm,
-        .onClick = [editor, key, inputPtr, kind, selectFolder, extensions = std::move(extensions)]() {
+        .onClick = [editor, key, inputPtr, kind, selectFolder, extensions = std::move(extensions)] {
           FileDialogOptions options;
           options.mode = selectFolder ? FileDialogMode::SelectFolder : FileDialogMode::Open;
           options.defaultViewMode = FileDialogViewMode::List;
@@ -626,7 +594,7 @@ namespace {
             .text = i18n::tr("desktop-widgets.editor.settings.change-image"),
             .variant = ButtonVariant::Default,
             .flexGrow = 1.0F,
-            .onClick = [editor, key]() {
+            .onClick = [editor, key] {
               FileDialogOptions options;
               options.mode = FileDialogMode::Open;
               options.title = i18n::tr("desktop-widgets.editor.dialogs.select-sticker-image");
@@ -870,7 +838,7 @@ namespace {
         ui::button({
             .text = i18n::tr("desktop-widgets.editor.settings.reset-defaults"),
             .variant = ButtonVariant::Ghost,
-            .onClick = [editor, onReset = std::move(onReset)]() {
+            .onClick = [editor, onReset = std::move(onReset)] {
               if (editor != nullptr) {
                 onReset();
               }
@@ -899,7 +867,7 @@ namespace {
 } // namespace
 
 void DesktopWidgetsEditor::applySettingChange(const std::string& key, WidgetSettingValue value) {
-  deferEditorMutation([this, key, value = std::move(value)]() {
+  deferEditorMutation([this, key, value = std::move(value)] {
     auto* state = findWidgetState(m_selectedWidgetId);
     if (state == nullptr) {
       return;
@@ -985,22 +953,22 @@ void DesktopWidgetsEditor::applySettingChange(const std::string& key, WidgetSett
     }
     newWidget->setAnimationManager(&surface->animations);
     auto* surfacePtr = surface;
-    newWidget->setUpdateCallback([surfacePtr]() {
+    newWidget->setUpdateCallback([surfacePtr] {
       if (surfacePtr->surface != nullptr) {
         surfacePtr->surface->requestUpdateOnly();
       }
     });
-    newWidget->setLayoutCallback([surfacePtr]() {
+    newWidget->setLayoutCallback([surfacePtr] {
       if (surfacePtr->surface != nullptr) {
         surfacePtr->surface->requestUpdate();
       }
     });
-    newWidget->setRedrawCallback([surfacePtr]() {
+    newWidget->setRedrawCallback([surfacePtr] {
       if (surfacePtr->surface != nullptr) {
         surfacePtr->surface->requestRedraw();
       }
     });
-    newWidget->setFrameTickRequestCallback([surfacePtr]() {
+    newWidget->setFrameTickRequestCallback([surfacePtr] {
       if (surfacePtr->surface != nullptr) {
         surfacePtr->surface->requestFrameTick();
       }
@@ -1031,7 +999,7 @@ void DesktopWidgetsEditor::applySettingChange(const std::string& key, WidgetSett
 }
 
 void DesktopWidgetsEditor::resetSelectedWidgetSettings() {
-  deferEditorMutation([this]() {
+  deferEditorMutation([this] {
     auto* state = findWidgetState(m_selectedWidgetId);
     if (state == nullptr) {
       return;
@@ -1097,13 +1065,12 @@ void DesktopWidgetsEditor::buildInspector(
   );
   addBackgroundSection(*content, selectedState.settings, this, selectedState.type);
   if (hasVisibleSpecs(typeSpecs, selectedState.settings) || hasVisibleSpecs(backgroundSpecs, selectedState.settings)) {
-    content->addChild(makeResetDefaultsRow(this, [this]() { resetSelectedWidgetSettings(); }));
+    content->addChild(makeResetDefaultsRow(this, [this] { resetSelectedWidgetSettings(); }));
   }
 
   Flex* panelPtr = nullptr;
   Flex* handlePtr = nullptr;
   Flex* dragHandlePtr = nullptr;
-  const float panelRadius = Style::scaledRadiusXl();
   auto panel = ui::column(
       {
           .out = &panelPtr,
@@ -1113,10 +1080,10 @@ void DesktopWidgetsEditor::buildInspector(
           .maxWidth = kInspectorWidth,
           .clipChildren = true,
           .configure =
-              [panelRadius](Flex& flex) {
+              [](Flex& flex) {
                 flex.setFill(colorSpecFromRole(ColorRole::Surface, 0.94F));
-                flex.setBorder(colorSpecFromRole(ColorRole::Outline), Style::borderWidth);
-                flex.setRadius(panelRadius);
+                flex.setBorder(colorSpecFromRole(ColorRole::OutlineVariant), Style::borderWidth);
+                flex.setStyleRadius(Style::radiusXl);
                 flex.setZIndex(201);
               },
       },
@@ -1127,11 +1094,11 @@ void DesktopWidgetsEditor::buildInspector(
               .gap = Style::spaceSm,
               .paddingV = Style::spaceXs,
               .paddingH = Style::spaceMd,
-              .fill = colorSpecFromRole(ColorRole::SurfaceVariant, 0.85F),
+              .fill = colorSpecFromRole(ColorRole::SurfaceContainer, 0.85F),
               .minHeight = Style::controlHeightSm,
               .fillWidth = true,
               .width = kInspectorWidth,
-              .configure = [panelRadius](Flex& flex) { flex.setRadii(Radii(panelRadius, panelRadius, 0.0F, 0.0F)); },
+              .configure = [](Flex& flex) { flex.setStyleRadii(Radii(Style::radiusXl, Style::radiusXl, 0.0F, 0.0F)); },
           },
           ui::row(
               {
@@ -1162,12 +1129,13 @@ void DesktopWidgetsEditor::buildInspector(
               .minWidth = kInspectorCloseSize,
               .maxWidth = kInspectorCloseSize,
               .padding = 2.0F,
-              .radius = Style::scaledRadiusSm(),
+              .styleRadius = Style::radiusSm,
+              .styleRadiusScale = 1.0F,
               .width = kInspectorCloseSize,
               .height = kInspectorCloseSize,
               .onClick =
-                  [this]() {
-                    deferEditorMutation([this]() {
+                  [this] {
+                    deferEditorMutation([this] {
                       m_inspectorOpen = false;
                       requestLayout();
                     });

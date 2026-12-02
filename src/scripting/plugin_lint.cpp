@@ -3,8 +3,10 @@
 #include "cli/help.h"
 #include "cli/parse.h"
 #include "cli/schema_plugins.h"
+#include "scripting/plugin_i18n.h"
 #include "scripting/plugin_manifest.h"
 #include "scripting/plugin_panel_shell.h"
+#include "shell/bar/widget_action.h"
 #include "util/file_utils.h"
 
 #include <algorithm>
@@ -82,7 +84,7 @@ namespace scripting {
         std::string parsed;
         newlineCount = 0;
         std::size_t j = pos + 2;
-        while (j + 1 < n && !(src[j] == ']' && src[j + 1] == ']')) {
+        while (j + 1 < n && (src[j] != ']' || src[j + 1] != ']')) {
           if (src[j] == '\n') {
             ++newlineCount;
           }
@@ -154,7 +156,7 @@ namespace scripting {
         if (c == '-' && i + 1 < n && src[i + 1] == '-') {
           if (i + 3 < n && src[i + 2] == '[' && src[i + 3] == '[') {
             i += 4;
-            while (i + 1 < n && !(src[i] == ']' && src[i + 1] == ']')) {
+            while (i + 1 < n && (src[i] != ']' || src[i + 1] != ']')) {
               if (src[i] == '\n') {
                 ++line;
               }
@@ -346,12 +348,55 @@ namespace scripting {
     report.manifestPath = dir / "plugin.toml";
 
     std::string parseError;
-    auto manifest = parsePluginManifest(report.manifestPath, &parseError);
+    std::vector<std::string> problems;
+    auto manifest = parsePluginManifest(report.manifestPath, &parseError, &problems);
     if (!manifest.has_value()) {
       report.error = parseError.empty() ? "failed to parse plugin.toml" : parseError;
       return report;
     }
     report.pluginId = manifest->id;
+
+    const auto addManifestProblem = [&report](std::string message) {
+      report.findings.push_back({.kind = PluginLintFinding::Kind::ManifestProblem, .key = std::move(message)});
+    };
+    for (std::string& problem : problems) {
+      addManifestProblem(std::move(problem));
+    }
+
+    // The manifest keeps gesture bindings as raw strings; the bar parses them when it builds the widget.
+    for (const auto& entry : manifest->entries) {
+      for (const auto& [gesture, action] : entry.widgetActions) {
+        if (!noctalia::bar::parseGestureKey(gesture).has_value()) {
+          addManifestProblem(std::format("widget entry '{}': actions.{} is not a gesture", entry.id, gesture));
+        } else if (const auto parsed = noctalia::bar::parseWidgetAction(action); !parsed.has_value()) {
+          addManifestProblem(std::format("widget entry '{}': actions.{}: {}", entry.id, gesture, parsed.error()));
+        }
+      }
+    }
+
+    // Setting labels resolve against translations/en.json; a missing key shows up raw in the settings UI.
+    PluginTranslationCatalog translations;
+    translations.load(dir);
+    const auto checkTranslations = [&](std::string_view owner, const std::vector<ManifestField>& fields) {
+      for (const auto& field : fields) {
+        const auto check = [&](std::string_view what, const std::string& key) {
+          if (!key.empty() && !translations.has(key)) {
+            addManifestProblem(
+                std::format("{}setting '{}': {} '{}' is missing from translations/en.json", owner, field.key, what, key)
+            );
+          }
+        };
+        check("label_key", field.labelKey);
+        check("description_key", field.descriptionKey);
+        for (const auto& option : field.options) {
+          check("option label_key", option.labelKey);
+        }
+      }
+    };
+    checkTranslations({}, manifest->settings);
+    for (const auto& entry : manifest->entries) {
+      checkTranslations(std::format("entry '{}' ", entry.id), entry.settings);
+    }
 
     std::unordered_set<std::string> pluginKeys;
     for (const auto& field : manifest->settings) {
@@ -394,6 +439,10 @@ namespace scripting {
              .key = entry.entry}
         );
         continue;
+      }
+      if (const auto relative = entryCanonical->lexically_relative(pluginRoot);
+          relative.empty() || *relative.begin() == "..") {
+        addManifestProblem(std::format("entry '{}': '{}' is outside the plugin directory", entry.id, entry.entry));
       }
 
       std::vector<SourceToScan> pending;
@@ -569,6 +618,10 @@ namespace noctalia::plugins {
           std::println("  error  {}  entry '{}' points at a missing file '{}'", report.pluginId, f.scope, f.key);
           ++errors;
           break;
+        case Kind::ManifestProblem:
+          std::println("  error  plugin.toml  {}", f.key);
+          ++errors;
+          break;
         case Kind::DeclaredUnread: {
           const std::string scope = f.scope.empty() ? std::string{"plugin-level"} : std::format("entry '{}'", f.scope);
           std::println("  warn   {}  declared setting '{}' ({}) is never read", where, f.key, scope);
@@ -582,10 +635,12 @@ namespace noctalia::plugins {
     int runLint(const cli::ParsedArgs& parsed) {
       std::vector<std::filesystem::path> args;
       args.reserve(parsed.positionals.size());
-      for (const std::string_view path : parsed.positionals)
+      for (const std::string_view path : parsed.positionals) {
         args.emplace_back(std::string(path));
-      if (args.empty())
+      }
+      if (args.empty()) {
         args.emplace_back(".");
+      }
 
       std::vector<std::filesystem::path> dirs;
       for (const auto& arg : args) {
@@ -632,10 +687,12 @@ namespace noctalia::plugins {
           cli::kPluginsLintCmd, "noctalia plugins lint",
           std::span<char* const>{argv + 3, static_cast<std::size_t>(argc - 3)}
       );
-      if (!parsed)
+      if (!parsed) {
         return 1;
-      if (parsed->helpRequested)
+      }
+      if (parsed->helpRequested) {
         return 0;
+      }
       return runLint(*parsed);
     }
     std::println(stderr, "error: unknown command: {}", command);

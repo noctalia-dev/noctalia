@@ -5,11 +5,18 @@
 
 class PamAuthenticator {
 public:
-  struct Result {
+  struct [[nodiscard]] Result {
     bool success = false;
     std::string message;
   };
 
-  [[nodiscard]] Result authenticateCurrentUser(std::string_view password, std::string_view service = "login") const;
-  [[nodiscard]] static std::string currentUsername();
+  // Pre-translated texts: authentication runs off the main thread.
+  struct Messages {
+    std::string startFailed;
+    std::string userUnavailable;
+    std::string authenticationFailed;
+  };
+
+  Result authenticateCurrentUser(std::string_view password, const Messages& messages) const;
+  static std::string currentUsername();
 };

@@ -1,6 +1,7 @@
 #include "compositors/umbriel/umbriel_runtime.h"
 
 #include "compositors/umbriel/umbriel_event_handler.h"
+#include "compositors/unix_socket.h"
 #include "core/log.h"
 
 #include <algorithm>
@@ -8,12 +9,11 @@
 #include <cerrno>
 #include <chrono>
 #include <cstdlib>
-#include <cstring>
 #include <fcntl.h>
 #include <iterator>
+#include <optional>
 #include <sys/socket.h>
 #include <sys/stat.h>
-#include <sys/un.h>
 #include <unistd.h>
 
 namespace compositors::umbriel {
@@ -25,60 +25,37 @@ namespace compositors::umbriel {
     constexpr auto kReconnectMax = std::chrono::seconds(30);
     constexpr std::size_t kReadBufferMaxBytes = 1024U * 1024U;
     constexpr std::string_view kEventStreamRequest =
-        R"({"cmd":"subscribe","events":["windows","overview","keyboard_layout"]})";
+        R"({"cmd":"subscribe","events":["windows","overview","keyboard_layout","workspaces","outputs"]})";
 
-    [[nodiscard]] bool writeAll(int fd, std::string_view data) {
-      std::size_t offset = 0;
-      while (offset < data.size()) {
-        const ssize_t written = ::write(fd, data.data() + offset, data.size() - offset);
-        if (written <= 0) {
-          if (written < 0 && errno == EINTR) {
-            continue;
-          }
-          return false;
-        }
-        offset += static_cast<std::size_t>(written);
-      }
-      return true;
-    }
-
-    [[nodiscard]] bool isSocketPath(const std::string& path) {
+    bool isSocketPath(const std::string& path) {
       struct stat st{};
       return !path.empty() && ::stat(path.c_str(), &st) == 0 && S_ISSOCK(st.st_mode);
     }
 
   } // namespace
 
-  struct UmbrielRuntime::IpcReply {
-    enum class Status {
-      Unavailable,
-      WriteFailed,
-      ReadFailed,
-      NoResponse,
-      InvalidJson,
-      Replied,
-    };
-
-    Status status = Status::Unavailable;
-    std::optional<nlohmann::json> json;
-  };
-
   bool UmbrielRuntime::available() const {
     ensureResolved();
     return !m_socketPath.empty();
   }
 
-  std::optional<nlohmann::json>
-  UmbrielRuntime::requestCommand(std::string_view cmd, std::optional<std::string_view> arg) const {
+  const std::string& UmbrielRuntime::socketPath() const {
+    ensureResolved();
+    return m_socketPath;
+  }
+
+  std::optional<nlohmann::json> UmbrielRuntime::requestCommand(std::string_view cmd) const {
     nlohmann::json request = nlohmann::json::object();
     request["cmd"] = cmd;
-    if (arg.has_value()) {
-      request["arg"] = *arg;
-    }
+    return send(request);
+  }
+
+  std::optional<nlohmann::json> UmbrielRuntime::send(const nlohmann::json& request) const {
+    ensureResolved();
     auto payload = request.dump();
     payload.push_back('\n');
 
-    const auto reply = this->request(payload);
+    const auto reply = exchange(m_socketPath, payload, kIpcRequestTimeout);
     if (!reply.json.has_value() || !reply.json->is_object()) {
       return std::nullopt;
     }
@@ -88,39 +65,47 @@ namespace compositors::umbriel {
     return reply.json;
   }
 
-  bool UmbrielRuntime::requestAction(std::string_view action) const {
-    return requestCommand("msg", action).has_value();
+  bool UmbrielRuntime::requestAction(std::string_view action, nlohmann::json fields) const {
+    fields["cmd"] = "action";
+    fields["action"] = action;
+    return send(fields).has_value();
   }
 
-  UmbrielRuntime::IpcReply UmbrielRuntime::request(std::string_view payload) const {
-    ensureResolved();
-    if (m_socketPath.empty() || payload.empty()) {
+  std::string findSocketPath() {
+    if (const char* socketPath = std::getenv("UMBRIEL_SOCKET"); socketPath != nullptr && socketPath[0] != '\0') {
+      return socketPath;
+    }
+
+    const char* runtimeDir = std::getenv("XDG_RUNTIME_DIR");
+    const char* waylandDisplay = std::getenv("WAYLAND_DISPLAY");
+    if (runtimeDir == nullptr || runtimeDir[0] == '\0' || waylandDisplay == nullptr || waylandDisplay[0] == '\0') {
+      return {};
+    }
+
+    std::string fallback = std::string(runtimeDir) + "/umbriel-" + waylandDisplay + ".sock";
+    return isSocketPath(fallback) ? fallback : std::string();
+  }
+
+  IpcReply exchange(const std::string& socketPath, std::string_view payload, std::chrono::milliseconds timeout) {
+    if (socketPath.empty() || payload.empty()) {
       return {IpcReply::Status::Unavailable, std::nullopt};
     }
 
-    const int fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    const int fd = connectUnixSocket(socketPath, SOCK_NONBLOCK);
     if (fd < 0) {
       return {IpcReply::Status::Unavailable, std::nullopt};
     }
 
-    sockaddr_un addr{};
-    addr.sun_family = AF_UNIX;
-    if (m_socketPath.size() >= sizeof(addr.sun_path)) {
-      ::close(fd);
-      return {IpcReply::Status::Unavailable, std::nullopt};
-    }
-    std::memcpy(addr.sun_path, m_socketPath.c_str(), m_socketPath.size() + 1);
-
-    if (::connect(fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) < 0) {
-      ::close(fd);
-      return {IpcReply::Status::Unavailable, std::nullopt};
-    }
-
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
     std::size_t offset = 0;
     while (offset < payload.size()) {
-      const ssize_t written = ::write(fd, payload.data() + offset, payload.size() - offset);
+      if (!waitForSocket(fd, POLLOUT, deadline)) {
+        ::close(fd);
+        return {IpcReply::Status::WriteFailed, std::nullopt};
+      }
+      const ssize_t written = ::send(fd, payload.data() + offset, payload.size() - offset, MSG_NOSIGNAL);
       if (written <= 0) {
-        if (written < 0 && errno == EINTR) {
+        if (written < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)) {
           continue;
         }
         ::close(fd);
@@ -132,6 +117,10 @@ namespace compositors::umbriel {
     std::string response;
     char buffer[4096];
     while (true) {
+      if (!waitForSocket(fd, POLLIN, deadline)) {
+        ::close(fd);
+        return {IpcReply::Status::ReadFailed, std::nullopt};
+      }
       const ssize_t count = ::read(fd, buffer, sizeof(buffer));
       if (count > 0) {
         response.append(buffer, static_cast<std::size_t>(count));
@@ -143,7 +132,7 @@ namespace compositors::umbriel {
       if (count == 0) {
         break;
       }
-      if (errno == EINTR) {
+      if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) {
         continue;
       }
       ::close(fd);
@@ -161,7 +150,7 @@ namespace compositors::umbriel {
     }
 
     try {
-      return {IpcReply::Status::Replied, nlohmann::json::parse(response)};
+      return {IpcReply::Status::Replied, std::make_optional(nlohmann::json::parse(response))};
     } catch (const nlohmann::json::exception&) {
       return {IpcReply::Status::InvalidJson, std::nullopt};
     }
@@ -250,31 +239,15 @@ namespace compositors::umbriel {
       return;
     }
 
-    const int fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    const int fd = connectUnixSocket(m_socketPath);
     if (fd < 0) {
-      scheduleReconnect();
-      return;
-    }
-
-    sockaddr_un addr{};
-    addr.sun_family = AF_UNIX;
-    if (m_socketPath.size() >= sizeof(addr.sun_path)) {
-      kLog.warn("umbriel socket path too long");
-      ::close(fd);
-      scheduleReconnect();
-      return;
-    }
-    std::memcpy(addr.sun_path, m_socketPath.c_str(), m_socketPath.size() + 1);
-
-    if (::connect(fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) < 0) {
-      ::close(fd);
       scheduleReconnect();
       return;
     }
 
     std::string subscribe(kEventStreamRequest);
     subscribe.push_back('\n');
-    if (!writeAll(fd, subscribe)) {
+    if (!sendAll(fd, subscribe)) {
       ::close(fd);
       scheduleReconnect();
       return;
@@ -296,6 +269,7 @@ namespace compositors::umbriel {
     if (m_eventSocketFd >= 0) {
       ::close(m_eventSocketFd);
       m_eventSocketFd = -1;
+      notifyStreamReset();
     }
 
     if (scheduleReconnectFlag) {
@@ -407,22 +381,7 @@ namespace compositors::umbriel {
 
   void UmbrielRuntime::resolveSocketPath() const {
     m_resolved = true;
-
-    if (const char* socketPath = std::getenv("UMBRIEL_SOCKET"); socketPath != nullptr && socketPath[0] != '\0') {
-      m_socketPath = socketPath;
-      return;
-    }
-
-    const char* runtimeDir = std::getenv("XDG_RUNTIME_DIR");
-    const char* waylandDisplay = std::getenv("WAYLAND_DISPLAY");
-    if (runtimeDir == nullptr || runtimeDir[0] == '\0' || waylandDisplay == nullptr || waylandDisplay[0] == '\0') {
-      return;
-    }
-
-    const std::string fallback = std::string(runtimeDir) + "/umbriel-" + waylandDisplay + ".sock";
-    if (isSocketPath(fallback)) {
-      m_socketPath = fallback;
-    }
+    m_socketPath = findSocketPath();
   }
 
 } // namespace compositors::umbriel

@@ -26,6 +26,10 @@ namespace settings {
   struct SettingsPluginsContext {
     float scale = 1.0F;
     std::string_view selectedSection;
+    // In page search query and empty means no filtering. Owned copy so the context
+    // never views a string that a debounced rebuild could observe mid mutation.
+    std::string searchQuery;
+    std::function<void(std::string)> setSearchQuery;
     std::vector<scripting::PluginStatus> plugins;
     std::vector<PluginSourceConfig> sources;
     bool searchActive = false;
@@ -33,6 +37,7 @@ namespace settings {
     Flex* groupJumpRow = nullptr;
     std::function<void(const Node&)> scrollContentToTop;
     std::unordered_map<std::string, std::unordered_set<std::string>>& expandedGroupsByPage;
+    bool expandAllGroups = false;
     bool pluginsLoading = false;
 
     std::function<void(std::string id, bool enable)> setEnabled;
@@ -44,6 +49,7 @@ namespace settings {
     std::function<void(PluginSourceConfig source)> editSource;
     std::function<void(std::string source)> updateSource;
     std::function<void()> refresh;
+    std::function<void(const std::string&)> openBrowserUrl;
 
     // Background auto-update scope for git sources; drives the "auto-update plugins"
     // dropdown. setAutoUpdate persists the mode for all git sources.
@@ -57,6 +63,7 @@ namespace settings {
     std::function<void(std::string id)> onConfigure;
     std::function<void(std::string id)> onRemove;
     std::function<void()> openStore;
+    bool storeLoading = false;
 
     // Plugin id awaiting delete confirmation; its row shows an inline confirm panel.
     std::string pendingDeletePluginId;
@@ -68,7 +75,7 @@ namespace settings {
   void addSettingsPlugins(Flex& content, SettingsPluginsContext ctx);
 
   // True when the plugin exposes anything the settings editor can show.
-  [[nodiscard]] bool pluginHasSettings(const scripting::PluginManifest& manifest);
+  bool pluginHasSettings(const scripting::PluginManifest& manifest);
 
   void buildPluginSettingsEditor(
       Flex& body, const Config& cfg, SettingsControlFactory& factory, const std::string& pluginId,

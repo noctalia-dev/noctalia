@@ -9,6 +9,7 @@
 #include "render/core/renderer.h"
 #include "render/scene/input_area.h"
 #include "render/scene/node.h"
+#include "shell/app_icon_colorization_settings.h"
 #include "shell/control_center/tab.h"
 #include "shell/panel/panel_manager.h"
 #include "system/desktop_entry.h"
@@ -17,6 +18,7 @@
 #include "ui/builders.h"
 #include "ui/controls/context_menu.h"
 #include "ui/controls/context_menu_popup.h"
+#include "ui/controls/image.h"
 #include "ui/palette.h"
 #include "util/string_utils.h"
 
@@ -46,7 +48,7 @@ namespace {
 
   // Application icons for AudioTab rows. Must stay function-local: at TU scope
   // its icon-theme walk runs before main(), on every CLI invocation.
-  [[nodiscard]] IconResolver& audioTabIconResolver() {
+  IconResolver& audioTabIconResolver() {
     static IconResolver resolver;
     return resolver;
   }
@@ -66,12 +68,7 @@ namespace {
     }
     static constexpr std::string_view kBad[] = {"audio-src",   "audio-source", "audio-sink", "audio-output",
                                                 "audio-input", "output",       "input",      "stream"};
-    for (const auto token : kBad) {
-      if (normalized == token) {
-        return true;
-      }
-    }
-    return false;
+    return std::ranges::contains(kBad, normalized);
   }
 
   bool looksLikeRuntimeLauncher(std::string_view value) {
@@ -83,12 +80,9 @@ namespace {
         "wine",   "wine64",       "wine64-preloader", "wineserver",
         "proton", "protontricks", "steam-runtime",    "pressure-vessel",
     };
-    for (const auto token : kRuntimeTokens) {
-      if (normalized == token || normalized.contains(token)) {
-        return true;
-      }
-    }
-    return false;
+    return std::ranges::any_of(kRuntimeTokens, [&](const auto token) {
+      return normalized == token || normalized.contains(token);
+    });
   }
 
   bool looksLikeWaydroidRuntime(std::string_view value) {
@@ -245,7 +239,7 @@ namespace {
     return value;
   }
 
-  [[nodiscard]] bool isBlankSearchKey(std::string_view s) { return StringUtils::isBlank(s); }
+  bool isBlankSearchKey(std::string_view s) { return StringUtils::isBlank(s); }
 
   bool isDesktopTokenDelimiter(unsigned char c) { return c == '-' || c == '_' || c == '.' || std::isspace(c) != 0; }
 
@@ -321,12 +315,7 @@ namespace {
     // Spelled-out sequel ordinals (generic English product naming, not title-specific).
     static constexpr std::string_view kEnglishNumberWords[] = {"two",   "three", "four", "five",   "six",   "seven",
                                                                "eight", "nine",  "ten",  "eleven", "twelve"};
-    for (const auto w : kEnglishNumberWords) {
-      if (tok == w) {
-        return true;
-      }
-    }
-    return false;
+    return std::ranges::contains(kEnglishNumberWords, tok);
   }
 
   bool crossMatchDesktopSearch(std::string_view lookupKey, std::string_view desktopField) {
@@ -434,7 +423,15 @@ namespace {
     if (isBlankSearchKey(key)) {
       return nullptr;
     }
-    for (const auto& entry : desktopEntries()) {
+    const auto& entries = desktopEntries();
+    // Entries are sorted by name, so without this an unrelated launcher that only shares the term via
+    // its Icon (e.g. a browser-profile entry with Icon=librewolf) wins over librewolf.desktop itself.
+    for (const auto& entry : entries) {
+      if (lowerIdentifier(entry.id) == key) {
+        return &entry;
+      }
+    }
+    for (const auto& entry : entries) {
       if (isValidDesktopMatch(key, entry)) {
         return &entry;
       }
@@ -736,7 +733,7 @@ namespace {
 
   // Hide devices whose active route is unavailable (e.g. an HDMI port with nothing plugged in), but
   // always keep the current default so the active selection is never hidden.
-  [[nodiscard]] std::vector<AudioNode> availableDevices(std::span<const AudioNode> devices, std::uint32_t defaultId) {
+  std::vector<AudioNode> availableDevices(std::span<const AudioNode> devices, std::uint32_t defaultId) {
     std::vector<AudioNode> out;
     out.reserve(devices.size());
     for (const auto& device : devices) {
@@ -868,7 +865,7 @@ namespace {
       setGap(Style::spaceSm * scale);
       setPadding(Style::spaceSm * scale, Style::spaceMd * scale);
       setMinHeight(Style::controlHeightLg * scale);
-      setRadius(Style::scaledRadiusMd(scale));
+      setStyleRadius(Style::radiusMd, scale);
       setFill(colorSpecFromRole(ColorRole::Surface));
       clearBorder();
 
@@ -900,7 +897,7 @@ namespace {
       auto area = ui::inputArea({});
       area->setPropagateEvents(true);
       area->setOnEnter([this](const InputArea::PointerData&) { applyState(); });
-      area->setOnLeave([this]() { applyState(); });
+      area->setOnLeave([this] { applyState(); });
       area->setOnPress([this](const InputArea::PointerData&) { applyState(); });
       area->setOnClick([this](const InputArea::PointerData&) {
         if (m_onSelect) {
@@ -967,8 +964,8 @@ namespace {
       }
     }
 
-    [[nodiscard]] bool hovered() const noexcept { return m_inputArea != nullptr && m_inputArea->hovered(); }
-    [[nodiscard]] bool pressed() const noexcept { return m_inputArea != nullptr && m_inputArea->pressed(); }
+    bool hovered() const noexcept { return m_inputArea != nullptr && m_inputArea->hovered(); }
+    bool pressed() const noexcept { return m_inputArea != nullptr && m_inputArea->pressed(); }
 
     std::function<void()> m_onSelect;
     RadioButton* m_radio = nullptr;
@@ -980,6 +977,8 @@ namespace {
 
   class ProgramVolumeRow : public Flex {
   public:
+    void setIconColorization(std::optional<ColorSpec> tint) { m_icon->setAppIconColorization(tint); }
+
     ProgramVolumeRow(
         PipeWireService* audio, std::uint32_t id, float sliderMax, float scale,
         std::function<void(float)> onQueueVolume, std::function<void()> onCommitVolume
@@ -992,7 +991,7 @@ namespace {
       setGap(Style::spaceMd * scale);
       setPadding(Style::spaceSm * scale, Style::spaceMd * scale);
       setMinHeight((Style::controlHeightLg + Style::spaceSm) * scale);
-      setRadius(Style::scaledRadiusMd(scale));
+      setStyleRadius(Style::radiusMd, scale);
       setFill(colorSpecFromRole(ColorRole::Surface));
       clearBorder();
 
@@ -1012,10 +1011,21 @@ namespace {
               ui::image({
                   .out = &m_icon,
                   .fit = ImageFit::Contain,
-                  .radius = Style::scaledRadiusMd(scale),
+                  .styleRadius = Style::radiusMd,
+                  .styleRadiusScale = scale,
                   .width = m_iconSize,
                   .height = m_iconSize,
                   .visible = false,
+                  .configure =
+                      [this](Image& image) {
+                        image.setAsyncReadyCallback([this] {
+                          if (m_icon->loadState() == ImageLoadState::Failed) {
+                            m_icon->setVisible(false);
+                            m_lastIconPath.clear();
+                          }
+                          PanelManager::instance().requestLayout();
+                        });
+                      },
               }),
               ui::column(
                   {
@@ -1068,7 +1078,6 @@ namespace {
                       .trackHeight = Style::sliderTrackHeight * scale,
                       .thumbSize = Style::sliderThumbSize * scale,
                       .controlHeight = kCompactSliderControlHeight * scale,
-                      .wheelAdjustEnabled = true,
                       .flexGrow = 1.0F,
                       .onValueChanged =
                           [this](double value) {
@@ -1083,7 +1092,7 @@ namespace {
                             }
                           },
                       .onDragEnd =
-                          [this]() {
+                          [this] {
                             if (m_audio == nullptr) {
                               return;
                             }
@@ -1110,8 +1119,9 @@ namespace {
               .minWidth = Style::controlHeightSm * scale,
               .minHeight = Style::controlHeightSm * scale,
               .padding = Style::spaceXs * scale,
-              .radius = Style::scaledRadiusMd(scale),
-              .onClick = [this]() {
+              .styleRadius = Style::radiusMd,
+              .styleRadiusScale = scale,
+              .onClick = [this] {
                 if (m_onRoutingMenuRequested) {
                   m_onRoutingMenuRequested(m_routingButton);
                 }
@@ -1128,8 +1138,9 @@ namespace {
               .minWidth = Style::controlHeightSm * scale,
               .minHeight = Style::controlHeightSm * scale,
               .padding = Style::spaceXs * scale,
-              .radius = Style::scaledRadiusMd(scale),
-              .onClick = [this]() {
+              .styleRadius = Style::radiusMd,
+              .styleRadiusScale = scale,
+              .onClick = [this] {
                 if (m_audio == nullptr) {
                   return;
                 }
@@ -1148,25 +1159,22 @@ namespace {
         // Load icons lazily during layout.
         const bool iconIdentityChanged = m_lastLoadedIconIdentity != m_iconIdentityKey;
         if (iconIdentityChanged && !m_iconIdentityKey.empty() && !m_iconCandidates.empty()) {
-          bool loaded = false;
+          bool shown = false;
           const int targetPx = static_cast<int>(std::round(m_iconSize));
           for (const std::string& candidate : m_iconCandidates) {
             const auto& resolved = audioTabIconResolver().resolve(candidate, targetPx);
             if (!resolved.empty()) {
-              if (!m_lastIconPath.empty() && resolved == m_lastIconPath) {
-                loaded = true;
-                break;
-              }
-              loaded = m_icon->setSourceFile(renderer, resolved, targetPx, true);
-              if (loaded) {
+              if (resolved != m_lastIconPath) {
+                m_icon->setSourceFile(renderer, resolved, {.targetSize = targetPx, .mipmap = true});
                 m_lastIconPath = resolved;
-                m_icon->setVisible(true);
               }
+              // Shown while loading so the slot does not pop in; the ready callback hides it if the decode fails.
+              shown = m_icon->loadState() != ImageLoadState::Failed;
               break;
             }
           }
-          if (!loaded) {
-            m_icon->setVisible(false);
+          m_icon->setVisible(shown);
+          if (!shown) {
             m_lastIconPath.clear();
           }
           m_lastLoadedIconIdentity = m_iconIdentityKey;
@@ -1253,7 +1261,7 @@ namespace {
         m_subtitleLabel->setText("");
       }
 
-      const float clampedVolume = std::clamp(node.volume, 0.0F, sliderMax);
+      const float displayedVolume = std::max(0.0F, node.volume);
       const bool shouldSetSlider = nodeEnabled && m_slider != nullptr && !m_slider->dragging() && !m_syncing;
       if (m_slider != nullptr) {
         if (std::abs(m_sliderMax - sliderMax) >= 0.0001F) {
@@ -1278,11 +1286,11 @@ namespace {
       if (shouldSetSlider) {
         m_syncing = true;
         if (m_slider != nullptr) {
-          m_slider->setValue(clampedVolume);
+          m_slider->setValue(std::min(displayedVolume, sliderMax));
         }
         m_syncing = false;
         if (m_valueLabel != nullptr) {
-          const std::string nextValue = std::to_string(static_cast<int>(std::round(clampedVolume * 100.0F))) + "%";
+          const std::string nextValue = std::to_string(static_cast<int>(std::round(displayedVolume * 100.0F))) + "%";
           if (m_valueLabel->text() != nextValue) {
             m_valueLabel->setText(nextValue);
           }
@@ -1361,8 +1369,8 @@ namespace {
       }
     }
 
-    [[nodiscard]] std::uint32_t id() const noexcept { return m_id; }
-    [[nodiscard]] bool dragging() const noexcept { return m_slider != nullptr && m_slider->dragging(); }
+    std::uint32_t id() const noexcept { return m_id; }
+    bool dragging() const noexcept { return m_slider != nullptr && m_slider->dragging(); }
 
   private:
     PipeWireService* m_audio = nullptr;
@@ -1419,7 +1427,7 @@ namespace {
                 .padding = Style::spaceMd * scale,
                 .configure =
                     [scale](Flex& card) {
-                      card.setRadius(Style::scaledRadiusMd(scale));
+                      card.setStyleRadius(Style::radiusMd, scale);
                       card.setFill(colorSpecFromRole(ColorRole::Surface));
                       card.clearBorder();
                     },
@@ -1439,23 +1447,6 @@ namespace {
     );
   }
 
-  std::string deviceListKey(const std::vector<AudioNode>& devices) {
-    std::string key;
-    for (const auto& device : devices) {
-      key += std::to_string(device.id);
-      key.push_back(':');
-      key += device.isDefault ? '1' : '0';
-      key.push_back(':');
-      key += device.available ? '1' : '0';
-      key.push_back(':');
-      key += device.name;
-      key.push_back(':');
-      key += device.description;
-      key.push_back('\n');
-    }
-    return key;
-  }
-
   std::string widestPercentLabel(float sliderMaxValue) {
     const std::size_t digits = std::to_string(static_cast<int>(std::round(std::max(0.0F, sliderMaxValue)))).size();
     return std::string(std::max<std::size_t>(1, digits), '8') + "%";
@@ -1468,7 +1459,10 @@ AudioTab::AudioTab(
     WaylandConnection* wayland, RenderContext* renderContext
 )
     : m_audio(audio), m_easyEffects(easyEffects), m_mpris(mpris), m_config(config), m_wayland(wayland),
-      m_renderContext(renderContext) {}
+      m_renderContext(renderContext) {
+  m_appIconColorizeConn =
+      shellAppIconColorizationChanged().connect([] { PanelManager::instance().requestUpdateOnly(); });
+}
 
 AudioTab::~AudioTab() = default;
 
@@ -1524,7 +1518,7 @@ void AudioTab::openDeviceMenu(DeviceVolumeCardState& card, const DeviceMenuModel
     activate(id);
   });
 
-  m_deviceMenuPopup->setOnDismissed([this, parentSurface = parentCtx->surface]() {
+  m_deviceMenuPopup->setOnDismissed([this, parentSurface = parentCtx->surface] {
     m_openDeviceMenuCard = nullptr;
     PanelManager::instance().clearActivePopup();
     PanelManager::instance().endAttachedPopup(parentSurface);
@@ -1545,7 +1539,7 @@ void AudioTab::openDeviceMenu(DeviceVolumeCardState& card, const DeviceMenuModel
               },
           .parent =
               PopupSurfaceParent{
-                  .layerSurface = parentCtx->layerSurface,
+                  .attach = parentCtx->attach,
                   .output = parentCtx->output,
               },
           .pointerParentSurface = parentCtx->surface,
@@ -1612,7 +1606,7 @@ void AudioTab::openProgramRoutingMenu(Node* anchor, std::uint32_t programStreamI
     m_audio->moveProgramOutput(programStreamId, static_cast<std::uint32_t>(std::max<std::int32_t>(0, entry.id)));
   });
 
-  m_deviceMenuPopup->setOnDismissed([this, parentSurface = parentCtx->surface]() {
+  m_deviceMenuPopup->setOnDismissed([this, parentSurface = parentCtx->surface] {
     m_openProgramRoutingMenuStreamId = 0;
     PanelManager::instance().clearActivePopup();
     PanelManager::instance().endAttachedPopup(parentSurface);
@@ -1633,7 +1627,7 @@ void AudioTab::openProgramRoutingMenu(Node* anchor, std::uint32_t programStreamI
               },
           .parent =
               PopupSurfaceParent{
-                  .layerSurface = parentCtx->layerSurface,
+                  .attach = parentCtx->attach,
                   .output = parentCtx->output,
               },
           .pointerParentSurface = parentCtx->surface,
@@ -1650,13 +1644,10 @@ bool AudioTab::dragging() const noexcept {
       || (m_inputDeviceVolume.slider != nullptr && m_inputDeviceVolume.slider->dragging())) {
     return true;
   }
-  for (Flex* row : m_programRows) {
+  return std::ranges::any_of(m_programRows, [&](Flex* row) {
     auto* programRow = static_cast<ProgramVolumeRow*>(row);
-    if (programRow != nullptr && programRow->dragging()) {
-      return true;
-    }
-  }
-  return false;
+    return programRow != nullptr && programRow->dragging();
+  });
 }
 
 bool AudioTab::dismissTransientUi() {
@@ -1723,9 +1714,10 @@ std::unique_ptr<Flex> AudioTab::createDeviceVolumeCard(DeviceVolumeCardSpec card
               .minWidth = Style::controlHeightSm * scale,
               .minHeight = Style::controlHeightSm * scale,
               .padding = Style::spaceXs * scale,
-              .radius = Style::scaledRadiusMd(scale),
+              .styleRadius = Style::radiusMd,
+              .styleRadiusScale = scale,
               .onClick =
-                  [this, state = &card.state, menu = card.deviceMenu]() {
+                  [this, state = &card.state, menu = card.deviceMenu] {
                     const bool wasOpen = m_deviceMenuPopup != nullptr && m_deviceMenuPopup->isOpen();
                     const bool wasOpenForThisCard = wasOpen && m_openDeviceMenuCard == state;
                     if (wasOpen) {
@@ -1752,7 +1744,6 @@ std::unique_ptr<Flex> AudioTab::createDeviceVolumeCard(DeviceVolumeCardSpec card
               .trackHeight = Style::sliderTrackHeight * scale,
               .thumbSize = Style::sliderThumbSize * scale,
               .controlHeight = Style::controlHeight * scale,
-              .wheelAdjustEnabled = true,
               .flexGrow = 1.0F,
               .onValueChanged =
                   [this, state = &card.state, queueVolume = card.queueVolume](double value) {
@@ -1767,7 +1758,7 @@ std::unique_ptr<Flex> AudioTab::createDeviceVolumeCard(DeviceVolumeCardSpec card
                     }
                   },
               .onDragEnd =
-                  [this, state = &card.state]() {
+                  [this, state = &card.state] {
                     state->volumeDebounceTimer.stop();
                     flushPendingVolumes();
                   },
@@ -1793,9 +1784,10 @@ std::unique_ptr<Flex> AudioTab::createDeviceVolumeCard(DeviceVolumeCardSpec card
                   .minWidth = Style::controlHeightSm * scale,
                   .minHeight = Style::controlHeightSm * scale,
                   .padding = Style::spaceXs * scale,
-                  .radius = Style::scaledRadiusMd(scale),
+                  .styleRadius = Style::radiusMd,
+                  .styleRadiusScale = scale,
                   .onClick =
-                      [this, toggleMute = card.toggleMute]() {
+                      [this, toggleMute = card.toggleMute] {
                         if (m_audio == nullptr || !toggleMute) {
                           return;
                         }
@@ -1869,7 +1861,7 @@ std::unique_ptr<Flex> AudioTab::create() {
                     m_pendingSinkVolume = std::clamp(value, 0.0F, sliderMaxPercent() / 100.0F);
                   },
               .toggleMute =
-                  [this]() {
+                  [this] {
                     const AudioNode* sink = m_audio->defaultSink();
                     if (sink == nullptr) {
                       return;
@@ -1897,7 +1889,7 @@ std::unique_ptr<Flex> AudioTab::create() {
                     m_pendingSourceVolume = std::clamp(value, 0.0F, sliderMaxPercent() / 100.0F);
                   },
               .toggleMute =
-                  [this]() {
+                  [this] {
                     const AudioNode* source = m_audio->defaultSource();
                     if (source == nullptr) {
                       return;
@@ -2024,16 +2016,19 @@ void AudioTab::doUpdate(Renderer& renderer) {
   const float sourceVolume = source != nullptr ? source->volume : 0.0F;
   const bool showPendingSink = sink != nullptr && m_pendingSinkVolume >= 0.0F && m_pendingSinkId == sink->id;
   const bool showPendingSource = source != nullptr && m_pendingSourceVolume >= 0.0F && m_pendingSourceId == source->id;
-  const float displayedSinkVolume = std::clamp(showPendingSink ? m_pendingSinkVolume : sinkVolume, 0.0F, sliderMax);
-  const float displayedSourceVolume =
-      std::clamp(showPendingSource ? m_pendingSourceVolume : sourceVolume, 0.0F, sliderMax);
+  // Labels show the real level even above the slider range; only the thumb position is clamped.
+  const float displayedSinkVolume = std::max(0.0F, showPendingSink ? m_pendingSinkVolume : sinkVolume);
+  const float displayedSourceVolume = std::max(0.0F, showPendingSource ? m_pendingSourceVolume : sourceVolume);
 
   if (m_outputDeviceVolume.slider != nullptr) {
     m_outputDeviceVolume.slider->setEnabled(sink != nullptr);
+    const float thumbSinkVolume = std::min(displayedSinkVolume, sliderMax);
+    // The thumb can lag the real level when the range changes (overdrive toggled) without a volume change.
     if (!m_outputDeviceVolume.slider->dragging()
-        && std::abs(displayedSinkVolume - m_lastSinkVolume) >= kVolumeSyncEpsilon) {
+        && (std::abs(displayedSinkVolume - m_lastSinkVolume) >= kVolumeSyncEpsilon
+            || std::abs(static_cast<float>(m_outputDeviceVolume.slider->value()) - thumbSinkVolume) >= 0.01F)) {
       m_outputDeviceVolume.syncing = true;
-      m_outputDeviceVolume.slider->setValue(displayedSinkVolume);
+      m_outputDeviceVolume.slider->setValue(thumbSinkVolume);
       m_outputDeviceVolume.syncing = false;
       if (m_outputDeviceVolume.valueLabel != nullptr) {
         m_outputDeviceVolume.valueLabel->setText(std::format("{:.0F}%", displayedSinkVolume * 100.0F));
@@ -2050,10 +2045,12 @@ void AudioTab::doUpdate(Renderer& renderer) {
 
   if (m_inputDeviceVolume.slider != nullptr) {
     m_inputDeviceVolume.slider->setEnabled(source != nullptr);
+    const float thumbSourceVolume = std::min(displayedSourceVolume, sliderMax);
     if (!m_inputDeviceVolume.slider->dragging()
-        && std::abs(displayedSourceVolume - m_lastSourceVolume) >= kVolumeSyncEpsilon) {
+        && (std::abs(displayedSourceVolume - m_lastSourceVolume) >= kVolumeSyncEpsilon
+            || std::abs(static_cast<float>(m_inputDeviceVolume.slider->value()) - thumbSourceVolume) >= 0.01F)) {
       m_inputDeviceVolume.syncing = true;
-      m_inputDeviceVolume.slider->setValue(displayedSourceVolume);
+      m_inputDeviceVolume.slider->setValue(thumbSourceVolume);
       m_inputDeviceVolume.syncing = false;
       if (m_inputDeviceVolume.valueLabel != nullptr) {
         m_inputDeviceVolume.valueLabel->setText(std::format("{:.0F}%", displayedSourceVolume * 100.0F));
@@ -2258,7 +2255,7 @@ void AudioTab::rebuildProgramVolumes(Renderer& renderer) {
       auto row = std::make_unique<ProgramVolumeRow>(
           m_audio, sink.id, sliderMax, scale,
           [this, sinkId = sink.id](float value) { queueProgramSinkVolume(sinkId, value); },
-          [this]() { flushPendingProgramVolumes(true); }
+          [this] { flushPendingProgramVolumes(true); }
       );
       row->syncFromNode(sink, player, false, sliderMax, true, players.size());
       row->setRoutingMenuRequestedCallback([this, streamId = sink.id](Node* anchor) {
@@ -2297,11 +2294,15 @@ void AudioTab::syncProgramVolumeRows() {
     outputsById.emplace(s.id, &s);
   }
 
+  const auto tint = m_config != nullptr
+      ? effectiveShellAppIconColorizationTint(m_config->config().shell, m_config->config().audio.colorizeIcons)
+      : std::nullopt;
   for (Flex* node : m_programRows) {
     auto* row = static_cast<ProgramVolumeRow*>(node);
     if (row == nullptr) {
       continue;
     }
+    row->setIconColorization(tint);
     const auto it = outputsById.find(row->id());
     if (it == outputsById.end()) {
       continue;
@@ -2321,7 +2322,7 @@ void AudioTab::queueProgramSinkVolume(std::uint32_t id, float value) {
   m_pendingProgramSinkVolume = std::clamp(value, 0.0F, sliderMax);
 
   m_programSinkDebounceTimer.stop();
-  m_programSinkDebounceTimer.start(kVolumeCommitInterval, [this]() { flushPendingProgramVolumes(false); });
+  m_programSinkDebounceTimer.start(kVolumeCommitInterval, [this] { flushPendingProgramVolumes(false); });
 }
 
 void AudioTab::flushPendingProgramVolumes(bool) {
@@ -2344,117 +2345,12 @@ void AudioTab::flushPendingProgramVolumes(bool) {
   m_pendingProgramSinkVolume = -1.0F;
 }
 
-void AudioTab::rebuildLists(Renderer& renderer) {
-  uiAssertNotRendering("AudioTab::rebuildLists");
-  if (m_outputList == nullptr || m_inputList == nullptr || m_outputScroll == nullptr || m_inputScroll == nullptr) {
-    return;
-  }
-
-  const float outputWidth = m_outputScroll->contentViewportWidth();
-  const float inputWidth = m_inputScroll->contentViewportWidth();
-
-  if (outputWidth <= 0.0F || inputWidth <= 0.0F) {
-    return;
-  }
-
-  const float scale = contentScale();
-  if (m_audio == nullptr) {
-    if (outputWidth == m_lastOutputWidth
-        && inputWidth == m_lastInputWidth
-        && m_lastOutputListKey == "unavailable"
-        && m_lastInputListKey == "unavailable") {
-      return;
-    }
-    while (!m_outputList->children().empty()) {
-      m_outputList->removeChild(m_outputList->children().front().get());
-    }
-    while (!m_inputList->children().empty()) {
-      m_inputList->removeChild(m_inputList->children().front().get());
-    }
-    addEmptyState(
-        *m_outputList, i18n::tr("control-center.audio.unavailable-title"),
-        i18n::tr("control-center.audio.unavailable-body"), scale
-    );
-    addEmptyState(
-        *m_inputList, i18n::tr("control-center.audio.unavailable-title"),
-        i18n::tr("control-center.audio.unavailable-body"), scale
-    );
-    m_lastOutputWidth = outputWidth;
-    m_lastInputWidth = inputWidth;
-    m_lastOutputListKey = "unavailable";
-    m_lastInputListKey = "unavailable";
-    return;
-  }
-
-  const AudioState& state = m_audio->state();
-  const std::string nextOutputListKey = state.sinks.empty() ? "empty" : deviceListKey(state.sinks);
-  const std::string nextInputListKey = state.sources.empty() ? "empty" : deviceListKey(state.sources);
-
-  if (outputWidth == m_lastOutputWidth
-      && inputWidth == m_lastInputWidth
-      && nextOutputListKey == m_lastOutputListKey
-      && nextInputListKey == m_lastInputListKey) {
-    return;
-  }
-
-  while (!m_outputList->children().empty()) {
-    m_outputList->removeChild(m_outputList->children().front().get());
-  }
-  while (!m_inputList->children().empty()) {
-    m_inputList->removeChild(m_inputList->children().front().get());
-  }
-
-  if (state.sinks.empty()) {
-    addEmptyState(
-        *m_outputList, i18n::tr("control-center.audio.no-output-devices"),
-        i18n::tr("control-center.audio.no-output-devices-body"), scale
-    );
-  } else {
-    for (const auto& sink : sortedDevices(availableDevices(state.sinks, state.defaultSinkId))) {
-      auto row = std::make_unique<AudioDeviceRow>(scale, [this, id = sink.id]() {
-        if (m_audio != nullptr) {
-          m_audio->setDefaultSink(id);
-        }
-        PanelManager::instance().refresh();
-      });
-      row->setDevice(sink);
-      m_outputList->addChild(std::move(row));
-    }
-  }
-
-  if (state.sources.empty()) {
-    addEmptyState(
-        *m_inputList, i18n::tr("control-center.audio.no-input-devices"),
-        i18n::tr("control-center.audio.no-input-devices-body"), scale
-    );
-  } else {
-    for (const auto& source : sortedDevices(availableDevices(state.sources, state.defaultSourceId))) {
-      auto row = std::make_unique<AudioDeviceRow>(scale, [this, id = source.id]() {
-        if (m_audio != nullptr) {
-          m_audio->setDefaultSource(id);
-        }
-        PanelManager::instance().refresh();
-      });
-      row->setDevice(source);
-      m_inputList->addChild(std::move(row));
-    }
-  }
-
-  m_outputList->layout(renderer);
-  m_inputList->layout(renderer);
-
-  m_lastOutputWidth = outputWidth;
-  m_lastInputWidth = inputWidth;
-  m_lastOutputListKey = nextOutputListKey;
-  m_lastInputListKey = nextInputListKey;
-}
-
 void AudioTab::syncValueLabelWidths(Renderer& renderer) {
   const float sliderMax = sliderMaxPercent();
   if (m_syncedPercentLabelMinWidth < 0.0F || std::abs(sliderMax - m_lastSyncedPercentLabelSliderMax) >= 0.0001F) {
     const std::string sampleLabel = widestPercentLabel(sliderMax);
     const TextMetrics metrics =
-        renderer.measureText(sampleLabel, Style::fontSizeBody * contentScale(), FontWeight::Bold);
+        renderer.measureText(sampleLabel, Style::fontSizeBody * contentScale(), {FontWeight::Bold});
     m_syncedPercentLabelMinWidth = std::round(metrics.width);
     m_lastSyncedPercentLabelSliderMax = sliderMax;
   }
@@ -2511,7 +2407,7 @@ void AudioTab::flushPendingVolumes(bool force) {
       const auto nextSendAt = m_lastSinkCommitAt + kVolumeCommitInterval;
       if (now < nextSendAt) {
         m_outputDeviceVolume.volumeDebounceTimer.start(
-            std::chrono::duration_cast<std::chrono::milliseconds>(nextSendAt - now), [this]() { flushPendingVolumes(); }
+            std::chrono::duration_cast<std::chrono::milliseconds>(nextSendAt - now), [this] { flushPendingVolumes(); }
         );
         shouldSendSink = false;
       }
@@ -2540,7 +2436,7 @@ void AudioTab::flushPendingVolumes(bool force) {
       const auto nextSendAt = m_lastSourceCommitAt + kVolumeCommitInterval;
       if (now < nextSendAt) {
         m_inputDeviceVolume.volumeDebounceTimer.start(
-            std::chrono::duration_cast<std::chrono::milliseconds>(nextSendAt - now), [this]() { flushPendingVolumes(); }
+            std::chrono::duration_cast<std::chrono::milliseconds>(nextSendAt - now), [this] { flushPendingVolumes(); }
         );
         shouldSendSource = false;
       }

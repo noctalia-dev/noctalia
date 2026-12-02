@@ -1,17 +1,19 @@
 #include "compositors/hyprland/hyprland_runtime.h"
 
 #include "compositors/hyprland/hyprland_event_handler.h"
+#include "compositors/unix_socket.h"
 #include "core/log.h"
 
 #include <algorithm>
 #include <cerrno>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
 #include <filesystem>
+#include <optional>
 #include <poll.h>
 #include <sys/socket.h>
-#include <sys/un.h>
 #include <system_error>
 #include <unistd.h>
 
@@ -31,12 +33,10 @@ namespace compositors::hyprland {
 
   bool HyprlandRuntime::configIsLua() const {
     ensureResolved();
-    return m_configIsLua;
-  }
-
-  const std::string& HyprlandRuntime::requestSocketPath() const {
-    ensureResolved();
-    return m_socketPaths.request;
+    if (!m_configIsLua.has_value()) {
+      updateConfigProvider();
+    }
+    return m_configIsLua.value_or(false);
   }
 
   const std::string& HyprlandRuntime::eventSocketPath() const {
@@ -51,24 +51,9 @@ namespace compositors::hyprland {
 
     cleanup();
 
-    m_eventSocketFd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    m_eventSocketFd = connectUnixSocket(m_socketPaths.event);
     if (m_eventSocketFd < 0) {
-      kLog.warn("failed to create hyprland IPC socket: {}", std::strerror(errno));
-      return false;
-    }
-
-    sockaddr_un addr{};
-    addr.sun_family = AF_UNIX;
-    if (m_socketPaths.event.size() >= sizeof(addr.sun_path)) {
-      kLog.warn("hyprland IPC socket path too long");
-      cleanup();
-      return false;
-    }
-    std::memcpy(addr.sun_path, m_socketPaths.event.c_str(), m_socketPaths.event.size() + 1);
-
-    if (::connect(m_eventSocketFd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) < 0) {
       kLog.warn("failed to connect to hyprland IPC {}: {}", m_socketPaths.event, std::strerror(errno));
-      cleanup();
       return false;
     }
 
@@ -115,32 +100,24 @@ namespace compositors::hyprland {
       return std::nullopt;
     }
 
-    const int fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    const int fd = connectUnixSocket(m_socketPaths.request, SOCK_NONBLOCK);
     if (fd < 0) {
-      kLog.debug("failed to create request socket: {}", std::strerror(errno));
-      return std::nullopt;
-    }
-
-    sockaddr_un addr{};
-    addr.sun_family = AF_UNIX;
-    if (m_socketPaths.request.size() >= sizeof(addr.sun_path)) {
-      kLog.debug("request socket path too long");
-      ::close(fd);
-      return std::nullopt;
-    }
-    std::memcpy(addr.sun_path, m_socketPaths.request.c_str(), m_socketPaths.request.size() + 1);
-
-    if (::connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) < 0) {
       kLog.debug("failed to connect to request socket {}: {}", m_socketPaths.request, std::strerror(errno));
-      ::close(fd);
       return std::nullopt;
     }
+
+    const auto deadline = std::chrono::steady_clock::now() + kIpcRequestTimeout;
 
     std::size_t offset = 0;
     while (offset < command.size()) {
+      if (!waitForSocket(fd, POLLOUT, deadline)) {
+        kLog.debug("request write timed out or disconnected");
+        ::close(fd);
+        return std::nullopt;
+      }
       const ssize_t written = ::send(fd, command.data() + offset, command.size() - offset, MSG_NOSIGNAL);
       if (written <= 0) {
-        if (written < 0 && errno == EINTR) {
+        if (written < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)) {
           continue;
         }
         kLog.debug("failed to write request: {}", written < 0 ? std::strerror(errno) : "short write");
@@ -155,6 +132,11 @@ namespace compositors::hyprland {
     std::string response;
     char buffer[4096];
     while (true) {
+      if (!waitForSocket(fd, POLLIN, deadline)) {
+        kLog.debug("request read timed out or disconnected");
+        ::close(fd);
+        return std::nullopt;
+      }
       const ssize_t read = ::recv(fd, buffer, sizeof(buffer), 0);
       if (read > 0) {
         response.append(buffer, buffer + read);
@@ -163,7 +145,7 @@ namespace compositors::hyprland {
       if (read == 0) {
         break;
       }
-      if (errno == EINTR) {
+      if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) {
         continue;
       }
       kLog.debug("failed to read response: {}", std::strerror(errno));
@@ -181,7 +163,7 @@ namespace compositors::hyprland {
       return std::nullopt;
     }
     try {
-      return nlohmann::json::parse(*response);
+      return std::make_optional(nlohmann::json::parse(*response));
     } catch (const nlohmann::json::exception& e) {
       kLog.warn("failed to parse hyprland response for {}: {}", command, e.what());
       return std::nullopt;
@@ -191,7 +173,7 @@ namespace compositors::hyprland {
   void HyprlandRuntime::refresh() {
     m_socketPaths = {};
     m_resolved = false;
-    m_configIsLua = false;
+    m_configIsLua.reset();
     resolveSocketPaths();
   }
 
@@ -230,15 +212,15 @@ namespace compositors::hyprland {
     };
   }
 
-  void HyprlandRuntime::updateConfigProvider() {
-    const auto json = requestJson("j/status");
-    if (!json || !json->is_object()) {
+  // Leaves the provider unknown when Hyprland does not answer, so the next configIsLua() call asks again.
+  void HyprlandRuntime::updateConfigProvider() const {
+    const auto response = request("j/status");
+    if (!response.has_value()) {
+      kLog.debug("hyprland config provider unknown: j/status got no response");
       return;
     }
-    std::string configProvider = json->value("configProvider", "");
-    if (configProvider == "lua") {
-      m_configIsLua = true;
-    }
+    const auto json = nlohmann::json::parse(*response, nullptr, false);
+    m_configIsLua = json.is_object() && json.value("configProvider", "") == "lua";
   }
 
   void HyprlandRuntime::registerEventHandler(HyprlandEventHandler* handler) { m_eventHandlers.push_back(handler); }

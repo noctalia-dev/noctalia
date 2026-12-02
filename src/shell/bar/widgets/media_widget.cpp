@@ -8,12 +8,14 @@
 #include "render/core/renderer.h"
 #include "render/scene/input_area.h"
 #include "ui/builders.h"
+#include "ui/controls/image.h"
 #include "ui/palette.h"
 #include "ui/style.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <numbers>
 #include <wayland-client-protocol.h>
 
 using namespace mpris;
@@ -28,16 +30,21 @@ MediaWidget::MediaWidget(MprisService* mpris, HttpClient* httpClient, wl_output*
     : m_mpris(mpris), m_httpClient(httpClient), m_maxWidth(static_cast<float>(options.maxWidth)),
       m_minWidth(static_cast<float>(options.minWidth)), m_artSize(static_cast<float>(options.artSize)),
       m_titleScrollMode(options.titleScrollMode), m_hideWhenNoMedia(options.hideWhenNoMedia),
-      m_albumArtOnly(options.albumArtOnly), m_hideAlbumArt(options.hideAlbumArt), m_hideArtist(options.hideArtist),
-      m_artistFirst(options.artistFirst), m_showProgress(options.showProgress) {}
+      m_hideWhenIdle(options.hideWhenIdle), m_rotateAlbumArt(options.rotateAlbumArt),
+      m_circularAlbumArt(options.circularAlbumArt), m_albumArtOnly(options.albumArtOnly),
+      m_hideAlbumArt(options.hideAlbumArt), m_hideArtist(options.hideArtist), m_artistFirst(options.artistFirst),
+      m_showProgress(options.showProgress), m_glyphPosition(options.glyphPosition) {
+  setPeek(options.peek && !options.albumArtOnly && !options.hideAlbumArt, options.peekDelayMs);
+}
 
 void MediaWidget::create() {
+  const float artSize = m_artSize * m_contentScale;
   auto area = ui::inputArea({});
   area->setOnEnter([this](const InputArea::PointerData&) {
     applyTitleScrollMode(m_label != nullptr && m_label->visible());
     this->requestUpdate();
   });
-  area->setOnLeave([this]() {
+  area->setOnLeave([this] {
     applyTitleScrollMode(m_label != nullptr && m_label->visible());
     this->requestUpdate();
   });
@@ -61,11 +68,20 @@ void MediaWidget::create() {
       ui::image({
           .out = &m_art,
           .fit = ImageFit::Cover,
-          .radius = (m_artSize * m_contentScale) * 0.5F,
-          .width = m_artSize * m_contentScale,
-          .height = m_artSize * m_contentScale,
+          .radius = albumArtRadius(artSize),
+          .width = artSize,
+          .height = artSize,
       })
   );
+  m_art->setAsyncReadyCallback([this] {
+    if (m_art->loadState() == ImageLoadState::Failed) {
+      kLog.warn(R"(artwork load failed url="{}" path="{}")", m_lastArtUrl, m_art->sourcePath());
+    }
+    if (needsFrameTick()) {
+      requestFrameTick();
+    }
+    requestUpdate();
+  });
 
   area->addChild(
       ui::label({
@@ -116,7 +132,7 @@ void MediaWidget::doLayout(Renderer& renderer, float containerWidth, float conta
       m_lastPlaybackStatus == "Playing" ? widgetForegroundOr(colorSpecFromRole(ColorRole::OnSurface))
                                         : colorSpecFromRole(ColorRole::OnSurfaceVariant)
   );
-  m_emptyGlyph->setGlyph(m_lastPlaybackStatus.empty() ? "disc-filled" : "music-off");
+  m_emptyGlyph->setGlyph(active.has_value() ? "disc" : "music-off");
   m_emptyGlyph->setGlyphSize(Style::baseGlyphSize * m_contentScale);
   m_emptyGlyph->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
   m_emptyGlyph->measure(renderer);
@@ -133,7 +149,7 @@ void MediaWidget::doLayout(Renderer& renderer, float containerWidth, float conta
     artSize = artOnly ? requestedArtSize : std::min(requestedArtSize, m_label->height());
     m_art->setVisible(true);
     m_art->setSize(artSize, artSize);
-    m_art->setRadius(artSize * 0.5F);
+    m_art->setRadius(albumArtRadius(artSize));
   } else {
     m_art->setVisible(false);
     m_art->setSize(0.0F, 0.0F);
@@ -173,22 +189,20 @@ void MediaWidget::doLayout(Renderer& renderer, float containerWidth, float conta
       rootNode->setSize(0.0F, 0.0F);
     }
   } else {
-    if (showArtSlot) {
-      m_art->setPosition(0.0F, std::round((contentHeight - artSize) * 0.5F));
-      m_emptyGlyph->setPosition(0.0F, 0.0F);
-      m_label->setPosition(artSize + spacing, std::round((contentHeight - m_label->height()) * 0.5F));
-    } else if (showEmptyGlyph) {
-      m_art->setPosition(0.0F, 0.0F);
-      m_emptyGlyph->setPosition(0.0F, std::round((contentHeight - m_emptyGlyph->height()) * 0.5F));
-      m_label->setPosition(m_emptyGlyph->width() + spacing, std::round((contentHeight - m_label->height()) * 0.5F));
-    } else {
-      m_art->setPosition(0.0F, 0.0F);
-      m_emptyGlyph->setPosition(0.0F, 0.0F);
-      m_label->setPosition(0.0F, std::round((contentHeight - m_label->height()) * 0.5F));
-    }
-    const float contentWidth = showLabel ? m_label->x() + m_label->width()
-                                         : (showArtSlot ? artSize : (showEmptyGlyph ? m_emptyGlyph->width() : 0.0F));
+    const float contentWidth = leadingWidth + spacing + (showLabel ? m_label->width() : 0.0F);
     rootNode->setSize(std::clamp(contentWidth, minLength, maxLength), contentHeight);
+    const bool glyphAfter = m_glyphPosition == GlyphPosition::After;
+    const float glyphX = glyphAfter ? rootNode->width() - leadingWidth : 0.0F;
+    m_art->setPosition(glyphX, std::round((contentHeight - artSize) * 0.5F));
+    m_emptyGlyph->setPosition(glyphX, std::round((contentHeight - m_emptyGlyph->height()) * 0.5F));
+    m_label->setPosition(glyphAfter ? 0.0F : leadingWidth + spacing, (contentHeight - m_label->height()) * 0.5F);
+  }
+  const float peekOffset =
+      applyPeek(rootNode->width(), artOnly ? rootNode->width() : leadingWidth, m_glyphPosition, false);
+  if (peekOffset != 0.0F) {
+    m_art->setPosition(m_art->x() + peekOffset, m_art->y());
+    m_emptyGlyph->setPosition(m_emptyGlyph->x() + peekOffset, m_emptyGlyph->y());
+    m_label->setPosition(m_label->x() + peekOffset, m_label->y());
   }
   m_progressBar->setVisible(showProgressFill);
   if (showProgressFill) {
@@ -207,10 +221,36 @@ void MediaWidget::doLayout(Renderer& renderer, float containerWidth, float conta
   }
 }
 
+float MediaWidget::albumArtRadius(float size) const noexcept {
+  return m_circularAlbumArt ? size * 0.5F : resolvedBarCapsuleRadius(size, size);
+}
+
 void MediaWidget::doUpdate(Renderer& renderer) {
   const auto active = activePlayer();
   syncState(renderer, active);
   syncProgress(active);
+}
+
+bool MediaWidget::needsFrameTick() const {
+  // hasImage() already implies the art slot is shown: syncState() clears the art when hide_album_art is set. Do not
+  // test visible() here, syncState() runs before doLayout() reveals the art slot for a newly loaded image.
+  return m_rotateAlbumArt && m_lastPlaybackStatus == "Playing" && m_art != nullptr && m_art->hasImage();
+}
+
+void MediaWidget::onFrameTick(float deltaMs) {
+  constexpr float kRotationsPerSecond = 0.1F;
+  constexpr float kTwoPi = 2.0F * std::numbers::pi_v<float>;
+  // The first tick after a pause carries the whole idle gap; clamp it so resuming does not jump the artwork.
+  constexpr float kMaxStepMs = 50.0F;
+
+  m_artRotation += (kTwoPi * kRotationsPerSecond) * (std::min(deltaMs, kMaxStepMs) / 1000.0F);
+  if (m_artRotation >= kTwoPi) {
+    m_artRotation -= kTwoPi;
+  }
+  if (m_art != nullptr) {
+    m_art->setRotation(m_artRotation);
+    requestRedraw();
+  }
 }
 
 void MediaWidget::applyTitleScrollMode(bool titleVisible) {
@@ -225,14 +265,12 @@ void MediaWidget::applyTitleScrollMode(bool titleVisible) {
   m_label->setAutoScrollOnlyWhenHovered(false);
 }
 
-void MediaWidget::syncWidgetVisibility(bool hasMedia) {
-  const bool showWidget = !m_hideWhenNoMedia || hasMedia;
-  if (Node* rootNode = root(); rootNode != nullptr) {
-    if (rootNode->visible() != showWidget || rootNode->participatesInLayout() != showWidget) {
-      rootNode->setVisible(showWidget);
-      rootNode->setParticipatesInLayout(showWidget);
-      requestUpdate();
-    }
+void MediaWidget::syncWidgetVisibility(bool showWidget) {
+  if (Node* rootNode = root();
+      rootNode != nullptr && (rootNode->visible() != showWidget || rootNode->participatesInLayout() != showWidget)) {
+    rootNode->setVisible(showWidget);
+    rootNode->setParticipatesInLayout(showWidget);
+    requestUpdate();
   }
 }
 
@@ -267,11 +305,18 @@ void MediaWidget::syncProgress(const std::optional<MprisPlayerInfo>& active) {
     m_progressTimer.stop();
     return;
   }
+  constexpr float kRateEpsilon = 0.0001F;
+  const float absRate = std::abs(static_cast<float>(active->rate));
+  if (absRate <= kRateEpsilon) {
+    m_progressTimer.stop();
+    return;
+  }
   // One wakeup per pixel of travel: a 3-minute track in a 200 px widget moves a pixel every ~900 ms.
   const float fillWidth = std::max(1.0F, m_progressBar->width());
-  const auto intervalMs =
-      static_cast<std::int64_t>(std::clamp(static_cast<float>(active->lengthUs / 1000) / fillWidth, 250.0F, 1000.0F));
-  m_progressTimer.start(std::chrono::milliseconds(intervalMs), [this]() { requestUpdate(); });
+  const auto intervalMs = static_cast<std::int64_t>(
+      std::clamp(static_cast<float>(active->lengthUs / 1000) / (fillWidth * absRate), 250.0F, 1000.0F)
+  );
+  m_progressTimer.start(std::chrono::milliseconds(intervalMs), [this] { requestUpdate(); });
 }
 
 void MediaWidget::syncState(Renderer& renderer, const std::optional<MprisPlayerInfo>& active) {
@@ -279,9 +324,12 @@ void MediaWidget::syncState(Renderer& renderer, const std::optional<MprisPlayerI
     return;
   }
 
-  syncWidgetVisibility(active.has_value());
-  if (m_hideWhenNoMedia && !active.has_value()) {
+  const bool playing = active.has_value() && active->playbackStatus == "Playing";
+  const bool showWidget = active.has_value() ? (!m_hideWhenIdle || playing) : !m_hideWhenNoMedia;
+  syncWidgetVisibility(showWidget);
+  if (!showWidget) {
     applyTitleScrollMode(false);
+    m_lastPlaybackStatus.clear();
     return;
   }
 
@@ -298,7 +346,8 @@ void MediaWidget::syncState(Renderer& renderer, const std::optional<MprisPlayerI
   const bool textChanged = displayText != m_lastText;
   const bool artChanged = artUrl != m_lastArtUrl;
   const bool playbackChanged = playbackStatus != m_lastPlaybackStatus;
-  const bool artAwaitingDecode = !artUrl.empty() && !m_art->hasImage();
+  // Empty means no art was requested yet, e.g. while the artwork download is still in flight.
+  const bool artAwaitingDecode = !artUrl.empty() && m_art->loadState() == ImageLoadState::Empty;
   if (!textChanged && !artChanged && !playbackChanged && !artAwaitingDecode) {
     return;
   }
@@ -309,6 +358,9 @@ void MediaWidget::syncState(Renderer& renderer, const std::optional<MprisPlayerI
         m_lastPlaybackStatus == "Playing" ? widgetForegroundOr(colorSpecFromRole(ColorRole::OnSurface))
                                           : colorSpecFromRole(ColorRole::OnSurfaceVariant)
     );
+    if (needsFrameTick()) {
+      requestFrameTick();
+    }
     requestRedraw();
     return;
   }
@@ -325,8 +377,14 @@ void MediaWidget::syncState(Renderer& renderer, const std::optional<MprisPlayerI
                                         : colorSpecFromRole(ColorRole::OnSurfaceVariant)
   );
 
-  const int artDecodePx = static_cast<int>(std::round(64.0F * m_contentScale));
+  const ImageSourceOptions artOptions{
+      .targetSize = static_cast<int>(std::round(64.0F * m_contentScale)),
+      .mipmap = true,
+      .centerSquareCrop = true,
+  };
   if (artChanged) {
+    m_artRotation = 0.0F;
+    m_art->setRotation(0.0F);
     if (m_hideAlbumArt) {
       m_art->clear(renderer);
     } else {
@@ -334,11 +392,11 @@ void MediaWidget::syncState(Renderer& renderer, const std::optional<MprisPlayerI
           m_httpClient, m_pendingArtDownloads, m_lastArtUrl, [this] { requestUpdate(); }, m_aliveGuard
       );
       if (!artPath.empty()) {
-        if (!m_art->setSourceFile(renderer, artPath, artDecodePx, true, true)) {
+        m_art->setSourceFile(renderer, artPath, artOptions);
+        if (m_art->loadState() == ImageLoadState::Failed) {
           kLog.warn(R"(artwork load failed url="{}" path="{}")", m_lastArtUrl, artPath);
-          m_art->clear(renderer);
         } else {
-          kLog.debug(R"(artwork loaded url="{}" path="{}")", m_lastArtUrl, artPath);
+          kLog.debug(R"(artwork requested url="{}" path="{}")", m_lastArtUrl, artPath);
         }
       } else {
         if (!m_lastArtUrl.empty()) {
@@ -347,13 +405,15 @@ void MediaWidget::syncState(Renderer& renderer, const std::optional<MprisPlayerI
         m_art->clear(renderer);
       }
     }
-  } else if (!m_lastArtUrl.empty() && !m_art->hasImage() && !m_hideAlbumArt) {
+  } else if (!m_lastArtUrl.empty() && m_art->loadState() == ImageLoadState::Empty && !m_hideAlbumArt) {
     const std::string artPath = cachedArtworkPath(m_lastArtUrl);
-    if (!artPath.empty()) {
-      if (m_art->setSourceFile(renderer, artPath, artDecodePx, false, true)) {
-        requestRedraw();
-      }
+    if (!artPath.empty() && m_art->setSourceFile(renderer, artPath, artOptions)) {
+      requestRedraw();
     }
+  }
+
+  if (needsFrameTick()) {
+    requestFrameTick();
   }
 
   if (textChanged || artChanged) {
@@ -364,7 +424,7 @@ void MediaWidget::syncState(Renderer& renderer, const std::optional<MprisPlayerI
 }
 
 std::string MediaWidget::buildDisplayText(const MprisPlayerInfo& player, bool hideArtist, bool artistFirst) {
-  const std::string artists = hideArtist ? std::string() : joinArtists(player.artists);
+  std::string artists = hideArtist ? std::string() : joinArtists(player.artists);
   if (!player.title.empty() && !artists.empty()) {
     if (artistFirst) {
       return artists + " - " + player.title;
