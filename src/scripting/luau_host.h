@@ -362,6 +362,8 @@ private:
   UmbrielActionResultHandler m_umbrielActionResultHandler;
   std::size_t m_memUsed = 0; // bytes tracked by allocate(); guarded by the worker-thread serialization
   std::chrono::nanoseconds m_callCpuDeadline{};
+  // Wall-clock time before which m_callCpuDeadline cannot have passed.
+  std::chrono::steady_clock::time_point m_budgetCpuCheckAt;
   std::string m_currentCallName;
   // Binding the CPU deadline was crossed inside, if any; cleared by beginBudget().
   std::string m_budgetCrossedIn;

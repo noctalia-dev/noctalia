@@ -3624,7 +3624,16 @@ void LuauHost::interruptIfBudgetExceeded(lua_State* L) {
   if (!m_budgetActive) {
     return;
   }
-  if (threadCpuTime() <= m_callCpuDeadline) {
+  // Thread CPU time advances no faster than the wall clock, so the deadline cannot pass
+  // before m_budgetCpuCheckAt. The monotonic clock is a vDSO read; the thread CPU clock
+  // is a syscall, and this hook runs on every call, return, loop iteration and pattern step.
+  const auto now = std::chrono::steady_clock::now();
+  if (now < m_budgetCpuCheckAt) {
+    return;
+  }
+  const auto cpuNow = threadCpuTime();
+  if (cpuNow <= m_callCpuDeadline) {
+    m_budgetCpuCheckAt = now + (m_callCpuDeadline - cpuNow);
     return;
   }
   m_lastCallTimedOut = true;
@@ -4013,7 +4022,9 @@ std::optional<std::string> LuauHost::scriptFocusedOutputName() const {
 
 void LuauHost::beginBudget(std::string_view name, std::chrono::milliseconds budget) {
   m_currentCallName = std::string(name);
-  m_callCpuDeadline = threadCpuTime() + std::max(budget, std::chrono::milliseconds(1));
+  const auto clampedBudget = std::max(budget, std::chrono::milliseconds(1));
+  m_budgetCpuCheckAt = std::chrono::steady_clock::now() + clampedBudget;
+  m_callCpuDeadline = threadCpuTime() + clampedBudget;
   m_lastCallTimedOut = false;
   m_budgetCrossedIn.clear();
   m_budgetActive = true;
