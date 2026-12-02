@@ -81,6 +81,8 @@ public:
   LabelBaselineMode baselineMode() const noexcept { return m_baselineMode; }
   float baselineOffset() const noexcept { return m_baselineOffset; }
   float textOriginX() const noexcept { return m_textNode->x(); }
+  bool useMarkup() const noexcept { return m_textNode->useMarkup(); }
+  int textMaxLines() const noexcept { return m_textNode->maxLines(); }
   float textWrapWidth() const noexcept { return m_textNode->maxWidth(); }
 
   void measure(Renderer& renderer);

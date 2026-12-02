@@ -83,6 +83,10 @@ public:
       float contentScale, std::string_view text, float fontSize, const std::vector<std::size_t>& byteOffsets,
       float maxWidth, std::vector<TextCursorStop>& outStops, const TextFont& font = {}
   );
+  std::unique_ptr<TextSelectionLayout> makeTextSelectionLayout(
+      float scale, std::string_view text, float fontSize, const TextFont& font, float maxWidth, int maxLines,
+      TextAlign align, TextEllipsize ellipsize, bool markup
+  );
   void measureCharSpans(
       float contentScale, std::string_view text, float fontSize, const std::vector<std::size_t>& byteOffsets,
       std::vector<TextCharSpan>& outSpans, const TextFont& font = {}

@@ -267,6 +267,15 @@ void RenderContext::measureTextCursorStopsWrappedScaled(
   m_textRenderer.measureCursorStopsWrapped(scale, text, fontSize, byteOffsets, maxWidth, outStops, font);
 }
 
+std::unique_ptr<TextSelectionLayout> RenderContext::makeTextSelectionLayoutScaled(
+    float scale, std::string_view text, float fontSize, const TextFont& font, float maxWidth, int maxLines,
+    TextAlign align, TextEllipsize ellipsize, bool markup
+) {
+  return m_textRenderer.makeTextSelectionLayout(
+      scale, text, fontSize, font, maxWidth, maxLines, align, ellipsize, markup
+  );
+}
+
 void RenderContext::measureTextCharSpansScaled(
     float scale, std::string_view text, float fontSize, const std::vector<std::size_t>& byteOffsets,
     std::vector<TextCharSpan>& outSpans, const TextFont& font
