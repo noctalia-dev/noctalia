@@ -111,6 +111,24 @@ namespace {
     return false;
   }
 
+  bool containsColorAttribute(PangoLayout* layout) {
+    PangoAttrList* attrs = pango_layout_get_attributes(layout);
+    if (attrs == nullptr) {
+      return false;
+    }
+    PangoAttrIterator* iterator = pango_attr_list_get_iterator(attrs);
+    bool found = false;
+    do {
+      for (const auto type :
+           {PANGO_ATTR_FOREGROUND, PANGO_ATTR_BACKGROUND, PANGO_ATTR_UNDERLINE_COLOR, PANGO_ATTR_STRIKETHROUGH_COLOR,
+            PANGO_ATTR_OVERLINE_COLOR}) {
+        found = found || pango_attr_iterator_get(iterator, type) != nullptr;
+      }
+    } while (!found && pango_attr_iterator_next(iterator));
+    pango_attr_iterator_destroy(iterator);
+    return found;
+  }
+
   struct VerticalExtents {
     float top = 0.0F;
     float bottom = 0.0F;
@@ -853,7 +871,7 @@ void CairoTextRenderer::rasterizeLayout(
   // color applied in shader (u_tint). Color-independent → one cache entry per
   // string serves every color animation state.
   // Untinted path: CAIRO_FORMAT_ARGB32 with `color` baked in, BGRA->RGBA
-  // swizzle, RGBA upload. Used for COLR color emoji.
+  // swizzle, RGBA upload. Used for color markup and COLR color emoji.
   const int bytesPerPixel = tinted ? 1 : 4;
   const int tightRowBytes = pxWidth * bytesPerPixel;
   std::vector<unsigned char> tight;
@@ -973,7 +991,7 @@ CairoTextRenderer::CacheEntry* CairoTextRenderer::lookupOrRasterize(
 ) {
   // Tinted (A8 coverage) entries are color-independent: the shader applies
   // u_tint at draw time, so one cache entry serves every color. RGBA entries
-  // (mixed content with COLR emoji) bake non-emoji ink color into the Cairo
+  // (color markup or COLR emoji) bake default ink color into the Cairo
   // surface, so rgb must be part of the key. Alpha is normalized to 1.0 in
   // the key AND in the rasterized source so opacity animations on mixed
   // strings still reuse one entry.
@@ -1002,7 +1020,7 @@ CairoTextRenderer::CacheEntry* CairoTextRenderer::lookupOrRasterize(
 
   PangoLayout* layout =
       buildLayout(contentScale, text, fontSize, font, maxWidth * contentScale, maxLines, align, ellipsize, useMarkup);
-  const bool tinted = !containsColorGlyph(layout);
+  const bool tinted = !(useMarkup && containsColorAttribute(layout)) && !containsColorGlyph(layout);
   if (tinted) {
     key.colorRgba = 0U;
   }
