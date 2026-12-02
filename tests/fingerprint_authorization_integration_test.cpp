@@ -31,9 +31,9 @@
 #include "core/timer_manager.h"
 #include "dbus/system_bus.h"
 #include "i18n/i18n.h"
+#include "tests/test_check.h"
 
 #include <atomic>
-#include <cassert>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -90,11 +90,11 @@ namespace {
       m_device
           ->addVTable(
               sdbus::registerMethod("Claim").implementedAs([this](sdbus::Result<>&& result, std::string user) {
-                assert(user.empty());
+                TEST_CHECK(user.empty());
                 enqueue(Method::Claim, std::move(result));
               }),
               sdbus::registerMethod("VerifyStart").implementedAs([this](sdbus::Result<>&& result, std::string finger) {
-                assert(finger == "any");
+                TEST_CHECK(finger == "any");
                 enqueue(Method::VerifyStart, std::move(result));
               }),
               sdbus::registerMethod("VerifyStop").implementedAs([]() {}),
@@ -136,15 +136,15 @@ namespace {
       std::optional<sdbus::Result<>> result;
       {
         std::scoped_lock lock(m_mutex);
-        assert(m_pending.has_value() && m_method == method);
+        TEST_CHECK(m_pending.has_value() && m_method == method);
         result = std::move(m_pending);
         m_pending.reset();
         if (!error) {
           if (method == Method::Claim) {
-            assert(!m_claimed && "must not reclaim a device we still own");
+            TEST_CHECK(!m_claimed);
             m_claimed = true;
           } else {
-            assert(m_claimed && "must retry Claim before VerifyStart");
+            TEST_CHECK(m_claimed);
           }
         }
       }
@@ -163,7 +163,7 @@ namespace {
   private:
     void enqueue(Method method, sdbus::Result<>&& result) {
       std::scoped_lock lock(m_mutex);
-      assert(!m_pending.has_value() && "overlapping fingerprint requests");
+      TEST_CHECK(!m_pending.has_value());
       m_method = method;
       m_pending.emplace(std::move(result));
       if (method == Method::Claim) {
@@ -228,14 +228,14 @@ namespace {
     void deny(Method method) {
       services.reply(method, kPermissionDenied);
       until([&]() { return Access::idle(auth); });
-      assert(authenticated == 0);
+      TEST_CHECK(authenticated == 0);
     }
 
     void verified() {
       const auto before = statuses.size();
       services.reply(Method::VerifyStart);
       until([&]() { return statuses.size() > before; });
-      assert(statuses.back() == i18n::tr("auth.fingerprint.ready"));
+      TEST_CHECK(statuses.back() == i18n::tr("auth.fingerprint.ready"));
     }
 
     void startScanning() {
@@ -260,14 +260,14 @@ namespace {
     Fixture f;
     f.sleep(true);
     f.auth.start();
-    assert(f.services.calls(Method::Claim) == 0);
+    TEST_CHECK(f.services.calls(Method::Claim) == 0);
     f.sleep(false);
     f.pending(Method::Claim);
     for (int attempt = 0; attempt < 3; ++attempt) {
       f.deny(Method::Claim);
-      assert(Access::retryPending(f.auth));
+      TEST_CHECK(Access::retryPending(f.auth));
       f.pending(Method::Claim, true);
-      assert(f.services.calls(Method::VerifyStart) == 0);
+      TEST_CHECK(f.services.calls(Method::VerifyStart) == 0);
     }
     f.services.reply(Method::Claim);
     f.pending(Method::VerifyStart);
@@ -276,9 +276,9 @@ namespace {
       f.pending(Method::VerifyStart, true);
     }
     f.verified();
-    assert(f.services.calls(Method::Claim) == 4);
-    assert(f.services.calls(Method::VerifyStart) == 3);
-    assert(Access::matchRetries(f.auth) == 0);
+    TEST_CHECK(f.services.calls(Method::Claim) == 4);
+    TEST_CHECK(f.services.calls(Method::VerifyStart) == 3);
+    TEST_CHECK(Access::matchRetries(f.auth) == 0);
     f.services.verifyStatus("verify-match");
     f.until([&]() { return f.authenticated == 1; });
   }
@@ -292,8 +292,8 @@ namespace {
     f.deny(Method::VerifyStart);
     f.pending(Method::VerifyStart, true);
     f.verified();
-    assert(f.services.calls(Method::Claim) == 1);
-    assert(Access::matchRetries(f.auth) == 0);
+    TEST_CHECK(f.services.calls(Method::Claim) == 1);
+    TEST_CHECK(Access::matchRetries(f.auth) == 0);
   }
 
   void inactiveWakeDoesNotRequestAuthorization(bool retainedClaim) {
@@ -308,8 +308,8 @@ namespace {
     // Allow multiple retry ticks while inactive: neither a fresh claim nor
     // verification on an existing claim may reach fprintd and trigger polkit.
     f.until([&]() { return Access::authorizationRetries(f.auth) >= 2; }, true);
-    assert(f.services.calls(Method::Claim) == (retainedClaim ? 1 : 0));
-    assert(f.services.calls(Method::VerifyStart) == (retainedClaim ? 1 : 0));
+    TEST_CHECK(f.services.calls(Method::Claim) == (retainedClaim ? 1 : 0));
+    TEST_CHECK(f.services.calls(Method::VerifyStart) == (retainedClaim ? 1 : 0));
     f.services.sessionActive = true;
     if (!retainedClaim) {
       f.pending(Method::Claim, true);
@@ -317,7 +317,7 @@ namespace {
     }
     f.pending(Method::VerifyStart, true);
     f.verified();
-    assert(f.services.calls(Method::Claim) == 1);
+    TEST_CHECK(f.services.calls(Method::Claim) == 1);
   }
 
   void permanentDenialIsBounded(Method method) {
@@ -329,16 +329,17 @@ namespace {
       if (!Access::retryPending(f.auth)) {
         break;
       }
-      assert(++retries <= 20 && "permanent permission denial must stop retrying");
+      ++retries;
+      TEST_CHECK(retries <= 20);
       f.pending(method, true);
     }
-    assert(retries == 20);
-    assert(Access::matchRetries(f.auth) == 0);
-    assert(f.statuses.back().empty());
+    TEST_CHECK(retries == 20);
+    TEST_CHECK(Access::matchRetries(f.auth) == 0);
+    TEST_CHECK(f.statuses.back().empty());
     // A later lock attempt gets a fresh authorization budget.
     f.auth.stop();
     f.startScanning();
-    assert(Access::authorizationRetries(f.auth) == 0);
+    TEST_CHECK(Access::authorizationRetries(f.auth) == 0);
   }
 
   void cancellationStopsRetries(Method method, bool suspend, bool replyAfterCancellation) {
@@ -346,7 +347,7 @@ namespace {
     f.startAt(method);
     if (!replyAfterCancellation) {
       f.deny(method);
-      assert(Access::retryPending(f.auth));
+      TEST_CHECK(Access::retryPending(f.auth));
     }
     if (suspend) {
       f.sleep(true);
@@ -362,8 +363,8 @@ namespace {
         f.until([&]() { return f.statuses.size() > before; });
       }
     }
-    assert(!Access::retryPending(f.auth));
-    assert(f.authenticated == 0);
+    TEST_CHECK(!Access::retryPending(f.auth));
+    TEST_CHECK(f.authenticated == 0);
   }
 
   void otherErrorsDoNotRetry(Method method) {
@@ -371,7 +372,7 @@ namespace {
     f.startAt(method);
     f.services.reply(method, sdbus::Error{sdbus::Error::Name{"net.reactivated.Fprint.Error.AlreadyInUse"}, "Busy"});
     f.until([&]() { return Access::idle(f.auth); });
-    assert(!Access::retryPending(f.auth));
+    TEST_CHECK(!Access::retryPending(f.auth));
   }
 
   void droppedClaimStillRecovers() {
@@ -390,7 +391,7 @@ namespace {
     f.services.reply(Method::Claim);
     f.pending(Method::VerifyStart);
     f.verified();
-    assert(f.services.calls(Method::Claim) == 2);
+    TEST_CHECK(f.services.calls(Method::Claim) == 2);
   }
 
   void authorizationRetriesPreserveMatchLimit() {
@@ -401,16 +402,16 @@ namespace {
       f.pending(Method::VerifyStart, true);
       for (int denial = 0; denial < 2; ++denial) {
         f.deny(Method::VerifyStart);
-        assert(Access::matchRetries(f.auth) == mismatch);
+        TEST_CHECK(Access::matchRetries(f.auth) == mismatch);
         f.pending(Method::VerifyStart, true);
       }
       f.verified();
-      assert(Access::matchRetries(f.auth) == mismatch + 1);
+      TEST_CHECK(Access::matchRetries(f.auth) == mismatch + 1);
     }
     f.services.verifyStatus("verify-no-match");
     f.until([&]() { return f.statuses.back() == i18n::tr("auth.fingerprint.too-many-attempts"); });
-    assert(!Access::retryPending(f.auth));
-    assert(f.authenticated == 0);
+    TEST_CHECK(!Access::retryPending(f.auth));
+    TEST_CHECK(f.authenticated == 0);
   }
 } // namespace
 
