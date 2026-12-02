@@ -958,7 +958,8 @@ void PluginWidget::reloadScript() {
 
   m_runtime->reload(m_sourcePath.string(), std::move(source), makeScriptSnapshot());
   startUpdateTimer();
-  requestRedraw();
+  // The reset content and capsule fill take effect in the bar's layout pass.
+  requestUpdate();
   kLog.info("hot reload: reloaded '{}'", name);
   notify::info("Noctalia", i18n::tr("bar.widgets.scripted.reloaded"), name);
 }
