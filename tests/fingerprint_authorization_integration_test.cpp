@@ -9,9 +9,10 @@
 // success. This imposes the wake/denial/recovery ordering deterministically;
 // timer dispatch is controlled by the test, but delays use the real clock.
 // No actual suspend, session activation, polkit policy, or fingerprint hardware
-// is exercised: the tests simulate the authorization results of that race.
+// is exercised: the tests control the session Active property and authorization replies.
 //
 // Specifically, they verify that:
+// - Neither Claim nor VerifyStart is sent while logind reports an inactive session.
 // - Repeated Claim and VerifyStart denials after wake recover once allowed.
 // - A denied Claim is retried before verification, and a retained claim is reused.
 // - Permanent denial stops after 20 retries, clears the status, and does not
@@ -31,6 +32,7 @@
 #include "dbus/system_bus.h"
 #include "i18n/i18n.h"
 
+#include <atomic>
 #include <cassert>
 #include <chrono>
 #include <cstdio>
@@ -76,7 +78,11 @@ namespace {
         : m_connection(sdbus::createSessionBusConnection(sdbus::ServiceName{"net.reactivated.Fprint"})),
           m_manager(sdbus::createObject(*m_connection, sdbus::ObjectPath{"/net/reactivated/Fprint/Manager"})),
           m_device(sdbus::createObject(*m_connection, kDevicePath)),
-          m_logind(sdbus::createObject(*m_connection, sdbus::ObjectPath{"/org/freedesktop/login1"})) {
+          m_logind(sdbus::createObject(*m_connection, sdbus::ObjectPath{"/org/freedesktop/login1"})),
+          m_session(sdbus::createObject(*m_connection, sdbus::ObjectPath{"/org/freedesktop/login1/session/auto"})) {
+      m_session->addVTable(
+                   sdbus::registerProperty("Active").withGetter([this]() { return sessionActive.load(); })
+      ).forInterface("org.freedesktop.login1.Session");
       m_connection->requestName(sdbus::ServiceName{"org.freedesktop.login1"});
       m_manager->addVTable(
                    sdbus::registerMethod("GetDefaultDevice").implementedAs([]() { return kDevicePath; })
@@ -105,6 +111,8 @@ namespace {
     }
 
     ~FakeServices() { m_connection->leaveEventLoop(); }
+
+    std::atomic_bool sessionActive{true};
 
     void sleep(bool sleeping) {
       m_logind->emitSignal("PrepareForSleep").onInterface(kLoginInterface).withArguments(sleeping);
@@ -169,6 +177,7 @@ namespace {
     std::unique_ptr<sdbus::IObject> m_manager;
     std::unique_ptr<sdbus::IObject> m_device;
     std::unique_ptr<sdbus::IObject> m_logind;
+    std::unique_ptr<sdbus::IObject> m_session;
     mutable std::mutex m_mutex;
     std::optional<sdbus::Result<>> m_pending;
     Method m_method = Method::Claim;
@@ -203,7 +212,7 @@ namespace {
         }
         std::this_thread::sleep_for(1ms);
       } while (std::chrono::steady_clock::now() < deadline);
-      std::println(stderr, "fingerprint_authenticator_integration_test: timed out waiting for state");
+      std::println(stderr, "fingerprint_authorization_integration_test: timed out waiting for state");
       std::abort();
     }
 
@@ -285,6 +294,30 @@ namespace {
     f.verified();
     assert(f.services.calls(Method::Claim) == 1);
     assert(Access::matchRetries(f.auth) == 0);
+  }
+
+  void inactiveWakeDoesNotRequestAuthorization(bool retainedClaim) {
+    Fixture f;
+    if (retainedClaim) {
+      f.startScanning();
+    }
+    f.sleep(true);
+    f.services.sessionActive = false;
+    f.auth.start();
+    f.sleep(false);
+    // Allow multiple retry ticks while inactive: neither a fresh claim nor
+    // verification on an existing claim may reach fprintd and trigger polkit.
+    f.until([&]() { return Access::authorizationRetries(f.auth) >= 2; }, true);
+    assert(f.services.calls(Method::Claim) == (retainedClaim ? 1 : 0));
+    assert(f.services.calls(Method::VerifyStart) == (retainedClaim ? 1 : 0));
+    f.services.sessionActive = true;
+    if (!retainedClaim) {
+      f.pending(Method::Claim, true);
+      f.services.reply(Method::Claim);
+    }
+    f.pending(Method::VerifyStart, true);
+    f.verified();
+    assert(f.services.calls(Method::Claim) == 1);
   }
 
   void permanentDenialIsBounded(Method method) {
@@ -392,6 +425,8 @@ int main() {
 
   claimAndVerifyRecoverAfterWake();
   retainedClaimRecoversAfterWake();
+  inactiveWakeDoesNotRequestAuthorization(false);
+  inactiveWakeDoesNotRequestAuthorization(true);
   for (auto method : {Method::Claim, Method::VerifyStart}) {
     permanentDenialIsBounded(method);
     otherErrorsDoNotRetry(method);
@@ -403,5 +438,5 @@ int main() {
   }
   droppedClaimStillRecovers();
   authorizationRetriesPreserveMatchLimit();
-  std::println("fingerprint_authenticator_integration_test: passed");
+  std::println("fingerprint_authorization_integration_test: passed");
 }

@@ -33,6 +33,28 @@ namespace {
   // time to authorize it, but do not poll indefinitely if access really is denied.
   constexpr int kMaxAuthorizationRetries = 20;
 
+  // /session/auto resolves the caller's session (or its user's display session
+  // for shells started by the user manager). Read immediately before the method
+  // call rather than depending on the order of resume and PropertiesChanged.
+  bool sessionInactive(sdbus::IConnection& connection) {
+    try {
+      auto session =
+          sdbus::createProxy(connection, kLoginBusName, sdbus::ObjectPath{"/org/freedesktop/login1/session/auto"});
+      sdbus::Variant active;
+      session->callMethod("Get")
+          .onInterface(kPropertiesInterface)
+          .withTimeout(std::chrono::milliseconds(100))
+          .withArguments(std::string{"org.freedesktop.login1.Session"}, std::string{"Active"})
+          .storeResultsTo(active);
+      return !active.get<bool>();
+    } catch (const sdbus::Error& e) {
+      // A stalled logind on wake isn't evidence of an active session. If the
+      // session API isn't available at all, preserve fprintd-only setups.
+      return e.getName() == sdbus::Error::Name{"org.freedesktop.DBus.Error.Timeout"}
+      || e.getName() == sdbus::Error::Name{"org.freedesktop.DBus.Error.NoReply"};
+    }
+  }
+
   enum class MatchResult {
     Invalid,
     NoMatch,
@@ -181,6 +203,9 @@ void FingerprintAuthenticator::claimDevice() {
   if (m_device == nullptr || m_claiming) {
     return;
   }
+  if (deferForInactiveSession(true, false)) {
+    return;
+  }
   m_claiming = true;
 
   m_device->callMethodAsync("Claim")
@@ -203,6 +228,19 @@ void FingerprintAuthenticator::claimDevice() {
           startVerify(false);
         }
       });
+}
+
+bool FingerprintAuthenticator::deferForInactiveSession(bool claiming, bool isRetry) {
+  if (!sessionInactive(m_bus.connection())) {
+    return false;
+  }
+  // fprintd's Claim checks verify OR enroll and permits interactive polkit
+  // challenges. Don't issue it just to find out whether the session is ready.
+  m_verifying = false;
+  if (!scheduleAuthorizationRetry(claiming, isRetry)) {
+    emitStatus({}, false);
+  }
+  return true;
 }
 
 bool FingerprintAuthenticator::scheduleAuthorizationRetry(bool claiming, bool isRetry) {
@@ -242,7 +280,7 @@ void FingerprintAuthenticator::startVerify(bool isRetry) {
     claimDevice();
     return;
   }
-  if (m_claiming) {
+  if (m_claiming || deferForInactiveSession(false, isRetry)) {
     return;
   }
 

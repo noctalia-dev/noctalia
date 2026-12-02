@@ -33,6 +33,7 @@ private:
   friend class FingerprintAuthenticatorTestAccess;
 
   bool createDeviceProxy();
+  bool deferForInactiveSession(bool claiming, bool isRetry);
   bool scheduleAuthorizationRetry(bool claiming, bool isRetry);
   void claimDevice();
   void startVerify(bool isRetry);
