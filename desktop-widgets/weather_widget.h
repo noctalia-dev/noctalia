@@ -14,7 +14,8 @@ public:
   struct Forecast {
     std::string day;
     std::string glyph;
-    std::string temperatures;
+    std::string minTemperature;
+    std::string maxTemperature;
     bool operator==(const Forecast&) const = default;
   };
   struct Data {
@@ -37,7 +38,9 @@ private:
   struct ForecastRow {
     Glyph* glyph = nullptr;
     Label* day = nullptr;
-    Label* temps = nullptr;
+    Label* minTemps = nullptr;
+    Label* sep = nullptr;
+    Label* maxTemps = nullptr;
   };
   void doLayout(Renderer& renderer) override;
   void applyShadow();

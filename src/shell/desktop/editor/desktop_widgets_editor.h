@@ -52,7 +52,8 @@ public:
   bool isOpen() const noexcept;
 
   bool onPointerEvent(const PointerEvent& event);
-  void onKeyboardEvent(const KeyboardEvent& event);
+  void onKeyboardModifiers(std::uint32_t modifiers);
+  bool onKeyboardEvent(const KeyboardEvent& event);
   std::optional<LayerPopupParentContext> popupParentContextForSurface(wl_surface* surface) const;
   std::optional<LayerPopupParentContext> fallbackPopupParentContext() const;
   void onOutputChange();
@@ -204,6 +205,7 @@ private:
   void clampInspectorPosition(OverlaySurface& surface, float inspectorWidth, float inspectorHeight);
   void buildInspector(OverlaySurface& surface, Node& root, const DesktopWidgetState& selectedState);
   void deferEditorMutation(std::function<void()> action);
+  void resetModifierState();
   void requestExit();
   void startDrag(
       DragMode mode, const std::string& widgetId, bool rebuildOnFinish,
@@ -257,14 +259,8 @@ private:
   DragState m_drag;
   bool m_open = false;
   bool m_shiftHeld = false;
-  bool m_leftShiftHeld = false;
-  bool m_rightShiftHeld = false;
   bool m_ctrlHeld = false;
-  bool m_leftCtrlHeld = false;
-  bool m_rightCtrlHeld = false;
   bool m_altHeld = false;
-  bool m_leftAltHeld = false;
-  bool m_rightAltHeld = false;
   float m_currentEventSceneX = 0.0F;
   float m_currentEventSceneY = 0.0F;
   std::string m_currentEventOutputName;

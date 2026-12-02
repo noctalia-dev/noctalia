@@ -6,6 +6,7 @@
 #include "shell/dialogs/layer_popup_host.h"
 #include "shell/greeter/greeter_config_draft.h"
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
@@ -32,7 +33,8 @@ public:
   void close();
   bool isOpen() const;
   bool onPointerEvent(const PointerEvent& event);
-  void onKeyboardEvent(const KeyboardEvent& event);
+  void onKeyboardModifiers(std::uint32_t modifiers);
+  bool onKeyboardEvent(const KeyboardEvent& event);
   void onOutputChange();
   void onSecondTick();
   bool wantsSecondTicks() const;

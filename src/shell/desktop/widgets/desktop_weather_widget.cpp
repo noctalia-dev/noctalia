@@ -176,13 +176,12 @@ bool DesktopWeatherWidget::syncForecast() {
     const auto& day = snapshot.forecastDays[dayIndex];
     const std::string dayText = weekdayAbbrev(day.dateIso);
     const std::string_view glyphName = WeatherService::glyphForCode(day.weatherCode, true);
-    const std::string tempsText = std::format(
-        "{} / {}{}", static_cast<int>(std::lround(m_weather->displayTemperature(day.temperatureMinC))),
-        static_cast<int>(std::lround(m_weather->displayTemperature(day.temperatureMaxC))),
-        m_weather->displayTemperatureUnit()
-    );
+    const int minTemp = static_cast<int>(std::lround(m_weather->displayTemperature(day.temperatureMinC)));
+    const int maxTemp = static_cast<int>(std::lround(m_weather->displayTemperature(day.temperatureMaxC)));
+    const std::string minText = std::format("{}", minTemp);
+    const std::string maxText = std::format("{}{}", maxTemp, m_weather->displayTemperatureUnit());
 
-    data.push_back({dayText, std::string(glyphName), tempsText});
+    data.push_back({dayText, std::string(glyphName), minText, maxText});
   }
   const bool changed = data != m_data.forecast;
   m_data.forecast = std::move(data);

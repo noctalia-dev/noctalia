@@ -80,15 +80,35 @@ DesktopWeather::DesktopWeather() {
     });
     addChild(std::move(forecastGlyph));
 
-    auto temps = ui::label({
-        .out = &row.temps,
+    auto minTemps = ui::label({
+        .out = &row.minTemps,
         .fontSize = forecastFontSize(m_contentScale),
         .color = m_color,
         .maxLines = 1,
         .textAlign = TextAlign::Start,
         .visible = false,
     });
-    addChild(std::move(temps));
+    addChild(std::move(minTemps));
+
+    auto sep = ui::label({
+        .out = &row.sep,
+        .text = std::string("/"),
+        .fontSize = forecastFontSize(m_contentScale),
+        .color = m_color,
+        .textAlign = TextAlign::Start,
+        .visible = false,
+    });
+    addChild(std::move(sep));
+
+    auto maxTemps = ui::label({
+        .out = &row.maxTemps,
+        .fontSize = forecastFontSize(m_contentScale),
+        .color = m_color,
+        .maxLines = 1,
+        .textAlign = TextAlign::Start,
+        .visible = false,
+    });
+    addChild(std::move(maxTemps));
   }
 
   m_temperature->setText(m_data.temperature);
@@ -124,7 +144,9 @@ void DesktopWeather::setColor(const ColorSpec& color) {
   for (auto& row : m_forecastRows) {
     row.day->setColor(color);
     row.glyph->setColor(color);
-    row.temps->setColor(color);
+    row.minTemps->setColor(color);
+    row.sep->setColor(color);
+    row.maxTemps->setColor(color);
   }
 }
 
@@ -152,8 +174,14 @@ void DesktopWeather::setFontFamily(const std::string& family) {
     if (row.day != nullptr) {
       row.day->setFontFamily(family);
     }
-    if (row.temps != nullptr) {
-      row.temps->setFontFamily(family);
+    if (row.minTemps != nullptr) {
+      row.minTemps->setFontFamily(family);
+    }
+    if (row.sep != nullptr) {
+      row.sep->setFontFamily(family);
+    }
+    if (row.maxTemps != nullptr) {
+      row.maxTemps->setFontFamily(family);
     }
   }
 }
@@ -209,26 +237,43 @@ void DesktopWeather::doLayout(Renderer& renderer) {
   const float dayWidth = kForecastDayWidth * scale;
   const float forecastGlyphSlot = kForecastGlyphSlotWidth * scale;
   const float tempsX = dayWidth + forecastGlyphSlot + kColumnGap * scale;
-  float forecastWidth = 0.0F;
+  float minColWidth = 0.0F;
+  float sepWidth = 0.0F;
+  float maxColWidth = 0.0F;
   for (int i = 0; i < forecastRowCount; ++i) {
     auto& row = m_forecastRows[static_cast<std::size_t>(i)];
-    if (row.day == nullptr || row.glyph == nullptr || row.temps == nullptr) {
+    if (row.day == nullptr
+        || row.glyph == nullptr
+        || row.minTemps == nullptr
+        || row.sep == nullptr
+        || row.maxTemps == nullptr) {
       continue;
     }
     row.day->setFontSize(forecastFontSize(scale));
     row.day->setMaxWidth(dayWidth);
-    row.temps->setFontSize(forecastFontSize(scale));
-    row.temps->setMaxWidth(std::max(1.0F, maxWidth - tempsX));
+    row.minTemps->setFontSize(forecastFontSize(scale));
+    row.sep->setFontSize(forecastFontSize(scale));
+    row.maxTemps->setFontSize(forecastFontSize(scale));
     const float forecastGlyphBox = std::round(forecastGlyphFontSize(scale));
     row.glyph->setGlyphSize(forecastGlyphBox);
     row.glyph->setSize(forecastGlyphBox, forecastGlyphBox);
     row.day->measure(renderer);
-    row.temps->measure(renderer);
+    row.minTemps->measure(renderer);
+    row.sep->measure(renderer);
+    row.maxTemps->measure(renderer);
     row.glyph->measure(renderer);
-    if (row.temps->visible()) {
-      forecastWidth = std::max(forecastWidth, tempsX + row.temps->width());
+    if (row.minTemps->visible()) {
+      minColWidth = std::max(minColWidth, row.minTemps->width());
+      sepWidth = std::max(sepWidth, row.sep->width());
+      maxColWidth = std::max(maxColWidth, row.maxTemps->width());
     }
   }
+
+  // Anchor the separator after the widest low and right-align the high temperatures so the
+  // separator and unit form columns across rows regardless of sign or digit count.
+  const float sepX = tempsX + minColWidth + kColumnGap * scale;
+  const float maxTempsX = sepX + sepWidth + kColumnGap * scale;
+  const float forecastWidth = minColWidth > 0.0F ? maxTempsX + maxColWidth : 0.0F;
 
   // Size to the drawn content and center each section in it, so neither the current conditions
   // nor the forecast rows leave a blank column on one side.
@@ -247,7 +292,11 @@ void DesktopWeather::doLayout(Renderer& renderer) {
   const float forecastStartY = currentHeight + kForecastSectionGap * scale;
   for (int i = 0; i < forecastRowCount; ++i) {
     auto& row = m_forecastRows[static_cast<std::size_t>(i)];
-    if (row.day == nullptr || row.glyph == nullptr || row.temps == nullptr) {
+    if (row.day == nullptr
+        || row.glyph == nullptr
+        || row.minTemps == nullptr
+        || row.sep == nullptr
+        || row.maxTemps == nullptr) {
       continue;
     }
     const float rowY = forecastStartY + static_cast<float>(i) * rowHeight;
@@ -256,7 +305,15 @@ void DesktopWeather::doLayout(Renderer& renderer) {
         forecastX + dayWidth + std::round((forecastGlyphSlot - row.glyph->width()) * 0.5F),
         std::round(rowY + (rowHeight - row.glyph->height()) * 0.5F)
     );
-    row.temps->setPosition(forecastX + tempsX, std::round(rowY + (rowHeight - row.temps->height()) * 0.5F));
+    row.minTemps->setPosition(
+        forecastX + tempsX + minColWidth - row.minTemps->width(),
+        std::round(rowY + (rowHeight - row.minTemps->height()) * 0.5F)
+    );
+    row.sep->setPosition(forecastX + sepX, std::round(rowY + (rowHeight - row.sep->height()) * 0.5F));
+    row.maxTemps->setPosition(
+        forecastX + maxTempsX + maxColWidth - row.maxTemps->width(),
+        std::round(rowY + (rowHeight - row.maxTemps->height()) * 0.5F)
+    );
   }
 
   // Include the shadow offset so a tight widget box fits the shadow instead of clipping it.
@@ -294,7 +351,9 @@ void DesktopWeather::applyShadow() {
 
   for (const auto& row : m_forecastRows) {
     applyToLabel(row.day);
-    applyToLabel(row.temps);
+    applyToLabel(row.minTemps);
+    applyToLabel(row.sep);
+    applyToLabel(row.maxTemps);
     if (row.glyph != nullptr) {
       if (m_shadow) {
         const float offset = kShadowOffset * m_contentScale;
@@ -312,12 +371,15 @@ void DesktopWeather::syncData() {
     const bool visible = m_showForecast && i < static_cast<std::size_t>(m_forecastDays) && i < m_data.forecast.size();
     row.day->setVisible(visible);
     row.glyph->setVisible(visible);
-    row.temps->setVisible(visible);
+    row.minTemps->setVisible(visible);
+    row.sep->setVisible(visible);
+    row.maxTemps->setVisible(visible);
     if (visible) {
       const auto& day = m_data.forecast[i];
       row.day->setText(day.day);
       row.glyph->setGlyph(day.glyph);
-      row.temps->setText(day.temperatures);
+      row.minTemps->setText(day.minTemperature);
+      row.maxTemps->setText(day.maxTemperature);
     }
   }
 }

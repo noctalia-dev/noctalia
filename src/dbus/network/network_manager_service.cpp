@@ -148,14 +148,14 @@ namespace {
   struct PendingRefresh {
     std::vector<AccessPointInfo> capturedAps;
     std::vector<VpnConnectionInfo> capturedVpns;
-    std::vector<std::string> capturedSaved;
+    std::map<std::string, NetworkManagerService::SavedWifi> capturedSaved;
     std::vector<std::string> capturedWired;
     std::vector<std::string> capturedCellular;
     int pendingOps = 0;
   };
 
   struct SavedConnectionsState {
-    std::vector<std::string> ssids;
+    std::map<std::string, NetworkManagerService::SavedWifi> wifi;
     std::vector<std::string> wiredConnectionPaths;
     std::vector<std::string> cellularConnectionPaths;
     int pending = 0;
@@ -330,7 +330,7 @@ void NetworkManagerService::detach() {
   m_activeApPath.clear();
   m_accessPoints.clear();
   m_vpnConnections.clear();
-  m_savedSsids.clear();
+  m_savedWifi.clear();
   m_savedWiredConnectionPaths.clear();
   m_savedCellularConnectionPaths.clear();
   m_refreshInFlight = false;
@@ -378,7 +378,7 @@ void NetworkManagerService::refresh() {
   auto pending = std::make_shared<PendingRefresh>();
   pending->capturedAps = m_accessPoints;
   pending->capturedVpns = m_vpnConnections;
-  pending->capturedSaved = m_savedSsids;
+  pending->capturedSaved = m_savedWifi;
   pending->capturedWired = m_savedWiredConnectionPaths;
   pending->capturedCellular = m_savedCellularConnectionPaths;
   pending->pendingOps = 3;
@@ -395,7 +395,7 @@ void NetworkManagerService::refresh() {
       }
       const bool apsChanged = pending->capturedAps != m_accessPoints;
       const bool vpnsChanged = pending->capturedVpns != m_vpnConnections;
-      const bool savedChanged = pending->capturedSaved != m_savedSsids;
+      const bool savedChanged = pending->capturedSaved != m_savedWifi;
       const bool wiredChanged = pending->capturedWired != m_savedWiredConnectionPaths;
       const bool cellularChanged = pending->capturedCellular != m_savedCellularConnectionPaths;
       const bool stateChanged = next != m_state;
@@ -829,6 +829,61 @@ void NetworkManagerService::persistConnectionToDisk(const std::string& connectio
         });
   } catch (const sdbus::Error& e) {
     kLog.warn("persist connection dispatch failed ssid={} conn={}: {}", ssid, connectionPath, e.what());
+  }
+}
+
+void NetworkManagerService::setConnectionPriority(const std::string& ssid, std::int32_t priority) {
+  if (!available()) {
+    return;
+  }
+  const auto saved = m_savedWifi.find(ssid);
+  if (saved == m_savedWifi.end()) {
+    return;
+  }
+  const std::weak_ptr<int> lifetimeToken = m_lifetimeToken;
+  for (const auto& connectionPath : saved->second.paths) {
+    try {
+      auto connection = std::shared_ptr<sdbus::IProxy>(
+          sdbus::createProxy(m_bus.connection(), kNmBusName, sdbus::ObjectPath{connectionPath})
+      );
+      connection->callMethodAsync("GetSettings")
+          .onInterface(kNmSettingsConnectionInterface)
+          .uponReplyInvoke([this, lifetimeToken, connection, connectionPath, ssid, priority](
+                               std::optional<sdbus::Error> err, // NOLINT(performance-unnecessary-value-param)
+                               ConnectionSettings cfg
+                           ) {
+            if (lifetimeToken.expired()) {
+              return;
+            }
+            if (err.has_value()) {
+              kLog.warn("set priority: GetSettings failed ssid={} conn={}: {}", ssid, connectionPath, err->what());
+              refresh();
+              return;
+            }
+            cfg["connection"]["autoconnect-priority"] = sdbus::Variant{priority};
+            try {
+              connection->callMethodAsync("Update2")
+                  .onInterface(kNmSettingsConnectionInterface)
+                  .withArguments(cfg, k_nmSettingsUpdate2FlagToDisk, VariantMap{})
+                  .uponReplyInvoke([this, lifetimeToken, connection, connectionPath, ssid,
+                                    priority](std::optional<sdbus::Error> updateErr, const VariantMap& /*result*/) {
+                    if (lifetimeToken.expired()) {
+                      return;
+                    }
+                    if (updateErr.has_value()) {
+                      kLog.warn("set priority failed ssid={} conn={}: {}", ssid, connectionPath, updateErr->what());
+                    } else {
+                      kLog.info("set priority ssid={} conn={} priority={}", ssid, connectionPath, priority);
+                    }
+                    refresh();
+                  });
+            } catch (const sdbus::Error& e) {
+              kLog.warn("set priority dispatch failed ssid={} conn={}: {}", ssid, connectionPath, e.what());
+            }
+          });
+    } catch (const sdbus::Error& e) {
+      kLog.warn("set priority: GetSettings dispatch failed ssid={} conn={}: {}", ssid, connectionPath, e.what());
+    }
   }
 }
 
@@ -1438,7 +1493,14 @@ bool NetworkManagerService::hasSavedConnection(const std::string& ssid) const {
       return false;
     }
   }
-  return std::ranges::contains(m_savedSsids, ssid);
+  return m_savedWifi.contains(ssid);
+}
+
+std::optional<std::int32_t> NetworkManagerService::connectionPriority(const std::string& ssid) const {
+  if (!hasSavedConnection(ssid)) {
+    return std::nullopt;
+  }
+  return m_savedWifi.at(ssid).priority;
 }
 
 void NetworkManagerService::refreshSavedConnections(const std::function<void()>& onComplete) {
@@ -1461,7 +1523,7 @@ void NetworkManagerService::refreshSavedConnections(const std::function<void()>&
           }
 
           if (connectionPaths.empty()) {
-            m_savedSsids.clear();
+            m_savedWifi.clear();
             m_savedWiredConnectionPaths.clear();
             m_savedCellularConnectionPaths.clear();
             onComplete();
@@ -1474,7 +1536,7 @@ void NetworkManagerService::refreshSavedConnections(const std::function<void()>&
           auto finishOne = [this, savedState, onComplete] {
             if (--savedState->pending == 0) {
               finishSavedConnections(
-                  savedState->ssids, savedState->wiredConnectionPaths, savedState->cellularConnectionPaths, onComplete
+                  savedState->wifi, savedState->wiredConnectionPaths, savedState->cellularConnectionPaths, onComplete
               );
             }
           };
@@ -1547,12 +1609,25 @@ void NetworkManagerService::refreshSavedConnections(const std::function<void()>&
                                   }
 
                                   if (std::string ssid; clientSsidFromSettings(cfg, ssid) && !ssid.empty()) {
-                                    savedState->ssids.push_back(std::move(ssid));
+                                    std::int32_t priority = 0; // NM omits the default from GetSettings
+                                    if (connIt != cfg.end()) {
+                                      if (auto prioIt = connIt->second.find("autoconnect-priority");
+                                          prioIt != connIt->second.end()) {
+                                        try {
+                                          priority = prioIt->second.get<std::int32_t>();
+                                        } catch (const sdbus::Error&) {
+                                        }
+                                      }
+                                    }
+                                    const bool first = !savedState->wifi.contains(ssid);
+                                    auto& entry = savedState->wifi[ssid];
+                                    entry.priority = first ? priority : std::max(entry.priority, priority);
+                                    entry.paths.emplace_back(connectionPath);
                                   }
                                 }
                                 if (--savedState->pending == 0) {
                                   finishSavedConnections(
-                                      savedState->ssids, savedState->wiredConnectionPaths,
+                                      savedState->wifi, savedState->wiredConnectionPaths,
                                       savedState->cellularConnectionPaths, onComplete
                                   );
                                 }
@@ -2174,12 +2249,14 @@ void NetworkManagerService::refreshAccessPoints(const std::function<void()>& onC
 }
 
 void NetworkManagerService::finishSavedConnections(
-    std::vector<std::string>& ssids, std::vector<std::string>& wiredConnectionPaths,
+    std::map<std::string, SavedWifi>& wifi, std::vector<std::string>& wiredConnectionPaths,
     std::vector<std::string>& cellularConnectionPaths, const std::function<void()>& onComplete
 ) {
-  std::ranges::sort(ssids);
-  ssids.erase(std::ranges::unique(ssids).begin(), ssids.end());
-  m_savedSsids = std::move(ssids);
+  // Reply order is random; sorted paths keep unchanged profiles comparing equal across refreshes.
+  for (auto& [ssid, entry] : wifi) {
+    std::ranges::sort(entry.paths);
+  }
+  m_savedWifi = std::move(wifi);
 
   std::ranges::sort(wiredConnectionPaths);
   wiredConnectionPaths.erase(std::ranges::unique(wiredConnectionPaths).begin(), wiredConnectionPaths.end());

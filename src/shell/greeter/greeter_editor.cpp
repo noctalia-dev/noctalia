@@ -174,7 +174,8 @@ void GreeterEditor::close() {
 }
 bool GreeterEditor::isOpen() const { return m_editor->isOpen(); }
 bool GreeterEditor::onPointerEvent(const PointerEvent& event) { return m_editor->onPointerEvent(event); }
-void GreeterEditor::onKeyboardEvent(const KeyboardEvent& event) { m_editor->onKeyboardEvent(event); }
+void GreeterEditor::onKeyboardModifiers(std::uint32_t modifiers) { m_editor->onKeyboardModifiers(modifiers); }
+bool GreeterEditor::onKeyboardEvent(const KeyboardEvent& event) { return m_editor->onKeyboardEvent(event); }
 void GreeterEditor::onOutputChange() {
   if (isOpen()) {
     activateOutput(m_activeOutput);

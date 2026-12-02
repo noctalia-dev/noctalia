@@ -50,6 +50,9 @@ namespace noctalia::theme {
     void setAfterApplyCallback(std::function<void(std::string_view appliedMode, bool paletteChanged)> callback) const;
     // Hook warnings are delivered on the main thread after an application finishes.
     void setWarningCallback(std::function<void(std::string_view)> callback) const;
+    // While held, no new application starts: requests keep coalescing into the pending one,
+    // which starts once the hold is released. An application already running is not paused.
+    void setHeld(bool held) const;
     void registerIpc(IpcService& ipc);
 
   private:
@@ -113,6 +116,7 @@ namespace noctalia::theme {
     mutable std::uint64_t m_nextGeneration = 0;
     mutable bool m_shutdown = false;
     mutable bool m_inFlight = false;
+    mutable bool m_held = false;
     mutable std::function<void(std::string_view appliedMode, bool paletteChanged)> m_afterApplyCallback;
     mutable std::function<void(std::string_view)> m_warningCallback;
     mutable std::set<std::string> m_pendingWarnings;
