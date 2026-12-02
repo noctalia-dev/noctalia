@@ -4127,9 +4127,17 @@
             "description": "Set palette source and selection in settings.toml (builtin name, wallpaper generator scheme, community id, or custom scheme folder name)",
             "label": "Set color scheme"
           },
+          "config-get": {
+            "description": "Get a config value",
+            "label": "Get config value"
+          },
           "config-reload": {
             "description": "Reload the config file",
             "label": "Reload config"
+          },
+          "config-set": {
+            "description": "Set a config value",
+            "label": "Set config value"
           },
           "desktop-widgets-edit": {
             "description": "Open the desktop widgets editor",
