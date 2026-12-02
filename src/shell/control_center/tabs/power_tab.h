@@ -12,6 +12,7 @@ class Label;
 class ProgressBar;
 class Renderer;
 class Segmented;
+class Separator;
 class Toggle;
 class UPowerService;
 class PowerProfilesService;
@@ -100,6 +101,7 @@ private:
 
   struct BatteryStatusRow {
     Flex* row = nullptr;
+    Separator* separator = nullptr;
     Label* nameLabel = nullptr;
     Label* pctLabel = nullptr;
     Label* stateLabel = nullptr;

@@ -22,6 +22,11 @@ using namespace control_center;
 
 namespace {
 
+  // Fixed width for the right-aligned per-battery percent column: numeric strings do not
+  // translate, so a constant box (the same one the audio card gives its percent) keeps the
+  // % edges aligned across battery blocks regardless of name or state length.
+  constexpr float kBatteryPctWidth = Style::controlHeightLg + Style::spaceLg;
+
   ColorRole healthRole(double health) {
     if (health >= 80.0) {
       return ColorRole::Primary;
@@ -323,7 +328,7 @@ void PowerTab::buildStatusCard(Flex& root, float scale) {
   card->addChild(std::move(rateRow));
 
   card->addChild(
-      ui::column({.out = &m_batteryList, .align = FlexAlign::Stretch, .gap = Style::spaceXs * scale, .visible = false})
+      ui::column({.out = &m_batteryList, .align = FlexAlign::Stretch, .gap = Style::spaceSm * scale, .visible = false})
   );
 
   root.addChild(std::move(card));
@@ -816,6 +821,9 @@ void PowerTab::rebuildBatteries() {
       if (entry.row != nullptr) {
         m_batteryList->removeChild(entry.row);
       }
+      if (entry.separator != nullptr) {
+        m_batteryList->removeChild(entry.separator);
+      }
     }
     m_batteryRows.clear();
     m_lastBatteryKey.clear();
@@ -838,6 +846,9 @@ void PowerTab::rebuildBatteries() {
       if (entry.row != nullptr) {
         m_batteryList->removeChild(entry.row);
       }
+      if (entry.separator != nullptr) {
+        m_batteryList->removeChild(entry.separator);
+      }
     }
     m_batteryRows.clear();
 
@@ -859,17 +870,21 @@ void PowerTab::rebuildBatteries() {
                   .flexGrow = 1.0F,
               }),
               ui::label({
-                  .out = &entry.pctLabel,
-                  .text = "--",
-                  .fontSize = Style::fontSizeTitle * scale,
-                  .fontWeight = FontWeight::Bold,
-                  .color = colorSpecFromRole(ColorRole::OnSurface),
-              }),
-              ui::label({
                   .out = &entry.stateLabel,
                   .text = "",
                   .fontSize = Style::fontSizeBody * scale,
                   .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+              }),
+              // The percent closes the row in a fixed, right-aligned box so the numbers form a
+              // scannable column across blocks; state widths vary, its right edge does not.
+              ui::label({
+                  .out = &entry.pctLabel,
+                  .text = "--",
+                  .fontSize = Style::fontSizeBody * scale,
+                  .fontWeight = FontWeight::Bold,
+                  .color = colorSpecFromRole(ColorRole::OnSurface),
+                  .minWidth = kBatteryPctWidth * scale,
+                  .textAlign = TextAlign::End,
               })
           ),
           ui::progressBar({
@@ -882,23 +897,7 @@ void PowerTab::rebuildBatteries() {
           }),
           ui::row(
               {.out = &entry.infoRow, .align = FlexAlign::Center, .gap = Style::spaceSm * scale, .visible = false},
-              ui::row(
-                  {.out = &entry.rateGroup,
-                   .align = FlexAlign::Center,
-                   .gap = Style::spaceXs * scale,
-                   .visible = false},
-                  ui::glyph({
-                      .glyph = "bolt",
-                      .glyphSize = Style::fontSizeCaption * scale,
-                      .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-                  }),
-                  ui::label({
-                      .out = &entry.rateLabel,
-                      .text = "",
-                      .fontSize = Style::fontSizeCaption * scale,
-                      .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-                  })
-              ),
+              // Time before watts, the order the single-battery card and the docs use.
               ui::row(
                   {.out = &entry.timeGroup,
                    .align = FlexAlign::Center,
@@ -911,6 +910,23 @@ void PowerTab::rebuildBatteries() {
                   }),
                   ui::label({
                       .out = &entry.timeLabel,
+                      .text = "",
+                      .fontSize = Style::fontSizeCaption * scale,
+                      .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+                  })
+              ),
+              ui::row(
+                  {.out = &entry.rateGroup,
+                   .align = FlexAlign::Center,
+                   .gap = Style::spaceXs * scale,
+                   .visible = false},
+                  ui::glyph({
+                      .glyph = "bolt",
+                      .glyphSize = Style::fontSizeCaption * scale,
+                      .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+                  }),
+                  ui::label({
+                      .out = &entry.rateLabel,
                       .text = "",
                       .fontSize = Style::fontSizeCaption * scale,
                       .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
@@ -935,6 +951,11 @@ void PowerTab::rebuildBatteries() {
               )
           )
       );
+      // Hairline rule between blocks: intra-block spacing stays tight while the blocks
+      // themselves read as separate batteries (house pattern: weather forecast list).
+      if (batteryIndex > 0) {
+        m_batteryList->addChild(ui::separator({.out = &entry.separator, .thickness = std::max(1.0F, scale)}));
+      }
       m_batteryList->addChild(std::move(row));
       m_batteryRows.push_back(std::move(entry));
     }
