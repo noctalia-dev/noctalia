@@ -3502,21 +3502,9 @@
           "description": "Deschide editorul de adnotări la fiecare captură de ecran; Gata aplică setările de salvare, clipboard și pipe",
           "label": "Adnotează înainte de livrare"
         },
-        "screenshot-close-on-copy": {
-          "description": "Închide după o copiere reușită din editor, inclusiv când acesta este deschis direct",
-          "label": "Închide editorul după copiere"
-        },
-        "screenshot-close-on-save": {
-          "description": "Închide după o salvare reușită din editor, inclusiv când acesta este deschis direct",
-          "label": "Închide editorul după salvare"
-        },
         "screenshot-confirm-region": {
           "description": "După desenarea unei regiuni, menține suprapunerea deschisă până când confirmi cu Enter sau Space",
           "label": "Confirmă regiunea"
-        },
-        "screenshot-copy-on-close": {
-          "description": "Copiază imaginea adnotată în clipboard la închiderea editorului cu tasta de anulare sau butonul de închidere",
-          "label": "Copiază la închidere"
         },
         "screenshot-copy-to-clipboard": {
           "description": "Plasează PNG-ul capturat în selecția clipboardului",

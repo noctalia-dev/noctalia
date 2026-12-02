@@ -20,6 +20,7 @@
     "polkit": {
       "authenticate": "Autentica",
       "authenticating": "Autenticazione...",
+      "authentication-failed": "Autenticazione fallita",
       "default-message": "Autenticazione richiesta",
       "invalid-password": "Password non valida",
       "password-placeholder": "Password",
@@ -32,9 +33,13 @@
       "backdrop-angle": "Angolo",
       "backdrop-enabled": "Sfondo",
       "backdrop-gradient": "Gradiente",
+      "backdrop-padding": "Padding",
       "backdrop-radius": "Angoli",
       "backdrop-shadow": "Ombra",
       "backdrop-shadow-blur": "Blur",
+      "backdrop-shadow-offset-x": "Offset X",
+      "backdrop-shadow-offset-y": "Offset Y",
+      "backdrop-shadow-opacity": "Opacità",
       "capture": "Cattura di nuovo",
       "capture-new-region": "Cattura nuova regione (scarta l'edit corrente)",
       "capture-window": "Cattura la finestra in focus quando apri l'editor (Ctrl+W) · scarta la modifica corrente\n",
@@ -58,6 +63,14 @@
       "fill-semi": "Riempimento della forma: semitrasparente (f)",
       "freeze": "Congela lo schermo sotto l'inchiostro (z)",
       "gradient-graphite": "Grafite",
+      "gradient-mint": "Mint",
+      "gradient-paper": "Carta",
+      "gradient-sky": "Cielo",
+      "gradient-sunset": "Tramonto",
+      "gradient-theme": "Tema",
+      "gradient-theme-accent": "Tema accentato",
+      "gradient-theme-soft": "Tema soft",
+      "gradient-theme-subtle": "Tema sottile",
       "move-toolbar": "Trascina per spostare la barra degli strumenti",
       "redo": "Ripeti (Ctrl+Maiusc+Z)",
       "save": "Salva l'immagine annotata (Ctrl+S)",
@@ -66,6 +79,7 @@
       "size-large": "Grande",
       "size-medium": "Medio",
       "size-small": "Piccolo",
+      "stroke": "Colore e spessore",
       "tool-arrow": "Freccia (a) · tieni premuto Maiusc per agganciare l'angolo",
       "tool-blur": "Sfoca una regione (u)",
       "tool-brush": "Pennello (b)",
@@ -78,12 +92,22 @@
       "tool-numbering": "Indicatore numerato (n)",
       "tool-rectangle": "Rettangolo(i) · tieni premuto Maiusc per un quadrato",
       "tool-text": "Testo (t)",
-      "undo": "Annulla (Ctrl+Z)"
+      "undo": "Annulla (Ctrl+Z)",
+      "zoom": "Zoom · Ctrl+rotellina del mouse per ingrandire, Ctrl+trascina per spostarti",
+      "zoom-in": "Zoom in (Ctrl++)",
+      "zoom-out": "Zoom out (Ctrl+-)",
+      "zoom-reset": "Adatta (Ctrl+0)"
+    },
+    "color-picker": {
+      "copied": "Colore copiato",
+      "copy-failed": "Impossibile copiare il colore",
+      "hint": "Fai clic, {pick} o Spazio per copiare · Scorri per ingrandire · {move} sposta di un pixel (Shift: 10) · {cancel} per annullare"
     },
     "screenshot": {
       "annotate-export-failed": "Impossibile creare l'immagine annotata",
       "choose-display": "Scegli monitor",
       "confirm-region": "{copy} per copiare · {save} per salvare · Invio o Spazio per le impostazioni predefinite · {cancel} per annullare · Trascina per riselezionare",
+      "confirm-region-space": "{copy} per copiare · {save} per salvare · Invio per le impostazioni predefinite · {cancel} per annullare · Trascina per riselezionare · Tieni premuto Spazio per spostare",
       "fullscreen": "Schermo intero",
       "overlay-alloc-failed": "Impossibile visualizzare l'overlay dello screenshot (memoria GPU esaurita?)",
       "region": "Seleziona area"
@@ -199,7 +223,12 @@
       "downloading": "Sincronizzazione: download eventi...",
       "failed": "Sincronizzazione fallita: {reason}",
       "failure": {
+        "access-denied": "Il server ha negato l'accesso alla risorsa.",
+        "authentication": "Il server ha rifiutato il nome utente o la password.",
+        "client-certificate": "Impossibile leggere il certificato client o il file chiave.",
         "configuration": "Le impostazioni dell'account sono incomplete.",
+        "credentials": "Per questo account non è memorizzata alcuna password, oppure non è possibile leggerla.",
+        "credentials-locked": "Il portachiavi contenente le credenziali è bloccato; sbloccalo e riprova.",
         "google-authorization": "L'autorizzazione Google è mancante o revocata; riconnetti l'account.",
         "invalid-response": "Non è stato possibile leggere la risposta del server.",
         "network": "Il server non è raggiungibile.",
@@ -355,7 +384,8 @@
       "active-player": "Lettore attivo",
       "nothing-playing": "Niente in riproduzione",
       "now-playing": "In riproduzione",
-      "start-playback": "Avvia la riproduzione in un'app MPRIS"
+      "start-playback": "Avvia la riproduzione in un'app MPRIS",
+      "toggle-visualizer": "Attiva/disattiva visualizzatore"
     },
     "network": {
       "anonymous-identity": "Identità anonima (opzionale)",
@@ -384,6 +414,7 @@
       "error-missing-password": "Immetti la tua password.",
       "error-unsupported-phase2": "PEAP richiede autenticazione interna MSCHAPv2.",
       "external-ip": "WAN {ip}",
+      "hotspot-active": "Il Wi-Fi sta facendo da hotspot; spegnendo il Wi-Fi si interrompe",
       "identity": "Identità",
       "no-networks": "Nessuna rete nel raggio d'azione",
       "not-connected": "Non connesso",
@@ -391,6 +422,7 @@
       "password-prompt": "Inserisci password",
       "password-prompt-for": "Inserisci password per {ssid}",
       "phase2-auth": "Autenticazione interna",
+      "priority": "Priorità",
       "saved": "Salvate",
       "unavailable-detail": "Installa e abilita NetworkManager, wpa_supplicant o iwd per gestire le reti da qui.",
       "unavailable-title": "Servizio di rete non disponibile",
@@ -403,10 +435,16 @@
     },
     "notifications": {
       "clear-all": "Cancella tutte le notifiche",
+      "collapse": "Comprimi",
+      "collapse-group": "Comprimi gruppo",
+      "dismiss": "Scarta",
+      "dismiss-group": "Scarta gruppo",
       "dnd-off": "Disattiva DND",
       "dnd-on": "Attiva DND",
       "empty-body": "Le notifiche recenti verranno mostrate qui.",
       "empty-title": "Nessuna notifica",
+      "expand": "Espandi",
+      "expand-group": "Espandi gruppo",
       "filter": {
         "all": "Tutte",
         "older": "Piu vecchie",
@@ -646,6 +684,7 @@
         "layout": "Layout",
         "mirrored": "Specchiato",
         "network-speed-compact": "Velocità di rete compatta",
+        "network-speed-decimal-places": "Velocità di rete cifre decimali",
         "network-speed-unit": "Unità di misura velocità rete",
         "network-speed-unit-auto": "Auto",
         "network-speed-unit-kilobytes": "kB/s",
@@ -663,11 +702,13 @@
         "show-caps-lock": "Avviso Caps Lock",
         "show-device": "Mostra dispositivo",
         "show-events": "Mostra eventi",
+        "show-events-location": "Mostra luogo evento",
         "show-forecast": "Più giorni",
         "show-keyboard-layout": "Layout tastiera",
         "show-label": "Mostra etichette",
         "show-login-button": "Pulsante di login",
         "show-media": "Media",
+        "show-media-controls": "Controlli multimediali",
         "show-password-hint": "Suggerimento password",
         "show-password-reveal": "Mostra password",
         "show-seconds": "Lancetta Secondi",
@@ -810,7 +851,8 @@
         "objects": "Oggetti",
         "people": "Persone",
         "symbols": "Simboli",
-        "travel": "Viaggi"
+        "travel": "Viaggi",
+        "unicode": "Unicode"
       },
       "recently-used": "Usati di recente"
     },
@@ -901,7 +943,8 @@
   "notifications": {
     "actions": {
       "fallback": "Azione",
-      "open": "Apri"
+      "open": "Apri",
+      "show-in-folder": "Mostra nella cartella"
     },
     "inline-reply": {
       "button": "Rispondi",
@@ -1148,7 +1191,9 @@
         "unset-placeholder": "Clicca per assegnare..."
       },
       "list": {
-        "add-entry-placeholder": "Aggiungi voce..."
+        "add-entry": "Aggiungi voce",
+        "add-entry-placeholder": "Aggiungi voce...",
+        "drag": "Riordina"
       },
       "path-browse": {
         "file-title": "Scegli file",
@@ -1204,9 +1249,13 @@
         },
         "group": {
           "accordion": "Modalità fisarmonica",
+          "accordion-delay": "Ritardo di espansione",
+          "accordion-delay-description": "Millisecondi di attesa prima che il gruppo inizi a dispiegarsi (0 reazioni simultanee)",
           "accordion-description": "Mostra solo il primo widget; passando sopra la capsula si scopre il resto",
           "accordion-direction": "Direzione apertura",
           "accordion-direction-description": "Lato del primo widget in cui si aprono i widget nascosti",
+          "accordion-duration": "Tempo di apertura",
+          "accordion-duration-description": "Millisecondi necessari all'apertura del gruppo al passaggio del mouse (0 corrisponde a un'apertura istantanea)",
           "action": "Raggruppa",
           "border": "Bordo",
           "border-description": "Ruolo colore del contorno capsula; lascia Predefinito per nessun contorno",
@@ -1295,10 +1344,18 @@
           "groups": {
             "actions": "Azioni",
             "behavior": "Comportamento",
+            "capsule": "Capsula",
+            "colors": "Colori",
+            "content": "Contenuto",
+            "size-text": "Dimensioni e testo",
             "taskbar": {
               "grouping": "Raggruppamento",
               "windows": "Finestre",
               "workspace-labels": "Etichette dell'area di lavoro"
+            },
+            "tray": {
+              "drawer": "Cassetto",
+              "icon-overrides": "Override icone"
             },
             "widget": "Widget",
             "workspaces": {
@@ -1343,7 +1400,12 @@
     },
     "export-config": {
       "credentials-blank": "Vuoto",
+      "credentials-blank-description": "Mantiene le chiavi delle credenziali con valori vuoti, in modo da poter vedere cosa inserire dopo l'importazione.",
       "credentials-keep": "Mantieni",
+      "credentials-keep-description": "Esporta le credenziali come configurato. Mantieni il file privato.",
+      "credentials-omit": "Ometti",
+      "credentials-omit-description": "Le credenziali non vengono incluse nel file.",
+      "credentials-title": "Credenziali",
       "export": "Esporta",
       "full-effective-description": "Esporta ogni impostazione attiva, inclusi i valori predefiniti integrati. Utile per ispezionare o condividere un'istantanea, ma fissa esplicitamente i valori predefiniti correnti.",
       "full-effective-save-title": "Salva configurazione effettiva completa",
@@ -1381,7 +1443,10 @@
       "live-status": {
         "active": "Attivo",
         "idle-for-one": "Inattivo da 1 secondo",
-        "idle-for-seconds": "Inattivo da {seconds} secondi"
+        "idle-for-seconds": "Inattivo da {seconds} secondi",
+        "inhibit-reason-caffeine": "Caffeina",
+        "inhibit-reason-external": "sorgente esterna",
+        "inhibited": "Inibito: {inhibitors}"
       }
     },
     "navigation": {
@@ -1478,6 +1543,7 @@
         "keybinds": "Scorciatoie",
         "launcher": "Launcher",
         "location": "Posizione",
+        "lock-screen": "Schermata di blocco",
         "niri": "Niri",
         "notifications": "Notifiche",
         "osd": "OSD",
@@ -1584,11 +1650,14 @@
         "window-switcher": "Switcher finestre"
       },
       "layer": {
+        "auto": "Auto",
+        "follow": "Segui",
         "overlay": "Overlay",
         "top": "In alto"
       },
       "lockscreen": {
         "transition": {
+          "crt": "CRT",
           "diamond": "Diamond",
           "disc": "Disco",
           "fade": "Dissolvenza",
@@ -1644,6 +1713,7 @@
           "ctrl": "Ctrl",
           "none": "Nessuno",
           "shift": "Shift",
+          "space": "Spazio",
           "super": "Super"
         }
       },
@@ -1688,7 +1758,9 @@
         },
         "window-switcher-style": {
           "carousel": "Carosello",
-          "compact": "Compatto"
+          "compact": "Compatto",
+          "grid": "Griglia",
+          "icons": "Solo icone"
         }
       },
       "theme": {
@@ -1704,6 +1776,10 @@
           "community": "Community",
           "custom": "Personalizzata",
           "wallpaper": "Sfondo"
+        },
+        "terminal-colors": {
+          "palette": "Palette",
+          "standard": "Standard"
         }
       },
       "theme-role": {
@@ -1724,6 +1800,7 @@
           "random": "Casuale"
         },
         "transition": {
+          "crt": "CRT",
           "diamond": "Diamond",
           "disc": "Disco",
           "fade": "Dissolvenza",
@@ -1929,6 +2006,10 @@
           "description": "Famiglia di caratteri per l'interfaccia shell",
           "label": "Famiglia carattere"
         },
+        "font-scale": {
+          "description": "Ingrandisci o rimpicciolisci tutto il testo della shell senza modificare icone o spaziatura",
+          "label": "Scala font"
+        },
         "global-shadow-alpha": {
           "description": "Opacità globale dell'ombra delle superfici"
         },
@@ -1976,6 +2057,10 @@
           "description": "Imposta la preferenza scura/chiara del sistema letta dai browser e da altre app in modo che segua la Modalità Tema",
           "label": "Sincronizza schema colore app"
         },
+        "terminal-colors": {
+          "description": "La palette abbina i colori del terminale al wallpaper; la versione standard mantiene riconoscibili il rosso, il verde e il giallo",
+          "label": "Colori terminale"
+        },
         "theme-mode": {
           "description": "Scegli tra Scuro, Chiaro o Automatico in base all'ora del giorno; questa opzione si applica anche alle app tramite i modelli.",
           "label": "Modalità tema"
@@ -2009,6 +2094,10 @@
         "auto-hide-delay": {
           "description": "Attendi questo numero di millisecondi dopo che il puntatore esce prima di nascondere la barra; 0 nasconde immediatamente (solo in modalità attiva)",
           "label": "Ritardo auto-hide"
+        },
+        "auto-hide-reserve-space": {
+          "description": "Con la funzione di nascondimento automatico o nascondimento automatico intelligente, il layout viene riservato solo quando la barra è visibile, in modo che le finestre nascoste utilizzino l'intero schermo",
+          "label": "Riservare lo spazio mentre è visibile"
         },
         "background-opacity": {
           "description": "Opacità dello sfondo della barra"
@@ -2093,6 +2182,10 @@
         },
         "dead-zone-action": {
           "description": "L'azione viene eseguita sulle parti della barra che nessun widget copre"
+        },
+        "dead-zone-click-through": {
+          "description": "Fa in modo che i clic sulle parti della barra non coperte da widget raggiungano la finestra sottostante; le azioni nella dead zone non vengono più eseguite",
+          "label": "Click attraverso"
         },
         "edge-margin": {
           "description": "Spazio tra la barra e il bordo dello schermo su cui si trova; imposta a 0 px per posizinarlo a filo con quel bordo"
@@ -2251,6 +2344,9 @@
         "auto-hide": {
           "description": "Off mantiene il dock visibile; On lo nasconde finché non sposti il ​​puntatore sul bordo dello schermo; Smart mostra il dock su un'area di lavoro vuota e lo nasconde quando le finestre sono aperte"
         },
+        "auto-hide-reveal-delay": {
+          "label": "Ritardo reveal"
+        },
         "background-opacity": {
           "description": "Opacità dello sfondo della dock"
         },
@@ -2261,6 +2357,9 @@
         "border-width": {
           "description": "Larghezza del contorno interno al dock",
           "label": "Larghezza bordo"
+        },
+        "compositor-blur": {
+          "label": "Blur compositor"
         },
         "concave-edge-corners": {
           "description": "Scolpisci gli angoli verso l'interno sul lato che tocca il bordo dello schermo; richiede che il margine rispetto al bordo dello schermo sia 0",
@@ -2292,6 +2391,12 @@
         },
         "ends-margin": {
           "description": "Rientro da ciascuna estremità della dock lungo l'asse principale"
+        },
+        "icon-saturation": {
+          "label": "Saturazione icona"
+        },
+        "icon-shadow": {
+          "label": "Ombra icona"
         },
         "icon-size": {
           "description": "Dimensione delle icone dock in pixel",
@@ -3504,14 +3609,6 @@
         "screenshot-annotate": {
           "description": "Apri l'editor di annotazioni su ogni screenshot; Fatto applica le impostazioni di salvataggio, appunti e pipe",
           "label": "Annota prima della finalizzazione"
-        },
-        "screenshot-close-on-copy": {
-          "description": "Chiudi dopo una copia  riuscita dall'editor, anche quando aperto direttamente.",
-          "label": "Chiudi l'Editor dopo aver Copiato"
-        },
-        "screenshot-close-on-save": {
-          "description": "Chiudi dopo un salvataggio riuscito dall'editor, anche quando aperto direttamente",
-          "label": "Chiudi l'editor dopo aver salvato."
         },
         "screenshot-confirm-region": {
           "description": "Dopo aver selezionato un'area, mantieni aperta l'overlay finché non confermi con Invio o Spazio",

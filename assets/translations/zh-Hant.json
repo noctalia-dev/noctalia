@@ -1290,14 +1290,6 @@
           "description": "每次截圖後打開標注編輯器；點擊「完成」後按設定儲存，剪貼簿， 和管線設定",
           "label": "輸出前標注"
         },
-        "screenshot-close-on-copy": {
-          "description": "複製成功後自動關閉編輯器， 直接打開編輯器時同樣適用",
-          "label": "複製後自動關閉編輯器"
-        },
-        "screenshot-close-on-save": {
-          "description": "成功儲存後自動關閉， 直接打開時同樣適用",
-          "label": "儲存後自動關閉編輯器"
-        },
         "screenshot-show-cursor": {
           "description": "在截圖內顯示滑鼠游標",
           "label": "顯示游標"
