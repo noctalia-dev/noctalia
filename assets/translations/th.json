@@ -1,1 +1,1587 @@
-{}
+{
+  "auth": {
+    "fingerprint": {
+      "disconnected": "ตัวอ่านลายนิ้วมือถูกตัดการเชื่อมต่อ",
+      "error": "เกิดข้อผิดพลาดในการสแกนลายนิ้วมือ",
+      "no-match": "ไม่พบลายนิ้วมือ",
+      "not-centered": "วางนิ้วไว้ตรงกลางแล้วลองอีกครั้ง",
+      "present": "กำลังอ่านลายนิ้วมือ",
+      "ready": "วางนิ้วบนตัวอ่านลายนิ้วมือ",
+      "remove-and-retry": "ยกนิ้วขึ้นแล้วลองอีกครั้ง",
+      "retry": "โปรดสแกนลายนิ้วมืออีกรอบ",
+      "swipe-too-short": "ปัดเร็วเกินไป, โปรดลองใหม่อีกรอบ",
+      "too-many-attempts": "การสแกนลายนิ้วมือถูกปิดใช้งาน (ล้มเหลวมากเกินไป)"
+    },
+    "pam": {
+      "authentication-failed": "ยืนยันตัวตนไม่สำเร็จ",
+      "start-failed": "เริ่ม PAM ไม่สำเร็จ",
+      "user-unavailable": "ไม่สามารถดึงข้อมูลผู้ใช้ปัจจุบันได้"
+    },
+    "polkit": {
+      "authenticate": "ยืนยันตัวตน",
+      "authenticating": "กำลังยืนยันตัวตน...",
+      "authentication-failed": "ยืนยันตัวตนไม่สำเร็จ",
+      "default-message": "จำเป็นต้องยืนยันตัวตน",
+      "invalid-password": "รหัสผ่านไม่ถูกต้อง",
+      "password-placeholder": "รหัสผ่าน",
+      "title": "จำเป็นต้องยืนยันตัวตน"
+    }
+  },
+  "bar": {
+    "annotate": {
+      "backdrop": "ฉากหลัง",
+      "backdrop-angle": "องศา",
+      "backdrop-enabled": "ฉากหลัง",
+      "backdrop-gradient": "ไล่สี",
+      "backdrop-padding": "ระยะห่าง",
+      "backdrop-radius": "ขอบมล",
+      "backdrop-shadow": "เงา",
+      "backdrop-shadow-blur": "เบลอ",
+      "backdrop-shadow-offset-x": "ระยะ X",
+      "backdrop-shadow-offset-y": "ระยะ Y",
+      "backdrop-shadow-opacity": "ความทึบ",
+      "capture": "จับภาพอีกครั้ง",
+      "capture-new-region": "เลือกพื้นที่ใหม่ (Ctrl+R) · ยกเลิกการแก้ไขปัจจุบัน",
+      "capture-window": "จับภาพหน้าต่างที่โฟกัสอยู่ขณะเปิดโปรแกรมแก้ไข (Ctrl+W) · ยกเลิกการแก้ไขปัจจุบัน",
+      "close": "ปิดตัวแก้ไข",
+      "color-black": "สีดำ (8)",
+      "color-blue": "สีน้ำเงิน (4)",
+      "color-green": "สีเขียว (3)",
+      "color-orange": "สีส้ม (5)",
+      "color-purple": "สีม่วง (6)",
+      "color-red": "สีแดง (1)",
+      "color-white": "สีขาว (7)",
+      "color-yellow": "สีเหลือง (2)",
+      "copy": "คัดลอก (Ctrl+C)",
+      "cursor": "แสดงเคอร์เซอร์ในการจับภาพหน้าจอ (p)",
+      "cursor-capture-failed": "ไม่สามารถแสดง/ซ่อนเคอร์เซอร์ได้: compositor ไม่สามารถจัดเตรียมภาพเคอร์เซอร์แยกต่างหากได้",
+      "cursor-live": "แช่หน้าจอไว้ก่อนเพื่อเปลี่ยนเคอร์เซอร์ในภาพ (Z)",
+      "cursor-not-captured": "ไม่สามารถแสดง/ซ่อนเคอร์เซอร์ได้: compositor ไม่สามารถรองรับภาพเคอร์เซอร์แยกต่างหากได้",
+      "done": "ใช้การตั้งค่าการจับภาพหน้าจอ (Enter)",
+      "fill-off": "พื้นหลังรูปทรง: ว่างเปล่า (f)",
+      "fill-opaque": "พื้นหลังรูปทรง: ทึบ (f)",
+      "fill-semi": "พื้นหลังรูปทรง: กึ่งทึบ (f)",
+      "freeze": "แช่หน้าจอ (z)",
+      "gradient-graphite": "กราไฟต์",
+      "gradient-mint": "มิ้น",
+      "gradient-paper": "กระดาษ",
+      "gradient-sky": "ท้องฟ้า",
+      "gradient-sunset": "พระอาทิตย์ตก",
+      "gradient-theme": "ธีม",
+      "gradient-theme-accent": "ธีมสีเน้น",
+      "gradient-theme-soft": "ธีมสีนุ่มนวล",
+      "gradient-theme-subtle": "ธีมสีละเอียดอ่อน",
+      "move-toolbar": "ลากเพื่อย้ายแถบเครื่องมือ",
+      "redo": "ทำใหม่ (Ctrl+Shift+Z)",
+      "save": "บันทึก (Ctrl+S)",
+      "size-decrease": "บางลง ([)",
+      "size-increase": "หนาขึ้น (])",
+      "size-large": "ใหญ่",
+      "size-medium": "กลาง",
+      "size-small": "เล็ก",
+      "stroke": "สีและความหนา",
+      "tool-arrow": "ลูกสอน (a) · กด Shift ค้างเพื่อล็อกองศา",
+      "tool-blur": "เบลอเฉพาะส่วน (u)",
+      "tool-brush": "แปรง (b)",
+      "tool-circle": "วงรี (o) · กด Shift ค้างเพื่อสร้างวงกลม",
+      "tool-crop": "ครอปตัดเพื่อส่งออก (c)",
+      "tool-eraser": "ยางลบ (e)",
+      "tool-highlighter": "ปากกาไฮไลท์ (h)",
+      "tool-line": "เส้น (l) · กด Shift ค้างเพื่อล็อกองศา",
+      "tool-move": "เคลื่อนย้าย (m)",
+      "tool-numbering": "นับจุด (n)",
+      "tool-rectangle": "สี่เหลี่ยมผืนผ้า (s) · กด Shift ค้างเพื่อสร้างสี่เหลี่ยมจัตุรัส",
+      "tool-text": "ข้อความ (t)",
+      "undo": "เลิกทำ (Ctrl+Z)",
+      "zoom": "ซูม · Ctrl+ลูกกลิ้ง เพื่อซูม, Ctrl+ลาก เพื่อเลื่อน",
+      "zoom-in": "ซูมเข้า (Ctrl++)",
+      "zoom-out": "ซูมออก (Ctrl+-)",
+      "zoom-reset": "ปรับให้พอดีกับหน้าจอ (Ctrl+0)"
+    },
+    "color-picker": {
+      "copied": "คัดลอกสีแล้ว",
+      "copy-failed": "ไม่สามารถคัดลอกสีได้",
+      "hint": "คลิก, {pick} หรือ Space เพื่อคัดลอก · เลื่อนเพื่อซูม · {move} เพื่อเลื่อนทีละพิกเซล (Shift: 10) · {cancel} เพื่อยกเลิก"
+    },
+    "screenshot": {
+      "annotate-export-failed": "เกิดข้อผิดพลาดในการสร้างภาพที่มีคำกำกับ",
+      "choose-display": "เลือกหน้าจอ",
+      "confirm-region": "{copy} เพื่อคัดลอก · {save} เพื่อบันทึก · Enter หรือ Space เพื่อเลือกค่าเริ่มต้น · {cancel} เพื่อยกเลิก · ลากเพื่อเลือกพื้นที่ใหม่",
+      "fullscreen": "เต็มหน้าจอ",
+      "region": "เลือกพื้นที่"
+    },
+    "widgets": {
+      "active-window": {
+        "no-active-window": "ไม่มีหน้าต่างที่ใช้งานอยู่"
+      },
+      "bluetooth": {
+        "connected": "เชื่อมต่อแล้ว"
+      },
+      "brightness": {
+        "brightness": "ความสว่าง",
+        "display": "หน้าจอ",
+        "unavailable": "ไม่สามารถควบคุมความสว่างได้"
+      },
+      "media": {
+        "nothing-playing": "ไม่มีอะไรเล่นอยู่",
+        "playing": "กำลังเล่น"
+      },
+      "network": {
+        "active": "ใช้งานอยู่",
+        "connected": "เชื่อมต่อแล้ว",
+        "connecting": "กำลังเชื่อมต่อ",
+        "download": "ดาวน์โหลด",
+        "interface": "อินเทอร์เฟซ",
+        "network": "เครือข่าย",
+        "networks": "เครือข่าย",
+        "networks-count": "{count} เครือข่าย",
+        "networks-count-plural": "{count} เครือข่าย",
+        "no": "ไม่",
+        "not-connected": "ไม่ได้เชื่อมต่อ",
+        "off": "ปิด",
+        "on": "เปิด",
+        "scanning": "กำลังสแกน",
+        "signal": "สัญญาณ",
+        "technology": "เทคโนโลยี",
+        "upload": "อัปโหลด",
+        "wired": "ต่อสาย",
+        "yes": "ใช่"
+      },
+      "privacy": {
+        "camera": "กล้อง",
+        "microphone": "ไมโครโฟน",
+        "screen-sharing": "การแชร์หน้าจอ"
+      },
+      "sysmon": {
+        "cpu-freq": "ความถี่ CPU",
+        "cpu-temp": "อุณหภูมิ CPU",
+        "disk": "ดิสก์",
+        "disk-free": "พื้นที่ว่างในดิสก์",
+        "disk-free-pct": "% พื้นที่ว่างในดิสก์",
+        "disk-used": "พื้นที่ดิสก์ที่ใช้ไป",
+        "disk-used-pct": "% พื้นที่ดิสก์ที่ใช้ไป",
+        "system": "ระบบ",
+        "upload": "อัปโหลด"
+      },
+      "volume": {
+        "device": "อุปกรณ์",
+        "mic": "ไมโครโฟน",
+        "volume": "ระดับเสียง"
+      },
+      "weather": {
+        "default": "สภาพอากาศ",
+        "error": "สภาพอากาศผิดปกติ",
+        "loading": "สภาพอากาศ...",
+        "no-location": "ไม่มีตำแหน่ง",
+        "off": "สภาพอากาศไม่เอื้ออำนวย",
+        "tooltip": {
+          "condition": "สภาพอากาศ",
+          "feels-like": "รู้สึกเหมือน",
+          "high": "สูง",
+          "humidity": "ความชื้น",
+          "low": "ต่ำ",
+          "sunrise": "พระอาทิตย์ขึ้น",
+          "sunset": "พระอาทิตย์ตก",
+          "temperature": "อุณหภูมิ",
+          "uv": "ดัชนีรังสียูวี",
+          "wind": "ลม"
+        }
+      }
+    }
+  },
+  "calendar": {
+    "sync": {
+      "failure": {
+        "authentication": "เซิร์ฟเวอร์ปฏิเสธชื่อผู้ใช้หรือรหัสผ่าน",
+        "timeout": "เซิร์ฟเวอร์ใช้เวลาตอบกลับนานเกินไป"
+      }
+    }
+  },
+  "clipboard": {
+    "actions": {
+      "clear-all": "ลบทุกอย่าง",
+      "delete-item": "ลบรายการ",
+      "keep-pinned": "ปักหมุดไว้"
+    },
+    "confirm": {
+      "clear-desc": "เลือกว่าจะเก็บรายการที่ปักหมุดไว้หรือไม่",
+      "clear-desc-no-pinned": "ลบรายการทั้งหมดออกจากประวัติคลิปบอร์ด",
+      "clear-title": "ล้างประวัติคลิปบอร์ดหรือไม่?",
+      "delete-title": "ลบรายการในคลิปบอร์ด?"
+    },
+    "empty": {
+      "history-message": "ไม่มีรายการในประวัติคลิปบอร์ด",
+      "history-title": "ประวัติคลิปบอร์ดว่างเปล่า",
+      "no-matches-message": "ไม่พบรายการที่ตรงกับการค้นหา",
+      "no-matches-title": "ไม่พบรายการที่ตรงกัน"
+    },
+    "entry": {
+      "image": "รูปภาพ",
+      "title": "รายการในคลิปบอร์ด"
+    },
+    "filter-placeholder": "ค้นหาในคลิปบอร์ด",
+    "preview": {
+      "image-title": "รูปภาพในคลิปบอร์ด",
+      "loading": "กำลังโหลดตัวอย่าง...",
+      "text-title": "ข้อความในคลิปบอร์ด"
+    },
+    "title": "คลิปบอร์ด"
+  },
+  "common": {
+    "actions": {
+      "apply": "นำไปใช้",
+      "cancel": "ยกเลิก"
+    },
+    "minimize": "ย่อ",
+    "minimized": "ย่อแล้ว",
+    "minimized-count": "ย่อแล้ว {count} อย่าง",
+    "restore": "คืนค่า",
+    "states": {
+      "auto": "อัตโนมัติ",
+      "custom": "กำหนดเอง",
+      "inherit": "ใช้ค่าตามเดิม",
+      "inherit-value": "ใช้ค่าตามเดิม ({value})",
+      "off": "ปิด",
+      "on": "เปิด"
+    }
+  },
+  "control-center": {
+    "audio": {
+      "application-volumes": "ระดับเสียงของแอป",
+      "choose-effects-profile": "เลือกโปรไฟล์",
+      "default-device": "อุปกรณ์เริ่มต้น",
+      "effects-profile": "เอฟเฟ็กต์",
+      "input-device-prefix": "อินพุต",
+      "no-application-audio": "ไม่มีเสียงของแอป",
+      "no-application-audio-body": "ไม่มีแอปที่กำลังเล่นเสียงอยู่",
+      "no-input-devices": "ไม่มีอุปกรณ์อินพุต",
+      "no-input-selected": "ไม่มีอุปกรณ์อินพุตที่เลือกอยู่",
+      "no-output-devices": "ไม่มีอุปกรณ์เอาต์พุต",
+      "no-output-selected": "ไม่มีอุปกรณ์เอาต์พุตที่เลือกอยู่",
+      "output-device-prefix": "เอาต์พุต",
+      "unavailable-body": "PipeWire ไม่ได้ทำงานอยู่",
+      "unavailable-title": "เสียงไม่สามารถใช้การได้"
+    },
+    "bluetooth": {
+      "accept": "ยอมรับ",
+      "address": "ที่อยู่",
+      "auto-reconnect": "เชื่อมต่อโดยอัตโนมัติ",
+      "bluetooth": "บลูทูธ",
+      "enter-code": "ใส่รหัส",
+      "no-devices": "ไม่พบอุปกรณ์ เริ่มสแกนเพื่อค้นหาอุปกรณ์บลูทูธใกล้เคียง",
+      "off": "บลูทูธปิดอยู่",
+      "pair-title": "จับคู่ {device}",
+      "pairing-detail": {
+        "authorize": "ยอมรับคำขอจับคู่หรือไม่?",
+        "authorize-service": "อนุญาตให้เข้าถึงบริการ {uuid}?",
+        "display-passkey": "ใส่รหัสนี้ลงในอุปกรณ์:",
+        "display-pin": "ใส่ PIN นี้ลงในอุปกรณ์:",
+        "passkey": "ใส่พาสคีย์ที่แสดงอยู่บนอุปกรณ์:",
+        "pin-code": "ใส่ PIN ที่แสดงอยู่บนอุปกรณ์:"
+      },
+      "reject": "ปฏิเสธ",
+      "sections": {
+        "available": "ใช้งานได้",
+        "connected": "เชื่อมต่อแล้ว",
+        "paired": "จับคู่แล้ว"
+      },
+      "trust-and-allow": "เชื่อและอนุญาต",
+      "unavailable": "บลูทูธไม่พร้อมใช้งาน",
+      "unknown-device": "อุปกรณ์ที่ไม่รู้จัก",
+      "visible": "ค้นพบได้โดยอุปกรณ์ใกล้เคียง"
+    },
+    "calendar": {
+      "all-day": "ทั้งวัน",
+      "events": "กิจกรรม",
+      "no-events": "ไม่มีกิจกรรม",
+      "today": "วันนี้"
+    },
+    "display": {
+      "disabled": "ปิดอยู่"
+    },
+    "home": {
+      "media": {
+        "nothing-playing": "ไม่มีอะไรเล่นอยู่",
+        "paused": "หยุดชั่วคราว",
+        "playing": "กำลังเล่น",
+        "unknown-artist": "ศิลปินที่ไม่รู้จัก"
+      },
+      "unknown": "ไม่รู้จัก",
+      "uptime": "เปิดใช้งานมา – {uptime}"
+    },
+    "media": {
+      "nothing-playing": "ไม่มีอะไรเล่นอยู่",
+      "now-playing": "กำลังเล่น"
+    },
+    "network": {
+      "cellular-off": "ปิด",
+      "error-unsupported-phase2": "PEAP ต้องการ MSCHAPv2 inner authentication",
+      "phase2-auth": "การยืนยันตัวตนภายใน",
+      "saved": "บันทึกแล้ว"
+    },
+    "notifications": {
+      "dnd-off": "เปิดโหมดห้ามรบกวน",
+      "dnd-on": "ปิดโหมดห้ามรบกวน",
+      "filter": {
+        "all": "ทั้งหมด",
+        "older": "นานมาแล้ว",
+        "today": "วันนี้",
+        "yesterday": "เมื่อวาน"
+      }
+    },
+    "power": {
+      "battery": "แบตเตอรี่",
+      "charging": {
+        "firmware-managed": "การชาร์จถูกจัดการโดยเฟิร์มแวร์ของระบบ",
+        "full-charge": "สามารถชาร์จได้ถึง 100%",
+        "starts": "เริ่มเมื่อต่ำกว่า {start}%",
+        "starts-stops": "เริ่มเมื่อต่ำกว่า {start}% · สิ้นสุดที่ {end}%",
+        "stops": "สิ้นสุดที่ {end}%",
+        "title": "การชาร์จแบตเตอรี่",
+        "unreadable": "ไม่พร้อมใช้งาน"
+      },
+      "design-capacity": "ของขนาดที่ออกแบบไว้",
+      "health": "สุขภาพแบตเตอรี่",
+      "power-profile": "โปรไฟล์พลังงาน",
+      "time-to-empty": "เหลือเวลา {time}",
+      "time-to-full": "อีก {time} กว่าจะเต็ม",
+      "unknown-device": "อุปกรณ์ที่ไม่รู้จัก"
+    },
+    "screen-time": {
+      "back": "กลับ",
+      "hour-0": "เที่ยงคืน",
+      "hour-12": "เที่ยง",
+      "hour-18": "6 โมงเย็น",
+      "hour-6": "6 โมงเช้า",
+      "most-used": "ใช้เยอะที่สุด",
+      "range": {
+        "14-days": "14 วัน",
+        "3-days": "3 วัน",
+        "today": "วันนี้"
+      },
+      "view-day": "ดูลายละเอียดวัน"
+    },
+    "shortcuts": {
+      "audio": "เสียง",
+      "bluetooth": "บลูทูธ",
+      "caffeine": "คาเฟอีน",
+      "clipboard": "คลิปบอร์ด",
+      "dark-mode": {
+        "auto": "อัตโนมัติ",
+        "dark": "โหมดมืด",
+        "light": "โหมดสว่าง"
+      },
+      "keyboard-layout": "รูปแบบแป้นพิมพ์",
+      "media": "สื่อ",
+      "mic-mute": "ไมโครโฟน",
+      "nightlight": "แสงกลางคืน",
+      "nightlight-states": {
+        "forced": "เปิดตลอด",
+        "off": "แสงกลางคืน",
+        "scheduled-day": "เปิดตอนกลางคืน",
+        "scheduled-night": "เปิดอยู่"
+      },
+      "notification": "ห้ามรบกวน",
+      "power-profile": "พลังงาน",
+      "screen-time": "เวลาอยู่หน้าจอ",
+      "system": "ระบบ",
+      "wallpaper": "วอลเปเปอร์",
+      "weather": "สภาพอากาศ"
+    },
+    "system": {
+      "titles": {
+        "memory": "หน่วยความจำ",
+        "network": "เครือข่าย",
+        "resources": "ทรัพยากร",
+        "system": "ระบบ"
+      },
+      "tooltips": {
+        "load": "ค่าเฉลี่ยโหลดในช่วงเวลา 1 / 5 / 15 นาที"
+      },
+      "unknown": "ไม่ทราบ",
+      "uptime-prefix": "เปิดใช้งานมา {uptime} · {osAge}"
+    },
+    "tabs": {
+      "audio": "เสียง",
+      "bluetooth": "บลูทูธ",
+      "calendar": "ปฏิทิน",
+      "home": "หน้าหลัก",
+      "media": "สื่อ",
+      "monitor": "หน้าจอ",
+      "network": "เครือข่าย",
+      "notifications": "การแจ้งเตือน",
+      "power": "พลังงาน",
+      "screen-time": "เวลาอยู่หน้าจอ",
+      "system": "ระบบ",
+      "weather": "สภาพอากาศ"
+    },
+    "weather": {
+      "daily": {
+        "tooltip": {
+          "condition": "สภาพอากาศ",
+          "high": "สูง",
+          "low": "ต่ำ",
+          "sunrise": "พระอาทิตย์ขึ้น",
+          "sunset": "พระอาทิตย์ตก"
+        }
+      },
+      "details": {
+        "elevation": "ระดับความสูง",
+        "feels-like": "รู้สึกเหมือน",
+        "sunrise": "พระอาทิตย์ขึ้น",
+        "sunset": "พระอาทิตย์ตก",
+        "temp-max": "อุณหภูมิสูงสุด",
+        "temp-min": "อุณหภูมิต่ำสุด",
+        "timezone": "เขตเวลา",
+        "uv-index": "ดัชนีรังสียูวี",
+        "wind": "ลม"
+      },
+      "forecast-placeholder": {
+        "day": "วันอาทิตย์",
+        "description": "สภาพอากาศ"
+      },
+      "forecast-view": {
+        "daily": "รายวัน",
+        "hourly": "รายชั่วโมง"
+      },
+      "hourly": {
+        "summary": "{condition} / ฝน {precip}%",
+        "tooltip": {
+          "condition": "สภาพอากาศ",
+          "wind": "ลม"
+        }
+      },
+      "location-unavailable": "ไม่สามารถระบุตำแหน่งได้",
+      "no-location-title": "ไม่ได้กำหนดตำแหน่ง"
+    }
+  },
+  "desktop-widgets": {
+    "editor": {
+      "actions": {
+        "settings": "การตั้งค่า"
+      },
+      "settings": {
+        "background": "พื้นหลัง",
+        "background-color": "สี",
+        "background-opacity": "ความทึบแสง",
+        "background-section": "พื้นหลัง",
+        "circle": "วงกลม",
+        "color": "สี",
+        "color-1": "สีที่ 1",
+        "color-2": "สีที่ 2",
+        "color2": "สีที่ 2",
+        "custom-color": "กำหนดเอง",
+        "fill-color": "สีเติม",
+        "font-family": "แบบอักษร",
+        "font-family-default": "ค่าเริ่มต้นของระบบ",
+        "forecast-days": "จำนวนวันที่พยากรณ์",
+        "highlight-color": "สีไฮไลต์",
+        "layout": "เลย์เอาท์",
+        "primary-color": "สีหลัก",
+        "secondary-color": "สีรอง",
+        "show-events-location": "แสดงสถานที่ของกิจกรรม",
+        "show-keyboard-layout": "รูปแบบแป้นพิมพ์",
+        "track-color": "สีแทร็ก",
+        "variant-primary": "หลัก",
+        "variant-secondary": "รอง",
+        "visualization-mode-all": "ทั้งหมด"
+      },
+      "types": {
+        "calendar": "ปฏิทิน",
+        "clock": "นาฬิกา"
+      }
+    },
+    "media": {
+      "nothing-playing": "ไม่มีอะไรเล่นอยู่"
+    },
+    "volume": {
+      "mic": "ไมโครโฟน",
+      "muted": "ปิดเสียงอยู่",
+      "volume": "ระดับเสียง"
+    },
+    "weather": {
+      "no-location": "ไม่มีตำแหน่ง"
+    }
+  },
+  "dock": {
+    "actions": {
+      "close": "ปิด",
+      "close-all": "ปิดทั้งหมด"
+    }
+  },
+  "internal-apps": {
+    "settings": {
+      "display-name": "การตั้งค่า"
+    }
+  },
+  "launcher": {
+    "browser": {
+      "actions": {
+        "power": "พลังงาน",
+        "settings": "การตั้งค่า"
+      },
+      "navigation": {
+        "all": "ทั้งหมด",
+        "all-apps": "แอปทั้งหมด",
+        "categories": "หมวดหมู่",
+        "pinned": "ปักหมุด"
+      },
+      "sections": {
+        "pinned": "ปักหมุด"
+      }
+    },
+    "categories": {
+      "all": "ทั้งหมด",
+      "applications": {
+        "system": "ระบบ"
+      }
+    },
+    "context-menu": {
+      "pin": "ปักหมุดไปที่ Launcher",
+      "pin-to-dock": "ปักหมุดไปที่ Dock",
+      "unpin": "เลิกปักหมุดจาก Launcher",
+      "unpin-from-dock": "เลิกปักหมุดจาก Dock"
+    },
+    "origins": {
+      "system": "ระบบ",
+      "user": "ผู้ใช้"
+    },
+    "providers": {
+      "panel": {
+        "builtin": {
+          "clipboard": "คลิปบอร์ด",
+          "control-center": "ศูนย์ควบคุม",
+          "polkit": "ข้อความแจ้งให้ยืนยันตัวตน",
+          "wallpaper": "วอลเปเปอร์"
+        }
+      },
+      "wallpaper": {
+        "title": "วอลเปเปอร์"
+      }
+    }
+  },
+  "location": {
+    "locations": {
+      "current": "ตำแหน่งปัจจุบัน"
+    },
+    "source": {
+      "address": "ที่อยู่",
+      "auto": "อัตโนมัติ",
+      "manual": "ด้วยตนเอง"
+    }
+  },
+  "lockscreen": {
+    "authenticating": "กำลังยืนยันตัวตน…",
+    "authentication-failed": "การยืนยันตัวตนล้มเหลว",
+    "password-placeholder": "รหัสผ่าน",
+    "unlocked": "ปลดล็อกแล้ว"
+  },
+  "notifications": {
+    "internal": {
+      "battery": "แบตเตอรี่",
+      "battery-critical-title": "แบตเตอรี่เหลือน้อยมาก",
+      "battery-device": "อุปกรณ์ที่ใช้แบตเตอรี่",
+      "battery-low-title": "แบตเตอรี่ใกล้หมด",
+      "bluetooth": "บลูทูธ",
+      "calendar": "ปฏิทิน",
+      "calendar-digest-more": "เพิ่มเติม +{count}",
+      "calendar-digest-title": "วันนี้ทั้งวัน",
+      "calendar-google-connect-failed-title": "เชื่อมต่อ Google Calendar ล้มเหลว",
+      "calendar-reminder-catchup-title": "กิจกรรมอื่น ๆ ที่กำลังจะมาถึง",
+      "calendar-reminder-in": "กำลังจะเริ่มใน {minutes} นาที · {time}",
+      "calendar-reminder-now": "เริ่มแล้ว · {time}",
+      "calendar-reminder-open": "เปิด",
+      "calendar-reminder-untitled": "กิจกรรมที่ไม่มีชื่อ",
+      "calendar-reminder-with-location": "{when}\n{location}",
+      "screen-time-reset": "เวลาอยู่หน้าจอ",
+      "wallpaper-palette-export": "ชุดสีที่กำหนดเอง"
+    }
+  },
+  "osd": {
+    "caffeine": {
+      "off": "ปิดคาเฟอีน",
+      "on": "เปิดคาเฟอีน"
+    },
+    "nightlight": {
+      "forced": "เปิดตลอด"
+    },
+    "privacy": {
+      "camera-off": "กล้องหยุดทำงาน",
+      "camera-on": "กล้องทำงานอยู่"
+    }
+  },
+  "plugins": {
+    "auto-disabled": {
+      "title": "ปิดใช้ปลั๊กอินแล้ว"
+    },
+    "enable-failed": {
+      "body-error": "{plugin}: {error}",
+      "title": "ปลั๊กอินไม่ได้เปิดอยู่"
+    }
+  },
+  "power": {
+    "battery": {
+      "states": {
+        "battery": "แบตเตอรี่",
+        "charging": "กำลังชาร์จ",
+        "empty": "ว่างเปล่า"
+      },
+      "tooltip": {
+        "device": "แบตเตอรี่",
+        "device-numbered": "แบตเตอรี่ {index}",
+        "health": "สุขภาพ",
+        "time-left": "เวลาที่เหลือ",
+        "time-to-full": "เวลาเต็ม",
+        "unknown-device": "อุปกรณ์ที่ไม่รู้จัก"
+      }
+    },
+    "profiles": {
+      "balanced": "สมดุล",
+      "performance": "ประสิทธิภาพ",
+      "power-saver": "ประหยัดพลังงาน"
+    }
+  },
+  "session": {
+    "actions": {
+      "custom": "กำหนดเอง",
+      "lock": "ล็อก",
+      "lock-and-suspend": "ล็อกและพักเครื่อง",
+      "logout": "ออกจากระบบ",
+      "reboot": "รีบูต",
+      "reboot-uefi": "รีบูตไปที่ UEFI",
+      "shutdown": "ปิดเครื่อง",
+      "suspend": "พักเครื่อง"
+    },
+    "errors": {
+      "lock-title": "ไม่สามารถล็อกได้"
+    }
+  },
+  "settings": {
+    "actions": {
+      "confirm-reset": "ยืนยันการรีเซ็ต",
+      "reset": "รีเซ็ต"
+    },
+    "badges": {
+      "advanced": "ขั้นสูง",
+      "community": "ชุมชน",
+      "deprecated": "เลิกใช้แล้ว",
+      "inherited": "ใช้ค่าตามเดิม",
+      "official": "ทางการ"
+    },
+    "calendar-accounts": {
+      "add-title": "เพิ่มบัญชี",
+      "calendars-label": "ปฏิทิน",
+      "color-label": "สี",
+      "credential-source-file": "ไฟล์รหัสผ่าน",
+      "edit-title": "แก้ไขบัญชี",
+      "name-label": "ชื่อที่แสดง",
+      "name-placeholder": "ปฏิทินส่วนตัว",
+      "password-file-label": "ไฟล์รหัสผ่าน",
+      "password-label": "รหัสผ่านแอป",
+      "provider": {
+        "google": "Google"
+      },
+      "provider-label": "ผู้ให้บริการ",
+      "save": "บันทึก",
+      "save-connect": "บันทึกและเชื่อมต่อ",
+      "save-error": "เกิดข้อผิดพลาดในการบันทึกบัญชี",
+      "server-url-label": "URL ของเซิร์ฟเวอร์",
+      "username-label": "ชื่อผู้ใช้",
+      "username-placeholder": "name@example.com"
+    },
+    "dialogs": {
+      "color-picker": {
+        "title": "เลือกสี"
+      }
+    },
+    "entities": {
+      "bar": {
+        "rename": "เปลี่ยนชื่อ",
+        "rename-save": "บันทึก"
+      },
+      "monitor-override": {
+        "custom": "กำหนดเอง",
+        "delete": "ลบ",
+        "delete-confirm-title": "ลบ \"{name}\"?",
+        "rename": "เปลี่ยนชื่อ",
+        "rename-save": "บันทึก"
+      },
+      "widget": {
+        "detail": {
+          "custom": "วิดเจ็ตแบบกำหนดเอง"
+        },
+        "group": {
+          "orphan": "กลุ่มที่ไม่รู้จัก",
+          "select": "เลือกเพื่อจัดกลุ่ม"
+        },
+        "instance": {
+          "create-save": "สร้าง",
+          "rename": "เปลี่ยนชื่อ",
+          "rename-save": "บันทึก"
+        },
+        "lanes": {
+          "customize": "ปรับแต่ง"
+        },
+        "settings": {
+          "groups": {
+            "colors": "สีต่างๆ",
+            "taskbar": {
+              "grouping": "การจัดกลุ่ม"
+            },
+            "tray": {
+              "icon-overrides": "แทนที่ไอคอน"
+            },
+            "workspaces": {
+              "colors": "สีต่างๆ"
+            }
+          }
+        }
+      }
+    },
+    "errors": {
+      "avatar-accounts": "ไม่สามารถอัปเดตภาพประจำตัวของบัญชีได้",
+      "bar": {
+        "rename": "ไม่สามารถเปลี่ยนชื่อ bar ได้"
+      },
+      "widget": {
+        "rename": "ไม่สามารถเปลี่ยนชื่อวิดเจ็ตที่มีชื่อได้"
+      }
+    },
+    "export-config": {
+      "credentials-blank": "ว่างเปล่า",
+      "credentials-keep": "เก็บ",
+      "export": "ส่งออก",
+      "title": "ส่งออกการตั้งค่า"
+    },
+    "idle": {
+      "behavior": {
+        "kind": {
+          "custom": "กำหนดเอง",
+          "lock": "ล็อก",
+          "lock-and-suspend": "ล็อกและพักเครื่อง"
+        },
+        "timeout-label": "หมดเวลา (วินาที)"
+      },
+      "live-status": {
+        "inhibit-reason-caffeine": "คาเฟอีน"
+      }
+    },
+    "navigation": {
+      "groups": {
+        "accessibility": "การเข้าถึงได้",
+        "audio": "เสียง",
+        "authentication": "การยืนยันตัวตน",
+        "automation": "เปลี่ยนอัตโนมัติ",
+        "backdrop": "ฉากหลัง",
+        "background": "พื้นหลัง",
+        "battery": "แบตเตอรี่",
+        "behavior": "รูปแบบการทำงาน",
+        "bluetooth": "บลูทูธ",
+        "borders": "ขอบ",
+        "brightness": "ความสว่าง",
+        "calendar-accounts": "บัญชี",
+        "calendar-reminders": "การแจ้งเตือน",
+        "clipboard": "คลิปบอร์ด",
+        "community": "ชุมชน",
+        "control-center": "ศูนย์ควบคุม",
+        "dead-zone": "พื้นที่ว่าง",
+        "effects": "เอฟเฟ็กต์",
+        "general": "ทั่วไป",
+        "grouping": "การจัดกลุ่ม",
+        "history": "ประวัติ",
+        "home": "หน้าหลัก",
+        "interface": "อินเทอร์เฟซ",
+        "keybinds": "ปุ่มลัด",
+        "keyboard-layout": "รูปแบบแป้นพิมพ์",
+        "kinds": "ประเภทต่างๆ",
+        "layout": "เลย์เอาท์",
+        "location": "ตำแหน่ง",
+        "lock-screen": "หน้าจอล็อก",
+        "media": "สื่อ",
+        "monitors": "หน้าจอ",
+        "motion": "การเคลื่อนไหว",
+        "navigation": "การนำทาง",
+        "network": "เครือข่าย",
+        "night-light": "แสงกลางคืน",
+        "notifications": "การแจ้งเตือน",
+        "overview": "ภาพรวม",
+        "pinned-apps": "แอปที่ปักหมุดไว้",
+        "power": "พลังงาน",
+        "privacy": "ความเป็นส่วนตัว",
+        "profile": "โปรไฟล์",
+        "screen-time": "เวลาอยู่หน้าจอ",
+        "screenshot": "ภาพหน้าจอ",
+        "screenshot-output": "เอาท์พุต",
+        "security": "ความปลอดภัย",
+        "shape": "รูปร่าง",
+        "system": "ระบบ",
+        "theme": "ธีม",
+        "transition": "การเปลี่ยนภาพ",
+        "user": "ผู้ใช้",
+        "wallpaper": "วอลเปเปอร์",
+        "weather": "สภาพอากาศ",
+        "widget-list": "รายการวิดเจ็ต",
+        "widgets": "วิดเจ็ต",
+        "window-switcher": "ตัวสลับหน้าต่าง"
+      },
+      "sections": {
+        "accessibility": "การเข้าถึงได้",
+        "appearance": "หน้าตา",
+        "backdrop": "ฉากหลัง",
+        "calendar": "ปฏิทิน",
+        "control-center": "ศูนย์ควบคุม",
+        "desktop": "เดสก์ท็อป",
+        "keybinds": "ปุ่มลัด",
+        "location": "ตำแหน่ง",
+        "lock-screen": "หน้าจอล็อก",
+        "notifications": "การแจ้งเตือน",
+        "plugins": "ปลั๊กอิน",
+        "popups": "ป๊อปอัป",
+        "power": "พลังงาน",
+        "screenshot": "ภาพหน้าจอ",
+        "security": "ความเป็นส่วนตัวและความปลอดภัย",
+        "services": "บริการ",
+        "system": "ระบบ",
+        "templates": "เทมเพลต",
+        "wallpaper": "วอลเปเปอร์"
+      }
+    },
+    "notifications": {
+      "filter": {
+        "bypass-dnd": "ไม่สนใจโหมดห้ามรบกวน",
+        "summary-blocked": "{match} · ถูกบล็อก"
+      }
+    },
+    "options": {
+      "bar": {
+        "auto-hide": {
+          "off": "ปิด"
+        }
+      },
+      "clipboard": {
+        "auto-paste": {
+          "ctrl-shift-v": "Ctrl+Shift+V",
+          "ctrl-v": "Ctrl+V",
+          "shift-insert": "Shift+Insert"
+        }
+      },
+      "dock-launcher-position": {
+        "end": "ท้าย",
+        "none": "ไม่มี",
+        "start": "หน้า"
+      },
+      "hot-corners": {
+        "control-center": "ศูนย์ควบคุม"
+      },
+      "lockscreen": {
+        "transition": {
+          "crt": "จอซีที",
+          "diamond": "เพชร",
+          "disc": "แผ่นดิสก์",
+          "fade": "จางลง",
+          "golden": "สัดส่วนทองคำ",
+          "honeycomb": "รวงผึ้ง",
+          "melt": "ละลาย",
+          "pixel": "พิกเซล",
+          "stripes": "ลายทาง",
+          "vortex": "วังวน",
+          "wipe": "เช็ด",
+          "zoom": "ซูม"
+        }
+      },
+      "panel-position": {
+        "auto": "ตาม Bar"
+      },
+      "plugins": {
+        "auto-update": {
+          "all": "ทั้งหมด",
+          "none": "ไม่มี"
+        }
+      },
+      "screen-position": {
+        "bottom-center": "ตรงกลางล่าง",
+        "bottom-left": "ข้างล่างซ้าย",
+        "bottom-right": "ข้างล่างขวา",
+        "center": "ตรงกลาง",
+        "center-left": "ตรงกลางซ้าย",
+        "center-right": "ตรงกลางขวา",
+        "top-center": "ตรงกลางบน",
+        "top-left": "ข้างบนซ้าย",
+        "top-right": "ข้างบนขวา"
+      },
+      "shell": {
+        "launcher-default-view": {
+          "all": "ทั้งหมด",
+          "pinned": "ปักหมุด"
+        },
+        "launcher-search-position": {
+          "bottom": "ข้างล่าง",
+          "top": "ข้างบน"
+        },
+        "password-style": {
+          "random-icons": "ไอคอนแบบสุ่ม"
+        }
+      },
+      "theme": {
+        "mode": {
+          "dark": "มืด",
+          "light": "สว่าง"
+        },
+        "shell-mode": {
+          "follow": "ทำตาม"
+        },
+        "source": {
+          "custom": "กำหนดเอง",
+          "wallpaper": "วอลเปเปอร์"
+        },
+        "terminal-colors": {
+          "palette": "ชุดสี",
+          "standard": "มาตรฐาน"
+        }
+      },
+      "theme-role": {
+        "custom": "กำหนดเอง"
+      },
+      "wallpaper": {
+        "order": {
+          "alphabetical": "ตามตัวอักษร",
+          "random": "สุ่ม"
+        },
+        "transition": {
+          "crt": "จอซีที",
+          "diamond": "เพชร",
+          "disc": "แผ่นดิสก์",
+          "fade": "จางลง",
+          "golden": "สัดส่วนทองคำ",
+          "honeycomb": "รวงผึ้ง",
+          "melt": "ละลาย",
+          "pixel": "พิกเซล",
+          "stripes": "ลายทาง",
+          "vortex": "วังวน",
+          "wipe": "เช็ด",
+          "zoom": "ซูม"
+        }
+      }
+    },
+    "palette-inspector": {
+      "copy-failed": "ไม่สามารถคัดลอกสีไปยังคลิปบอร์ดได้",
+      "copy-name": "คัดลอกชื่อสี",
+      "empty": "ไม่มีสีที่ตรงกัน",
+      "filter-all": "ทุกสี"
+    },
+    "plugins": {
+      "browse-store": "เลือกดูปลั๊กอิน",
+      "panels": {
+        "layer": {
+          "label": "เลเยอร์"
+        },
+        "open-near-click": {
+          "label": "เปิดใกล้กับวิตเจ็ดที่คลิก"
+        },
+        "placement": {
+          "label": "การจัดวาง"
+        },
+        "position": {
+          "label": "ตำแหน่ง"
+        }
+      },
+      "plugins": {
+        "configure": "กำหนดค่า",
+        "delete": "ลบ",
+        "delete-confirm-title": "ลบ \"{name}\"?",
+        "deprecated": "เลิกใช้แล้ว",
+        "empty": "ไม่มีปลั๊กอินที่เปิดอยู่",
+        "held-back": "เวอร์ชั่นเก่า",
+        "incompatible-plugin-api": "API ปลั๊กอินเข้ากันไม่ได้",
+        "remove": "ลบปลั๊กอิน",
+        "requires": "ต้องการ: {dependencies}",
+        "search-empty": "ไม่พบปลั๊กอิน \"{query}\"",
+        "search-placeholder": "ค้นหาปลั๊กอินที่ติดตั้งแล้ว",
+        "title": "ปลั๊กอิน",
+        "update-all": "อัปเดตทั้งหมด ({count})",
+        "update-available": "มีการอัปเดต",
+        "update-to": "อัปเดตเป็น {version}"
+      },
+      "settings": {
+        "empty": "ไม่มีการตั้งค่า"
+      },
+      "sources": {
+        "add": "เพิ่มแหล่งที่มา",
+        "add-title": "เพิ่มแหล่งที่มาของปลั๊กอิน",
+        "auto-update": "อัปเดตปลั๊กอินโดยอัตโนมัติ",
+        "edit": "แก้ไขแหล่งที่มา",
+        "edit-title": "แก้ไขแหล่งที่มาของปลั๊กอิน",
+        "empty": "ไม่มีแหล่งที่มาที่กำหนดไว้",
+        "kind": {
+          "git": "Git",
+          "path": "Path"
+        },
+        "kind-label": "ประเภท",
+        "location-label": "ตำแหน่ง",
+        "location-placeholder-git": "https://github.com/me/noctalia-plugins",
+        "location-placeholder-path": "~/dev/noctalia-plugins",
+        "name-label": "ID แหล่งที่มา",
+        "name-placeholder": "ปลั๊กอินของฉัน",
+        "remove": "นำแหล่งที่มาออก",
+        "save": "บันทึก",
+        "title": "แหล่งที่มา",
+        "update": "อัปเดตแหล่งที่มา"
+      },
+      "store": {
+        "add": "เพิ่มไปยัง Noctalia",
+        "categories": "หมวดหมู่",
+        "category-all": "ทั้งหมด",
+        "empty": "ไม่พบปลั๊กอิน",
+        "held-back": "เวอร์ชั่นเก่า",
+        "incompatible": "เข้ากันไม่ได้",
+        "installed": "ติดตั้งแล้ว",
+        "loading": "กำลังโหลดหมวดหมู่...",
+        "no-readme": "ไม่มีคำอธิบาย",
+        "not-listed": "ไม่ได้ระบุไว้",
+        "recommend": "แนะนำ"
+      }
+    },
+    "schema": {
+      "appearance": {
+        "app-icon-color": {
+          "label": "สีไอคอนแอป"
+        },
+        "custom-palette": {
+          "description": "เลือกชุดสีจาก ~/.config/noctalia/palettes/",
+          "label": "ชุดสีที่กำหนดเอง",
+          "search-placeholder": "ค้นหาชุดสีที่กำหนดเอง…"
+        },
+        "export-wallpaper-palette": {
+          "button": "บันทึกเป็นชุดสีแบบกำหนดเอง"
+        },
+        "font-family": {
+          "label": "แบบอักษร"
+        },
+        "font-scale": {
+          "label": "ขนาดตัวอักษร"
+        },
+        "language": {
+          "description": "แทนที่การตั้งภาษาโดยอัตโนมัติ",
+          "label": "ภาษา"
+        },
+        "pure-black-dark": {
+          "label": "ดำสนิท"
+        },
+        "shell-theme-mode": {
+          "label": "โหมดธีมของ Shell"
+        },
+        "theme-mode": {
+          "label": "โหมดธีม"
+        }
+      },
+      "bar": {
+        "font-family": {
+          "label": "แบบอักษร"
+        },
+        "font-scale": {
+          "label": "ขนาดตัวอักษร"
+        },
+        "font-weight": {
+          "label": "ความหนาของตัวอักษร"
+        }
+      },
+      "dock": {
+        "launcher-custom-image-colorize": {
+          "label": "ใส่สีให้รูปภาพที่กำหนดเอง"
+        },
+        "launcher-position": {
+          "label": "ปุ่ม Launcher"
+        },
+        "pinned-apps": {
+          "label": "แอปที่ปักหมุดไว้"
+        }
+      },
+      "keybinds": {
+        "save": {
+          "label": "บันทึก"
+        }
+      },
+      "lockscreen": {
+        "dnd": {
+          "description": "เปิดใช้งานโหมดห้ามรบกวนในขณะที่เซสชันถูกล็อกอยู่ โดยจะคืนสถานะเดิมเมื่อปลดล็อก",
+          "label": "ห้ามรบกวน"
+        },
+        "edge-smoothness": {
+          "label": "ความเรียบเนียนของขอบ"
+        },
+        "transition-duration": {
+          "label": "ระยะเวลาการเปลี่ยนภาพ"
+        },
+        "transitions": {
+          "label": "เอฟเฟกต์การเปลี่ยนภาพ"
+        },
+        "wallpaper": {
+          "label": "วอลเปเปอร์"
+        }
+      },
+      "notifications": {
+        "position": {
+          "label": "ตำแหน่งบนจอ"
+        }
+      },
+      "panels": {
+        "launcher-prefix-character": {
+          "description": "เครื่องหมายนำหน้าสำหรับเรียกใช้ Provider ทั้งหมด (เช่น /)",
+          "label": "เครื่องหมายนำหน้า"
+        },
+        "launcher-search-position": {
+          "label": "ตำแหน่งแถบเครื่องมือ"
+        },
+        "open-near-click-clipboard": {
+          "label": "เปิดใกล้กับวิตเจ็ดที่คลิก"
+        },
+        "open-near-click-control-center": {
+          "label": "เปิดใกล้กับวิตเจ็ดที่คลิก"
+        },
+        "open-near-click-launcher": {
+          "label": "เปิดใกล้กับวิตเจ็ดที่คลิก"
+        },
+        "open-near-click-session": {
+          "label": "เปิดใกล้กับวิตเจ็ดที่คลิก"
+        },
+        "open-near-click-wallpaper": {
+          "label": "เปิดใกล้กับวิตเจ็ดที่คลิก"
+        },
+        "placement-clipboard": {
+          "label": "การจัดวาง"
+        },
+        "placement-control-center": {
+          "label": "การจัดวาง"
+        },
+        "placement-launcher": {
+          "label": "การจัดวาง"
+        },
+        "placement-session": {
+          "label": "การจัดวาง"
+        },
+        "placement-wallpaper": {
+          "label": "การจัดวาง"
+        },
+        "position-clipboard": {
+          "label": "ตำแหน่ง"
+        },
+        "position-control-center": {
+          "label": "ตำแหน่ง"
+        },
+        "position-launcher": {
+          "label": "ตำแหน่ง"
+        },
+        "position-polkit": {
+          "label": "ตำแหน่ง"
+        },
+        "position-session": {
+          "label": "ตำแหน่ง"
+        },
+        "position-wallpaper": {
+          "label": "ตำแหน่ง"
+        }
+      },
+      "power": {
+        "session-actions": {
+          "label": "รายการ"
+        },
+        "session-grid": {
+          "label": "รูปแบบตาราง"
+        },
+        "session-grid-columns": {
+          "label": "คอลัมน์"
+        }
+      },
+      "services": {
+        "calendar-add": {
+          "button": "เพิ่มบัญชี",
+          "label": "บัญชีปฏิทิน"
+        },
+        "calendar-credentials": {
+          "button": "ลองใหม่"
+        },
+        "calendar-dedupe-events": {
+          "label": "รวมกิจกรรมที่ซ้ำกัน"
+        },
+        "calendar-digest-time": {
+          "label": "ช่วงเวลาสรุปข้อมูลตลอดทั้งวัน"
+        },
+        "calendar-edit": {
+          "button": "แก้ไข",
+          "button-reconnect": "เชื่อมต่อใหม่",
+          "button-retry": "ลองใหม่"
+        },
+        "calendar-hide-past-events": {
+          "label": "ซ่อนกิจกรรมที่ผ่านไปแล้ว"
+        },
+        "calendar-reminders": {
+          "label": "การแจ้งเตือนปฏิทิน"
+        },
+        "calendar-show-events-location": {
+          "label": "แสดงสถานที่ของกิจกรรม"
+        },
+        "calendar-storage": {
+          "button": "ลองใหม่"
+        },
+        "custom-schedule": {
+          "label": "กำหนดการแบบกำหนดเอง"
+        },
+        "day-temperature": {
+          "description": "อุณหภูมิสีในช่วงเวลากลางวัน (เคลวิน)",
+          "label": "อุณหภูมิช่วงกลางวัน"
+        },
+        "location-address": {
+          "label": "ที่อยู่",
+          "placeholder": "เมือง, ประเทศ"
+        },
+        "location-auto-locate": {
+          "label": "หาตำแหน่งอัตโนมัติ (IP)"
+        },
+        "night-temperature": {
+          "description": "อุณหภูมิสีในช่วงกลางคืน (เคลวิน)",
+          "label": "อุณหภูมิช่วงกลางคืน"
+        },
+        "shell-sounds": {
+          "label": "เสียงของ Shell"
+        },
+        "sunrise": {
+          "label": "พระอาทิตย์ขึ้น"
+        },
+        "sunset": {
+          "label": "พระอาทิตย์ตก"
+        },
+        "system-monitor": {
+          "cpu-poll": {
+            "label": "ช่วงเวลาในการดึงข้อมูล CPU"
+          },
+          "disk-poll": {
+            "label": "ช่วงเวลาในการดึงข้อมูลดิสก์"
+          },
+          "gpu-poll": {
+            "label": "ช่วงเวลาในการดึงข้อมูล GPU"
+          },
+          "memory-poll": {
+            "label": "ช่วงเวลาในการดึงข้อมูลหน่วยความจำ"
+          },
+          "network-poll": {
+            "label": "ช่วงเวลาในการดึงข้อมูลเครือข่าย"
+          },
+          "stats": {
+            "cpu-freq": "ความถี่ CPU",
+            "cpu-temp": "อุณหภูมิ CPU",
+            "cpu-usage": "การใช้งาน CPU",
+            "disk-free": "พื้นที่ว่างบนดิสก์",
+            "disk-free-pct": "% พื้นที่ว่างบนดิสก์",
+            "disk-usage": "การใช้งานดิสก์",
+            "disk-used": "พื้นที่ดิสก์ที่ใช้ไป",
+            "disk-used-pct": "% พื้นที่ดิสก์ที่ใช้ไป",
+            "gpu-temp": "อุณหภูมิ GPU",
+            "gpu-usage": "การใช้งาน GPU",
+            "network-rx": "ดาวน์โหลด",
+            "network-tx": "อัปโหลด",
+            "ram-usage": "การใช้งาน RAM",
+            "swap-usage": "การใช้งาน Swap"
+          }
+        },
+        "weather-unit": {
+          "description": "ระบบหน่วยสำหรับการแสดงข้อมูลสภาพอากาศ"
+        }
+      },
+      "shared": {
+        "position": {
+          "label": "ตำแหน่ง"
+        }
+      },
+      "shell": {
+        "clipboard-auto-paste": {
+          "label": "วางจากคลิปบอร์ดโดยอัตโนมัติ"
+        },
+        "clipboard-confirm-clear-history": {
+          "label": "ยืนยันการล้างประวัติ"
+        },
+        "clipboard-enabled": {
+          "label": "คลิปบอร์ด"
+        },
+        "clipboard-history-max-entries": {
+          "label": "ขนาดประวัติ"
+        },
+        "clipboard-storage": {
+          "button": "ลองอีกครั้ง"
+        },
+        "launch-apps-as-systemd-services": {
+          "label": "เปิดแอปเป็น systemd Services"
+        },
+        "launch-apps-custom-command": {
+          "label": "คำสั่งเรียกใช้งานแอปแบบกำหนดเอง"
+        },
+        "osd-kinds-bluetooth": {
+          "label": "บลูทูธ"
+        },
+        "osd-kinds-caffeine": {
+          "label": "คาเฟอีน"
+        },
+        "osd-kinds-custom": {
+          "label": "กำหนดเอง"
+        },
+        "osd-kinds-dnd": {
+          "description": "แสดงป๊อปอัป OSD เมื่อมีการเปิด/ปิดโหมดห้ามรบกวน",
+          "label": "ห้ามรบกวน"
+        },
+        "osd-kinds-keyboard-layout": {
+          "label": "รูปแบบแป้นพิมพ์"
+        },
+        "osd-kinds-media": {
+          "label": "กำลังเล่น"
+        },
+        "polkit-agent": {
+          "description": "เปิดใช้งาน built-in authentication agent"
+        },
+        "screen-time-enabled": {
+          "label": "เวลาอยู่หน้าจอ"
+        },
+        "screen-time-reset": {
+          "label": "รีเซ็ตเวลาอยู่หน้าจอ"
+        },
+        "screenshot-annotate": {
+          "label": "แก้ไขภาพก่อนส่งต่อ"
+        },
+        "screenshot-save-to-file": {
+          "label": "บันทึกไปยังไฟล์"
+        },
+        "screenshot-skip-annotate-on-copy-save": {
+          "label": "ข้ามการแก้ไขเมื่อคัดลอกหรือบันทึก"
+        },
+        "show-location": {
+          "label": "แสดงตำแหน่ง"
+        }
+      },
+      "system": {
+        "battery-device-warning-threshold": {
+          "label": "ระดับการแจ้งเตือนสำหรับ {device}"
+        },
+        "battery-warning-threshold": {
+          "label": "ระดับการแจ้งเตือนแบตเตอรี่"
+        }
+      },
+      "wallpaper": {
+        "automation-order": {
+          "label": "ลำดับ"
+        },
+        "edge-smoothness": {
+          "label": "ความเรียบเนียนของขอบ"
+        },
+        "transition-duration": {
+          "label": "ระยะเวลาการเปลี่ยนภาพ"
+        },
+        "transitions": {
+          "label": "เอฟเฟกต์การเปลี่ยนภาพ"
+        }
+      }
+    },
+    "widgets": {
+      "actions": {
+        "commands": {
+          "annotate": {
+            "label": "ใส่คำกำกับในหน้าจอ"
+          },
+          "bar-toggle": {
+            "label": "แสดง/ซ่อน bar"
+          },
+          "bluetooth-toggle": {
+            "description": "เปิด/ปิดบลูทูธ",
+            "label": "เปิด/ปิดบลูทูธ"
+          },
+          "caffeine-disable": {
+            "description": "ปิดใช้งานคาเฟอีน (ตัวป้องกันการเข้าสู่สถานะว่าง)",
+            "label": "ปิดใช้งานคาเฟอีน"
+          },
+          "caffeine-enable": {
+            "description": "เปิดใช้งานคาเฟอีน (ตัวป้องกันการเข้าสู่สถานะว่าง)",
+            "label": "เปิดใช้งานคาเฟอีน"
+          },
+          "caffeine-toggle": {
+            "description": "เปิด/ปิดคาเฟอีน (ตัวป้องกันการเข้าสู่สถานะว่าง)",
+            "label": "สลับโหมดคาเฟอีน"
+          },
+          "dock-toggle": {
+            "label": "แสดง/ซ่อน dock"
+          },
+          "nightlight-toggle": {
+            "label": "สลับโหมดแสงกลางคืน"
+          },
+          "notification-dnd-set": {
+            "description": "ตั้งค่าสถานะห้ามรบกวนสำหรับการแจ้งเตือน",
+            "label": "ตั้งโหมดห้ามรบกวน"
+          },
+          "notification-dnd-status": {
+            "description": "แสดงสถานะโหมดห้ามรบกวน",
+            "label": "สถานะห้ามรบกวน"
+          },
+          "notification-dnd-toggle": {
+            "description": "สลับสถานะห้ามรบกวนสำหรับการแจ้งเตือน",
+            "label": "สลับโหมดห้ามรบกวน"
+          },
+          "osd-show": {
+            "description": "แสดงป๊อปอัป OSD แบบกำหนดเอง",
+            "label": "แสดง OSD แบบกำหนดเอง"
+          },
+          "screenshot-annotate": {
+            "description": "แช่หน้าจอไว้แล้วใส่คำกำกับ จากนั้นคัดลอกหรือบันทึก",
+            "label": "ใส่คำกำกับในภาพหน้าจอ"
+          },
+          "wallpaper-random": {
+            "label": "สุ่มวอลเปเปอร์"
+          }
+        }
+      },
+      "instances": {
+        "temp": "อุณหภูมิ"
+      },
+      "options": {
+        "cpu-temp": "อุณหภูมิ CPU",
+        "disk-free": "พื้นที่ว่างบนดิสก์",
+        "disk-free-percent": "% พื้นที่ว่างบนดิสก์",
+        "disk-used": "พื้นที่ดิสก์ที่ใช้ไป",
+        "disk-used-percent": "% พื้นที่ดิสก์ที่ใช้ไป",
+        "gpu-temp": "อุณหภูมิ GPU"
+      },
+      "settings": {
+        "actions": {
+          "label": "การกระทำด้วยท่าทาง"
+        },
+        "custom-image": {
+          "dialog-title": "เลือกรูปภาพที่กำหนดเอง",
+          "label": "รูปภาพที่กำหนดเอง"
+        },
+        "custom-image-colorize": {
+          "label": "ใส่สีให้รูปภาพที่กำหนดเอง"
+        },
+        "custom-label": {
+          "label": "ข้อความที่กำหนดเอง"
+        },
+        "font-family": {
+          "label": "แบบอักษร"
+        },
+        "font-scale": {
+          "label": "ขนาดตัวอักษร"
+        },
+        "font-weight": {
+          "label": "ความหนาของตัวอักษร"
+        },
+        "rotate-album-art": {
+          "description": "หมุนภาพปกอัลบั้มในขณะที่สื่อกำลังเล่นอยู่"
+        },
+        "show-condition": {
+          "description": "แสดงข้อความระบุสภาพอากาศ",
+          "label": "แสดงสภาพอากาศ"
+        },
+        "show-temperature": {
+          "label": "แสดงอุณหภูมิ"
+        }
+      },
+      "types": {
+        "bluetooth": "บลูทูธ",
+        "caffeine": "คาเฟอีน",
+        "control-center": "ศูนย์ควบคุม",
+        "custom-button": "ปุ่มแบบกำหนดเอง",
+        "theme-mode": "โหมดธีม"
+      }
+    },
+    "window": {
+      "export-config": "ส่งออกการตั้งค่า...",
+      "export-config-saved": "บันทึกการส่งออกการตั้งค่าเรียบร้อยแล้ว",
+      "reset-page": "คืนค่าเดิมทั้งหน้า",
+      "search-placeholder": "การตั้งค่าการค้นหา…",
+      "title": "การตั้งค่า"
+    }
+  },
+  "system": {
+    "hardware": {
+      "unknown": "ไม่ทราบ",
+      "unknown-cpu": "CPU ที่ไม่รู้จัก",
+      "unknown-distro": "distro ที่ไม่รู้จัก",
+      "unknown-gpu": "GPU ที่ไม่รู้จัก"
+    }
+  },
+  "time": {
+    "duration": {
+      "less-than-day": "น้อยกว่า 1 วัน",
+      "less-than-minute": "<1 นาที"
+    },
+    "file": {
+      "unknown": "ไม่ทราบ"
+    },
+    "relative": {
+      "days-ago": "{count} วันที่แล้ว",
+      "days-ago-plural": "{count} วันที่แล้ว",
+      "hours-ago": "{count} ชม. ที่แล้ว",
+      "hours-ago-plural": "{count} ชม. ที่แล้ว",
+      "just-now": "เมื่อกี้",
+      "minutes-ago": "{count} นาทีที่แล้ว",
+      "minutes-ago-plural": "{count} นาทีที่แล้ว"
+    },
+    "units": {
+      "day": "{count} วัน",
+      "day-plural": "{count} วัน",
+      "hour": "{count} ชั่วโมง",
+      "hour-compact": "{count} ชม.",
+      "hour-plural": "{count} ชั่วโมง",
+      "minute": "{count} นาที",
+      "minute-compact": "{count} น.",
+      "minute-plural": "{count} นาที",
+      "month": "{count} เดือน",
+      "month-plural": "{count} เดือน",
+      "year": "{count} ปี",
+      "year-plural": "{count} ปี"
+    }
+  },
+  "tray": {
+    "menu": {
+      "empty": "ไม่มีอะไรในเมนู…",
+      "pin": "ปักหมุด",
+      "unpin": "เลิกปักหมุด"
+    }
+  },
+  "ui": {
+    "dialogs": {
+      "file": {
+        "actions": {
+          "save": "บันทึก"
+        },
+        "title": {
+          "save": "บันทึกไฟล์"
+        }
+      }
+    }
+  },
+  "weather": {
+    "conditions": {
+      "full": {
+        "clear-sky": "ท้องฟ้าแจ่มใส",
+        "drizzle": "ฝนละออง",
+        "fog": "หมอกตก",
+        "mainly-clear": "ท้องฟ้าแจ่มใสเป็นส่วนใหญ่",
+        "overcast": "ท้องฟ้ามืดครึ้ม",
+        "partly-cloudy": "มีเมฆบางส่วน",
+        "rain-showers": "ฝนตกเป็นระยะ",
+        "snow": "หิมะตก",
+        "snow-showers": "หิมะตกเป็นระยะ",
+        "thunderstorm": "ฝนฟ้าคะนอง",
+        "unknown": "ไม่ทราบ"
+      },
+      "short": {
+        "clear": "แจ่มใส",
+        "cloudy": "เมฆมาก",
+        "drizzle": "ฝนละออง",
+        "fog": "หมอกตก",
+        "mostly-clear": "ท้องฟ้าแจ่มใสเป็นส่วนใหญ่",
+        "overcast": "ท้องฟ้ามืดครึ้ม",
+        "showers": "ฝนตก",
+        "snow": "หิมะตก",
+        "snow-showers": "หิมะตกเป็นระยะ",
+        "storm": "พายุ",
+        "weather": "สภาพอากาศ"
+      }
+    }
+  }
+}

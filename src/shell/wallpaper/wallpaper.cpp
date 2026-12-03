@@ -371,6 +371,12 @@ std::string Wallpaper::currentPath() const {
   return {};
 }
 
+bool Wallpaper::changeInProgress() const {
+  return std::ranges::any_of(m_instances, [](const auto& inst) {
+    return inst->transitioning || !inst->loadingImage.empty();
+  });
+}
+
 bool Wallpaper::ownsSurface(wl_surface* surface) const noexcept {
   if (surface == nullptr) {
     return false;

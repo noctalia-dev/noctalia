@@ -422,6 +422,7 @@
       "password-prompt": "Ange lösenord",
       "password-prompt-for": "Mata in lösenord för {ssid}",
       "phase2-auth": "Intern autentisering",
+      "priority": "Prioritet",
       "saved": "Sparad",
       "unavailable-detail": "Installera och aktivera NetworkManager, wpa_supplicant eller iwd för att hantera nätverk här.",
       "unavailable-title": "Nätverkstjänst otillgänglig",
@@ -3706,21 +3707,9 @@
           "description": "Lägg till ett suffix för bildtagningsläget, exempelvis -region, -annotated, -window eller -desktop, i sparade filnamn",
           "label": "Lägg till lägessuffix"
         },
-        "screenshot-close-on-copy": {
-          "description": "Stäng efter lyckad kopiering från redigeraren, även när den öppnas direkt",
-          "label": "Stäng redigeraren efter kopiering"
-        },
-        "screenshot-close-on-save": {
-          "description": "Stäng efter att bilden sparats i redigeraren, även när den öppnas direkt",
-          "label": "Stäng redigeraren efter sparande"
-        },
         "screenshot-confirm-region": {
           "description": "När ett område markerats, behåll överlägget öppet tills du bekräftar med Retur eller mellanslag",
           "label": "Bekräfta område"
-        },
-        "screenshot-copy-on-close": {
-          "description": "Kopiera den redigerade bilden till urklipp när redigeraren stängs med avbrytknappen eller stängningsknappen",
-          "label": "Kopiera vid stängning"
         },
         "screenshot-copy-to-clipboard": {
           "description": "Placera den tagna PNG-bilden i urklipp",

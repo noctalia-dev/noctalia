@@ -1330,7 +1330,6 @@
         },
         "picker": {
           "empty": "No widgets found",
-          "instance-description": "Named widget for type \"{type}\"",
           "instance-toggle": "Named Widget",
           "placeholder": "Search widgets…"
         },
@@ -3707,21 +3706,9 @@
           "description": "Append a capture-mode suffix such as -region, -annotated, -window, or -desktop to saved filenames",
           "label": "Append Mode Suffix"
         },
-        "screenshot-close-on-copy": {
-          "description": "Close after a successful copy from the editor, including when opened directly",
-          "label": "Close Editor After Copying"
-        },
-        "screenshot-close-on-save": {
-          "description": "Close after a successful save from the editor, including when opened directly",
-          "label": "Close Editor After Saving"
-        },
         "screenshot-confirm-region": {
           "description": "After drawing a region, keep the overlay open until you confirm with Enter or Space",
           "label": "Confirm Region"
-        },
-        "screenshot-copy-on-close": {
-          "description": "Copy the annotated image to the clipboard when closing the editor with the cancel key or close button",
-          "label": "Copy on Close"
         },
         "screenshot-copy-to-clipboard": {
           "description": "Place the captured PNG on the clipboard selection",
@@ -4139,9 +4126,17 @@
             "description": "Set palette source and selection in settings.toml (builtin name, wallpaper generator scheme, community id, or custom scheme folder name)",
             "label": "Set color scheme"
           },
+          "config-get": {
+            "description": "Get a config value",
+            "label": "Get config value"
+          },
           "config-reload": {
             "description": "Reload the config file",
             "label": "Reload config"
+          },
+          "config-set": {
+            "description": "Set a config value",
+            "label": "Set config value"
           },
           "desktop-widgets-edit": {
             "description": "Open the desktop widgets editor",
@@ -5515,6 +5510,50 @@
       },
       "glyph-picker": {
         "all-categories": "All",
+        "categories": {
+          "animals": "Animals",
+          "arrows": "Arrows",
+          "badges": "Badges",
+          "brand": "Brand",
+          "buildings": "Buildings",
+          "charts": "Charts",
+          "communication": "Communication",
+          "computers": "Computers",
+          "currencies": "Currencies",
+          "database": "Database",
+          "design": "Design",
+          "development": "Development",
+          "devices": "Devices",
+          "document": "Document",
+          "e-commerce": "E-commerce",
+          "electrical": "Electrical",
+          "extensions": "Extensions",
+          "food": "Food",
+          "games": "Games",
+          "gender": "Gender",
+          "gestures": "Gestures",
+          "health": "Health",
+          "laundry": "Laundry",
+          "letters": "Letters",
+          "logic": "Logic",
+          "map": "Map",
+          "math": "Math",
+          "media": "Media",
+          "mood": "Mood",
+          "nature": "Nature",
+          "numbers": "Numbers",
+          "photography": "Photography",
+          "shapes": "Shapes",
+          "sport": "Sport",
+          "symbols": "Symbols",
+          "system": "System",
+          "text": "Text",
+          "uncategorized": "Uncategorized",
+          "vehicles": "Vehicles",
+          "version-control": "Version control",
+          "weather": "Weather",
+          "zodiac": "Zodiac"
+        },
         "search-placeholder": "Search glyphs…",
         "title": "Pick a Glyph"
       }

@@ -2404,9 +2404,6 @@ void NotificationToast::ensureSurfaces() {
 
 void NotificationToast::destroySurfaces() {
   for (auto& inst : m_instances) {
-    if (inst->surface != nullptr) {
-      inst->surface->clearBlurRegion();
-    }
     inst->animations.cancelAll();
     inst->inputDispatcher.setSceneRoot(nullptr);
   }
@@ -2535,16 +2532,17 @@ void NotificationToast::updateInputRegion(Instance& inst) const {
     const int rw = std::max(1, static_cast<int>(std::ceil(card.cardNode->width())));
     const int rh = std::max(1, static_cast<int>(std::ceil(card.cardNode->height())));
     rects.push_back({rx, ry, rw, rh});
-    auto strips = Surface::tessellateRoundedRect(rx, ry, rw, rh, Style::scaledRadiusXl(notificationUiScale(m_config)));
+    // Input rounds outward; blur rounds each edge to the nearest pixel so it does not overshoot the drawn card.
+    const int bx = static_cast<int>(std::lround(card.cardNode->x()));
+    const int by = static_cast<int>(std::lround(card.cardNode->y()));
+    const int bw = std::max(1, static_cast<int>(std::lround(card.cardNode->x() + card.cardNode->width())) - bx);
+    const int bh = std::max(1, static_cast<int>(std::lround(card.cardNode->y() + card.cardNode->height())) - by);
+    auto strips = Surface::tessellateRoundedRect(bx, by, bw, bh, Style::scaledRadiusXl(notificationUiScale(m_config)));
     blurRects.insert(blurRects.end(), strips.begin(), strips.end());
   }
 
   inst.surface->setInputRegion(rects);
-  if (blurRects.empty()) {
-    inst.surface->clearBlurRegion();
-  } else {
-    inst.surface->setBlurRegion(blurRects);
-  }
+  inst.surface->setBlurRegion(blurRects);
 }
 
 float NotificationToast::cardReveal(const Instance::CardState& cs, float cardHeight) const {

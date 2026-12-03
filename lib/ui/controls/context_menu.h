@@ -52,6 +52,8 @@ public:
   void setMenuWidth(float width);
   void setContentScale(float scale);
   void setCompact(bool compact);
+  // Body-size labels and glyphs instead of the default caption size.
+  void setBodyText(bool bodyText);
   void setReserveToggleSpace(bool reserve);
   void setSubmenuDirection(ContextSubmenuDirection direction);
   // Defaults to retaining the last highlight, as existing shell menus do.
@@ -77,7 +79,7 @@ public:
   // Width that fits the widest entry without elision (label + toggle/submenu slots + padding).
   static float preferredWidth(
       Renderer& renderer, const std::vector<ContextMenuControlEntry>& entries, float scale = 1.0F,
-      bool reserveToggleSpace = false, bool compact = false
+      bool reserveToggleSpace = false, bool compact = false, bool bodyText = false
   );
 
 private:
@@ -104,6 +106,7 @@ private:
   bool m_needsRebuild = true;
   bool m_reserveToggleSpace = false;
   bool m_compact = false;
+  bool m_bodyText = false;
   bool m_clearHighlightOnLeave = false;
   std::function<void(const ContextMenuControlEntry&)> m_onActivate;
   std::function<void(const ContextMenuControlEntry&, float rowCenterY)> m_onSubmenuOpen;
