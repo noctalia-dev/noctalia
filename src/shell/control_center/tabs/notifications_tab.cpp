@@ -738,10 +738,10 @@ namespace {
       const float travel = width();
       PanelManager::instance().requestFrameTick();
       m_exitAnimId = animations->animate(
-          0.0F, 1.0F, static_cast<float>(Style::animFast), Easing::EaseOutCubic,
+          0.0F, 1.0F, static_cast<float>(Style::animFast), Easing::EaseInOutCubic,
           [this, travel](float progress) {
             setTranslate(travel * progress, 0.0F);
-            setOpacity(1.0F - 0.3F * progress);
+            setOpacity(1.0F - progress);
             PanelManager::instance().requestRedraw();
           },
           [this] {
@@ -1304,11 +1304,11 @@ void NotificationsTab::beginRemovalTransition(bool clearAll) {
   m_removalCommitPending = true;
   PanelManager::instance().requestFrameTick();
   m_removalAnimId = animations->animate(
-      0.0F, 1.0F, static_cast<float>(Style::animFast), Easing::EaseOutCubic,
+      0.0F, 1.0F, static_cast<float>(Style::animFast), Easing::EaseInOutCubic,
       [this](float progress) {
         const float travel = m_root->width();
         m_list->setPosition(m_filterSlideBaseX + travel * progress, m_filterSlideBaseY);
-        m_list->setOpacity(1.0F - 0.3F * progress);
+        m_list->setOpacity(1.0F - progress);
         PanelManager::instance().requestRedraw();
       },
       [this] {
@@ -1360,7 +1360,7 @@ void NotificationsTab::beginFilterSlideOut(std::size_t nextIndex) {
 
   PanelManager::instance().requestFrameTick();
   m_filterSlideAnimId = animations->animate(
-      0.0F, 1.0F, static_cast<float>(Style::animFast), Easing::EaseOutCubic,
+      0.0F, 1.0F, static_cast<float>(Style::animFast), Easing::EaseInOutCubic,
       [this](float progress) {
         applyFilterSlide(progress, false);
         PanelManager::instance().requestRedraw();
@@ -1394,7 +1394,7 @@ void NotificationsTab::beginFilterSlideIn() {
   applyFilterSlide(0.0F, true);
   PanelManager::instance().requestFrameTick();
   m_filterSlideAnimId = animations->animate(
-      0.0F, 1.0F, static_cast<float>(Style::animFast), Easing::EaseOutCubic,
+      0.0F, 1.0F, static_cast<float>(Style::animFast), Easing::EaseInOutCubic,
       [this](float progress) {
         applyFilterSlide(progress, true);
         PanelManager::instance().requestRedraw();
