@@ -185,7 +185,10 @@ GlyphPicker::GlyphPicker(float chromeScale) : m_chromeScale(std::max(0.1F, chrom
   m_categoryOptions.reserve(m_adapter->categories().size() + 1);
   m_categoryOptions.push_back(i18n::tr("ui.dialogs.glyph-picker.all-categories"));
   for (const auto& category : m_adapter->categories()) {
-    m_categoryOptions.push_back(category);
+    // Tabler's category set is closed; a new upstream category surfaces as !!key!! until en.json catches up.
+    std::string key = StringUtils::toLower(category);
+    std::ranges::replace(key, ' ', '-');
+    m_categoryOptions.push_back(i18n::tr("ui.dialogs.glyph-picker.categories." + key));
   }
 
   addChild(
@@ -361,9 +364,9 @@ void GlyphPicker::applyFilter(const std::string& filter) {
   if (m_adapter == nullptr || m_grid == nullptr) {
     return;
   }
-  const std::string category = m_categorySelect != nullptr && m_categorySelect->selectedIndex() > 0
-      ? m_categoryOptions[m_categorySelect->selectedIndex()]
-      : std::string{};
+  const std::size_t categoryIndex = m_categorySelect != nullptr ? m_categorySelect->selectedIndex() : 0;
+  const std::string_view category =
+      categoryIndex > 0 ? std::string_view(m_adapter->categories()[categoryIndex - 1]) : std::string_view{};
   const auto previousResult = currentResult();
   m_adapter->rebuildVisible(filter, category);
   // Drop selection if the previously selected name is no longer visible.
