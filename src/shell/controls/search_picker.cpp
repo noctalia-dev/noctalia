@@ -219,7 +219,7 @@ namespace {
 
 } // namespace
 
-SearchPicker::SearchPicker() {
+SearchPicker::SearchPicker() : m_measurementRow(std::make_unique<SearchPickerRow>()) {
   m_emptyText = i18n::tr("ui.controls.search-picker.empty");
 
   setDirection(FlexDirection::Vertical);
@@ -402,10 +402,14 @@ bool SearchPicker::itemInteractive(std::size_t index) const {
   return option == nullptr || option->enabled;
 }
 
-float SearchPicker::measureItem(Renderer& /*renderer*/, std::size_t index, float /*width*/) {
+float SearchPicker::measureItem(Renderer& renderer, std::size_t index, float width) {
   const SearchPickerOption* option = rowOption(index);
   const bool hasDetail = option != nullptr && !option->description.empty();
-  return hasDetail ? Style::controlHeightLg : Style::controlHeight;
+  bindItem(renderer, *m_measurementRow, index, width, false);
+  LayoutConstraints constraints;
+  constraints.setExactWidth(width);
+  const float contentHeight = m_measurementRow->measure(renderer, constraints).height;
+  return std::max(hasDetail ? Style::controlHeightLg : Style::controlHeight, contentHeight);
 }
 
 std::unique_ptr<Node> SearchPicker::createItem() { return std::make_unique<SearchPickerRow>(); }
