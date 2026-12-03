@@ -2,6 +2,7 @@
 
 #include "compositors/compositor_platform.h"
 #include "config/config_service.h"
+#include "core/deferred_call.h"
 #include "core/input/keybind_matcher.h"
 #include "core/log.h"
 #include "i18n/i18n.h"
@@ -490,6 +491,26 @@ namespace {
 
     void setFillOpacity(float fillOpacity) { m_fillOpacity = fillOpacity; }
 
+    void setExitFinishedCallback(std::function<void(uint32_t)> callback) { m_exitFinished = std::move(callback); }
+
+    // true starts the exit once; rebinds of an exiting row are no-ops. false cancels a recycled
+    // row and still reports the id, so the owner's set never leaks.
+    void setExiting(bool exiting, uint32_t id) {
+      if (exiting) {
+        if (m_exiting) {
+          return;
+        }
+        m_exiting = true;
+        m_exitingId = id;
+        beginExitAnimation();
+        return;
+      }
+      if (!m_exiting) {
+        return;
+      }
+      finishExit();
+    }
+
     void bind(
         Renderer& renderer, const NotificationDisplayItem& item, const NotificationHistoryEntry& entry, float width,
         bool expanded, bool showHistoryActions, IconResolver& iconResolver, std::optional<ColorSpec> iconTint,
@@ -708,6 +729,46 @@ namespace {
       showFallbackIcon(renderer);
     }
 
+    void beginExitAnimation() {
+      AnimationManager* animations = animationManager();
+      if (animations == nullptr) {
+        finishExit();
+        return;
+      }
+      const float travel = width();
+      PanelManager::instance().requestFrameTick();
+      m_exitAnimId = animations->animate(
+          0.0F, 1.0F, static_cast<float>(Style::animFast), Easing::EaseOutCubic,
+          [this, travel](float progress) {
+            setTranslate(travel * progress, 0.0F);
+            setOpacity(1.0F - 0.3F * progress);
+            PanelManager::instance().requestRedraw();
+          },
+          [this] {
+            m_exitAnimId = 0;
+            finishExit();
+          },
+          this
+      );
+    }
+
+    void finishExit() {
+      m_exiting = false;
+      if (m_exitAnimId != 0) {
+        if (AnimationManager* animations = animationManager(); animations != nullptr) {
+          animations->cancel(m_exitAnimId);
+        }
+        m_exitAnimId = 0;
+      }
+      setTranslate(0.0F, 0.0F);
+      setOpacity(1.0F);
+      const uint32_t id = m_exitingId;
+      m_exitingId = 0;
+      if (m_exitFinished && id != 0) {
+        m_exitFinished(id);
+      }
+    }
+
     float m_scale = 1.0F;
     float m_fillOpacity = 1.0F;
     Flex* m_card = nullptr;
@@ -728,6 +789,10 @@ namespace {
     ImageKind m_imageKind = ImageKind::None;
     std::uint64_t m_rawImageKey = 0;
     Renderer* m_renderer = nullptr;
+    std::function<void(uint32_t)> m_exitFinished;
+    bool m_exiting = false;
+    uint32_t m_exitingId = 0;
+    AnimationManager::Id m_exitAnimId = 0;
   };
 
 } // namespace
@@ -787,7 +852,9 @@ public:
   }
 
   [[nodiscard]] std::unique_ptr<Node> createItem() override {
-    return std::make_unique<NotificationHistoryRow>(m_scale, m_fillOpacity);
+    auto row = std::make_unique<NotificationHistoryRow>(m_scale, m_fillOpacity);
+    row->setExitFinishedCallback([this](uint32_t id) { m_owner.onRowExitFinished(id); });
+    return row;
   }
 
   void bindItem(Renderer& renderer, Node& item, std::size_t index, float width, bool /*hovered*/) override {
@@ -824,6 +891,10 @@ public:
         showHistoryActions, m_owner.m_iconResolver, m_owner.m_lastIconTint, std::move(onToggle), std::move(onRemove),
         [this](uint32_t id, const std::string& key) { m_owner.invokeNotificationAction(id, key); }
     );
+    if (m_owner.m_awaitingExitStart.erase(displayItem.notificationId) > 0) {
+      m_owner.m_exitingIds.insert(displayItem.notificationId);
+    }
+    row->setExiting(m_owner.m_exitingIds.contains(displayItem.notificationId), displayItem.notificationId);
   }
 
 private:
@@ -870,6 +941,7 @@ std::unique_ptr<Flex> NotificationsTab::create() {
               return;
             }
 
+            performRemovalCommit();
             cancelFilterSlide();
             AnimationManager* animations = m_list != nullptr ? m_list->animationManager() : nullptr;
             if (animations == nullptr || m_list == nullptr) {
@@ -970,13 +1042,23 @@ void NotificationsTab::doLayout(Renderer& renderer, float contentWidth, float bo
     return;
   }
 
-  if (filterSlideOutActive()) {
+  if (m_removalCommitPending) {
+    performRemovalCommit();
+  } else if (filterSlideOutActive()) {
     dropVanishedFiltered();
   } else {
     refreshDataSnapshot();
   }
   m_root->setSize(contentWidth, bodyHeight);
   m_root->layout(renderer);
+
+  if (m_exitStartCheckPending) {
+    m_exitStartCheckPending = false;
+    // first layout since the trigger: rows that will animate have started; the rest were offscreen and vanish at
+    // commit.
+    m_awaitingExitStart.clear();
+    scheduleCommitWhenIdle();
+  }
 
   if (m_list != nullptr && m_filterSlideAnimId == 0 && !m_startFilterSlideIn) {
     m_filterSlideBaseX = m_list->x();
@@ -990,6 +1072,10 @@ void NotificationsTab::doLayout(Renderer& renderer, float contentWidth, float bo
 }
 
 void NotificationsTab::doUpdate(Renderer& renderer) {
+  if (m_removalCommitPending) {
+    performRemovalCommit();
+    return;
+  }
   const auto tint = m_config != nullptr
       ? effectiveShellAppIconColorizationTint(m_config->config().shell, m_config->config().notification.colorizeIcons)
       : std::nullopt;
@@ -1009,6 +1095,7 @@ void NotificationsTab::doUpdate(Renderer& renderer) {
 }
 
 void NotificationsTab::onClose() {
+  performRemovalCommit();
   cancelFilterSlide();
   if (m_list != nullptr) {
     m_list->setAdapter(nullptr);
@@ -1033,6 +1120,7 @@ void NotificationsTab::onClose() {
   m_filterSlideDirection = 0;
   m_filterSlideBaseX = 0.0F;
   m_filterSlideBaseY = 0.0F;
+  m_exitStartCheckPending = false;
 }
 
 void NotificationsTab::cancelFilterSlide() {
@@ -1052,6 +1140,186 @@ void NotificationsTab::cancelFilterSlide() {
 }
 
 bool NotificationsTab::filterSlideOutActive() const { return m_filterSlideAnimId != 0 && !m_startFilterSlideIn; }
+
+void NotificationsTab::performRemovalCommit() {
+  if (!m_removalCommitPending && m_exitingIds.empty() && m_awaitingExitStart.empty()) {
+    return;
+  }
+  m_removalCommitPending = false;
+  if (m_removalAnimId != 0 && m_list != nullptr) {
+    if (AnimationManager* animations = m_list->animationManager(); animations != nullptr) {
+      animations->cancel(m_removalAnimId);
+    }
+    m_removalAnimId = 0;
+    if (m_root != nullptr) {
+      m_list->setPosition(m_filterSlideBaseX, m_filterSlideBaseY);
+      m_list->setOpacity(1.0F);
+    }
+  }
+
+  if (m_notifications == nullptr) {
+    m_pendingRemovalIds.clear();
+    m_pendingRemovalGlobalKeys.clear();
+    m_exitingIds.clear();
+    m_awaitingExitStart.clear();
+    m_exitStartCheckPending = false;
+    m_pendingClearAll = false;
+    return;
+  }
+
+  if (m_pendingClearAll) {
+    std::vector<uint32_t> activeIds;
+    activeIds.reserve(m_notifications->all().size());
+    for (const auto& notification : m_notifications->all()) {
+      activeIds.push_back(notification.id);
+    }
+    for (const uint32_t id : activeIds) {
+      m_notifications->close(id, CloseReason::Dismissed);
+    }
+    m_notifications->clearHistory();
+    m_expandedIds.clear();
+    m_expandedGroupKeys.clear();
+  } else {
+    for (const std::string& key : m_pendingRemovalGlobalKeys) {
+      std::vector<std::pair<uint32_t, bool>> toRemove;
+      for (const auto& entry : m_notifications->history()) {
+        if (getNotificationGroupKey(entry.notification) == key) {
+          toRemove.emplace_back(entry.notification.id, entry.active);
+        }
+      }
+      for (const auto& [id, wasActive] : toRemove) {
+        if (wasActive) {
+          m_notifications->close(id, CloseReason::Dismissed);
+        }
+        m_notifications->removeHistoryEntry(id);
+        m_expandedIds.erase(id);
+      }
+      const bool hasRemaining = std::ranges::any_of(m_notifications->history(), [&](const auto& e) {
+        return getNotificationGroupKey(e.notification) == key;
+      });
+      if (!hasRemaining) {
+        m_expandedGroupKeys.erase(key);
+      }
+    }
+    for (const uint32_t id : m_pendingRemovalIds) {
+      const auto* entry = m_notifications->findHistoryEntry(id);
+      if (entry == nullptr) {
+        continue;
+      }
+      if (entry->active) {
+        m_notifications->close(id, CloseReason::Dismissed);
+      }
+      m_notifications->removeHistoryEntry(id);
+      m_expandedIds.erase(id);
+    }
+  }
+  m_pendingClearAll = false;
+  m_pendingRemovalIds.clear();
+  m_pendingRemovalGlobalKeys.clear();
+  m_exitingIds.clear();
+  m_awaitingExitStart.clear();
+  m_exitStartCheckPending = false;
+  m_lastSerial = 0;
+  refreshDataSnapshot();
+
+  if (m_removalPendingPanelClose) {
+    m_removalPendingPanelClose = false;
+    DeferredCall::callLater([] { PanelManager::instance().close(); });
+  } else {
+    PanelManager::instance().refresh();
+  }
+}
+
+void NotificationsTab::scheduleCommitWhenIdle() {
+  if (m_awaitingExitStart.empty() && m_exitingIds.empty() && !m_removalCommitPending) {
+    m_removalCommitPending = true;
+    PanelManager::instance().requestUpdateOnly();
+  }
+}
+
+void NotificationsTab::onRowExitFinished(uint32_t id) {
+  if (m_exitingIds.erase(id) == 0) {
+    return; // stale report after a flush or commit already cleared the set
+  }
+  scheduleCommitWhenIdle();
+}
+
+void NotificationsTab::beginRemovalTransition(bool clearAll) {
+  if (m_notifications == nullptr) {
+    return;
+  }
+  if (m_filterSlideAnimId != 0) {
+    // filter slide owns the list transform; drop rather than run two animations on one node.
+    m_pendingClearAll = false;
+    m_removalPendingPanelClose = false;
+    m_pendingRemovalIds.clear();
+    m_pendingRemovalGlobalKeys.clear();
+    return;
+  }
+  const bool transitionActive =
+      m_removalAnimId != 0 || !m_exitingIds.empty() || !m_awaitingExitStart.empty() || m_removalCommitPending;
+  if (transitionActive) {
+    // absorb: clear-all widens intent; other requests ride the ids already pushed.
+    if (clearAll) {
+      m_pendingClearAll = true;
+      m_pendingRemovalIds.clear();
+      m_pendingRemovalGlobalKeys.clear();
+    }
+    return;
+  }
+  if (!clearAll) {
+    for (const uint32_t id : m_pendingRemovalIds) {
+      m_awaitingExitStart.insert(id);
+    }
+    for (const std::string& key : m_pendingRemovalGlobalKeys) {
+      for (const auto& historyEntry : m_notifications->history()) {
+        if (getNotificationGroupKey(historyEntry.notification) == key) {
+          m_awaitingExitStart.insert(historyEntry.notification.id);
+        }
+      }
+    }
+    if (m_awaitingExitStart.empty()) {
+      m_removalCommitPending = true;
+      PanelManager::instance().requestUpdateOnly();
+      return;
+    }
+    for (std::size_t i = 0; i < m_filtered.size(); ++i) {
+      if (m_awaitingExitStart.contains(m_filtered[i].notificationId)) {
+        m_list->notifyItemChanged(i);
+      }
+    }
+    m_exitStartCheckPending = true;
+    return;
+  }
+  m_pendingClearAll = true;
+  AnimationManager* animations = m_list != nullptr ? m_list->animationManager() : nullptr;
+  if (animations == nullptr || m_list == nullptr || m_root == nullptr || m_root->width() <= 0.0F) {
+    m_removalCommitPending = true;
+    PanelManager::instance().requestUpdateOnly();
+    return;
+  }
+
+  m_filterSlideBaseX = m_list->x();
+  m_filterSlideBaseY = m_list->y();
+  m_removalCommitPending = true;
+  PanelManager::instance().requestFrameTick();
+  m_removalAnimId = animations->animate(
+      0.0F, 1.0F, static_cast<float>(Style::animFast), Easing::EaseOutCubic,
+      [this](float progress) {
+        const float travel = m_root->width();
+        m_list->setPosition(m_filterSlideBaseX + travel * progress, m_filterSlideBaseY);
+        m_list->setOpacity(1.0F - 0.3F * progress);
+        PanelManager::instance().requestRedraw();
+      },
+      [this] {
+        m_removalAnimId = 0;
+        m_list->setPosition(m_filterSlideBaseX, m_filterSlideBaseY);
+        m_list->setOpacity(1.0F);
+        PanelManager::instance().requestUpdateOnly();
+      },
+      m_list
+  );
+}
 
 void NotificationsTab::applyFilterSlide(float progress, bool slidingIn) {
   if (m_list == nullptr || m_root == nullptr) {
@@ -1143,31 +1411,23 @@ void NotificationsTab::beginFilterSlideIn() {
 }
 
 void NotificationsTab::clearAllNotifications() {
+  m_removalPendingPanelClose = false;
+  auto* panel = dynamic_cast<ControlCenterPanel*>(PanelManager::instance().activePanel());
+  if (panel != nullptr && !panel->showsSidebar()) {
+    m_removalPendingPanelClose = true;
+  }
+  beginRemovalTransition(true);
+}
+
+void NotificationsTab::removeNotificationEntry(uint32_t id, bool /*wasActive*/) {
   if (m_notifications == nullptr) {
     return;
   }
-
-  std::vector<uint32_t> activeIds;
-  activeIds.reserve(m_notifications->all().size());
-  for (const auto& notification : m_notifications->all()) {
-    activeIds.push_back(notification.id);
+  if (m_notifications->findHistoryEntry(id) == nullptr) {
+    return;
   }
-  for (const uint32_t id : activeIds) {
-    m_notifications->close(id, CloseReason::Dismissed);
-  }
-  m_notifications->clearHistory();
-  m_expandedIds.clear();
-  m_expandedGroupKeys.clear();
-  m_lastSerial = 0;
-  if (m_list != nullptr) {
-    m_list->notifyDataChanged();
-  }
-  auto* panel = dynamic_cast<ControlCenterPanel*>(PanelManager::instance().activePanel());
-  if (panel != nullptr && !panel->showsSidebar()) {
-    PanelManager::instance().close();
-  } else {
-    PanelManager::instance().refresh();
-  }
+  m_pendingRemovalIds.push_back(id);
+  beginRemovalTransition(false);
 }
 
 void NotificationsTab::toggleDoNotDisturb() {
@@ -1200,55 +1460,18 @@ bool NotificationsTab::handleKey(std::uint32_t sym, std::uint32_t modifiers, boo
   return true;
 }
 
-void NotificationsTab::removeNotificationEntry(uint32_t id, bool wasActive) {
-  if (m_notifications == nullptr) {
-    return;
-  }
-
-  if (wasActive) {
-    m_notifications->close(id, CloseReason::Dismissed);
-  }
-  m_notifications->removeHistoryEntry(id);
-  m_expandedIds.erase(id);
-  m_lastSerial = 0;
-  if (m_list != nullptr) {
-    m_list->notifyDataChanged();
-  }
-  PanelManager::instance().refresh();
-}
-
 void NotificationsTab::removeGroupEntries(const std::string& key) {
   if (m_notifications == nullptr) {
     return;
   }
-
-  std::vector<std::pair<uint32_t, bool>> toRemove;
-  for (const auto& entry : m_notifications->history()) {
-    if (matchesHistoryFilter(entry, m_filterIndex) && getNotificationGroupKey(entry.notification) == key) {
-      toRemove.emplace_back(entry.notification.id, entry.active);
-    }
-  }
-
-  for (const auto& [id, wasActive] : toRemove) {
-    if (wasActive) {
-      m_notifications->close(id, CloseReason::Dismissed);
-    }
-    m_notifications->removeHistoryEntry(id);
-    m_expandedIds.erase(id);
-  }
-
-  const bool hasRemaining = std::ranges::any_of(m_notifications->history(), [&](const auto& e) {
+  const bool groupExists = std::ranges::any_of(m_notifications->history(), [&](const auto& e) {
     return getNotificationGroupKey(e.notification) == key;
   });
-  if (!hasRemaining) {
-    m_expandedGroupKeys.erase(key);
+  if (!groupExists) {
+    return;
   }
-  m_lastSerial = 0;
-
-  if (m_list != nullptr) {
-    m_list->notifyDataChanged();
-  }
-  PanelManager::instance().refresh();
+  m_pendingRemovalGlobalKeys.push_back(key);
+  beginRemovalTransition(false);
 }
 
 void NotificationsTab::toggleNotificationExpanded(uint32_t id) {
@@ -1425,6 +1648,13 @@ bool NotificationsTab::refreshDataSnapshot() {
   m_lastRelativeTimeSlot = relativeSlot;
   m_lastRebuildFilterIndex = m_filterIndex;
   m_lastGroupByApp = groupByApp;
+
+  if (!m_awaitingExitStart.empty() || !m_exitingIds.empty()) {
+    // drop exiting ids whose entry vanished; a hidden pooled slot cannot stall the commit.
+    std::erase_if(m_awaitingExitStart, [this](uint32_t id) { return !filteredIndexForId(id).has_value(); });
+    std::erase_if(m_exitingIds, [this](uint32_t id) { return !filteredIndexForId(id).has_value(); });
+    scheduleCommitWhenIdle();
+  }
 
   updateEmptyState(hasHistory, !m_filtered.empty());
   if (m_list != nullptr) {
