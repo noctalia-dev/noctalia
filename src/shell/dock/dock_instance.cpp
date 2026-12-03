@@ -134,7 +134,7 @@ namespace shell::dock {
       return;
     }
     if (!cfg.compositorBlur) {
-      instance.surface->clearBlurRegion();
+      instance.surface->releaseBlurEffect();
       return;
     }
     // Compositor blur is independent of scene opacity — empty it while auto-hide

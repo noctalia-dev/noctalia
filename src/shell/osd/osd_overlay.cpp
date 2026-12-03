@@ -897,7 +897,7 @@ void OsdOverlay::updateBlurRegion(Instance& inst) const {
     return;
   }
   if (!inst.visible && !inst.showPending && inst.showAnimId == 0 && inst.hideAnimId == 0) {
-    inst.surface->clearBlurRegion();
+    inst.surface->setBlurRegion({});
     return;
   }
 
