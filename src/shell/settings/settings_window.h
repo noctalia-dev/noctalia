@@ -274,6 +274,8 @@ private:
   // The plugin store sheet is the sheet currently on screen, so plugin events may rebuild
   // the sheet body; any other editor sheet must be left alone.
   bool m_pluginStoreSheetOpen = false;
+  // Catalog discovery for the store runs in the background; the browse button shows a spinner meanwhile.
+  bool m_pluginStoreLoading = false;
   // Plugin catalog scroll state outlives both the store sheet and its async file callbacks.
   ScrollViewState m_pluginStoreScrollState;
   scripting::PluginFileCache m_pluginFileCache;

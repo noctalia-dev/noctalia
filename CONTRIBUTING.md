@@ -119,6 +119,8 @@ Without explicit roots, the shell keeps its existing application-bundle discover
 
 Plain single-line `Label` text with `TextEllipsize::Middle` uses a compact ellipsis run: remaining width stays outside the text instead of creating a gap next to the ellipsis. Pango still chooses grapheme boundaries and shapes the retained text. Start/end ellipsis, markup and multiline wrapping retain their existing layout.
 
+VirtualGridAdapter can optionally expose strictly increasing section starts beginning at item zero, a fixed header height and pooled noninteractive header nodes. Item indices remain contiguous and each section starts a new row; empty section lists retain the flat layout. VirtualGridLayout supplies the common row/index geometry for layout, hits, area selection, item bounds, keyboard verticalIndex and scroll restoration. Headers and unused cells in short rows are background. Decorations bind separately per visible section so selection artwork cannot cross headings. Signed firstVisibleOffset values retain a heading above the first file; aligned scrollToIndex accepts that signed offset. Minimal reveal includes the heading when it fits with the target row. Section header/decoration nodes are pooled for the viewport plus overscan, and adapter replacement retires them. Consumer-owned grouping, labels, identities and persistence stay outside the library.
+
 ### Comments
 
 Comments explain what the current code does and any non-obvious constraint a reader needs. Do not narrate history, rejected alternatives, or "why we don't do X"; git holds that. If a comment is longer than the code it describes, cut it down.
@@ -174,6 +176,38 @@ For bug fixes, reproduce the bug and confirm the reproduction no longer fails. A
 Write test checks with `TEST_CHECK` from `tests/test_check.h`, never `assert`. `assert` compiles away under `NDEBUG`, so a release build would pass a broken test silently; `TEST_CHECK` prints the failed expression with its file and line and exits non-zero. The header refuses to compile with `NDEBUG`, so test executables set `override_options: ['b_ndebug=false']` in `meson.build`.
 
 Compare parsed floating-point values with an appropriate tolerance, not exact equality to a decimal literal. For double-precision fixtures near 1, use `std::abs(actual - expected) <= std::numeric_limits<double>::epsilon()`, as in the plugin manifest tests. This also accommodates excess precision on 32-bit x87 builds.
+
+## Releases and signing
+
+Release tags must be annotated OpenPGP-signed tags made by a maintainer listed in [MAINTAINERS.md](MAINTAINERS.md). The full primary fingerprint is the authority; a valid signing subkey bound to that primary key is accepted. A signed commit with a lightweight tag does not satisfy this requirement.
+
+After committing the release's `VERSION`, create and push its signed tag locally:
+
+```sh
+version=$(<VERSION)
+git tag -s "v$version" -m "Noctalia v$version"
+git verify-tag "v$version"
+git push origin "v$version"
+```
+
+The release workflow verifies the tag and its `VERSION` before starting the publication job. It reads the maintainer table, public keys, and verifier from the repository's default branch, independently of the tagged source. Merge signing-policy changes there before using them for a release. The archive is created from the verified commit, and publication checks that the remote tag object has not changed. The `gh release create --verify-tag` option only checks that the remote tag exists; the OpenPGP verification is a separate required job.
+
+Public keys live in `.github/release_keys/<lowercase-primary-fingerprint>.asc`, with exactly one armored public key for each row in `MAINTAINERS.md`. CI verifies their full primary fingerprints offline in an isolated keyring; it does not fetch keys from a keyserver, trust a GitHub badge, or use maintainers' private keys. Missing, invalid, expired, revoked, or unapproved tag signatures stop publication. The default branch and release workflow remain repository trust boundaries and should receive the same review as the maintainer policy.
+
+To add, rotate, or remove a signing key, update the maintainer table and corresponding public key files together. As required by `MAINTAINERS.md`, sign that change's commit with a key approved **before** the change, and have reviewers check that signature against the previous list. A newly added key cannot authorize its own addition. Current default-branch policy applies to release reruns too, so a removed key no longer authorizes publication of an older tag.
+
+Check the signing policy and a signed tag locally with GnuPG, Git, and Python 3 available:
+
+```sh
+python3 .github/workflows/scripts/verify_release_tag.py check-policy --policy .
+python3 .github/workflows/scripts/verify_release_tag.py verify \
+  --policy . --repository . --tag "v$(<VERSION)" \
+  --expected-commit "$(git rev-parse HEAD)"
+```
+
+The local `--policy` directory must be a checkout of the trusted policy, independently reviewed from the tag being checked. Verification uses a temporary keyring and leaves the maintainer's own keyring untouched.
+
+This workflow change enforces tag signatures only. It does not create OpenPGP signatures for the generated release archives; those artifacts remain subject to the signature requirements in `MAINTAINERS.md` and must not be described as maintainer-signed archives.
 
 ## Commit Messages
 

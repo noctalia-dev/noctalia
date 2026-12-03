@@ -3267,14 +3267,6 @@
           "description": "Abre el editor de anotaciones en cada captura de pantalla; «Listo» aplica la configuración de guardado, portapapeles y canalización (pipe)",
           "label": "Anotar antes de entregar"
         },
-        "screenshot-close-on-copy": {
-          "description": "Cerrar tras una copia correcta desde el editor, incluso cuando se haya abierto directamente",
-          "label": "Cerrar el editor después de copiar"
-        },
-        "screenshot-close-on-save": {
-          "description": "Cerrar después de guardar correctamente desde el editor, incluso cuando se abre directamente",
-          "label": "Cerrar el editor después de guardar"
-        },
         "screenshot-confirm-region": {
           "description": "Después de dibujar una región, mantén la superposición abierta hasta confirmar con Intro o Espacio",
           "label": "Confirmar región"

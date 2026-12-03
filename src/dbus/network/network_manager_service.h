@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -23,6 +24,12 @@ namespace sdbus {
 class NetworkManagerService : public INetworkService {
 public:
   using ChangeCallback = std::function<void(const NetworkState&, NetworkChangeOrigin)>;
+
+  struct SavedWifi {
+    std::int32_t priority = 0;      // highest connection.autoconnect-priority among this SSID's profiles
+    std::vector<std::string> paths; // settings connection object paths, sorted
+    bool operator==(const SavedWifi&) const = default;
+  };
 
   explicit NetworkManagerService(SystemBus& bus);
   ~NetworkManagerService() override;
@@ -77,6 +84,8 @@ public:
 
   // Whether any saved connection matches the SSID (uses cached snapshot refreshed on every refresh()).
   bool hasSavedConnection(const std::string& ssid) const override;
+  std::optional<std::int32_t> connectionPriority(const std::string& ssid) const override;
+  void setConnectionPriority(const std::string& ssid, std::int32_t priority) override;
 
 private:
   void refreshAccessPoints(const std::function<void()>& onComplete);
@@ -87,7 +96,7 @@ private:
   void refreshVpnAndActiveConnections(const std::function<void()>& onComplete);
   void reconcileVpnActiveWatchers(const std::set<std::string>& activePaths);
   void finishSavedConnections(
-      std::vector<std::string>& ssids, std::vector<std::string>& wiredConnectionPaths,
+      std::map<std::string, SavedWifi>& wifi, std::vector<std::string>& wiredConnectionPaths,
       std::vector<std::string>& cellularConnectionPaths, const std::function<void()>& onComplete
   );
   void finishRefreshAccessPoints(std::vector<AccessPointInfo>& aps, const std::function<void()>& onComplete);
@@ -150,7 +159,7 @@ private:
   NetworkState m_state;
   std::vector<AccessPointInfo> m_accessPoints;
   std::vector<VpnConnectionInfo> m_vpnConnections;
-  std::vector<std::string> m_savedSsids;
+  std::map<std::string, SavedWifi> m_savedWifi; // keyed by SSID
   std::vector<std::string> m_savedWiredConnectionPaths;
   std::vector<std::string> m_savedCellularConnectionPaths;
   std::unordered_map<std::string, std::unique_ptr<PendingAccessPointActivation>> m_pendingApActivations;

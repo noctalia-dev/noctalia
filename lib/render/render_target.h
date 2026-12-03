@@ -3,8 +3,10 @@
 #include "render/core/renderer.h"
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
+#include <utility>
 
 struct wl_surface;
 
@@ -59,7 +61,6 @@ public:
   TextureManager& textureManager() override;
   AsyncTextureCache* asyncTextureCache() noexcept override;
   float renderScale() const noexcept override;
-  Vec2 bufferScale() const noexcept override;
   std::uint64_t textMetricsGeneration() const noexcept override;
   void notifyFontConfigChanged() override;
 
@@ -117,8 +118,28 @@ public:
     m_logicalHeight = h;
   }
 
+  // Runs right before the backend presents a frame, with the size of the buffer that present attaches. Owners that
+  // crop the buffer (a viewport source) set the crop here, so it always fits the buffer committed with it.
+  void setBeforePresent(std::function<void(std::uint32_t bufferWidth, std::uint32_t bufferHeight)> callback) {
+    m_beforePresent = std::move(callback);
+  }
+  void beforePresent(std::uint32_t bufferWidth, std::uint32_t bufferHeight) const {
+    if (m_beforePresent) {
+      m_beforePresent(bufferWidth, bufferHeight);
+    }
+  }
+  // Runs when the backend skips or fails a present after beforePresent(), so owners can clear pending surface state.
+  void setPresentFailed(std::function<void()> callback) { m_presentFailed = std::move(callback); }
+  void presentFailed() const {
+    if (m_presentFailed) {
+      m_presentFailed();
+    }
+  }
+
 private:
   std::unique_ptr<RenderSurfaceTarget> m_surfaceTarget;
+  std::function<void(std::uint32_t, std::uint32_t)> m_beforePresent;
+  std::function<void()> m_presentFailed;
   ScaledRenderer m_renderer;
   float m_contentScale = 1.0F;
   std::optional<float> m_textScale;

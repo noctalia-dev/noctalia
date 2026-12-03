@@ -76,14 +76,14 @@ namespace i18n {
     const std::string candidate = resolveRequestedLanguage(preferredLang);
     m_requestedLanguage = candidate;
 
-    // English fallback is always loaded first so lookup() can fall back to it
-    // even if the active catalog is English itself.
+    // English lives only in the fallback catalog; an English UI leaves m_active empty and
+    // lookup() falls through to it.
     if (!loadCatalog("en", m_fallback)) {
       kLog.warn("could not load English fallback catalog");
     }
 
     if (candidate.empty() || candidate == "en") {
-      m_active = m_fallback;
+      m_active.clear();
       m_language = "en";
       m_rtl = false;
       kLog.info("language: en");
@@ -104,7 +104,7 @@ namespace i18n {
     }
 
     kLog.warn("no catalog for '{}', falling back to English", candidate);
-    m_active = m_fallback;
+    m_active.clear();
     m_language = "en";
     m_rtl = false;
   }
