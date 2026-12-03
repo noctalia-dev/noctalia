@@ -1330,7 +1330,6 @@
         },
         "picker": {
           "empty": "No widgets found",
-          "instance-description": "Named widget for type \"{type}\"",
           "instance-toggle": "Named Widget",
           "placeholder": "Search widgets…"
         },

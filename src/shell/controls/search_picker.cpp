@@ -59,6 +59,8 @@ namespace {
           ui::label({
               .out = &m_title,
               .fontSize = Style::fontSizeBody,
+              .maxLines = 1,
+              .baselineMode = LabelBaselineMode::TextFixedHeight,
           })
       );
       text->addChild(
@@ -66,6 +68,7 @@ namespace {
               .out = &m_detail,
               .fontSize = Style::fontSizeCaption,
               .maxLines = 1,
+              .baselineMode = LabelBaselineMode::TextFixedHeight,
               .visible = false,
           })
       );
