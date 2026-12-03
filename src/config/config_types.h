@@ -1912,6 +1912,7 @@ struct ControlCenterConfig {
 
   struct MediaTabConfig {
     bool showVisualizer = true;
+    std::int32_t artistLineLimit = 3; // max artist lines; bounds the metadata column so the artwork isn't cropped
     bool operator==(const MediaTabConfig&) const = default;
   };
 
