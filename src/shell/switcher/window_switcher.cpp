@@ -1916,10 +1916,10 @@ void WindowSwitcher::positionPanel(Instance& instance, float screenW, float scre
     float right = 0.0F;
     float bottom = 0.0F;
     Node::transformedBounds(instance.panelBackground, left, top, right, bottom);
-    const int blurX = static_cast<int>(std::floor(left));
-    const int blurY = static_cast<int>(std::floor(top));
-    const int blurW = std::max(1, static_cast<int>(std::ceil(right) - std::floor(left)));
-    const int blurH = std::max(1, static_cast<int>(std::ceil(bottom) - std::floor(top)));
+    const int blurX = static_cast<int>(std::lround(left));
+    const int blurY = static_cast<int>(std::lround(top));
+    const int blurW = std::max(1, static_cast<int>(std::lround(right)) - blurX);
+    const int blurH = std::max(1, static_cast<int>(std::lround(bottom)) - blurY);
     auto strips =
         Surface::tessellateRoundedRect(blurX, blurY, blurW, blurH, Style::scaledRadiusXl(instance.uiLayoutScale));
     blurRects.insert(blurRects.end(), strips.begin(), strips.end());
@@ -1933,10 +1933,10 @@ void WindowSwitcher::positionPanel(Instance& instance, float screenW, float scre
     float right = 0.0F;
     float bottom = 0.0F;
     Node::transformedBounds(tile, left, top, right, bottom);
-    const int blurX = static_cast<int>(std::floor(left));
-    const int blurY = static_cast<int>(std::floor(top));
-    const int blurW = std::max(1, static_cast<int>(std::ceil(right) - std::floor(left)));
-    const int blurH = std::max(1, static_cast<int>(std::ceil(bottom) - std::floor(top)));
+    const int blurX = static_cast<int>(std::lround(left));
+    const int blurY = static_cast<int>(std::lround(top));
+    const int blurW = std::max(1, static_cast<int>(std::lround(right)) - blurX);
+    const int blurH = std::max(1, static_cast<int>(std::lround(bottom)) - blurY);
     if (layout.grid
         && (blurX >= viewport.x + viewport.width
             || blurY >= viewport.y + viewport.height
@@ -1966,10 +1966,10 @@ void WindowSwitcher::positionPanel(Instance& instance, float screenW, float scre
     float right = 0.0F;
     float bottom = 0.0F;
     Node::transformedBounds(instance.countBackground, left, top, right, bottom);
-    const int blurX = static_cast<int>(std::floor(left));
-    const int blurY = static_cast<int>(std::floor(top));
-    const int blurW = std::max(1, static_cast<int>(std::ceil(right) - std::floor(left)));
-    const int blurH = std::max(1, static_cast<int>(std::ceil(bottom) - std::floor(top)));
+    const int blurX = static_cast<int>(std::lround(left));
+    const int blurY = static_cast<int>(std::lround(top));
+    const int blurW = std::max(1, static_cast<int>(std::lround(right)) - blurX);
+    const int blurH = std::max(1, static_cast<int>(std::lround(bottom)) - blurY);
     auto strips = Surface::tessellateRoundedRect(blurX, blurY, blurW, blurH, Style::scaledRadiusMd(scale));
     blurRects.insert(blurRects.end(), strips.begin(), strips.end());
   }

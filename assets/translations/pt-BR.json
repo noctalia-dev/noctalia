@@ -422,6 +422,7 @@
       "password-prompt": "Digitar a senha",
       "password-prompt-for": "Digite a senha para {ssid}",
       "phase2-auth": "Autenticação interna",
+      "priority": "Prioridade",
       "saved": "Salvo",
       "unavailable-detail": "Instale e ative o NetworkManager, wpa_supplicant ou iwd para gerenciar redes a partir daqui.",
       "unavailable-title": "Serviço de rede indisponível",
@@ -3706,21 +3707,9 @@
           "description": "Anexar um sufixo de modo de captura como -region, -annotated, -window ou -desktop a nomes de arquivos salvos",
           "label": "Modo Anexar Sufixo "
         },
-        "screenshot-close-on-copy": {
-          "description": "Fechar depois de uma cópia bem sucedida do editor, incluindo quando for aberto diretamente",
-          "label": "Fechar Editor Depois da Cópia"
-        },
-        "screenshot-close-on-save": {
-          "description": "Fechar depois de salvar com sucesso à partir do editor, incluindo quando aberto diretamente",
-          "label": "Fecha Editor Depois de Salvar"
-        },
         "screenshot-confirm-region": {
           "description": "Depois de desenhar uma região, manter o overlay aberto até confirmar com Enter ou Espaço",
           "label": "Confirmar Região"
-        },
-        "screenshot-copy-on-close": {
-          "description": "Copiar a imagem anotada para a área de transferência ao fechar o editor com a tecla de cancelar ou o botão de fechar",
-          "label": "Copiar ao Fechar"
         },
         "screenshot-copy-to-clipboard": {
           "description": "Coloca o PNG capturado na seleção da área de transferência",

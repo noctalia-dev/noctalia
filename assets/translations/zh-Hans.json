@@ -20,6 +20,7 @@
     "polkit": {
       "authenticate": "身份验证",
       "authenticating": "正在验证身份…",
+      "authentication-failed": "身份验证失败",
       "default-message": "需要身份验证",
       "invalid-password": "密码无效",
       "password-placeholder": "密码",
@@ -100,7 +101,7 @@
     "color-picker": {
       "copied": "已复制颜色",
       "copy-failed": "无法复制颜色",
-      "hint": "点击、{pick} 或空格复制 · 滚轮缩放 · {move} 移动一像素（Shift：10）· {cancel} 取消"
+      "hint": "点击、{pick}/Space 复制 · 滚轮缩放 · {move} 移动 1 像素（Shift：10）· {cancel} 取消"
     },
     "screenshot": {
       "annotate-export-failed": "无法生成标注后的图片",
@@ -223,7 +224,7 @@
       "failed": "同步失败：{reason}",
       "failure": {
         "access-denied": "服务器拒绝访问该资源。",
-        "authentication": "服务器拒绝了用户名或密码。",
+        "authentication": "用户名或密码被服务器拒绝。",
         "client-certificate": "无法读取客户端证书或密钥文件。",
         "configuration": "账户设置不完整。",
         "credentials": "此账户未保存密码或无法读取密码。",
@@ -421,6 +422,7 @@
       "password-prompt": "输入密码",
       "password-prompt-for": "输入 {ssid} 的密码",
       "phase2-auth": "内部身份验证",
+      "priority": "优先级",
       "saved": "已保存",
       "unavailable-detail": "安装并启用 NetworkManager、wpa_supplicant 或 iwd 后即可在此管理网络。",
       "unavailable-title": "网络服务不可用",
@@ -1444,7 +1446,7 @@
         "idle-for-seconds": "已空闲 {seconds} 秒",
         "inhibit-reason-caffeine": "保持唤醒",
         "inhibit-reason-external": "外部来源",
-        "inhibited": "已抑制空闲：{inhibitors}"
+        "inhibited": "已阻止空闲：{inhibitors}"
       }
     },
     "navigation": {
@@ -2215,7 +2217,7 @@
           "label": "悬停高亮"
         },
         "layer": {
-          "description": "Top 位于全屏应用下方，Overlay 位于其上方，而“自动”仅在吸附面板打开时移至上方",
+          "description": "Top 位于全屏应用下方，Overlay 位于上方，“自动”仅在吸附面板打开时移至上方",
           "label": "Wayland 层级"
         },
         "opposite-edge-margin": {
@@ -2912,7 +2914,7 @@
           "label": "全局搜索中的窗口"
         },
         "launcher-grid": {
-          "description": "以图标网格而非列表形式显示支持网格的搜索源结果及搜索源概览",
+          "description": "以图标网格而非列表形式显示支持网格的搜索源结果及其概览",
           "label": "网格视图"
         },
         "launcher-ignore-mouse": {
@@ -3529,7 +3531,7 @@
           "placeholder": "$CMD"
         },
         "niri-overview-close-on-launch": {
-          "description": "在 niri 概览打开期间通过启动器启动应用时关闭概览",
+          "description": "niri 概览打开时，从启动器启动应用将关闭概览",
           "label": "启动时关闭"
         },
         "niri-overview-type-to-launch": {
@@ -3705,21 +3707,9 @@
           "description": "在保存的文件名后追加截图模式后缀，例如 -region、-annotated、-window 或 -desktop",
           "label": "追加模式后缀"
         },
-        "screenshot-close-on-copy": {
-          "description": "从编辑器复制成功后自动关闭；直接打开编辑器时同样适用",
-          "label": "复制后关闭编辑器"
-        },
-        "screenshot-close-on-save": {
-          "description": "从编辑器保存成功后自动关闭；直接打开编辑器时同样适用",
-          "label": "保存后关闭编辑器"
-        },
         "screenshot-confirm-region": {
           "description": "框选区域后保持截图界面打开，直到按下 Enter 或 Space 键确认",
           "label": "确认选区"
-        },
-        "screenshot-copy-on-close": {
-          "description": "通过取消键或关闭按钮退出编辑器时，将标注后的图片复制到剪贴板",
-          "label": "关闭时复制"
         },
         "screenshot-copy-to-clipboard": {
           "description": "将截取的 PNG 图片复制到剪贴板",
@@ -3824,7 +3814,7 @@
           "label": "向 Umbriel 提供音频"
         },
         "umbriel-overview-close-on-launch": {
-          "description": "在 Umbriel 概览打开期间通过启动器启动应用时关闭概览",
+          "description": "Umbriel 概览打开时，从启动器启动应用将关闭概览",
           "label": "启动时关闭"
         },
         "umbriel-overview-type-to-launch": {
@@ -3844,7 +3834,7 @@
           "label": "包含所有屏幕"
         },
         "window-switcher-show-app-icon": {
-          "description": "在窗口预览上方显示对应的应用图标；“仅图标”模式下始终显示",
+          "description": "在窗口预览上叠加显示各应用图标；“仅图标”模式下始终显示",
           "label": "显示应用图标"
         },
         "window-switcher-show-caption": {
@@ -4126,8 +4116,8 @@
             "label": "输出剪贴板文本"
           },
           "color-pick": {
-            "description": "从屏幕拾取颜色并复制其十六进制值",
-            "label": "拾取颜色"
+            "description": "从屏幕拾取颜色并复制十六进制值",
+            "label": "取色"
           },
           "color-scheme-get": {
             "description": "输出当前配色方案：<来源> <名称>（来源为 builtin、wallpaper、community 或 custom）",
@@ -4280,6 +4270,14 @@
           "nightlight-force-toggle": {
             "description": "切换强制夜间模式",
             "label": "切换强制夜间模式"
+          },
+          "nightlight-temperature-clear": {
+            "description": "将夜间模式恢复为计划或强制的色温",
+            "label": "清除夜间模式色温"
+          },
+          "nightlight-temperature-set": {
+            "description": "覆盖夜间模式色温（1000-10000 K）",
+            "label": "设置夜间模式色温"
           },
           "nightlight-toggle": {
             "description": "切换夜间模式计划",
@@ -5188,7 +5186,7 @@
           "label": "显示 VPN 标签"
         },
         "show-wave": {
-          "description": "以填充区域的波浪代替离散条形显示",
+          "description": "以填充式波浪代替离散条形显示",
           "label": "显示波浪"
         },
         "show-when-idle": {

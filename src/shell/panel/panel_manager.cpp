@@ -1670,7 +1670,7 @@ void PanelManager::closePanelForCapture(std::function<void()> afterClose) {
   m_surface->setFrameTickCallback({});
   m_surface->setUpdateCallback({});
   m_surface->setSceneRoot(nullptr);
-  m_layerSurface->clearBlurRegion();
+  m_layerSurface->setBlurRegion({});
   m_surface->setOpaque(false);
   m_surface->setInputRegion({});
   m_surface->discardPendingFrameCallback();
@@ -2333,7 +2333,7 @@ void PanelManager::applyAttachedReveal(float progress) {
   m_attachedRevealProgress = std::clamp(progress, 0.0F, 1.0F);
   if (!m_attachedToBar || m_attachedRevealClipNode == nullptr || m_sceneRoot == nullptr) {
     if (m_attachedToBar && m_surface != nullptr) {
-      m_layerSurface->clearBlurRegion();
+      m_layerSurface->setBlurRegion({});
     }
     return;
   }
@@ -2395,7 +2395,7 @@ void PanelManager::applyDetachedReveal(float progress) {
   m_detachedRevealProgress = std::clamp(progress, 0.0F, 1.0F);
   if (m_attachedToBar || m_sceneRoot == nullptr) {
     if (!m_attachedToBar && m_surface != nullptr) {
-      m_layerSurface->clearBlurRegion();
+      m_layerSurface->setBlurRegion({});
     }
     return;
   }
@@ -2564,7 +2564,7 @@ void PanelManager::applyPanelCompositorBlur(
     if (blurTraceEnabled()) {
       kLog.debug("blur-trace panel-blur-clear reason=empty-input");
     }
-    m_layerSurface->clearBlurRegion();
+    m_layerSurface->setBlurRegion({});
     return;
   }
 
@@ -2578,7 +2578,7 @@ void PanelManager::applyPanelCompositorBlur(
     if (blurTraceEnabled()) {
       kLog.debug("blur-trace panel-blur-clear reason=empty-shape");
     }
-    m_layerSurface->clearBlurRegion();
+    m_layerSurface->setBlurRegion({});
     return;
   }
 
@@ -2600,7 +2600,7 @@ void PanelManager::applyPanelCompositorBlur(
     if (blurTraceEnabled()) {
       kLog.debug("blur-trace panel-blur-clear reason=empty-clipped");
     }
-    m_layerSurface->clearBlurRegion();
+    m_layerSurface->setBlurRegion({});
     return;
   }
 
