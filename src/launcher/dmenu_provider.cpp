@@ -50,7 +50,7 @@ DmenuProvider::Line DmenuProvider::parseLine(std::string&& raw) {
   } else {
     line.title = raw;
   }
-  line.searchable = StringUtils::toLower(line.title + " " + line.subtitle);
+  line.searchable = StringUtils::normalizeForSearch(line.title + " " + line.subtitle);
   line.raw = std::move(raw);
   return line;
 }
@@ -208,7 +208,7 @@ std::vector<LauncherResult> DmenuProvider::query(std::string_view text) const {
     }
   };
 
-  const std::string query = StringUtils::toLower(rawQuery);
+  const std::string query = StringUtils::normalizeForSearch(rawQuery);
   if (query.empty()) {
     const auto limit = std::min(m_lines.size(), kMaxResults);
     std::vector<LauncherResult> results;
