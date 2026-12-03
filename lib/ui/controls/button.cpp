@@ -606,7 +606,8 @@ void Button::applyColors(const Color& bg, const Color& border, const Color& labe
     }
   }
   if (m_badge != nullptr) {
-    m_badge->setFill(Color{label.r, label.g, label.b, label.a * 0.85F});
+    // As opaque as the label, so the glyph under the badge never shows through its text.
+    m_badge->setFill(label);
     if (m_badgeLabel != nullptr) {
       // The badge sits on the button, so its text inverts the button colors. A translucent or clear background
       // (Ghost, panel transparency) would make the text vanish; composite it over Surface to keep it opaque.

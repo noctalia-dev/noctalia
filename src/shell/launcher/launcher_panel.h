@@ -51,6 +51,7 @@ public:
   void create() override;
   void onOpen(std::string_view context) override;
   void onClose() override;
+  bool isContextActive(std::string_view context) const override { return m_openContext == context; }
   void onIconThemeChanged() override;
 
   void clearUsage();
@@ -173,6 +174,7 @@ private:
   std::unique_ptr<LauncherSectionsAdapter> m_launcherSectionsAdapter;
 
   std::string m_query;
+  std::string m_openContext;
   std::string m_resultProviderId;
   std::string m_scopedProviderId;
   std::string m_scopedPlaceholder;

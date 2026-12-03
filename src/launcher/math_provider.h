@@ -27,6 +27,7 @@ public:
 
   void initialize() override;
   void onLauncherOpened() override;
+  void reset() override;
 
   std::vector<LauncherResult> query(std::string_view text) const override;
   std::vector<LauncherResult> queryPrefixed(std::string_view text) const override;
@@ -36,8 +37,8 @@ public:
 private:
   std::vector<LauncherResult> evaluate(std::string_view text) const;
 
-  // The Calculator, built on first use: its unit and currency definitions take about 11 MB, which a
-  // session that never calculates in the launcher does not need. Building it takes about 30 ms.
+  // The Calculator, built on first use and freed when the launcher closes: its unit and currency definitions take
+  // about 11 MB, which a session that is not calculating does not need. Building it takes about 30 ms.
   Calculator* calculator() const;
 
   // Replace m_calc with a fresh Calculator loaded with exchange rates and global + user
@@ -48,13 +49,14 @@ private:
   bool watchDefinitionsDir();
 
   // Download fresh exchange rates over the async HTTP client, gated on
-  // shell.launcher.fetch_exchange_rates and shell.offline_mode.
+  // shell.launcher.fetch_exchange_rates and shell.offline_mode. Runs once per process.
   void refreshExchangeRates() const;
 
   ClipboardService* m_clipboard = nullptr;
   ConfigService* m_config = nullptr;
   HttpClient* m_httpClient = nullptr;
   mutable std::unique_ptr<Calculator> m_calc;
+  mutable bool m_exchangeRatesRequested = false;
   std::filesystem::path m_definitionsDir;
   Inotify m_inotify;
   std::optional<int> m_definitionsWatcher;

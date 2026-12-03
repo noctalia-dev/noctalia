@@ -937,12 +937,21 @@ namespace settings {
       );
     }
     if (ctx.openStore) {
+      if (ctx.storeLoading) {
+        pluginsHeader->addChild(
+            ui::spinner({
+                .spinnerSize = Style::fontSizeBody * scale,
+                .spinning = true,
+            })
+        );
+      }
       pluginsHeader->addChild(
           ui::button({
               .text = i18n::tr("settings.plugins.browse-store"),
               .glyph = "search",
               .fontSize = Style::fontSizeCaption * scale,
               .glyphSize = Style::fontSizeBody * scale,
+              .enabled = !ctx.storeLoading,
               .variant = ButtonVariant::Primary,
               .onClick = [cb = ctx.openStore] {
                 if (cb) {

@@ -23,8 +23,6 @@ using namespace control_center;
 
 namespace {
 
-  constexpr float kRowMinHeight = Style::controlHeightLg;
-
   // Bounds an explicit Rescan: BlueZ discovery is stopped again when this window elapses.
   constexpr auto kDiscoveryTimeout = std::chrono::seconds(10);
 
@@ -150,21 +148,17 @@ class BluetoothDeviceRow : public Collapsible {
 public:
   BluetoothDeviceRow(BluetoothDeviceInfo device, BluetoothService* service, float scale)
       : m_device(std::move(device)), m_service(service) {
-    setScale(scale);
-    setStyleRadius(Style::radiusMd, scale);
-    setFill(colorSpecFromRole(ColorRole::Surface));
-    clearBorder();
+    applyExpandableRowStyle(*this, scale);
 
-    auto header = ui::row(
-        {.align = FlexAlign::Center,
-         .gap = Style::spaceSm * scale,
-         .padding = Style::spaceSm * scale,
-         .minHeight = kRowMinHeight * scale},
+    auto header = makeExpandableRowHeader(scale);
+    header->addChild(
         ui::glyph({
             .glyph = glyphFor(m_device.kind),
             .glyphSize = Style::fontSizeBody * scale,
             .color = colorSpecFromRole(ColorRole::OnSurface),
-        }),
+        })
+    );
+    header->addChild(
         ui::label({
             .text = m_device.alias,
             .fontSize = Style::fontSizeBody * scale,
@@ -173,7 +167,6 @@ public:
             .flexGrow = 1.0F,
         })
     );
-    header->setPadding(Style::spaceSm * scale, Style::spaceMd * scale);
 
     auto metrics = ui::row({
         .align = FlexAlign::Center,
@@ -219,105 +212,65 @@ public:
         primaryGlyph = "bluetooth";
         break;
       }
-      auto primary = ui::button({
-          .glyph = std::move(primaryGlyph),
-          .glyphSize = Style::fontSizeBody * scale,
-          .variant = primaryVariant,
-          .padding = Style::spaceXs * scale,
-          .styleRadius = Style::radiusSm,
-          .styleRadiusScale = scale,
-          .onClick = [this] {
-            if (m_service == nullptr) {
-              return;
-            }
-            switch (bucketFor(m_device)) {
-            case DeviceBucket::Connected:
-              m_service->disconnectDevice(m_device.path);
-              break;
-            case DeviceBucket::Paired:
-              m_service->connect(m_device.path);
-              break;
-            case DeviceBucket::Available:
-              m_service->pair(m_device.path);
-              break;
-            }
-            PanelManager::instance().refresh();
-          },
-      });
-      header->addChild(std::move(primary));
+      header->addChild(makeRowActionButton(std::move(primaryGlyph), primaryVariant, scale, [this] {
+        if (m_service == nullptr) {
+          return;
+        }
+        switch (bucketFor(m_device)) {
+        case DeviceBucket::Connected:
+          m_service->disconnectDevice(m_device.path);
+          break;
+        case DeviceBucket::Paired:
+          m_service->connect(m_device.path);
+          break;
+        case DeviceBucket::Available:
+          m_service->pair(m_device.path);
+          break;
+        }
+        PanelManager::instance().refresh();
+      }));
     }
 
     if (m_device.paired) {
-      header->addChild(
-          ui::button({
-              .glyph = "trash",
-              .glyphSize = Style::fontSizeBody * scale,
-              .variant = ButtonVariant::Ghost,
-              .padding = Style::spaceXs * scale,
-              .styleRadius = Style::radiusSm,
-              .styleRadiusScale = scale,
-              .onClick = [this] {
-                if (m_service != nullptr) {
-                  m_service->forget(m_device.path);
-                }
-                PanelManager::instance().refresh();
-              },
-          })
-      );
+      header->addChild(makeRowActionButton("trash", ButtonVariant::Ghost, scale, [this] {
+        if (m_service != nullptr) {
+          m_service->forget(m_device.path);
+        }
+        PanelManager::instance().refresh();
+      }));
     }
 
     setHeader(std::move(header));
 
-    auto bodyColumn = ui::column({
-        .align = FlexAlign::Stretch,
-        .gap = Style::spaceSm * scale,
-        .configure = [scale](Flex& col) {
-          col.setPadding(
-              Style::spaceXs * scale, Style::spaceMd * scale, Style::spaceSm * scale, Style::spaceMd * scale
-          );
-        },
-    });
+    auto bodyColumn = makeExpandableRowBody(scale);
 
     if (m_device.paired) {
-      bodyColumn->addChild(
-          ui::row(
-              {.align = FlexAlign::Center, .gap = Style::spaceSm * scale},
-              ui::label({
-                  .text = i18n::tr("control-center.bluetooth.auto-reconnect"),
-                  .fontSize = Style::fontSizeCaption * scale,
-                  .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-                  .flexGrow = 1.0F,
-              }),
-              ui::toggle({
-                  .checkedImmediate = m_device.trusted,
-                  .toggleSize = ToggleSize::Small,
-                  .scale = scale,
-                  .onChange = [this](bool checked) {
+      bodyColumn->addChild(makeExpandableRowDetail(
+          i18n::tr("control-center.bluetooth.auto-reconnect"),
+          ui::toggle({
+              .checkedImmediate = m_device.trusted,
+              .toggleSize = ToggleSize::Small,
+              .scale = scale,
+              .onChange =
+                  [this](bool checked) {
                     if (m_service != nullptr) {
                       m_service->setTrusted(m_device.path, checked);
                     }
                   },
-              })
-          )
-      );
+          }),
+          scale
+      ));
     }
 
-    bodyColumn->addChild(
-        ui::row(
-            {.align = FlexAlign::Center, .gap = Style::spaceSm * scale},
-            ui::label({
-                .text = i18n::tr("control-center.bluetooth.address"),
-                .fontSize = Style::fontSizeCaption * scale,
-                .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-                .flexGrow = 1.0F,
-            }),
-            ui::label(
-                {.text = m_device.address,
-                 .fontSize = Style::fontSizeCaption * scale,
-                 .color = colorSpecFromRole(ColorRole::OnSurface)}
-            )
-        )
-    );
+    bodyColumn->addChild(makeExpandableRowDetail(
+        i18n::tr("control-center.bluetooth.address"),
+        ui::label(
+            {.text = m_device.address,
+             .fontSize = Style::fontSizeCaption * scale,
+             .color = colorSpecFromRole(ColorRole::OnSurface)}
+        ),
+        scale
+    ));
 
     setBody(std::move(bodyColumn));
   }

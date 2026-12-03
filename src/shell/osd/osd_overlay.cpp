@@ -897,14 +897,15 @@ void OsdOverlay::updateBlurRegion(Instance& inst) const {
     return;
   }
   if (!inst.visible && !inst.showPending && inst.showAnimId == 0 && inst.hideAnimId == 0) {
-    inst.surface->clearBlurRegion();
+    inst.surface->setBlurRegion({});
     return;
   }
 
-  const int rx = static_cast<int>(std::floor(inst.background->x()));
-  const int ry = static_cast<int>(std::floor(inst.background->y()));
-  const int rw = std::max(1, static_cast<int>(std::ceil(inst.background->width())));
-  const int rh = std::max(1, static_cast<int>(std::ceil(inst.background->height())));
+  // Each edge rounds to the nearest pixel so the blur does not overshoot the drawn card.
+  const int rx = static_cast<int>(std::lround(inst.background->x()));
+  const int ry = static_cast<int>(std::lround(inst.background->y()));
+  const int rw = std::max(1, static_cast<int>(std::lround(inst.background->x() + inst.background->width())) - rx);
+  const int rh = std::max(1, static_cast<int>(std::lround(inst.background->y() + inst.background->height())) - ry);
   const float radius = osdCardRadius(inst.background->width(), inst.background->height(), inst.uiLayoutScale);
   inst.surface->setBlurRegion(Surface::tessellateRoundedRect(rx, ry, rw, rh, radius));
 }

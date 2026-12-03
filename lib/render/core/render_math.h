@@ -6,9 +6,12 @@
 #include <cmath>
 #include <cstddef>
 
-inline bool isAxisAligned(const Mat3& transform) {
+inline bool isUnitAxisAligned(const Mat3& transform) {
   constexpr float kAxisAlignedEpsilon = 0.0001F;
-  return std::abs(transform.m[1]) <= kAxisAlignedEpsilon && std::abs(transform.m[3]) <= kAxisAlignedEpsilon;
+  return std::abs(std::abs(transform.m[0]) - 1.0F) <= kAxisAlignedEpsilon
+      && std::abs(std::abs(transform.m[4]) - 1.0F) <= kAxisAlignedEpsilon
+      && std::abs(transform.m[1]) <= kAxisAlignedEpsilon
+      && std::abs(transform.m[3]) <= kAxisAlignedEpsilon;
 }
 
 // Wayland buffer scales are >= 1; the clamp also guards against a zero scale.

@@ -76,7 +76,7 @@ namespace {
 
   // Pack rgb into the top 24 bits; alpha is always forced to 0xFF so that
   // opacity animations on a mixed-content string (the RGBA emoji path) reuse
-  // the same cache entry — the caller's alpha is applied at draw time via
+  // the same cache entry; the caller's alpha is applied at draw time via
   // u_opacity instead of being baked into the raster.
   std::uint32_t packColorRgb(const Color& c) {
     const auto clamp8 = [](float v) -> std::uint32_t {
@@ -109,6 +109,24 @@ namespace {
       }
     }
     return false;
+  }
+
+  bool containsColorAttribute(PangoLayout* layout) {
+    PangoAttrList* attrs = pango_layout_get_attributes(layout);
+    if (attrs == nullptr) {
+      return false;
+    }
+    PangoAttrIterator* iterator = pango_attr_list_get_iterator(attrs);
+    bool found = false;
+    do {
+      for (const auto type :
+           {PANGO_ATTR_FOREGROUND, PANGO_ATTR_BACKGROUND, PANGO_ATTR_UNDERLINE_COLOR, PANGO_ATTR_STRIKETHROUGH_COLOR,
+            PANGO_ATTR_OVERLINE_COLOR}) {
+        found = found || pango_attr_iterator_get(iterator, type) != nullptr;
+      }
+    } while (!found && pango_attr_iterator_next(iterator));
+    pango_attr_iterator_destroy(iterator);
+    return found;
   }
 
   struct VerticalExtents {
@@ -269,7 +287,7 @@ void CairoTextRenderer::initialize(RenderBackend* backend, TextureManager* textu
 
   // Force grayscale AA only. The tinted fast path rasterizes to A8 coverage and
   // tints in the shader (u_tint), which cannot carry per-channel subpixel/LCD
-  // coverage — so subpixel AA can't be honored regardless of Fontconfig.
+  // coverage, so subpixel AA can't be honored regardless of Fontconfig.
   // hint_style and hint_metrics are left at DEFAULT so the user's Fontconfig
   // hinting settings apply. measure() and draw() stay consistent because both
   // load fonts from this same shared PangoContext, not because of any specific
@@ -280,7 +298,7 @@ void CairoTextRenderer::initialize(RenderBackend* backend, TextureManager* textu
   cairo_font_options_destroy(fontOptions);
 
   // Reserve bucket count up front so CacheMap iterators remain stable for the
-  // lifetime of every entry — we rely on that stability to keep LRU list
+  // lifetime of every entry; we rely on that stability to keep LRU list
   // entries (which hold map iterators) valid.
   m_cache.max_load_factor(1.0F);
   m_cache.reserve(kMaxCacheEntries + 16);
@@ -853,7 +871,7 @@ void CairoTextRenderer::rasterizeLayout(
   // color applied in shader (u_tint). Color-independent → one cache entry per
   // string serves every color animation state.
   // Untinted path: CAIRO_FORMAT_ARGB32 with `color` baked in, BGRA->RGBA
-  // swizzle, RGBA upload. Used for COLR color emoji.
+  // swizzle, RGBA upload. Used for color markup and COLR color emoji.
   const int bytesPerPixel = tinted ? 1 : 4;
   const int tightRowBytes = pxWidth * bytesPerPixel;
   std::vector<unsigned char> tight;
@@ -954,7 +972,7 @@ void CairoTextRenderer::evictIfNeeded() {
   // Never evict the most-recently-used entry (LRU front). This protects the
   // just-inserted entry from self-eviction in the case where a single text
   // block (e.g. a multi-megabyte code preview) is larger than kMaxCacheBytes
-  // on its own — we'd otherwise walk the LRU from back to front, evict every
+  // on its own; we'd otherwise walk the LRU from back to front, evict every
   // older entry, then evict our own new entry and return a dangling pointer.
   while (m_lru.size() > 1 && (m_cache.size() > kMaxCacheEntries || m_cacheBytes > kMaxCacheBytes)) {
     const CacheKey* keyPtr = m_lru.back();
@@ -971,9 +989,9 @@ CairoTextRenderer::CacheEntry* CairoTextRenderer::lookupOrRasterize(
     float contentScale, std::string_view text, float fontSize, const TextFont& font, float maxWidth, int maxLines,
     TextAlign align, const Color& color, TextEllipsize ellipsize, bool useMarkup
 ) {
-  // Tinted (A8 coverage) entries are color-independent — the shader applies
+  // Tinted (A8 coverage) entries are color-independent: the shader applies
   // u_tint at draw time, so one cache entry serves every color. RGBA entries
-  // (mixed content with COLR emoji) bake non-emoji ink color into the Cairo
+  // (color markup or COLR emoji) bake default ink color into the Cairo
   // surface, so rgb must be part of the key. Alpha is normalized to 1.0 in
   // the key AND in the rasterized source so opacity animations on mixed
   // strings still reuse one entry.
@@ -1002,7 +1020,7 @@ CairoTextRenderer::CacheEntry* CairoTextRenderer::lookupOrRasterize(
 
   PangoLayout* layout =
       buildLayout(contentScale, text, fontSize, font, maxWidth * contentScale, maxLines, align, ellipsize, useMarkup);
-  const bool tinted = !containsColorGlyph(layout);
+  const bool tinted = !(useMarkup && containsColorAttribute(layout)) && !containsColorGlyph(layout);
   if (tinted) {
     key.colorRgba = 0U;
   }
@@ -1068,14 +1086,14 @@ void CairoTextRenderer::draw(
   const float pixelScaleX = bufferScale.x > 0.0F ? bufferScale.x : contentScale;
   const float pixelScaleY = bufferScale.y > 0.0F ? bufferScale.y : contentScale;
   Mat3 textTransform = transform * Mat3::translation(x, baselineY);
-  const bool axisAligned = isAxisAligned(textTransform);
-  if (axisAligned) {
+  const bool unitAxisAligned = isUnitAxisAligned(textTransform);
+  if (unitAxisAligned) {
     // Keep raster texels aligned with buffer pixels after the buffer extent is rounded.
     textTransform.m[0] *= contentScale / pixelScaleX;
     textTransform.m[4] *= contentScale / pixelScaleY;
   }
   Mat3 baseWorld = textTransform * Mat3::translation(-inkOffX, -baselineLocal);
-  if (axisAligned) {
+  if (unitAxisAligned) {
     baseWorld.m[6] = snapToBufferPixel(baseWorld.m[6], pixelScaleX);
     baseWorld.m[7] = snapToBufferPixel(baseWorld.m[7], pixelScaleY);
   }

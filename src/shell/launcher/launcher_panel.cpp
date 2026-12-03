@@ -2376,6 +2376,7 @@ void LauncherPanel::onOpen(std::string_view context) {
   m_launcherProviderViewId.clear();
   m_sessionReturnView.reset();
 
+  m_openContext = context;
   const std::string initialValue(context);
   if (m_input != nullptr) {
     m_input->setPlaceholder(
