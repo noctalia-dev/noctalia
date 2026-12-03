@@ -100,12 +100,22 @@ D-Bus wire-protocol string literals, such as `player["bus_name"]`, stay snake_ca
 
 ### Source Conventions
 
-- `lib/` and `src/` are the include roots; project includes are relative to them (`#include "ui/controls/button.h"`, `#include "app/application.h"`).
+- `lib/`, `src/` and the shared presentation target in `src/shell/desktop/widgets/` are the include roots; project includes are relative to them (`#include "ui/controls/button.h"`, `#include "app/application.h"`).
 - `lib/` (`core`, `i18n`, `render`, `ui`, `util`, `wayland`) is the self-contained `noctalia-ui` library (`noctalia_ui_dep`) plus the opt-in codec pack (`noctalia_ui_codecs_dep`, `lib/render/codecs/`). It compiles with only `lib/` and its own generated protocol headers on the include path, so it cannot include shell code from `src/`, and nothing in `lib/` references files outside it. Code that only the shell uses belongs in `src/`, even when it looks generic. See ARCHITECTURE.md for what the application supplies at startup.
-- `lib/meson.build` lists every library source, finds the library's dependencies, and generates the Wayland protocols the library binds from `lib/protocols/` and wayland-protocols; the root `meson.build` lists every shell source, generates the shell-only protocols, and runs `subdir('lib')`. There are no other per-directory build files.
+- `lib/meson.build` lists every library source, finds the library's dependencies, and generates the Wayland protocols the library binds from `lib/protocols/` and wayland-protocols; the root `meson.build` lists every shell source, generates the shell-only protocols, and runs `subdir('lib')`. `src/shell/desktop/widgets/meson.build` separately defines the shared presentation library using the existing UI dependency. There are no other application per-directory build files.
 - Library tests link `noctalia_ui_dep` (or `noctalia_ui_codecs_dep`) and `tests/test_identity.cpp`, which sets the shell's identity before `main()`. Tests of shell code link `noctalia_core_dep`, which includes `tests/test_shell_library.cpp`: it calls `configureSharedLibrary()` before `main()`, as the shell does.
 - Headers and sources are co-located; there is no separate `include/` tree.
 - Use `[[nodiscard]]` only where ignoring the result is likely a bug: a call with side effects that reports failure or hands back something the caller must own, consume or keep (a handle, token or id), and `&&` builders. Mark result and status types with `struct [[nodiscard]] Name` instead of each function that returns them. Getters and pure functions go without it.
+
+### Shared desktop-widget library
+
+`src/shell/desktop/widgets/` contains the shared `noctalia-desktop-widgets` static library alongside the shell adapters, sharing Noctalia's VERSION/release history. Configure `subdir('lib')` first, then `subdir('src/shell/desktop/widgets')`, and link `noctalia_desktop_widgets_dep`; both use the same `noctalia_ui_dep`. The presentation target uses this directory as its include root, with ordinary Node classes, setters and `doLayout(Renderer&)` hooks.
+
+All eleven built-in desktop-widget presentations live here, with one file pair per widget; Clock styles and Sysmon graphs/gauges remain options of their respective widget. Service-free Graph/audio controls and their GLES programs live under `visuals/` and `widget_render/`, and shell/bar consumers use those same controls.
+
+`LabelWidget` uses `label_widget.h`; opacity comes from Node. Hosts own config validation, backgrounds, fitting, placement, services and actions. The shell Calendar adapter supplies month/event content through the existing calendar view helpers; the shared widget owns its chrome and layout. Media artwork resolution/downloads and Sticker GIF decoding/timers remain host-owned. Plugin runtime adapters and the greeter login-box preview stay in the shell.
+
+External consumers mirror the shared presentation files, `meson.build`, `visuals/` and `widget_render/`, plus Noctalia's root LICENSE, then verify against their own UI-core copy. Exclude shell-owned `desktop_*` files and `plugin_desktop_widget.*`; the greeter's `tools/sync-desktopwidgets.sh` applies those filters. Make shared fixes here first and resync consumers; mirroring does not require an upstream commit or revision manifest. Build files never read outside the subtree. Temporary consumer/render checks stay under `/tmp`.
 
 ### Standalone UI library consumers
 
@@ -116,6 +126,8 @@ To enable the bundled codec pack, set `noctalia_ui_build_codecs = true` before `
 Applications with their own asset layout call `paths::setAssetRoots({.application = applicationAssets, .library = libraryAssets})` from `core/files/resource_paths.h` once at startup, before any asset lookup or workers. The application chooses its canonical environment/install paths and validates its own required files. The library validates both directories and requires regular `fonts/noctalia-tabler.ttf` and `fonts/tabler.json` files in the library root. The roots may be the same installed bundle or separate application and `lib/assets` directories. Relative roots are anchored to the working directory at configuration time. Invalid roots throw; explicit roots never enter discovery or require a translation catalog. Reconfiguration and configuration after the first lookup throw to preserve borrowed path references.
 
 Without explicit roots, the shell keeps its existing application-bundle discovery through its environment override, executable location and install directory, identified by `translations/en.json`. Library discovery checks the application bundle and build-tree `lib/assets` for both the font and metadata; missing library assets are an error.
+
+`Label::setTightInkBounds(true)` opts a single-line label into ink-height measurement, with baseline placement owned by the control. Its default line-box behavior is unchanged. Shared Clock's `setTightText` uses this for independent time/date layouts; `setFontSize(0)` retains the existing automatic sizing and `setFontWeight` leaves host configuration policy outside the presentation.
 
 Plain single-line `Label` text with `TextEllipsize::Middle` uses a compact ellipsis run: remaining width stays outside the text instead of creating a gap next to the ellipsis. Pango still chooses grapheme boundaries and shapes the retained text. Start/end ellipsis, markup and multiline wrapping retain their existing layout.
 

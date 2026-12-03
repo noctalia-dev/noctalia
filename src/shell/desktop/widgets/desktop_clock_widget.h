@@ -1,14 +1,13 @@
 #pragma once
 
+#include "render/core/renderer.h"
 #include "shell/desktop/desktop_widget.h"
 #include "ui/palette.h"
 
 #include <cstdint>
 #include <string>
 
-class Label;
-class Node;
-class RectNode;
+class DesktopClock;
 
 class DesktopClockWidget : public DesktopWidget {
 public:
@@ -26,6 +25,9 @@ public:
     bool showSeconds = true;
     bool centerText = true;
     std::string timezone;
+    float fontSize = 0;
+    FontWeight fontWeight = FontWeight::Bold;
+    bool tightText = false;
   };
 
   explicit DesktopClockWidget(Options options);
@@ -43,18 +45,7 @@ private:
   void doUpdate(Renderer& renderer) override;
   void onFontFamilyChanged(const std::string& family, Renderer& renderer) override;
   bool contentAlignsToStart() const noexcept override { return !m_centerText; }
-  void applyShadow();
-  void syncStyleVisibility();
-  void syncCircleVisibility();
-  void syncSecondHandVisibility();
-  void syncDigitalTextAlign();
-  void syncAnalogColors();
-  void layoutAnalog(Renderer& renderer, float size);
-  void layoutDigital(Renderer& renderer);
-  // Pin the digital label to the width of its widest-digit rendering so the box
-  // stops reflowing every second as proportional digits change advance width.
-  void updateStableDigitalWidth(Renderer& renderer, const std::string& text);
-  void updateAnalogHands();
+  void updateAnalogTime();
   static Style styleFromSetting(std::string_view value);
 
   Style m_style;
@@ -66,26 +57,8 @@ private:
   std::string m_timezone;
   bool m_centerText = true;
   bool m_showsSeconds = false;
-  Label* m_label = nullptr;
-  Node* m_digitalRoot = nullptr;
-  Node* m_analogRoot = nullptr;
-  Node* m_ticksRoot = nullptr;
-  Node* m_hourPivot = nullptr;
-  Node* m_minutePivot = nullptr;
-  Node* m_secondPivot = nullptr;
-  RectNode* m_face = nullptr;
-  RectNode* m_hub = nullptr;
-  std::string m_lastText;
-  int m_lastHour = -1;
-  int m_lastMinute = -1;
-  int m_lastSecond = -1;
-
-  // Stable-width state for the digital label. m_stableSample is the current text
-  // with every digit replaced by the widest digit glyph; its measured width is
-  // constant across seconds, so we only re-measure when it actually changes.
-  float m_stableWidth = 0.0F;
-  std::string m_stableSample;
-  char m_widestDigit = '0';
-  float m_metricsFontSize = -1.0F;
-  std::string m_metricsFontFamily;
+  DesktopClock* m_clock = nullptr;
+  float m_fontSize = 0;
+  FontWeight m_fontWeight = FontWeight::Bold;
+  bool m_tightText = false;
 };

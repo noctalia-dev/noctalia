@@ -937,6 +937,7 @@ void Application::reconcileOutputSurfaces() {
   m_desktopWidgetsController.onOutputChange();
   m_lockScreen.onOutputChange();
   m_lockscreenWidgetsController.onOutputChange();
+  m_greeterEditor.onOutputChange();
   m_screenCorners.onOutputChange();
   m_hotCorners.onOutputChange();
   m_idleGraceOverlay.onOutputChange();
@@ -986,6 +987,7 @@ void Application::initWaylandCallbacks() {
     m_windowSwitcher.onToplevelChange();
   });
   m_compositorPlatform.setKeyboardLayoutChangeCallback([this] {
+    m_greeterEditor.requestLayout();
     m_bar.refresh();
     if (m_configService.config().osd.kinds.keyboardLayout) {
       m_keyboardLayoutOsd.onLayoutChanged(m_compositorPlatform, m_configService.config());

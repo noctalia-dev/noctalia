@@ -79,7 +79,7 @@ The lock screen's power buttons come from the session actions. To run one from t
 
 ## Greeter sync
 
-Noctalia can copy its appearance, wallpaper and output settings to [Noctalia Greeter](/greeter/). It needs the greeter, `noctalia-greeter-apply-appearance` and an administrator privilege tool. Without them, auto-sync stays off, the **Greeter** settings are hidden and the `greeter-sync` IPC command is not registered.
+Noctalia can copy its appearance, wallpaper and output settings to [Noctalia Greeter](/greeter/). It needs the greeter, `noctalia-greeter-apply-appearance` and an administrator privilege tool. Without them, appearance sync stays unavailable and the `greeter-sync` IPC command is not registered. The local greeter editor remains available; applying its saved profile requires a compatible helper.
 
 :::caution[Passwordless version requirement]
 Passwordless sync requires **Noctalia Greeter 1.5.0 or newer** together with **the next Noctalia release after 5.0.1**. Current `-git` packages or manual builds from `main` also work when both are up to date.
@@ -117,7 +117,7 @@ privilege_command = "ghostty -e pkexec"
 
 | Key                 | Type     | Default | Description                                                                                                                                                                                                               |
 | ------------------- | -------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `auto_sync`         | `bool`   | `false` | Sync whenever wallpaper, colors, theme mode or shell font change. Ignored when the greeter is not installed. Does not change how Polkit authorizes.                                                                       |
+| `auto_sync`         | `bool`   | `false` | Sync saved greeter layout/widget changes and changes to wallpaper, colors, theme mode or shell font. Ignored when the greeter is not installed. Does not change how Polkit authorizes.                                    |
 | `privilege_command` | `string` | `""`    | Wraps or replaces the privilege tool for **Sync Now**. Passwordless sync must end in `pkexec` (such as `ghostty -e pkexec`); the legacy path also accepts `run0` or terminal-wrapped `sudo`. Leave empty for the default. |
 
 Settings → Lock Screen → Auto-Sync Greeter and **Greeter Sync Privilege Command** set these.
@@ -125,3 +125,145 @@ Settings → Lock Screen → Auto-Sync Greeter and **Greeter Sync Privilege Comm
 - Only one sync runs at a time; an overlapping `greeter-sync` IPC request reports that a sync is in progress.
 - With `[wallpaper].enabled = false`, sync removes the greeter's wallpaper, which then shows the palette's surface color.
 - Custom greeter state directories always use the administrator-authenticated path and must be absolute.
+
+### Local greeter customization profile
+
+The greeter editor stores its layout and desktop-widget profile in `$XDG_STATE_HOME/noctalia-greeter/greeter.toml` (normally `~/.local/state/noctalia-greeter/greeter.toml`). This file is separate from Noctalia’s configuration and overrides. Open **Settings → Lock Screen → Greeter → Edit Greeter**, or use IPC with the updated shell running:
+
+```sh
+noctalia msg greeter-edit
+```
+
+The greeter uses the same editor and toolbar as desktop and lockscreen widgets. Choose **Login box**, **Branding**, **Keyboard layout**, **Appearance**, or **Power** in the normal widget picker and press **Add** to select that greeter item and open its settings. Optional greeter items can be hidden with Remove and restored from the picker. The login box on each output is required and cannot be removed, hidden, duplicated or moved to another output.
+
+Eligible desktop widgets share the usual selection, drag, resize, rotation, flips, group transforms, ordering, and per-widget settings. Their instances and saved settings remain independent of desktop and lockscreen layouts. Selected items come to the front while editing, so a newly added widget can be clicked and dragged even when it overlaps the login mockup. This temporary selection emphasis does not change saved widget order. New widgets belong to the canvas where they are added; existing output pins are preserved without a display selector in the inspector. Widgets pinned to a disconnected output stay in the profile until that output returns.
+
+The mock login card displays the current username. Its settings include the saved presentation (`Automatic`, `Full`, `Compact`, or inheritance) and a separate sample-account preview (`Full preview` or `Configured defaults`). The sample changes only editor state. Authentication and power actions are inert. The default time and date are two ordinary Clock widgets on each output, using the same shared presentation as desktop clocks. Select either to edit its format, timezone, font size/weight, tight text bounds, color, shadow and transforms independently. Their default sizes are 112/19 with weights 300/500 and no background. Removing all custom widgets stores an explicit empty collection; requesting defaults restores the pair. Existing administrator clock settings are normalized by the greeter, while an explicit administrator widget collection takes priority.
+
+**Done** saves the dedicated local profile, closes the editor and applies the saved profile through the authorized helper. This explicit action works whether Auto-Sync is enabled or disabled. Missing helpers, invalid assets, authorization cancellation, a busy sync or installation failure are reported; a failed Apply leaves the local save available for retry by reopening the editor and pressing Done. Escape after leaving a focused control, or `noctalia msg greeter-exit`, discards draft changes and never applies them. Invalid/unreadable saved files block saving until corrected. External changes require **Keep draft** / **Reload saved** before Done can save. Active output, sample-account preview and grid visibility remain in Noctalia's `state.toml` under `greeter_editor`. The grid toggle is remembered when the editor closes, including when discarding a layout draft.
+
+Like the lockscreen editor, each output has its own login box, optional controls and desktop-widget instances. Moving, resizing, hiding or changing an item affects only its canvas. Add selects the corresponding core item on that output; the required login remains available on every output. Default time/date widgets are also independent per output. Editing a mirrored widget materializes separate output-bound instances so other screens retain their own copy. Disconnected output layouts and pinned widgets stay saved. No display selector is needed: edit on the relevant canvas.
+
+The keyboard mockup reads the current keyboard layout from the session, including changes while the editor is open. Its glyph and label are centered inside its editable frame. Moving it stores that frame width so the real greeter places it at the same point. Explicitly placed controls keep their positions even when their frames overlap another item. Greeter mockups follow their selection frame during resizing: width reflows the controls and height changes their scale. Both dimensions are adjustable; the saved width and scale reproduce the size in the real greeter.
+
+Customization requires the exact helper capability `greeter-customization-sync-v1` and the standard `/var/lib/noctalia-greeter` state directory. It uses the existing constrained `pkexec ... --sync` operation and system authorization policy, with the same operation lock as appearance sync. It never retries through the legacy helper. Install a current Noctalia Greeter helper if the capability is unavailable. Ordinary **Sync Now**, `greeter-sync`, and appearance-triggered Auto-Sync send appearance only and preserve the installed customization. Saved-profile Auto-Sync uses the same customization capability and authorization as **Done**.
+
+Apply reads the dedicated local profile and exports its saved `[layout]` and `[widgets]` as visual tables in staged `sync.toml`. An omitted section preserves the installed Sync section; an empty layout clears Sync's core overrides; an empty widgets table requests defaults; `widget_order = []` stores an explicit empty collection. Administrator fields in `greeter.toml` still take precedence per core field or for the whole widget collection. Apply never changes administrator config, PAM, user/session defaults, or power commands. The login greeter reads the installed system state, never this file in your home directory. Ordinary Noctalia config override behavior is unchanged.
+
+Sticker sources must be local absolute paths or start with `~/`, regular files no larger than 16 MiB, with a directly readable final path (no symlink). Noctalia copies their bytes, decodes a static image, and stages a normalized PNG. Raster images must be at most 4096×4096; SVGs are rasterized within that bound. Animated sources become a static image. Every nonempty Sticker image is required, including disabled instances. Identical PNG content is deduplicated across instances. A profile permits at most 32 distinct images, 16 MiB per encoded PNG, 64 MiB encoded combined, and 128 MiB decoded combined. URLs and data URIs are not accepted for Apply.
+
+The staged `[assets].images` manifest contains only `widget-<lowercase-sha256>.png` basenames; exported references use `widget-assets/<hash>.png`. The helper validates and installs these into its managed image directory, then rewrites references to installed absolute paths. Source paths in Noctalia's saved profile are unchanged. Staging is `0700`, with files `0600`, and contains no scripts or plugin code. The complete staged config remains bounded to 256 KiB. See the greeter's [sync contract](/greeter/sync/#customization-payload) for installation and rollback details.
+
+The session must be unlocked to open the editor, whether from Settings or IPC. Each active output has its own canvas. Settings closes while editing and reopens when the editor closes. The local editor is available even without an installed helper; applying requires a compatible installation.
+
+With **Auto-Sync Greeter** enabled, valid external changes to the saved profile use the latest content after a one-second debounce. Done already applies explicitly and consumes the matching automatic event. Enabling the option or unrelated config reloads do not apply an existing profile; identical writes do not apply it again. Invalid files are logged and skipped. Busy automatic requests wait; disabling Auto-Sync cancels queued work, while an already launched helper keeps its normal authorization flow. Failure/cancellation does not retry automatically; press Done again to retry. Auto-Sync does not grant passwordless authorization or use the legacy helper for customization.
+
+The dedicated local profile uses root-level tables:
+
+```toml
+[layout]
+login_mode = "minimal"
+
+[layout.login]
+width = 420
+
+[layout.branding]
+visible = false
+
+[widgets]
+widget_order = ["clock_main", "caption"]
+
+[widgets.widget.clock_main]
+type = "clock"
+placement = "anchor"
+anchor = "center-left"
+x = 0
+y = 0
+
+[widgets.widget.clock_main.settings]
+format = "{:%H:%M}"
+background = false
+
+[widgets.widget.caption]
+type = "label"
+placement = "relative"
+cx = 1280
+cy = 1000
+placement_width = 2560
+placement_height = 1440
+box_width = 400
+box_height = 120
+rotation = 0.261799
+flip_x = true
+
+[widgets.widget.caption.settings]
+title = "Welcome"
+```
+
+Core overrides live under `[layout.<component>]`, with component IDs `login`, `branding`, `keyboard`, `appearance`, and `power`. `layout.login_mode` is optional: `auto`, `full`, or `minimal`. Omission preserves inheritance, including the distinction between an unset mode and an explicit `auto`.
+
+Dragging a core item saves its position relative to the nearest screen anchor. Dropping the login box at the screen center saves `anchor = "center"` with zero offsets, keeping it centered on other output sizes and orientations. Offsets use output-local logical pixels; monitor arrangement and scale do not add desktop coordinates. Selection borders and handles follow the item on each output. You can also choose an anchor and edit its offsets directly in the inspector.
+
+| Core field         | Type   | Accepted values                                                                                                                 |
+| ------------------ | ------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| `visible`          | bool   | Optional; login cannot be hidden.                                                                                               |
+| `anchor`           | string | `top-left`, `top-center`, `top-right`, `center-left`, `center`, `center-right`, `bottom-left`, `bottom-center`, `bottom-right`. |
+| `x`, `y`           | number | Offsets in logical pixels, -8192..8192.                                                                                         |
+| `width`            | number | 32..1600 logical pixels; login is 280..640.                                                                                     |
+| `output`           | string | Nonempty exact connector or stable identity; login always remains on all outputs.                                               |
+| `rotation`         | number | Finite radians, normalized to \[-pi, pi).                                                                                       |
+| `flip_x`, `flip_y` | bool   | Independent horizontal and vertical flips.                                                                                      |
+| `scale`            | number | 0.5..4. This applies to core components.                                                                                        |
+
+Per-output overrides use `[layout.outputs."<output key>".<component>]`, with optional per-output `login_mode` in `[layout.outputs."<output key>"]`. The editor writes these tables; root `[layout]` remains the shared base for fields without a local override. At most 32 output layouts are accepted, with no nested output tables. For example:
+
+```toml
+[layout.outputs."DP-1".login]
+anchor = "center"
+x = 0
+y = 0
+
+[layout.outputs."DP-2".keyboard]
+anchor = "top-right"
+x = 0
+y = 0
+```
+
+Every core field is optional. Clearing an override leaves that field unmanaged by this profile. The greeter applies its administrator settings and defaults; Noctalia does not edit administrator files.
+
+`widgets` has three distinct states:
+
+- Absent: leave the installed widget collection unmanaged.
+- An empty `[widgets]`: request the default widget collection.
+- A `widget_order` array: use a custom collection, including `widget_order = []` for intentionally no widgets.
+
+The saved collection is independent of Noctalia’s desktop and lockscreen configuration. Apply replaces the installed Sync collection as a whole when `[widgets]` is present, including when it requests defaults or zero widgets. Omitting `[widgets]` leaves the installed collection unmanaged.
+
+Custom collections allow up to 64 instances. Each ID must be 1..64 ASCII letters, digits, underscores or hyphens, begin with a letter or digit, and avoid core IDs and the reserved legacy ID `clock`. `widget_order` lists every record exactly once, back to front. Multiple instances may have the same type. Missing, duplicate, or unlisted records are errors.
+
+| Widget field                                      | Type            | Accepted values                                                                                                                               |
+| ------------------------------------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `type`                                            | string          | Required desktop-widget type from the compatible subset below.                                                                                |
+| `enabled`                                         | bool            | Defaults to `true`; disabled instances retain their configuration.                                                                            |
+| `placement`                                       | string          | Required: `anchor` or `relative`.                                                                                                             |
+| `anchor`, `x`, `y`                                | string, numbers | Anchor placement requires a core-style anchor; offsets default to 0 and use -8192..8192 logical pixels. Relative fields are forbidden here.   |
+| `cx`, `cy`, `placement_width`, `placement_height` | numbers         | Relative placement requires all four: center coordinates within +/-65536 and reference dimensions 1..65536. Anchor fields are forbidden here. |
+| `output`                                          | string          | Omitted mirrors on each output; a nonempty exact identity pins the instance. A disconnected pin remains saved.                                |
+| `box_width`, `box_height`                         | numbers         | 0 for natural size, otherwise 16..4096 logical pixels.                                                                                        |
+| `rotation`                                        | number          | Finite radians, normalized to \[-pi, pi).                                                                                                     |
+| `flip_x`, `flip_y`                                | bool            | Independent flips; default `false`.                                                                                                           |
+| `settings`                                        | table           | Typed desktop settings with the greeter restrictions below.                                                                                   |
+
+The current profile schema accepts these desktop-widget subsets. Runtime availability will be negotiated when customization sync is implemented.
+
+| Type      | Settings                                                                                                                                                                                                     |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `clock`   | Shared digital/analog Clock with format, timezone, alignment, font family/size/weight, tight text bounds, color, shadow, circle and seconds. Time and date use independent instances.                        |
+| `label`   | Literal title/description, color, opacity, font, shadow.                                                                                                                                                     |
+| `sticker` | Local `image_path` and opacity. Managed image installation will follow with customization sync.                                                                                                              |
+| `sysmon`  | Local CPU, GPU, memory and swap stats, graph/gauge, compatible secondary stat and presentation settings. Network stats and interface/unit settings are unsupported.                                          |
+| `button`  | Glyph, label, variant, background, color, hover color and font. `action` is one of `none`, `power`, `appearance`, `sessions`, `suspend`, `reboot`, `shutdown`, `firmware`. Desktop `command` is unsupported. |
+
+Common desktop background settings keep their existing types and ranges. Calendar, PipeWire widgets, weather, media player, internal `login_box`, and plugins without a compatible installed greeter runtime are unavailable. Unknown types/settings, invalid colors, enum values, ranges, and nonfinite numbers produce config diagnostics; they are never silently replaced by another widget.
+
+Draft edits stay local until Save. Discard leaves saved configuration untouched. If the saved profile changes during editing, the draft is preserved and Save requires explicitly keeping the draft or reloading the saved profile. Desktop and lockscreen layouts remain independent.

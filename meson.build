@@ -328,6 +328,9 @@ noctalia_ui_build_codecs = true
 noctalia_ui_system_wuffs = get_option('system_libraries')
 subdir('lib')
 
+# Shared desktop-widget presentations use the UI core configured above.
+subdir('src/shell/desktop/widgets')
+
 # ── Shell Wayland protocols ───────────────────────────────────────────────────
 # Generates a (header, source) pair from a protocol XML path/target.
 # Returns [h_target, c_target]: add c_target to sources.
@@ -472,6 +475,7 @@ _noctalia_sources = files(
   'src/config/schema/config_schema_notifications.cpp',
   'src/config/schema/config_schema_plugins.cpp',
   'src/config/schema/config_schema_shell.cpp',
+  'src/config/schema/greeter_schema.cpp',
   'src/config/schema/config_schema_system.cpp',
   'src/config/schema/config_schema_theme.cpp',
   'src/config/schema/config_sections.cpp',
@@ -643,6 +647,13 @@ _noctalia_sources = files(
   'src/shell/switcher/window_switcher_tile.cpp',
   'src/shell/profile/avatar_path.cpp',
   'src/shell/greeter/greeter_appearance_sync.cpp',
+  'src/shell/greeter/greeter_customization_staging.cpp',
+  'src/shell/greeter/greeter_config_draft.cpp',
+  'src/shell/greeter/greeter_profile_store.cpp',
+  'src/shell/greeter/greeter_profile_auto_sync.cpp',
+  'src/shell/greeter/greeter_editor.cpp',
+  'src/shell/greeter/greeter_editor_controls.cpp',
+  'src/shell/greeter/greeter_preview.cpp',
   'src/shell/lockscreen/lock_screen.cpp',
   'src/shell/lockscreen/lockscreen_session_actions.cpp',
   'src/shell/lockscreen/lock_surface.cpp',
@@ -670,15 +681,9 @@ _noctalia_sources = files(
   'src/shell/polkit/polkit_panel.cpp',
   'src/shell/render/blur_cache.cpp',
   'src/shell/render/cached_layer.cpp',
-  'src/shell/render/audio_spectrum_node.cpp',
   'src/shell/render/countdown_ring_node.cpp',
-  'src/shell/render/fancy_audio_visualizer_node.cpp',
-  'src/shell/render/graph_node.cpp',
   'src/shell/render/lockscreen_transition_node.cpp',
-  'src/shell/render/programs/audio_spectrum_program.cpp',
   'src/shell/render/programs/countdown_ring_program.cpp',
-  'src/shell/render/programs/fancy_audio_visualizer_program.cpp',
-  'src/shell/render/programs/graph_program.cpp',
   'src/shell/render/programs/lockscreen_transition_program.cpp',
   'src/shell/render/programs/screen_corner_program.cpp',
   'src/shell/render/programs/wallpaper_mask_program.cpp',
@@ -690,9 +695,6 @@ _noctalia_sources = files(
   'src/shell/render/weather_effect_node.cpp',
   'src/shell/render/weather_effect_rain_simulation.cpp',
   'src/shell/render/weather_effect_snow_simulation.cpp',
-  'src/shell/visuals/audio_visualizer.cpp',
-  'src/shell/visuals/fancy_audio_visualizer.cpp',
-  'src/shell/visuals/graph.cpp',
   'src/shell/session/countdown_ring.cpp',
   'src/shell/session/session_action_meta.cpp',
   'src/shell/session/session_action_runner.cpp',
@@ -1064,12 +1066,14 @@ _noctalia_system_dependencies = [
 ] + jemalloc_deps + (dl_dep.found() ? [dl_dep] : [])
 
 _noctalia_dependencies = _noctalia_system_dependencies + [
+  noctalia_desktop_widgets_dep,
   fzy_dep,
   mcu_dep,
   luau_dep,
 ]
 
 _noctalia_test_dependencies = _noctalia_system_dependencies + [
+  noctalia_desktop_widgets_dep,
   _fzy_selective_dep,
   _mcu_selective_dep,
   _luau_selective_dep,
@@ -1293,6 +1297,9 @@ if build_tests
     'google_client_calendar_list',
     'google_client_reminders',
     'greeter_appearance_sync',
+    'greeter_customization_staging',
+    'greeter_config',
+    'greeter_profile_auto_sync',
     'gtk_extensions',
     'hook_manager',
     'hyprland_workspace_backend',

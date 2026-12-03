@@ -37,6 +37,7 @@
 #include "shell/dialogs/file_dialog.h"
 #include "shell/dialogs/glyph_picker_dialog.h"
 #include "shell/greeter/greeter_appearance_sync.h"
+#include "shell/greeter/greeter_profile_store.h"
 #include "shell/launcher/launcher_panel.h"
 #include "shell/panel/plugin_panel.h"
 #include "shell/polkit/polkit_panel.h"
@@ -159,7 +160,8 @@ void Application::initUiRenderSurfacesAndSettings() {
       );
     }
   });
-  m_settingsWindow.setSyncGreeterAppearance([this] { performGreeterSync(); });
+  m_settingsWindow.setOpenGreeterEditor([this] { m_greeterEditor.open(); });
+  m_settingsWindow.setSyncGreeterAppearance([this] { (void)performGreeterSync(); });
   m_settingsWindow.setSaveWallpaperPaletteAsCustom([this] {
     std::string paletteName;
     std::string error;
@@ -178,27 +180,41 @@ void Application::initUiRenderSurfacesAndSettings() {
   });
 }
 
-void Application::performGreeterSync(bool quiet) {
+greeter::GreeterSyncLaunch Application::performGreeterSync(bool quiet, bool customization) {
   if (!greeter::appearanceSyncAvailable(m_configService.config().shell.greeterSync)) {
-    return;
+    if (customization) {
+      const auto message = i18n::tr("greeter-editor.apply-unavailable");
+      m_greeterEditor.setApplyStatus(message);
+      notify::error("Noctalia", i18n::tr("notifications.internal.greeter-sync"), message);
+      if (!quiet && m_greeterProfileAutoSync) {
+        m_greeterProfileAutoSync->acknowledgeSavedProfile();
+      }
+    }
+    return greeter::GreeterSyncLaunch::Failed;
   }
 
   const std::uint64_t generation = m_greeterSyncGeneration + 1;
 
-  const auto complete = [this, generation, quiet](bool success) {
-    DeferredCall::callLater([this, generation, quiet, success] {
+  const auto complete = [this, generation, quiet, customization](bool success) {
+    DeferredCall::callLater([this, generation, quiet, success, customization] {
       if (generation != m_greeterSyncGeneration) {
         return;
       }
       m_greeterSyncTimeoutTimer.stop();
       if (success) {
+        if (customization) {
+          m_greeterEditor.setApplyStatus(i18n::tr("greeter-editor.apply-success"));
+        }
         if (!quiet) {
           notify::info(
               "Noctalia", i18n::tr("notifications.internal.greeter-sync"),
-              i18n::tr("notifications.internal.greeter-sync-success")
+              i18n::tr(customization ? "greeter-editor.apply-success" : "notifications.internal.greeter-sync-success")
           );
         }
         return;
+      }
+      if (customization) {
+        m_greeterEditor.setApplyStatus(i18n::tr("settings.errors.sync-greeter"));
       }
       if (quiet) {
         notify::error(
@@ -210,16 +226,58 @@ void Application::performGreeterSync(bool quiet) {
     });
   };
 
-  const auto launch = greeter::syncAppearanceToGreeterAsync(
-      m_configService, m_themeService.resolvedShellMode(), complete, &m_compositorPlatform, m_logindService != nullptr
-  );
+  std::string customizationError;
+  const auto customizationComplete = [this, generation, complete](greeter::CustomizationResult result) {
+    if (result.success) {
+      complete(true);
+      if (result.administratorOverrides) {
+        DeferredCall::callLater([this, generation] {
+          if (generation == m_greeterSyncGeneration) {
+            m_greeterEditor.setApplyStatus(i18n::tr("greeter-editor.apply-success-admin"));
+          }
+        });
+      }
+      return;
+    }
+    DeferredCall::callLater([this, generation, result = std::move(result)] {
+      if (generation != m_greeterSyncGeneration) {
+        return;
+      }
+      m_greeterSyncTimeoutTimer.stop();
+      const auto message = result.cancelled ? i18n::tr("greeter-editor.apply-cancelled")
+                                            : i18n::tr("settings.errors.sync-greeter") + " " + result.error;
+      m_greeterEditor.setApplyStatus(message);
+      notify::error("Noctalia", i18n::tr("notifications.internal.greeter-sync"), message);
+    });
+  };
+  const auto launch = customization ? greeter::syncCustomizationToGreeterAsync(
+                                          m_configService, m_themeService.resolvedShellMode(), customizationError,
+                                          customizationComplete, &m_compositorPlatform
+                                      )
+                                    : greeter::syncAppearanceToGreeterAsync(
+                                          m_configService, m_themeService.resolvedShellMode(), complete,
+                                          &m_compositorPlatform, m_logindService != nullptr
+                                      );
   if (launch == greeter::GreeterSyncLaunch::Busy) {
-    return;
+    if (customization && !quiet) {
+      m_greeterEditor.setApplyStatus(customizationError);
+      notify::error("Noctalia", i18n::tr("notifications.internal.greeter-sync"), customizationError);
+    }
+    return launch;
+  }
+  if (customization && !quiet && m_greeterProfileAutoSync) {
+    m_greeterProfileAutoSync->acknowledgeSavedProfile();
   }
 
   m_greeterSyncGeneration = generation;
   m_greeterSyncTimeoutTimer.stop();
   if (launch == greeter::GreeterSyncLaunch::Failed) {
+    if (customization) {
+      m_greeterEditor.setApplyStatus(customizationError);
+      if (!quiet) {
+        notify::error("Noctalia", i18n::tr("notifications.internal.greeter-sync"), customizationError);
+      }
+    }
     if (quiet) {
       notify::error(
           "Noctalia", i18n::tr("notifications.internal.greeter-sync"), i18n::tr("settings.errors.sync-greeter")
@@ -227,7 +285,7 @@ void Application::performGreeterSync(bool quiet) {
     } else {
       m_settingsWindow.markSettingsWriteError(i18n::tr("settings.errors.sync-greeter"));
     }
-    return;
+    return launch;
   }
   if (launch == greeter::GreeterSyncLaunch::StagedOnly) {
     if (quiet) {
@@ -240,7 +298,10 @@ void Application::performGreeterSync(bool quiet) {
           i18n::tr("notifications.internal.greeter-sync-pending-manual")
       );
     }
-    return;
+    return launch;
+  }
+  if (customization) {
+    m_greeterEditor.setApplyStatus(i18n::tr("greeter-editor.apply-pending"));
   }
   const bool legacySync = launch == greeter::GreeterSyncLaunch::LaunchedLegacy;
   if (!quiet) {
@@ -258,34 +319,40 @@ void Application::performGreeterSync(bool quiet) {
     notify::info("Noctalia", i18n::tr("notifications.internal.greeter-sync"), i18n::tr(pendingBodyKey));
   }
 
-  if (!quiet) {
+  if (!quiet || customization) {
     const bool inSessionPolkit = likelySupportsInSessionPolkit();
-    m_greeterSyncTimeoutTimer.start(std::chrono::seconds(90), [this, generation, inSessionPolkit, legacySync] {
-      if (generation != m_greeterSyncGeneration) {
-        return;
-      }
-      DeferredCall::callLater([this, generation, inSessionPolkit, legacySync] {
-        if (generation != m_greeterSyncGeneration) {
-          return;
+    m_greeterSyncTimeoutTimer.start(
+        std::chrono::seconds(90), [this, generation, inSessionPolkit, legacySync, customization] {
+          if (generation != m_greeterSyncGeneration) {
+            return;
+          }
+          DeferredCall::callLater([this, generation, inSessionPolkit, legacySync, customization] {
+            if (generation != m_greeterSyncGeneration) {
+              return;
+            }
+            if (customization) {
+              m_greeterEditor.setApplyStatus(i18n::tr("notifications.internal.greeter-sync-timeout"));
+            }
+            notify::error(
+                "Noctalia", i18n::tr("notifications.internal.greeter-sync"),
+                i18n::tr(
+                    inSessionPolkit  ? "notifications.internal.greeter-sync-timeout"
+                        : legacySync ? "notifications.internal.greeter-sync-timeout-manual"
+                                     : "notifications.internal.greeter-sync-timeout-manual-pkexec"
+                )
+            );
+            m_settingsWindow.markSettingsWriteError(
+                i18n::tr(
+                    inSessionPolkit  ? "settings.errors.sync-greeter-timeout"
+                        : legacySync ? "settings.errors.sync-greeter-timeout-manual"
+                                     : "settings.errors.sync-greeter-timeout-manual-pkexec"
+                )
+            );
+          });
         }
-        notify::error(
-            "Noctalia", i18n::tr("notifications.internal.greeter-sync"),
-            i18n::tr(
-                inSessionPolkit  ? "notifications.internal.greeter-sync-timeout"
-                    : legacySync ? "notifications.internal.greeter-sync-timeout-manual"
-                                 : "notifications.internal.greeter-sync-timeout-manual-pkexec"
-            )
-        );
-        m_settingsWindow.markSettingsWriteError(
-            i18n::tr(
-                inSessionPolkit  ? "settings.errors.sync-greeter-timeout"
-                    : legacySync ? "settings.errors.sync-greeter-timeout-manual"
-                                 : "settings.errors.sync-greeter-timeout-manual-pkexec"
-            )
-        );
-      });
-    });
+    );
   }
+  return launch;
 }
 
 void Application::scheduleGreeterAutoSync() {
@@ -294,7 +361,11 @@ void Application::scheduleGreeterAutoSync() {
     return;
   }
   m_greeterAutoSyncTimer.stop();
-  m_greeterAutoSyncTimer.start(std::chrono::milliseconds(1000), [this] { performGreeterSync(true); });
+  m_greeterAutoSyncTimer.start(std::chrono::milliseconds(1000), [this] {
+    if (m_configService.config().shell.greeterSync.autoSync) {
+      (void)performGreeterSync(true);
+    }
+  });
 }
 
 bool Application::syncShellFont() {
@@ -357,6 +428,7 @@ void Application::initLockScreenAndSession() {
   });
   m_lockScreen.setSessionHooks(
       [this] {
+        m_greeterEditor.close();
         m_idleGraceOverlay.hide();
         m_lockscreenWidgetsController.onLockStateChanged();
         syncLockScreenDoNotDisturb();
@@ -464,6 +536,9 @@ void Application::initInputDispatch() {
     if (m_pluginLayerHost.onPointerEvent(event)) {
       return;
     }
+    if (m_greeterEditor.onPointerEvent(event)) {
+      return;
+    }
     if (m_lockscreenWidgetsController.onPointerEvent(event)) {
       return;
     }
@@ -502,6 +577,7 @@ void Application::initInputDispatch() {
   m_wayland.setKeyboardModifiersCallback([this](std::uint32_t modifiers) {
     m_windowSwitcher.onKeyboardModifiers(modifiers);
     m_screenshotService.onModifiersChanged();
+    m_greeterEditor.onKeyboardModifiers(modifiers);
     m_lockscreenWidgetsController.onKeyboardModifiers(modifiers);
     m_desktopWidgetsController.onKeyboardModifiers(modifiers);
   });
@@ -535,6 +611,9 @@ void Application::initInputDispatch() {
       return;
     }
     if (m_screenshotService.onKeyboardEvent(event)) {
+      return;
+    }
+    if (m_greeterEditor.onKeyboardEvent(event)) {
       return;
     }
     if (m_lockscreenWidgetsController.onKeyboardEvent(event)) {
@@ -585,6 +664,7 @@ void Application::initPanelManagerAndPanels() {
     m_settingsWindow.open(std::move(context));
   });
   m_panelManager.setCloseDesktopWidgetsEditorCallback([this] {
+    m_greeterEditor.close();
     if (m_desktopWidgetsController.isEditing()) {
       m_desktopWidgetsController.exitEdit();
     }
@@ -1007,6 +1087,9 @@ void Application::initBarDockAndLayout() {
 
   m_layerPopupHosts.registerHost(
       [this](wl_surface* surface) {
+        if (auto context = m_greeterEditor.popupParentContextForSurface(surface); context.has_value()) {
+          return context;
+        }
         if (auto context = m_lockscreenWidgetsController.popupParentContextForSurface(surface); context.has_value()) {
           return context;
         }
@@ -1014,6 +1097,9 @@ void Application::initBarDockAndLayout() {
       },
       {}, {},
       [this] {
+        if (auto context = m_greeterEditor.fallbackPopupParentContext(); context.has_value()) {
+          return context;
+        }
         if (auto context = m_lockscreenWidgetsController.fallbackPopupParentContext(); context.has_value()) {
           return context;
         }
@@ -1101,11 +1187,60 @@ void Application::initWidgetControllersAndCallbacks() {
       .widgets = desktopWidgetServices,
       .lockscreenWidgets = &m_lockscreenWidgetsController,
   });
-  m_desktopWidgetsController.setOnEnterEditCallback([this] { m_settingsWindow.closeForWidgetEditor(); });
-  m_lockscreenWidgetsController.setOnEnterEditCallback([this] { m_settingsWindow.closeForWidgetEditor(); });
+  m_greeterEditor.initialize(desktopWidgetServices);
+  m_greeterEditor.setApplySavedCallback([this] { (void)performGreeterSync(false, true); });
+  if (const auto path = greeter::localProfilePath()) {
+    m_greeterProfileAutoSync = std::make_unique<GreeterProfileAutoSync>(m_fileWatcher, *path, [this] {
+      return performGreeterSync(true, true);
+    });
+    const auto updateAutoSync = [this] {
+      m_greeterProfileAutoSync->setEnabled(m_configService.config().shell.greeterSync.autoSync);
+      if (!m_configService.config().shell.greeterSync.autoSync) {
+        m_greeterAutoSyncTimer.stop();
+      }
+    };
+    updateAutoSync();
+    m_configService.addReloadCallback(updateAutoSync, "greeter-profile-auto-sync");
+  } else {
+    kLog.warn("{}", path.error());
+  }
+  m_greeterEditor.setLifecycleCallbacks(
+      [this] {
+        if (m_lockScreen.isActive()) {
+          return false;
+        }
+        if (m_desktopWidgetsController.isEditing()) {
+          m_desktopWidgetsController.exitEdit();
+        }
+        if (m_lockscreenWidgetsController.isEditing()) {
+          m_lockscreenWidgetsController.exitEdit();
+        }
+        m_desktopWidgetsController.suppressDisplay();
+        m_bar.suppressDisplay();
+        m_dock.suppressDisplay();
+        m_settingsWindow.closeForWidgetEditor();
+        return true;
+      },
+      [this] {
+        m_desktopWidgetsController.unsuppressDisplay();
+        m_bar.unsuppressDisplay();
+        m_dock.unsuppressDisplay();
+        m_settingsWindow.reopenAfterWidgetEditor();
+      }
+  );
+  m_desktopWidgetsController.setOnEnterEditCallback([this] {
+    m_greeterEditor.close();
+    m_settingsWindow.closeForWidgetEditor();
+  });
+  m_lockscreenWidgetsController.setOnEnterEditCallback([this] {
+    m_greeterEditor.close();
+    m_settingsWindow.closeForWidgetEditor();
+  });
   const auto restoreSettingsAfterWidgetEditor = [this] {
     DeferredCall::callLater([this] {
-      if (!m_desktopWidgetsController.isEditing() && !m_lockscreenWidgetsController.isEditing()) {
+      if (!m_greeterEditor.isOpen()
+          && !m_desktopWidgetsController.isEditing()
+          && !m_lockscreenWidgetsController.isEditing()) {
         m_settingsWindow.reopenAfterWidgetEditor();
       }
     });
@@ -1172,6 +1307,7 @@ void Application::initWidgetControllersAndCallbacks() {
       m_lockscreenWidgetsController.onSecondTick();
     } else {
       m_bar.onSecondTick();
+      m_greeterEditor.onSecondTick();
       m_desktopWidgetsController.onSecondTick();
       m_lockscreenWidgetsController.onSecondTick();
       m_settingsWindow.onSecondTick();
@@ -1226,6 +1362,7 @@ TimeService::Precision Application::timePrecisionNeeded() const {
   // Only a visible clock that renders seconds needs the finer boundary. The
   // bar, desktop, and lockscreen hosts each report only their live widgets.
   if (m_bar.wantsSecondTicks()
+      || m_greeterEditor.wantsSecondTicks()
       || m_desktopWidgetsController.wantsSecondTicks()
       || m_lockscreenWidgetsController.wantsSecondTicks()
       || m_settingsWindow.wantsSecondTicks()) {
