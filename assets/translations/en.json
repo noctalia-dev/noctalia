@@ -1599,6 +1599,10 @@
           "off": "Off",
           "on": "On",
           "smart": "Smart"
+        },
+        "blur-region": {
+          "bar": "Bar",
+          "capsules": "Capsules"
         }
       },
       "clipboard": {
@@ -2100,6 +2104,10 @@
         },
         "background-opacity": {
           "description": "Background opacity of the bar"
+        },
+        "blur-region": {
+          "description": "Blur behind the entire bar or only behind visible widget capsules",
+          "label": "Blur Region"
         },
         "border": {
           "description": "Color role for the bar outline; fixed hex colors are also supported",

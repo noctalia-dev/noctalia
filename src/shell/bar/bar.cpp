@@ -864,6 +864,67 @@ namespace {
     return rects;
   }
 
+  void appendClippedRoundedRect(
+      std::vector<InputRect>& out, float absX, float absY, float width, float height, const Radii& radii, int clipL,
+      int clipT, int clipR, int clipB
+  ) {
+    const int rx = static_cast<int>(std::lround(absX));
+    const int ry = static_cast<int>(std::lround(absY));
+    const int rw = static_cast<int>(std::lround(absX + width)) - rx;
+    const int rh = static_cast<int>(std::lround(absY + height)) - ry;
+    if (rw <= 0 || rh <= 0) {
+      return;
+    }
+    const auto strips = Surface::tessellateRoundedRect(rx, ry, rw, rh, radii.tl, radii.tr, radii.br, radii.bl);
+    for (const auto& strip : strips) {
+      const int x0 = std::max(strip.x, clipL);
+      const int y0 = std::max(strip.y, clipT);
+      const int x1 = std::min(strip.x + strip.width, clipR);
+      const int y1 = std::min(strip.y + strip.height, clipB);
+      if (x1 > x0 && y1 > y0) {
+        out.push_back(InputRect{x0, y0, x1 - x0, y1 - y0});
+      }
+    }
+  }
+
+  // Per-capsule blur region: covers every visible capsule group  using its
+  // capsule box bounds and corner radii, clipped to each section's slot bounds.
+  std::vector<InputRect> barCapsulesBlurRegion(const BarInstance& instance) {
+    std::vector<InputRect> blurStrips;
+    auto collectSection = [&](const Node* slot, const std::vector<BarCapsuleRun>& runs) {
+      if (slot == nullptr || slot->width() <= 0.0F || slot->height() <= 0.0F) {
+        return;
+      }
+      float slotX = 0.0F;
+      float slotY = 0.0F;
+      Node::absolutePosition(slot, slotX, slotY);
+      const int clipL = static_cast<int>(std::lround(slotX));
+      const int clipT = static_cast<int>(std::lround(slotY));
+      const int clipR = static_cast<int>(std::lround(slotX + slot->width()));
+      const int clipB = static_cast<int>(std::lround(slotY + slot->height()));
+      if (clipR <= clipL || clipB <= clipT) {
+        return;
+      }
+
+      for (const auto& run : runs) {
+        if (run.shell == nullptr || run.bg == nullptr || !run.shell->visible() || !run.bg->visible()) {
+          continue;
+        }
+        float x = 0.0F;
+        float y = 0.0F;
+        Node::absolutePosition(run.bg, x, y);
+        appendClippedRoundedRect(
+            blurStrips, x, y, run.bg->width(), run.bg->height(), run.bg->style().radius, clipL, clipT, clipR, clipB
+        );
+      }
+    };
+
+    collectSection(instance.startSlot, instance.startCapsuleRuns);
+    collectSection(instance.centerSlot, instance.centerCapsuleRuns);
+    collectSection(instance.endSlot, instance.endCapsuleRuns);
+    return blurStrips;
+  }
+
   std::pair<float, float> computeAutoHideHiddenDelta(
       bool isVertical, bool isBottom, bool isRight, float w, float h, float contentLeft, float contentTop,
       float contentRight, float contentBottom
@@ -3411,37 +3472,43 @@ void Bar::applyBarCompositorBlur(BarInstance& instance) const {
     return;
   }
   if (!instance.barConfig.compositorBlur) {
+    instance.blurRegion.reset();
     instance.surface->releaseBlurEffect();
     return;
   }
-  if (!barContentVisuallyShown(instance)) {
-    instance.surface->setBlurRegion({});
-    return;
+
+  std::vector<InputRect> blurStrips;
+  if (barContentVisuallyShown(instance)) {
+    if (instance.barConfig.blurRegion == BarBlurRegion::Capsules) {
+      blurStrips = barCapsulesBlurRegion(instance);
+    } else if (instance.bg != nullptr) {
+      float absX = 0.0F;
+      float absY = 0.0F;
+      Node::absolutePosition(instance.bg, absX, absY);
+      const int px = static_cast<int>(std::lround(absX));
+      const int py = static_cast<int>(std::lround(absY));
+      const int pw = static_cast<int>(std::lround(std::max(0.0F, instance.bg->width())));
+      const int ph = static_cast<int>(std::lround(std::max(0.0F, instance.bg->height())));
+      const auto concave = barConcaveShape(instance.barConfig);
+      // The bg node is the visual rect; tessellateShape expects the body rect and
+      // expands it outward by logicalInset itself. With all-convex corners and no
+      // inset it takes its own fast path down to a plain rounded rect.
+      const int insetL = static_cast<int>(std::lround(concave.logicalInset.left));
+      const int insetT = static_cast<int>(std::lround(concave.logicalInset.top));
+      const int insetR = static_cast<int>(std::lround(concave.logicalInset.right));
+      const int insetB = static_cast<int>(std::lround(concave.logicalInset.bottom));
+      blurStrips = Surface::tessellateShape(
+          px + insetL, py + insetT, pw - insetL - insetR, ph - insetT - insetB, concave.corners, concave.logicalInset,
+          concave.radii
+      );
+    } else {
+      return;
+    }
   }
 
-  if (instance.bg == nullptr) {
-    return;
+  if (instance.blurRegion != blurStrips && instance.surface->setBlurRegion(blurStrips)) {
+    instance.blurRegion = std::move(blurStrips);
   }
-  float absX = 0.0F;
-  float absY = 0.0F;
-  Node::absolutePosition(instance.bg, absX, absY);
-  const int px = static_cast<int>(std::lround(absX));
-  const int py = static_cast<int>(std::lround(absY));
-  const int pw = static_cast<int>(std::lround(std::max(0.0F, instance.bg->width())));
-  const int ph = static_cast<int>(std::lround(std::max(0.0F, instance.bg->height())));
-  const auto concave = barConcaveShape(instance.barConfig);
-  // The bg node is the visual rect; tessellateShape expects the body rect and
-  // expands it outward by logicalInset itself. With all-convex corners and no
-  // inset it takes its own fast path down to a plain rounded rect.
-  const int insetL = static_cast<int>(std::lround(concave.logicalInset.left));
-  const int insetT = static_cast<int>(std::lround(concave.logicalInset.top));
-  const int insetR = static_cast<int>(std::lround(concave.logicalInset.right));
-  const int insetB = static_cast<int>(std::lround(concave.logicalInset.bottom));
-  auto blurStrips = Surface::tessellateShape(
-      px + insetL, py + insetT, pw - insetL - insetR, ph - insetT - insetB, concave.corners, concave.logicalInset,
-      concave.radii
-  );
-  instance.surface->setBlurRegion(blurStrips);
 }
 
 void Bar::startHideFadeOut(BarInstance& instance, bool immediate) {
@@ -3706,6 +3773,7 @@ void Bar::buildScene(BarInstance& instance, std::uint32_t width, std::uint32_t h
 
   // A rebuilt scene may sit on a new surface, so always send the region once.
   instance.clickThroughInputRegion.reset();
+  instance.blurRegion.reset();
   syncBarAutoHideInputRegion(instance);
   syncBarSurfaceChrome(instance);
 }
@@ -3745,6 +3813,9 @@ void Bar::updateWidgets(BarInstance& instance) {
   }
   if (instance.barConfig.deadZone.clickThrough) {
     syncBarAutoHideInputRegion(instance);
+  }
+  if (instance.barConfig.compositorBlur && instance.barConfig.blurRegion == BarBlurRegion::Capsules) {
+    applyBarCompositorBlur(instance);
   }
 }
 
@@ -3797,6 +3868,9 @@ void Bar::prepareFrame(BarInstance& instance, bool needsUpdate, bool needsLayout
   // Click-through input follows the widgets, which move whenever a widget resizes.
   if (instance.barConfig.deadZone.clickThrough) {
     syncBarAutoHideInputRegion(instance);
+  }
+  if (instance.barConfig.compositorBlur && instance.barConfig.blurRegion == BarBlurRegion::Capsules) {
+    applyBarCompositorBlur(instance);
   }
 }
 

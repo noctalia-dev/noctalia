@@ -92,6 +92,8 @@ struct BarInstance {
   std::optional<std::uint64_t> autoLayerSettledGeneration;
   // Last region sent for dead_zone.click_through; skips resending an unchanged region every layout pass.
   std::optional<std::vector<InputRect>> clickThroughInputRegion;
+  // Last blur region sent to Wayland; skips redundant set_blur_region requests when layout did not move.
+  std::optional<std::vector<InputRect>> blurRegion;
 
   // Bar background, shadow, and layout sections (start/center/end along main axis)
   Box* bg = nullptr;

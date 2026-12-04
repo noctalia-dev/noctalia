@@ -26,6 +26,9 @@ struct WaylandOutput;
 // bar lane's main axis.
 enum class BarAccordionDirection : std::uint8_t { End = 0, Start = 1 };
 
+// Which part of a bar publishes a Wayland ext-background-effect blur region when compositor_blur is on.
+enum class BarBlurRegion : std::uint8_t { Bar = 0, Capsules = 1 };
+
 // Shared defaults for hover reveals in the bar (capsule group accordion and widget peek).
 inline constexpr std::int32_t kBarRevealDelayMs = 100;
 inline constexpr std::int32_t kBarRevealDurationMs = static_cast<std::int32_t>(Style::animNormal);
@@ -118,6 +121,7 @@ struct BarMonitorOverride {
   std::optional<std::int32_t> thickness;
   std::optional<float> backgroundOpacity;
   std::optional<bool> compositorBlur;
+  std::optional<BarBlurRegion> blurRegion;
   std::optional<ColorSpec> border;
   std::optional<float> borderWidth;
   std::optional<std::int32_t> radius;
@@ -194,6 +198,7 @@ struct BarConfig {
   std::int32_t thickness = Style::barThicknessDefault;
   float backgroundOpacity = 1.0F;
   bool compositorBlur = true;
+  BarBlurRegion blurRegion = BarBlurRegion::Bar;
   // Inside outline for the bar background; attached panels inherit the resolved values.
   ColorSpec border = colorSpecFromRole(ColorRole::OutlineVariant);
   float borderWidth = 0.0F;
@@ -672,6 +677,11 @@ template <typename T, std::size_t N> constexpr std::string_view enumToKey(const 
 constexpr EnumOption<BarAccordionDirection> kBarAccordionDirections[] = {
     {BarAccordionDirection::End, "end", "settings.options.accordion-direction.end"},
     {BarAccordionDirection::Start, "start", "settings.options.accordion-direction.start"},
+};
+
+constexpr EnumOption<BarBlurRegion> kBarBlurRegions[] = {
+    {BarBlurRegion::Bar, "bar", "settings.options.bar.blur-region.bar"},
+    {BarBlurRegion::Capsules, "capsules", "settings.options.bar.blur-region.capsules"},
 };
 
 enum class DockEdge : std::uint8_t {
