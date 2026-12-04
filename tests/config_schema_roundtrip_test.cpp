@@ -185,6 +185,7 @@ location = "https://example.invalid/bad"
     bar.thickness = 44;
     bar.backgroundOpacity = 0.75F;
     bar.compositorBlur = false;
+    bar.blurRegion = BarBlurRegion::Capsules;
     bar.border = colorSpecFromConfigString("#123456");
     bar.borderWidth = 2.0F;
     bar.radius = 18;
@@ -263,6 +264,7 @@ location = "https://example.invalid/bad"
     ovr.thickness = 50;
     ovr.backgroundOpacity = 0.625F;
     ovr.compositorBlur = true;
+    ovr.blurRegion = BarBlurRegion::Bar;
     ovr.border = colorSpecFromConfigString("#a1a2a3");
     ovr.borderWidth = 3.0F;
     ovr.radius = 22;
@@ -769,6 +771,10 @@ location = "https://example.invalid/bad"
     Config blurChanged = before;
     blurChanged.bars.front().monitorOverrides.front().compositorBlur = false;
     TEST_CHECK(computeConfigChangeSet(before, blurChanged).bars);
+
+    Config blurRegionChanged = before;
+    blurRegionChanged.bars.front().monitorOverrides.front().blurRegion = BarBlurRegion::Capsules;
+    TEST_CHECK(computeConfigChangeSet(before, blurRegionChanged).bars);
   }
 
   std::pair<PluginsConfig, Diagnostics> parsePlugins(std::string_view config) {
@@ -1082,6 +1088,7 @@ auto_hide = true
 auto_hide_delay_ms = 300000
 auto_hide_reserve_space = false
 background_opacity = 0.75
+blur_region = "capsules"
 border = "#123456"
 border_width = 2.0
 capsule = true
@@ -1148,6 +1155,7 @@ widget_spacing = 8
     auto_hide_delay_ms = 5000
     auto_hide_reserve_space = false
     background_opacity = 0.625
+    blur_region = "bar"
     border = "#A1A2A3"
     border_width = 3.0
     capsule = false
