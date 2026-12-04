@@ -68,13 +68,6 @@ namespace {
     const auto windows = fixture.backend.workspaceWindows("DP-1");
     TEST_CHECK(windows.size() == 2);
     TEST_CHECK(windowForId(windows, "first").title == windowForId(windows, "second").title);
-
-    // Workspaces can move across outputs while retaining their original ID prefix.
-    auto movedSnapshot = nlohmann::json::array({windowSnapshot("moved", false, true, "HDMI-A-1")});
-    fixture.backend.handleEvent("windows", movedSnapshot);
-    TEST_CHECK(fixture.backend.workspaceWindows("HDMI-A-1").size() == 1);
-    TEST_CHECK(fixture.backend.workspaceWindows("DP-1").empty());
-    fixture.backend.handleEvent("windows", snapshot);
     checkState(fixture.backend, "first", false, true);
     checkState(fixture.backend, "second", true, true);
 
@@ -258,6 +251,22 @@ namespace {
     TEST_CHECK(fixture.windowChanges == 7);
   }
 
+  void checkMovedWorkspaceOutputFilter() {
+    Fixture fixture;
+    // Workspaces can move across outputs while retaining their original ID prefix.
+    auto snapshot = nlohmann::json::array({windowSnapshot("moved", false, true, "HDMI-A-1")});
+    fixture.backend.handleEvent("windows", snapshot);
+    TEST_CHECK(fixture.workspaceChanges == 1);
+    TEST_CHECK(fixture.backend.workspaceWindows("HDMI-A-1").size() == 1);
+    TEST_CHECK(fixture.backend.workspaceWindows("DP-1").empty());
+
+    snapshot[0]["output"] = "DP-1";
+    fixture.backend.handleEvent("windows", snapshot);
+    TEST_CHECK(fixture.workspaceChanges == 2);
+    TEST_CHECK(fixture.backend.workspaceWindows("DP-1").size() == 1);
+    TEST_CHECK(fixture.backend.workspaceWindows("HDMI-A-1").empty());
+  }
+
 } // namespace
 
 int main() {
@@ -265,5 +274,6 @@ int main() {
   checkMalformedStates();
   checkWorkspaceSnapshots();
   checkWorkspaceNotificationRouting();
+  checkMovedWorkspaceOutputFilter();
   return 0;
 }

@@ -305,7 +305,8 @@ void UmbrielWorkspaceBackend::handleEvent(std::string_view event, const nlohmann
           return a.first == b.first
               && a.second.workspaceId == b.second.workspaceId
               && a.second.appId == b.second.appId
-              && a.second.title == b.second.title;
+              && a.second.title == b.second.title
+              && a.second.output == b.second.output;
         });
     m_focusedWindowId = std::move(focused);
     m_windows = std::move(next);
