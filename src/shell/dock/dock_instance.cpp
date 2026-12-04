@@ -119,9 +119,11 @@ namespace shell::dock {
     const bool revealed = !dockUsesAnyAutoHide(cfg)
         || ((instance.pointerInside || (cfg.smartAutoHide && instance.smartAutoHidePinnedVisible))
             && !instance.revealTimer.active());
-    instance.surface->setInputRegion(shell::dock::computeInputRegion(
-        cfg, instance.panelGeometry, surfW, surfH, !revealed, instance.fractionalScale, instance.pointerInside
-    ));
+    instance.surface->setInputRegion(
+        shell::dock::computeInputRegion(
+            cfg, instance.panelGeometry, surfW, surfH, !revealed, instance.fractionalScale, instance.pointerInside
+        )
+    );
   }
 
   void setDockPointerInside(DockInstance& instance, bool inside) {
@@ -130,7 +132,8 @@ namespace shell::dock {
     }
     instance.pointerInside = inside;
     // Sliding docks update their region when the reveal or hide starts.
-    if (instance.config.magnification && !dockUsesSlideAutoHide(instance.config, instance)
+    if (instance.config.magnification
+        && !dockUsesSlideAutoHide(instance.config, instance)
         && instance.surface != nullptr) {
       syncDockInputRegion(instance);
       // Input must follow hover even when the compositor delays the next frame callback.
