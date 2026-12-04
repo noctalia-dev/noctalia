@@ -1121,6 +1121,7 @@ void NotificationsTab::onClose() {
   m_filterSlideBaseX = 0.0F;
   m_filterSlideBaseY = 0.0F;
   m_exitStartCheckPending = false;
+  m_removalPendingPanelClose = false;
 }
 
 void NotificationsTab::cancelFilterSlide() {
@@ -1183,7 +1184,7 @@ void NotificationsTab::performRemovalCommit() {
     for (const std::string& key : m_pendingRemovalGlobalKeys) {
       std::vector<std::pair<uint32_t, bool>> toRemove;
       for (const auto& entry : m_notifications->history()) {
-        if (getNotificationGroupKey(entry.notification) == key) {
+        if (matchesHistoryFilter(entry, m_filterIndex) && getNotificationGroupKey(entry.notification) == key) {
           toRemove.emplace_back(entry.notification.id, entry.active);
         }
       }
@@ -1273,7 +1274,8 @@ void NotificationsTab::beginRemovalTransition(bool clearAll) {
     }
     for (const std::string& key : m_pendingRemovalGlobalKeys) {
       for (const auto& historyEntry : m_notifications->history()) {
-        if (getNotificationGroupKey(historyEntry.notification) == key) {
+        if (matchesHistoryFilter(historyEntry, m_filterIndex)
+            && getNotificationGroupKey(historyEntry.notification) == key) {
           m_awaitingExitStart.insert(historyEntry.notification.id);
         }
       }
@@ -1288,6 +1290,7 @@ void NotificationsTab::beginRemovalTransition(bool clearAll) {
         m_list->notifyItemChanged(i);
       }
     }
+    PanelManager::instance().requestLayout();
     m_exitStartCheckPending = true;
     return;
   }
@@ -1411,6 +1414,9 @@ void NotificationsTab::beginFilterSlideIn() {
 }
 
 void NotificationsTab::clearAllNotifications() {
+  if (m_notifications == nullptr) {
+    return;
+  }
   m_removalPendingPanelClose = false;
   auto* panel = dynamic_cast<ControlCenterPanel*>(PanelManager::instance().activePanel());
   if (panel != nullptr && !panel->showsSidebar()) {
