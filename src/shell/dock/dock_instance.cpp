@@ -133,7 +133,10 @@ namespace shell::dock {
     if (instance.config.magnification && !dockUsesSlideAutoHide(instance.config, instance)
         && instance.surface != nullptr) {
       syncDockInputRegion(instance);
-      instance.surface->requestRedraw();
+      // Input must follow hover even when the compositor delays the next frame callback.
+      if (auto* surface = instance.surface->wlSurface()) {
+        wl_surface_commit(surface);
+      }
     }
   }
 
