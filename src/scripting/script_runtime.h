@@ -38,7 +38,8 @@ namespace scripting {
   class ScriptRuntime {
   public:
     using SubscriberId = std::uint64_t;
-    using TogglePanelCallback = std::function<void(std::string_view)>;
+    // (panelId, anchorKey): anchorKey names a keyed control of the host's ui tree, or is empty.
+    using TogglePanelCallback = std::function<void(std::string_view, std::string_view)>;
 
     explicit ScriptRuntime(
         std::string runtimeName, ScriptSettings settings, ScriptApiContext& api, std::filesystem::path pluginDir,

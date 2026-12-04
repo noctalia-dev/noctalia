@@ -241,6 +241,7 @@ namespace scripting {
     std::string title;
     // NotifyInfo/NotifyError: the body. CopyToClipboard: the MIME type. ShowOsd: the value text.
     // SetWallpaper: the image path. SetWallpaperMask: the mask path. LoadSound: the resolved sound path.
+    // TogglePanel: the ui key of the control to anchor the panel on (empty = none).
     std::string body;
     // SetWallpaperMask: the wallpaper path. NotifyInfo/NotifyError: the onAction function name.
     // OpenPath/RevealPath: the activation token of the notification click that triggered it, if any.
