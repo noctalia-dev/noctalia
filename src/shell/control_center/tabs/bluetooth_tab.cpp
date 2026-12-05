@@ -3,6 +3,7 @@
 #include "core/ui_phase.h"
 #include "dbus/bluetooth/bluetooth_uuid_names.h"
 #include "i18n/i18n.h"
+#include "pipewire/pipewire_service.h"
 #include "render/core/renderer.h"
 #include "shell/panel/panel_manager.h"
 #include "ui/builders.h"
@@ -14,6 +15,7 @@
 #include <chrono>
 #include <cstdio>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -142,12 +144,23 @@ namespace {
     );
   }
 
+  const BluetoothAudioDevice* audioDeviceFor(const PipeWireService* audio, const BluetoothDeviceInfo& device) {
+    if (audio == nullptr || !device.connected) {
+      return nullptr;
+    }
+    const auto& devices = audio->state().bluetoothDevices;
+    const auto it = std::ranges::find(devices, device.address, &BluetoothAudioDevice::address);
+    return it != devices.end() ? &*it : nullptr;
+  }
+
 } // namespace
 
 class BluetoothDeviceRow : public Collapsible {
 public:
-  BluetoothDeviceRow(BluetoothDeviceInfo device, BluetoothService* service, float scale)
-      : m_device(std::move(device)), m_service(service) {
+  BluetoothDeviceRow(
+      BluetoothDeviceInfo device, BluetoothService* service, PipeWireService* audio, float scale, float surfaceOpacity
+  )
+      : m_device(std::move(device)), m_service(service), m_audio(audio) {
     applyExpandableRowStyle(*this, scale);
 
     auto header = makeExpandableRowHeader(scale);
@@ -244,6 +257,10 @@ public:
 
     auto bodyColumn = makeExpandableRowBody(scale);
 
+    if (const BluetoothAudioDevice* audioDevice = audioDeviceFor(m_audio, m_device); audioDevice != nullptr) {
+      addAudioControls(*bodyColumn, *audioDevice, scale, surfaceOpacity);
+    }
+
     if (m_device.paired) {
       bodyColumn->addChild(makeExpandableRowDetail(
           i18n::tr("control-center.bluetooth.auto-reconnect"),
@@ -283,6 +300,12 @@ public:
 
   const std::string& devicePath() const noexcept { return m_device.path; }
 
+  void setSurfaceOpacity(float opacity) {
+    if (m_codecSelect != nullptr) {
+      m_codecSelect->setSurfaceOpacity(opacity);
+    }
+  }
+
   // Refresh the values that move while a scan runs. Which pills exist is fixed at
   // construction (it belongs to the list structure key); only their text is live.
   // Returns true when a value actually changed, i.e. the row needs relayout.
@@ -300,14 +323,71 @@ public:
   }
 
 private:
+  void addAudioControls(Flex& body, const BluetoothAudioDevice& audioDevice, float scale, float surfaceOpacity) {
+    if (!audioDevice.codecs.empty()) {
+      std::vector<std::string> labels;
+      std::vector<std::int32_t> profiles;
+      std::optional<std::size_t> selected;
+      for (const auto& codec : audioDevice.codecs) {
+        if (codec.profile == audioDevice.activeProfile) {
+          selected = labels.size();
+        }
+        labels.push_back(codec.label);
+        profiles.push_back(codec.profile);
+      }
+      body.addChild(makeExpandableRowDetail(
+          i18n::tr("control-center.bluetooth.codec"),
+          ui::select({
+              .out = &m_codecSelect,
+              .options = std::move(labels),
+              .selectedIndex = selected,
+              .clearSelection = !selected.has_value(),
+              .placeholder = audioDevice.micActive ? i18n::tr("control-center.bluetooth.call-quality") : "",
+              .fontSize = Style::fontSizeCaption * scale,
+              .controlHeight = Style::controlHeightSm * scale,
+              .horizontalPadding = Style::spaceSm * scale,
+              .glyphSize = Style::fontSizeBody * scale,
+              .surfaceOpacity = surfaceOpacity,
+              .onSelectionChanged =
+                  [this, selected, profiles = std::move(profiles)](std::size_t index, std::string_view) {
+                    if (selected.has_value()) {
+                      m_codecSelect->setSelectedIndexSilently(*selected);
+                    } else {
+                      m_codecSelect->clearSelection();
+                    }
+                    m_audio->setBluetoothProfile(m_device.address, profiles.at(index), true);
+                  },
+          }),
+          scale
+      ));
+    }
+
+    const std::optional<bool> micEnabled = m_audio->state().bluetoothMicEnabled;
+    if (audioDevice.hasMic && micEnabled.has_value()) {
+      body.addChild(makeExpandableRowDetail(
+          i18n::tr("control-center.bluetooth.headset-mic"),
+          ui::toggle({
+              .checkedImmediate = micEnabled,
+              .toggleSize = ToggleSize::Small,
+              .scale = scale,
+              .onChange = [this](bool checked) { m_audio->setBluetoothMicEnabled(checked); },
+          }),
+          scale
+      ));
+    }
+  }
+
   BluetoothDeviceInfo m_device;
   BluetoothService* m_service = nullptr;
+  PipeWireService* m_audio = nullptr;
+  Select* m_codecSelect = nullptr;
   Spinner* m_connectingSpinner = nullptr;
   Label* m_batteryValue = nullptr;
   Label* m_signalValue = nullptr;
 };
 
-BluetoothTab::BluetoothTab(BluetoothService* service, BluetoothAgent* agent) : m_service(service), m_agent(agent) {}
+BluetoothTab::BluetoothTab(BluetoothService* service, BluetoothAgent* agent, PipeWireService* audio)
+    : m_service(service), m_agent(agent), m_audio(audio) {}
 
 BluetoothTab::~BluetoothTab() = default;
 
@@ -728,6 +808,15 @@ std::string BluetoothTab::structureKey(const std::vector<BluetoothDeviceInfo>& d
     key += d.hasBattery ? '1' : '0';
     // Only Available rows carry the RSSI pill; paired devices gain RSSI as they advertise.
     key += d.hasRssi && available ? '1' : '0';
+    if (const BluetoothAudioDevice* audioDevice = audioDeviceFor(m_audio, d); audioDevice != nullptr) {
+      for (const auto& codec : audioDevice->codecs) {
+        key += std::to_string(codec.profile) + ',';
+      }
+      key += std::to_string(audioDevice->activeProfile);
+      key += audioDevice->hasMic ? '1' : '0';
+      const std::optional<bool> micEnabled = m_audio->state().bluetoothMicEnabled;
+      key += !micEnabled.has_value() ? '-' : *micEnabled ? '1' : '0';
+    }
     key.push_back('\n');
   }
   if (!inAvailable) {
@@ -996,7 +1085,7 @@ void BluetoothTab::rebuildDeviceList(Renderer& renderer) {
       currentBucket = bucket;
       first = false;
     }
-    auto row = std::make_unique<BluetoothDeviceRow>(device, m_service, scale);
+    auto row = std::make_unique<BluetoothDeviceRow>(device, m_service, m_audio, scale, panelCardOpacity());
     auto* rowPtr = row.get();
     bucketCard->addChild(std::move(row));
     rowPtr->setExpandedImmediate(expandedPaths.contains(device.path));
@@ -1009,6 +1098,9 @@ void BluetoothTab::rebuildDeviceList(Renderer& renderer) {
 void BluetoothTab::onPanelCardOpacityChanged(float opacity) {
   if (m_pairingInput != nullptr) {
     m_pairingInput->setSurfaceOpacity(opacity);
+  }
+  for (const auto& [path, row] : m_deviceRows) {
+    row->setSurfaceOpacity(opacity);
   }
   // The adapter card outlives list rebuilds, so it does not pick up the new opacity on its own.
   if (m_adapterCard != nullptr) {
