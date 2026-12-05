@@ -110,3 +110,10 @@ struct ExtToplevelTitleMatch {
 };
 
 ExtToplevelTitleMatch uniqueExtHandleForTitle(std::span<const ToplevelInfo> windows, std::string_view title);
+
+// Converts little-endian DRM_FORMAT_ARGB8888 (premultiplied) or DRM_FORMAT_XRGB8888 rows into
+// straight-alpha RGBA suitable for ImageProgram.
+std::vector<std::uint8_t> convertToplevelIconPixelsToStraightRgba(
+    std::span<const std::uint8_t> src, std::uint32_t width, std::uint32_t height, std::uint32_t stride,
+    std::uint32_t format
+);

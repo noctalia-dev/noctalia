@@ -491,28 +491,65 @@ void WaylandExtForeignToplevels::onIconPixels(
   pixels->width = static_cast<int>(width);
   pixels->height = static_cast<int>(height);
   pixels->serial = ++m_nextIconSerial;
-  pixels->rgba.resize(rowBytes * static_cast<std::size_t>(height));
-
-  const auto* src = static_cast<const std::uint8_t*>(mapped);
-  const bool opaque = (format == kDrmFormatXrgb8888);
-  for (std::uint32_t y = 0; y < height; ++y) {
-    const std::uint8_t* srcRow = src + static_cast<std::size_t>(y) * stride;
-    std::uint8_t* dstRow = pixels->rgba.data() + static_cast<std::size_t>(y) * rowBytes;
-    for (std::uint32_t x = 0; x < width; ++x) {
-      const std::size_t off = static_cast<std::size_t>(x) * 4U;
-      // Little-endian ARGB8888/XRGB8888 lays out bytes as B, G, R, A/X.
-      dstRow[off + 0U] = srcRow[off + 2U];
-      dstRow[off + 1U] = srcRow[off + 1U];
-      dstRow[off + 2U] = srcRow[off + 0U];
-      dstRow[off + 3U] = opaque ? 0xFFU : srcRow[off + 3U];
-    }
-  }
+  pixels->rgba = convertToplevelIconPixelsToStraightRgba(
+      std::span<const std::uint8_t>(static_cast<const std::uint8_t*>(mapped), mapSize), width, height, stride, format
+  );
   ::munmap(mapped, mapSize);
 
   it->second.iconPixels = std::move(pixels);
   if (it->second.ready) {
     notifyChanged();
   }
+}
+
+std::vector<std::uint8_t> convertToplevelIconPixelsToStraightRgba(
+    std::span<const std::uint8_t> src, std::uint32_t width, std::uint32_t height, std::uint32_t stride,
+    std::uint32_t format
+) {
+  const std::size_t rowBytes = static_cast<std::size_t>(width) * 4U;
+  std::vector<std::uint8_t> rgba(rowBytes * static_cast<std::size_t>(height));
+  const bool opaque = (format == kDrmFormatXrgb8888);
+  for (std::uint32_t y = 0; y < height; ++y) {
+    const std::uint8_t* srcRow = src.data() + static_cast<std::size_t>(y) * stride;
+    std::uint8_t* dstRow = rgba.data() + static_cast<std::size_t>(y) * rowBytes;
+    for (std::uint32_t x = 0; x < width; ++x) {
+      const std::size_t off = static_cast<std::size_t>(x) * 4U;
+      // Little-endian ARGB8888/XRGB8888 lays out bytes as B, G, R, A/X.
+      const std::uint8_t b = srcRow[off + 0U];
+      const std::uint8_t g = srcRow[off + 1U];
+      const std::uint8_t r = srcRow[off + 2U];
+      if (opaque) {
+        dstRow[off + 0U] = r;
+        dstRow[off + 1U] = g;
+        dstRow[off + 2U] = b;
+        dstRow[off + 3U] = 0xFFU;
+        continue;
+      }
+      const std::uint8_t a = srcRow[off + 3U];
+      if (a == 0U) {
+        dstRow[off + 0U] = 0U;
+        dstRow[off + 1U] = 0U;
+        dstRow[off + 2U] = 0U;
+        dstRow[off + 3U] = 0U;
+      } else if (a == 0xFFU) {
+        dstRow[off + 0U] = r;
+        dstRow[off + 1U] = g;
+        dstRow[off + 2U] = b;
+        dstRow[off + 3U] = 0xFFU;
+      } else {
+        // Wayland ARGB8888 is premultiplied; ImageProgram expects straight-alpha RGB.
+        const auto unpremul = [a](std::uint8_t channel) -> std::uint8_t {
+          const std::uint32_t rounded = (static_cast<std::uint32_t>(channel) * 255U + (a / 2U)) / a;
+          return static_cast<std::uint8_t>(std::min<std::uint32_t>(rounded, 255U));
+        };
+        dstRow[off + 0U] = unpremul(r);
+        dstRow[off + 1U] = unpremul(g);
+        dstRow[off + 2U] = unpremul(b);
+        dstRow[off + 3U] = a;
+      }
+    }
+  }
+  return rgba;
 }
 
 void WaylandExtForeignToplevels::onIconPixelsFailed(umbriel_toplevel_icon_v1* icon) {

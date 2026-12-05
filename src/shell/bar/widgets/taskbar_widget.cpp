@@ -3425,6 +3425,13 @@ TaskbarWidget::ModelComparison TaskbarWidget::compareModels(
   bool titlesChanged = false;
   bool activesChanged = false;
   bool minimizeStatesChanged = false;
+  const auto iconPixelsEqual = [](const std::shared_ptr<const ToplevelIconPixels>& a,
+                                  const std::shared_ptr<const ToplevelIconPixels>& b) {
+    if (a == b) {
+      return true;
+    }
+    return a != nullptr && b != nullptr && a->serial == b->serial;
+  };
   for (std::size_t i = 0; i < nextTasks.size(); ++i) {
     const bool titleChanged =
         nextTasks[i].title != previousTasks[i].title || nextTasks[i].displayName != previousTasks[i].displayName;
@@ -3436,6 +3443,7 @@ TaskbarWidget::ModelComparison TaskbarWidget::compareModels(
     minimizeStatesChanged = minimizeStatesChanged || minimizeStateChanged;
     if (nextTasks[i].appId != previousTasks[i].appId
         || nextTasks[i].icon != previousTasks[i].icon
+        || !iconPixelsEqual(nextTasks[i].iconPixels, previousTasks[i].iconPixels)
         || nextTasks[i].firstHandle != previousTasks[i].firstHandle
         || (groupByWorkspace
             && (activeChanged
