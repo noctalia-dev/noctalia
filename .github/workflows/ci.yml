@@ -80,7 +80,7 @@ jobs:
             libqalculate libxml2 \
             md4c tomlplusplus libical \
             nlohmann-json stb \
-            jemalloc just clang
+            jemalloc just clang mold
 
       - uses: actions/checkout@v6
 
@@ -89,8 +89,14 @@ jobs:
       - &ccache-env
         name: Configure ccache
         run: |
-          echo "CCACHE_DIR=$GITHUB_WORKSPACE/.ccache" >> "$GITHUB_ENV"
-          echo "CCACHE_MAXSIZE=1G" >> "$GITHUB_ENV"
+          {
+            echo "CCACHE_DIR=$GITHUB_WORKSPACE/.ccache"
+            echo "CCACHE_MAXSIZE=400M"
+            echo "CFLAGS=-g0"
+            echo "CXXFLAGS=-g0"
+            echo "CC_LD=mold"
+            echo "CXX_LD=mold"
+          } >> "$GITHUB_ENV"
 
       - name: Restore ccache
         uses: actions/cache/restore@v4
@@ -104,6 +110,10 @@ jobs:
 
       - name: Test
         run: just test debug --print-errorlogs
+
+      - name: ccache stats
+        if: always()
+        run: ccache -s
 
       - name: Save ccache
         if: github.event_name == 'push'
@@ -152,7 +162,7 @@ jobs:
             libqalculate-devel libxml2-devel \
             md4c-devel tomlplusplus-devel libical-devel \
             json-devel stb_image_resize2-devel stb_image_write-devel \
-            jemalloc-devel
+            jemalloc-devel mold
 
       - uses: actions/checkout@v6
 
@@ -167,6 +177,10 @@ jobs:
 
       - name: Build
         run: just build
+
+      - name: ccache stats
+        if: always()
+        run: ccache -s
 
       - name: Save ccache
         if: github.event_name == 'push'
