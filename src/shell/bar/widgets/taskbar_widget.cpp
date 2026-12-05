@@ -752,6 +752,122 @@ void TaskbarWidget::applyPinnedMerge(std::vector<TaskModel>& tasks) {
   tasks = std::move(merged);
 }
 
+void TaskbarWidget::applyFlatDisplayOrder(
+    std::vector<TaskModel>& tasks, FlatDisplayOrder& state, const std::vector<TaskModel>& previousTasks
+) {
+  constexpr std::uint64_t kUnpositioned = std::numeric_limits<std::uint64_t>::max();
+
+  // Previous layout position per task, for detecting a manual reorder. Only tasks that
+  // were positioned on a workspace in both frames take part: a window that just appeared
+  // or just gained a position has no previous position to compare against.
+  std::unordered_map<std::uintptr_t, std::uint64_t> previousOrder;
+  previousOrder.reserve(previousTasks.size());
+  for (const auto& previous : previousTasks) {
+    if (previous.handleKey != 0) {
+      previousOrder[previous.handleKey] = previous.workspaceOrder;
+    }
+  }
+
+  // A reorder happened when tasks that existed last frame changed their relative layout
+  // order. A new window only shifts other windows' indices without changing their
+  // relative order, so its arrival alone never counts as a reorder.
+  bool reordered = false;
+  {
+    std::vector<const TaskModel*> positioned;
+    positioned.reserve(tasks.size());
+    for (const auto& task : tasks) {
+      const auto it = previousOrder.find(task.handleKey);
+      if (task.handleKey != 0
+          && it != previousOrder.end()
+          && task.workspaceOrder != kUnpositioned
+          && it->second != kUnpositioned) {
+        positioned.push_back(&task);
+      }
+    }
+    std::ranges::stable_sort(positioned, [](const TaskModel* a, const TaskModel* b) {
+      return a->workspaceOrder < b->workspaceOrder;
+    });
+    std::uint64_t previousSeen = 0;
+    bool first = true;
+    for (const TaskModel* task : positioned) {
+      const std::uint64_t previous = previousOrder.at(task->handleKey);
+      if (!first && previous < previousSeen) {
+        reordered = true;
+        break;
+      }
+      previousSeen = previous;
+      first = false;
+    }
+  }
+
+  if (reordered) {
+    // Adopt the compositor's current layout: previously known windows follow their
+    // workspace order, windows that just appeared still append after them.
+    std::vector<TaskModel*> known;
+    std::vector<TaskModel*> fresh;
+    for (auto& task : tasks) {
+      if (task.handleKey != 0 && previousOrder.contains(task.handleKey)) {
+        known.push_back(&task);
+      } else {
+        fresh.push_back(&task);
+      }
+    }
+    std::ranges::stable_sort(known, [](const TaskModel* a, const TaskModel* b) {
+      return a->workspaceOrder < b->workspaceOrder;
+    });
+    std::ranges::stable_sort(fresh, [](const TaskModel* a, const TaskModel* b) {
+      return a->workspaceOrder < b->workspaceOrder;
+    });
+    std::uint64_t sequence = 0;
+    for (TaskModel* task : known) {
+      state.sequenceByHandle[task->handleKey] = sequence;
+      task->displayOrder = sequence++;
+    }
+    for (TaskModel* task : fresh) {
+      if (task->handleKey != 0) {
+        state.sequenceByHandle[task->handleKey] = sequence;
+      }
+      task->displayOrder = sequence++;
+    }
+    state.nextSequence = sequence;
+  } else {
+    // No reorder: keep every known window where it is and append new windows at the end.
+    for (auto& task : tasks) {
+      if (task.handleKey == 0) {
+        task.displayOrder = kUnpositioned;
+        continue;
+      }
+      const auto it = state.sequenceByHandle.find(task.handleKey);
+      if (it == state.sequenceByHandle.end()) {
+        task.displayOrder = state.nextSequence;
+        state.sequenceByHandle[task.handleKey] = state.nextSequence++;
+      } else {
+        task.displayOrder = it->second;
+      }
+    }
+  }
+
+  // Drop state for windows that are gone.
+  std::unordered_set<std::uintptr_t> live;
+  live.reserve(tasks.size());
+  for (const auto& task : tasks) {
+    if (task.handleKey != 0) {
+      live.insert(task.handleKey);
+    }
+  }
+  for (auto it = state.sequenceByHandle.begin(); it != state.sequenceByHandle.end();) {
+    if (!live.contains(it->first)) {
+      it = state.sequenceByHandle.erase(it);
+    } else {
+      ++it;
+    }
+  }
+
+  std::ranges::stable_sort(tasks, [](const TaskModel& a, const TaskModel& b) {
+    return a.displayOrder < b.displayOrder;
+  });
+}
+
 void TaskbarWidget::dropUnpinnedTasks(std::vector<TaskModel>& tasks, bool showRunning) {
   if (!showRunning) {
     std::erase_if(tasks, [](const TaskModel& task) { return !task.pinned; });
@@ -2921,15 +3037,10 @@ void TaskbarWidget::updateModels() {
   if (!m_groupByWorkspace) {
     nextWorkspaces.clear();
     m_allWorkspaces.clear();
-    std::ranges::stable_sort(nextTasks, [](const TaskModel& a, const TaskModel& b) {
-      if (a.workspaceOrder != b.workspaceOrder) {
-        return a.workspaceOrder < b.workspaceOrder;
-      }
-      if (a.order != b.order) {
-        return a.order < b.order;
-      }
-      return a.handleKey < b.handleKey;
-    });
+    // Kept in launch order, except manual reorders in the compositor are followed; see
+    // applyFlatDisplayOrder. The sort deliberately reads neither `order` (on KDE it
+    // restarts at 0 for every app) nor `workspaceOrder` (a new window would jump ahead).
+    applyFlatDisplayOrder(nextTasks, m_flatDisplayOrder, m_tasks);
     applyPinnedMerge(nextTasks);
     dropUnpinnedTasks(nextTasks, m_configOptions.showRunning);
   }

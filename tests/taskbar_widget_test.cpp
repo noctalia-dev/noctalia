@@ -61,6 +61,32 @@ public:
   static void dropUnpinned(std::vector<TaskbarWidget::TaskModel>& tasks, bool showRunning) {
     TaskbarWidget::dropUnpinnedTasks(tasks, showRunning);
   }
+
+  static TaskbarWidget::FlatDisplayOrder makeFlatDisplayOrder() { return {}; }
+
+  static TaskbarWidget::TaskModel
+  flatTask(std::uintptr_t handleKey, std::uint64_t workspaceOrder, std::uint64_t order, std::string title) {
+    return {
+        .handleKey = handleKey,
+        .order = order,
+        .title = std::move(title),
+        .workspaceOrder = workspaceOrder,
+    };
+  }
+
+  // Runs one flat-strip frame and returns the resulting title order.
+  static std::vector<std::string> flatOrderTitles(
+      std::vector<TaskbarWidget::TaskModel> tasks, TaskbarWidget::FlatDisplayOrder& state,
+      const std::vector<TaskbarWidget::TaskModel>& previous
+  ) {
+    TaskbarWidget::applyFlatDisplayOrder(tasks, state, previous);
+    std::vector<std::string> titles;
+    titles.reserve(tasks.size());
+    for (const auto& task : tasks) {
+      titles.push_back(task.title);
+    }
+    return titles;
+  }
   static std::string displayTitle(std::string title, std::string displayName, std::string appId) {
     const TaskbarWidget::TaskModel task{
         .appId = std::move(appId),
@@ -254,5 +280,89 @@ int main() {
   auto noPins = std::vector{TaskbarWidgetTestAccess::task(11, "running-window")};
   TaskbarWidgetTestAccess::dropUnpinned(noPins, false);
   TEST_CHECK(noPins.empty());
+
+  // Flat strip: a newly opened window appends at the end instead of jumping ahead of
+  // older windows on later workspaces (#5150). Firefox and Chromium are already open;
+  // kitty opens on an earlier workspace, so its layout position is ahead of Chromium.
+  {
+    auto state = TaskbarWidgetTestAccess::makeFlatDisplayOrder();
+    const auto firefox = TaskbarWidgetTestAccess::flatTask(11, 0, 0, "firefox");
+    const auto chromium = TaskbarWidgetTestAccess::flatTask(12, 2, 1, "chromium");
+    const auto kitty = TaskbarWidgetTestAccess::flatTask(13, 1, 2, "kitty");
+    const auto first = std::vector{firefox, chromium};
+    TEST_CHECK(
+        TaskbarWidgetTestAccess::flatOrderTitles(first, state, {}) == std::vector<std::string>{"firefox", "chromium"}
+    );
+    const auto second = std::vector{firefox, kitty, chromium};
+    TEST_CHECK(
+        TaskbarWidgetTestAccess::flatOrderTitles(second, state, first)
+        == std::vector<std::string>{"firefox", "chromium", "kitty"}
+    );
+    // The appended window stays at the end on the next frame instead of snapping to
+    // its layout position.
+    TEST_CHECK(
+        TaskbarWidgetTestAccess::flatOrderTitles(second, state, second)
+        == std::vector<std::string>{"firefox", "chromium", "kitty"}
+    );
+  }
+
+  // The flat sort never reads `order`, so KDE windows (whose `order` restarts at 0 for
+  // every app) cannot interleave: two windows of app A and one of app B stay in launch
+  // order even though B's `order` ties with A's first window.
+  {
+    auto state = TaskbarWidgetTestAccess::makeFlatDisplayOrder();
+    const auto aFirst = TaskbarWidgetTestAccess::flatTask(21, 0, 0, "a-first");
+    const auto aSecond = TaskbarWidgetTestAccess::flatTask(22, 2, 1, "a-second");
+    const auto bOnly = TaskbarWidgetTestAccess::flatTask(23, 1, 0, "b-only");
+    const auto first = std::vector{aFirst, aSecond};
+    TEST_CHECK(
+        TaskbarWidgetTestAccess::flatOrderTitles(first, state, {}) == std::vector<std::string>{"a-first", "a-second"}
+    );
+    const auto second = std::vector{aFirst, bOnly, aSecond};
+    TEST_CHECK(
+        TaskbarWidgetTestAccess::flatOrderTitles(second, state, first)
+        == std::vector<std::string>{"a-first", "a-second", "b-only"}
+    );
+  }
+
+  // A manual reorder in the compositor is followed: moving kitty ahead of the others
+  // moves its tile too, instead of staying frozen at its creation index.
+  {
+    auto state = TaskbarWidgetTestAccess::makeFlatDisplayOrder();
+    const auto firefox = TaskbarWidgetTestAccess::flatTask(31, 0, 0, "firefox");
+    const auto chromium = TaskbarWidgetTestAccess::flatTask(32, 1, 1, "chromium");
+    const auto kitty = TaskbarWidgetTestAccess::flatTask(33, 2, 2, "kitty");
+    const auto first = std::vector{firefox, chromium, kitty};
+    TEST_CHECK(
+        TaskbarWidgetTestAccess::flatOrderTitles(first, state, {})
+        == std::vector<std::string>{"firefox", "chromium", "kitty"}
+    );
+    // Kitty moved left: its layout position is now first.
+    const auto kittyMoved = TaskbarWidgetTestAccess::flatTask(33, 0, 2, "kitty");
+    const auto firefoxMoved = TaskbarWidgetTestAccess::flatTask(31, 1, 0, "firefox");
+    const auto chromiumMoved = TaskbarWidgetTestAccess::flatTask(32, 2, 1, "chromium");
+    const auto second = std::vector{firefoxMoved, chromiumMoved, kittyMoved};
+    TEST_CHECK(
+        TaskbarWidgetTestAccess::flatOrderTitles(second, state, first)
+        == std::vector<std::string>{"kitty", "firefox", "chromium"}
+    );
+  }
+
+  // Closing a window keeps the remaining tiles in place.
+  {
+    auto state = TaskbarWidgetTestAccess::makeFlatDisplayOrder();
+    const auto firefox = TaskbarWidgetTestAccess::flatTask(41, 0, 0, "firefox");
+    const auto chromium = TaskbarWidgetTestAccess::flatTask(42, 1, 1, "chromium");
+    const auto kitty = TaskbarWidgetTestAccess::flatTask(43, 2, 2, "kitty");
+    const auto first = std::vector{firefox, chromium, kitty};
+    TEST_CHECK(
+        TaskbarWidgetTestAccess::flatOrderTitles(first, state, {})
+        == std::vector<std::string>{"firefox", "chromium", "kitty"}
+    );
+    const auto second = std::vector{firefox, kitty};
+    TEST_CHECK(
+        TaskbarWidgetTestAccess::flatOrderTitles(second, state, first) == std::vector<std::string>{"firefox", "kitty"}
+    );
+  }
   return 0;
 }
