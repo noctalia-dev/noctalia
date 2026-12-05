@@ -114,11 +114,7 @@ _clang_tidy m=mode *args:
     set -euo pipefail
     meson compile -C "build-{{m}}" generated-headers
     repo_root="$(realpath .)"
-    # compile_commands.json stores build-relative paths, so clang-tidy emits header
-    # diagnostics as ../src/... and ../lib/...; the header-filter must match that form
-    # (an absolute ^${repo_root} anchor never matches, silently dropping every header
-    # diagnostic). ../src/, ../lib/ and ../tests/ also exclude vendored third_party/*/src/* headers.
-    run-clang-tidy -quiet -use-color -p "build-{{m}}" -j "$(nproc)" -header-filter='\.\./(src|lib|tests)/.*' {{args}} "^${repo_root}/(src|lib|tests)/.*"
+    run-clang-tidy -quiet -use-color -p "build-{{m}}" -j "$(nproc)" {{args}} "^${repo_root}/(src|lib|tests)/.*"
 
 lint m=mode: (_ensure-configured m)
     just _clang_tidy {{m}} '-warnings-as-errors=*'
