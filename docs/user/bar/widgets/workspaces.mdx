@@ -25,6 +25,7 @@ Workspace pills use the workspaces widget's resolved `capsule_radius`. Set `[wid
 | `separator_color`           | string          | `"on_surface"` | Color role or hex color for workspace separator text.                                                                                                                                                                                                                                            |
 | `label_source`              | string          | `"id"`         | What labels show: `"id"` (workspace number, falling back to its name when no numeric identity exists) or `"name"` (workspace name).                                                                                                                                                              |
 | `max_label_chars`           | int             | `1`            | Maximum characters for non-numeric workspace labels, including names used as the `"id"` fallback. Numeric labels such as `10` and `11` are never truncated.                                                                                                                                      |
+| `labels_trim_from_left`     | bool            | `false`        | Whether the trimming of name happens on the left, i.e. leaving only the last `max_label_chars` of the name                                                                                                                                                                                       |
 | `pill_scale`                | float           | `1.0`          | Scale workspace pill thickness (cross-axis size; regular style only).                                                                                                                                                                                                                            |
 | `active_pill_size`          | float           | `2.2`          | Minimum active pill length along the bar, as a multiple of pill thickness. Labels may expand beyond this.                                                                                                                                                                                        |
 | `inactive_pill_size`        | float           | `1.0`          | Minimum inactive pill length along the bar, as a multiple of pill thickness. Labels may expand beyond this.                                                                                                                                                                                      |
@@ -52,6 +53,7 @@ separator = ""         # e.g. "|" or "·"; empty adds no separator or extra spac
 separator_color = "on_surface"  # color role or hex color, e.g. "#ff8800"
 label_source = "id"     # id | name
 max_label_chars = 2     # truncate long workspace names (e.g. "VESKTOP" → "VE")
+labels_trim_from_left = false  # true = "1:web" → "web"
 show_tooltip = true     # false = no full-name tooltip on hover
 labels_only_when_occupied = true  # (1) (2*) ( ) (4) - occupied tags and the active tag show labels (*active but empty)
 hide_when_empty = true
