@@ -131,9 +131,15 @@ public:
   void setBarPointerSuppressed(bool suppressed) noexcept;
   bool barPointerSuppressed() const noexcept { return m_barPointerSuppressed; }
   const WidgetBarCapsuleSpec& barCapsuleSpec() const noexcept { return m_barCapsuleSpec; }
-  void setBarCapsuleScene(Node* shell, Box* box) noexcept;
+  // `shared` marks a capsule group's shell, which the widget shares with the other members.
+  void setBarCapsuleScene(Node* shell, Box* box, bool shared) noexcept;
   Node* barCapsuleShell() const noexcept { return m_capsuleShell; }
   Box* barCapsuleBox() const noexcept { return m_capsuleBox; }
+  // Whether the widget sits in a capsule of its own rather than a shared capsule group.
+  bool ownsBarCapsule() const noexcept { return m_capsuleBox != nullptr && !m_capsuleShared; }
+  // Runtime replacement for the configured `capsule_fill`. The bar paints it on an owned capsule only.
+  void setBarCapsuleFillOverride(std::optional<ColorSpec> fill) noexcept { m_barCapsuleFillOverride = fill; }
+  const std::optional<ColorSpec>& barCapsuleFillOverride() const noexcept { return m_barCapsuleFillOverride; }
   void setBarHoverBox(Box* box) noexcept { m_hoverBox = box; }
   Box* barHoverBox() const noexcept { return m_hoverBox; }
   void setBarHoverProgress(float progress) noexcept { m_hoverProgress = progress; }
@@ -226,6 +232,8 @@ protected:
   bool m_barPointerSuppressed = false;
   Node* m_capsuleShell = nullptr;
   Box* m_capsuleBox = nullptr;
+  bool m_capsuleShared = false;
+  std::optional<ColorSpec> m_barCapsuleFillOverride;
   Box* m_hoverBox = nullptr;
   float m_hoverProgress = 0.0F;
 
