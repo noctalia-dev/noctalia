@@ -137,11 +137,30 @@ jobs:
           clang-tidy --version | grep -q 'version 23\.' || { clang-tidy --version; echo "error: expected clang-tidy 23" >&2; exit 1; }
 
       # Needs only a configured build dir and generated headers, not a build.
+      # A PR that only touches .cpp files (plus docs/assets) tidies just those files;
+      # anything else, and every push to main, runs the full pass.
       - name: Lint
-        run: just lint
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [[ "$EVENT" == pull_request ]]; then
+            git fetch --depth=1 origin "$BASE_SHA"
+            mapfile -t changed < <(git diff --name-only --diff-filter=d "$BASE_SHA" HEAD)
+            if ! printf '%s\n' "${changed[@]}" | grep -qvE '^(src|lib|tests)/.*\.cpp$|^(docs|assets|\.github)/|\.md$'; then
+              mapfile -t files < <(printf '%s\n' "${changed[@]}" | grep -E '^(src|lib|tests)/.*\.cpp$' || true)
+              if (( ${#files[@]} == 0 )); then echo "No C++ sources changed."; exit 0; fi
+              just _ensure-configured
+              meson compile -C build-debug generated-headers
+              exec clang-tidy -p build-debug -quiet '--warnings-as-errors=*' "${files[@]}"
+            fi
+          fi
+          just lint
 
   build-fedora:
     name: Build (Fedora 44)
+    # Off the PR path: compatibility check on main only.
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     # Pinned: Fedora 44 ships sdbus-c++ 2.2.1, which catches code that only compiles against newer releases.
     container:
