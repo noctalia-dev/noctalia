@@ -145,6 +145,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           if [[ "$EVENT" == pull_request ]]; then
+            git config --global --add safe.directory "$GITHUB_WORKSPACE"
             git fetch --depth=1 origin "$BASE_SHA"
             mapfile -t changed < <(git diff --name-only --diff-filter=d "$BASE_SHA" HEAD)
             if ! printf '%s\n' "${changed[@]}" | grep -qvE '^(src|lib|tests)/.*\.cpp$|^(docs|assets|\.github)/|\.md$'; then
