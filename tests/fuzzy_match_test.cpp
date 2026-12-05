@@ -59,6 +59,16 @@ int main() {
       "hin", "Hotel Inhumans", {MatchRange{.startByte = 0, .endByte = 1}, MatchRange{.startByte = 6, .endByte = 8}}
   );
 
+  // Non-literal patterns go through the mirrored DP; assert the chosen path.
+  expectRanges(
+      "mc", "myCamelCase", {MatchRange{.startByte = 0, .endByte = 1}, MatchRange{.startByte = 2, .endByte = 3}}
+  );
+  expectRanges(
+      "fb", "foo_bar-baz.qux", {MatchRange{.startByte = 0, .endByte = 1}, MatchRange{.startByte = 4, .endByte = 5}}
+  );
+  // Duplicate haystack characters: the optimum keeps the earlier one.
+  expectRanges("s2", "S02E02", {MatchRange{.startByte = 0, .endByte = 1}, MatchRange{.startByte = 2, .endByte = 3}});
+
   // The highlight must never silently drop a match the scorer accepted. This
   // runs the mirrored DP against the vendored scorer over camelCase, separators,
   // digits, repeats and UTF-8; a drift makes the score guard return no ranges.
