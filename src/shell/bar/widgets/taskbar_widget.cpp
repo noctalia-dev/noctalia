@@ -11,6 +11,7 @@
 #include "render/core/texture_manager.h"
 #include "render/scene/input_area.h"
 #include "shell/app_icon_colorization_settings.h"
+#include "shell/app_icon_shape.h"
 #include "shell/dock/pinned_apps.h"
 #include "shell/panel/panel_manager.h"
 #include "shell/tooltip/tooltip_manager.h"
@@ -1208,6 +1209,11 @@ void TaskbarWidget::buildTaskButtons(Renderer& renderer) {
         );
       }
       if (hasRawPixels) {
+        if (task.iconPixels->opaqueCorners) {
+          const AppIconShape shape = opaqueAppIconShape(iconSize);
+          image->setPadding(shape.padding);
+          image->setRadius(shape.radius);
+        }
         image->setSourceRaw(
             renderer, task.iconPixels->rgba.data(), task.iconPixels->rgba.size(), task.iconPixels->width,
             task.iconPixels->height, 0, PixmapFormat::RGBA, true
