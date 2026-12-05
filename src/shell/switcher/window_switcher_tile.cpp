@@ -275,9 +275,17 @@ void WindowSwitcherTile::bind(
     );
   }
 
-  if (entry.iconPath != m_iconPath || entry.iconPixels != m_iconPixels) {
+  const auto sameIconPixels = [](const std::shared_ptr<const ToplevelIconPixels>& a,
+                                 const std::shared_ptr<const ToplevelIconPixels>& b) {
+    if (a == b) {
+      return true;
+    }
+    return a != nullptr && b != nullptr && a->serial == b->serial;
+  };
+  if (entry.iconPath != m_iconPath || !sameIconPixels(entry.iconPixels, m_iconPixels)) {
     m_iconPath = entry.iconPath;
     m_iconPixels = entry.iconPixels;
+    m_uploadedIconPixels.reset();
     m_iconTargetSize = 0;
     m_icon->clear(renderer);
   }
@@ -326,12 +334,24 @@ bool WindowSwitcherTile::refreshIcon(Renderer& renderer) {
     return false;
   }
   m_icon->setAppIconColorization(m_appIconColorizeTint);
-  const bool ready = hasRawPixels
-      ? m_icon->setSourceRaw(
-            renderer, m_iconPixels->rgba.data(), m_iconPixels->rgba.size(), m_iconPixels->width, m_iconPixels->height,
-            0, PixmapFormat::RGBA, true
-        )
-      : m_icon->setSourceFile(renderer, m_iconPath, {.targetSize = m_iconTargetSize, .mipmap = true});
+  bool ready = false;
+  if (hasRawPixels) {
+    const bool alreadyUploaded = m_icon->hasImage()
+        && m_uploadedIconPixels != nullptr
+        && (m_uploadedIconPixels == m_iconPixels || m_uploadedIconPixels->serial == m_iconPixels->serial);
+    if (alreadyUploaded) {
+      ready = true;
+    } else {
+      ready = m_icon->setSourceRaw(
+          renderer, m_iconPixels->rgba.data(), m_iconPixels->rgba.size(), m_iconPixels->width, m_iconPixels->height, 0,
+          PixmapFormat::RGBA, true
+      );
+      m_uploadedIconPixels = ready ? m_iconPixels : nullptr;
+    }
+  } else {
+    m_uploadedIconPixels.reset();
+    ready = m_icon->setSourceFile(renderer, m_iconPath, {.targetSize = m_iconTargetSize, .mipmap = true});
+  }
   m_icon->setVisible(ready);
   m_fallbackGlyph->setVisible(!ready);
   return ready;

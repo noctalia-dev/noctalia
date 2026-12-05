@@ -1391,6 +1391,7 @@ if build_tests
     'window_minimize_state',
     'window_switcher_membership',
     'window_switcher_shortcut_state',
+    'window_switcher_tile_icon',
     'workspace_alert_service',
     'workspaces_widget',
   ]

@@ -115,6 +115,7 @@ protected:
   RoundedRectStyle m_shadowStyle;
   std::string m_iconPath;
   std::shared_ptr<const ToplevelIconPixels> m_iconPixels;
+  std::shared_ptr<const ToplevelIconPixels> m_uploadedIconPixels;
   int m_iconTargetSize = 0;
   std::shared_ptr<const ScreencopyImage> m_thumbnailImage;
   std::optional<ColorSpec> m_appIconColorizeTint;

@@ -640,7 +640,7 @@ namespace shell::dock {
 
       if (iconImg->hasImage()) {
         item.iconImage = iconImg.get();
-        if (source) {
+        if (cfg.iconShadow && source) {
           const auto mask = makeIconShadow(*source, cfg.iconSize, density);
           const auto shadowStyle = surface_shadow::maskStyle(deps.model.config.config().shell.shadow);
           constexpr auto padding = surface_shadow::kMaskPadding;
