@@ -441,7 +441,7 @@ ui.label({
 - `highlight`: the pattern to emphasize. An absent, `nil`, or empty value disables highlighting; a pattern that does not match leaves the label unchanged.
 - `highlightColor`: any color accepted by `color` (role token, role with alpha, or hex). Defaults to the label's `color`.
 - `highlightWeight`: any value accepted by `fontWeight`. Defaults to `bold`.
-- A pattern that appears literally (case-insensitive) highlights every occurrence, so `"2"` marks both digits of `S02E02`. A non-literal pattern falls back to the fuzzy match positions.
+- A pattern that appears literally (case-insensitive) highlights every occurrence, so `"2"` marks both digits of `S02E02`. Overlapping occurrences merge into one run. A non-literal pattern falls back to the fuzzy match positions.
 - Contiguous matched characters form one run. Matching is case-insensitive in the same way as `noctalia.fuzzyScore`, and positions never split a UTF-8 character.
 - The result stays a single label: `maxWidth` / `maxLines` ellipsis, wrapping and kerning are unchanged, and spaces at run boundaries are preserved. No extra nodes are needed.
 - Changing the text or pattern runs the matcher again; re-rendering with the same text and pattern reuses the previous match positions. `ui.fillLabel` does not accept these props.

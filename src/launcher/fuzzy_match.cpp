@@ -107,7 +107,8 @@ namespace FuzzyMatch {
 
     // An exact (ASCII case-insensitive) occurrence is the strongest possible
     // fuzzy match, so highlight every occurrence instead of only the single
-    // path the optimum picks (e.g. both "2" in "S02E02").
+    // path the optimum picks (e.g. both "2" in "S02E02"). Overlapping
+    // occurrences merge into their union.
     std::vector<MatchRange> literalRanges;
     std::size_t literalPos = 0;
     while (literalPos + needleLength <= haystackLength) {
@@ -123,12 +124,12 @@ namespace FuzzyMatch {
         continue;
       }
       const std::size_t end = literalPos + needleLength;
-      if (!literalRanges.empty() && literalRanges.back().endByte == literalPos) {
+      if (!literalRanges.empty() && literalPos <= literalRanges.back().endByte) {
         literalRanges.back().endByte = end;
       } else {
         literalRanges.push_back(MatchRange{.startByte = literalPos, .endByte = end});
       }
-      literalPos = end;
+      ++literalPos;
     }
     if (!literalRanges.empty()) {
       return literalRanges;

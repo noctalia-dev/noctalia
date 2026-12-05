@@ -48,6 +48,8 @@ int main() {
   );
   // Adjacent occurrences merge into one run.
   expectRanges("aa", "aaaa", {MatchRange{.startByte = 0, .endByte = 4}});
+  // Overlapping occurrences merge into their union.
+  expectRanges("aba", "ababa", {MatchRange{.startByte = 0, .endByte = 5}});
 
   // A match on the label's first character (uppercase included) keeps the
   // leading slash bonus, so it must still be highlighted.
