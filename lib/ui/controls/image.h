@@ -80,6 +80,9 @@ public:
   bool setSourceFile(Renderer& renderer, const std::string& path, const ImageSourceOptions& options = {});
   // Decodes the current file source again, for a file that changed on disk.
   void reloadSourceFile(Renderer& renderer);
+  // Recolors a loaded symbolic icon (new decode request keyed by the tint; the
+  // shown texture stays on screen until the re-decode lands).
+  void setSymbolicColor(std::optional<Color> color);
   bool setSourceRaw(
       Renderer& renderer, const std::uint8_t* data, std::size_t size, int width, int height, int stride,
       PixmapFormat format, bool mipmap = false

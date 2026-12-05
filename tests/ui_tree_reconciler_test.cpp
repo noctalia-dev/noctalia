@@ -17,6 +17,7 @@
 #include "ui/controls/drop_zone.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/glyph.h"
+#include "ui/controls/image.h"
 #include "ui/controls/input.h"
 #include "ui/controls/label.h"
 #include "ui/controls/progress_bar.h"
@@ -33,6 +34,7 @@
 #include "ui/scroll_into_view.h"
 #include "ui/style.h"
 
+#include <cmath>
 #include <cstdlib>
 #include <limits>
 #include <optional>
@@ -947,6 +949,112 @@ int main() {
     tree.props["enabled"] = true;
     TEST_CHECK(!reconciler.reconcile(host, tree, renderer));
     TEST_CHECK(seg->opacity() == 0.2F);
+  }
+
+  // Object-form button glyphs: a ui.glyph or ui.image node in the `glyph` prop.
+  // The glyph node rotates its icon in place (the button stays upright); the
+  // image node takes over the slot, and switching occupants across renders
+  // never leaves both children behind.
+  {
+    ui::UiTreeReconciler reconciler;
+    Flex host;
+
+    ui::UiTreeNode glyphNode = makeNode("glyph");
+    glyphNode.props.emplace("name", std::string("picture-in-picture"));
+    glyphNode.props.emplace("rotation", 90.0);
+    ui::UiTreeNode tree = makeNode("button");
+    tree.key = "pip";
+    tree.props.emplace("glyph", std::move(glyphNode));
+    TEST_CHECK(reconciler.reconcile(host, tree, renderer));
+    auto* button = dynamic_cast<Button*>(host.children().front().get());
+    TEST_CHECK(button != nullptr && button->glyph() != nullptr);
+    TEST_CHECK(button->glyphImage() == nullptr);
+    TEST_CHECK(button->rotation() == 0.0F);
+    TEST_CHECK(button->glyph() != nullptr && std::fabs(button->glyph()->rotation() - 1.5708F) < 0.001F);
+
+    // An image node takes over the slot and clears the font glyph.
+    ui::UiTreeNode imageNode = makeNode("image");
+    imageNode.props.emplace("path", std::string("corner.svg"));
+    imageNode.props.emplace("rotation", 45.0);
+    tree.props["glyph"] = std::move(imageNode);
+    TEST_CHECK(!reconciler.reconcile(host, tree, renderer));
+    TEST_CHECK(button != nullptr && host.children().front().get() == static_cast<Node*>(button));
+    TEST_CHECK(button->glyph() == nullptr);
+    TEST_CHECK(button->glyphImage() != nullptr && std::fabs(button->glyphImage()->rotation() - 0.7854F) < 0.001F);
+
+    // A bare name takes the slot back, dropping the image and the rotation.
+    tree.props["glyph"] = std::string("close");
+    TEST_CHECK(!reconciler.reconcile(host, tree, renderer));
+    TEST_CHECK(button->glyph() != nullptr && button->glyphImage() == nullptr);
+    TEST_CHECK(button->glyph()->rotation() == 0.0F);
+
+    // A nested node of another type is a loud skip that clears the slot,
+    // so the previous glyph does not survive the re-render.
+    tree.props["glyph"] = makeNode("label");
+    TEST_CHECK(!reconciler.reconcile(host, tree, renderer));
+    TEST_CHECK(button->glyph() == nullptr && button->glyphImage() == nullptr);
+
+    // A non-finite slot rotation is warned about and dropped, like the generic
+    // compositing pass, instead of reaching the child's transform.
+    ui::UiTreeNode nanNode = makeNode("glyph");
+    nanNode.props.emplace("name", std::string("close"));
+    nanNode.props.emplace("rotation", std::numeric_limits<double>::quiet_NaN());
+    tree.props["glyph"] = std::move(nanNode);
+    TEST_CHECK(!reconciler.reconcile(host, tree, renderer));
+    TEST_CHECK(button->glyph() != nullptr && button->glyph()->rotation() == 0.0F);
+  }
+
+  // Segmented object-form option glyphs: a ui.glyph node rotates the segment's
+  // icon (the segment button stays upright) and a ui.image node takes the
+  // segment's glyph slot; a changed option set rebuilds the segments with the
+  // new occupants.
+  {
+    ui::UiTreeReconciler reconciler;
+    Flex host;
+
+    ui::UiOption glyphOption;
+    glyphOption.label = "up";
+    glyphOption.glyph = "arrow-up";
+    glyphOption.value = "up";
+    glyphOption.glyphKind = "glyph";
+    glyphOption.glyphRotation = 90.0;
+    ui::UiOption imageOption;
+    imageOption.label = "pic";
+    imageOption.value = "pic";
+    imageOption.glyphKind = "image";
+    imageOption.glyphImagePath = "icon.svg";
+    ui::UiTreeNode tree = makeNode("segmented");
+    tree.key = "mode";
+    tree.props.emplace("options", std::vector<ui::UiOption>{glyphOption, imageOption});
+    TEST_CHECK(reconciler.reconcile(host, tree, renderer));
+    auto* seg = dynamic_cast<Segmented*>(host.children().front().get());
+    TEST_CHECK(seg != nullptr);
+    Button* upButton = seg != nullptr ? seg->segmentButton(0) : nullptr;
+    Button* picButton = seg != nullptr ? seg->segmentButton(1) : nullptr;
+    TEST_CHECK(
+        upButton != nullptr
+        && upButton->glyph() != nullptr
+        && std::fabs(upButton->glyph()->rotation() - 1.5708F) < 0.001F
+    );
+    TEST_CHECK(upButton != nullptr && upButton->rotation() == 0.0F);
+    TEST_CHECK(picButton != nullptr && picButton->glyphImage() != nullptr && picButton->glyph() == nullptr);
+
+    // A changed option set rebuilds the segments, dropping the old occupants.
+    ui::UiOption stringOption;
+    stringOption.label = "a";
+    stringOption.glyph = "moon";
+    stringOption.value = "a";
+    tree.props["options"] = std::vector<ui::UiOption>{stringOption};
+    TEST_CHECK(!reconciler.reconcile(host, tree, renderer));
+    TEST_CHECK(seg != nullptr && host.children().front().get() == static_cast<Node*>(seg));
+    Button* rebuilt = seg != nullptr ? seg->segmentButton(0) : nullptr;
+    TEST_CHECK(
+        rebuilt != nullptr
+        && rebuilt != upButton
+        && rebuilt->glyph() != nullptr
+        && rebuilt->glyphImage() == nullptr
+        && rebuilt->glyph()->rotation() == 0.0F
+    );
   }
 
   // Input is uncontrolled: `value` seeds once and later renders never overwrite it.

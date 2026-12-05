@@ -5,6 +5,7 @@
 #include "render/core/renderer.h"
 #include "render/scene/input_area.h"
 #include "ui/controls/glyph.h"
+#include "ui/controls/image.h"
 #include "ui/controls/label.h"
 #include "ui/palette.h"
 #include "ui/style.h"
@@ -296,6 +297,33 @@ void Button::setGlyphSize(float size) {
   m_glyph->setGlyphSize(size);
 }
 
+void Button::setGlyphImageSource(Renderer& renderer, const std::string& path, float width, float height) {
+  ensureGlyphImage();
+  m_glyphImage->setSize(std::max(1.0F, width), std::max(1.0F, height));
+  const int targetSize = static_cast<int>(std::round(std::max(width, height)));
+  // Recolor as a symbolic icon in the button's current label color, so
+  // currentColor artwork (Tabler-style SVGs) tracks the theme like a font glyph.
+  m_glyphImage->setSourceFile(
+      renderer, path, {.targetSize = targetSize, .mipmap = true, .symbolicColor = m_displayedLabel}
+  );
+}
+
+void Button::clearGlyphImage() {
+  if (m_glyphImage == nullptr) {
+    return;
+  }
+  removeChild(m_glyphImage);
+  m_glyphImage = nullptr;
+}
+
+void Button::clearGlyph() {
+  if (m_glyph == nullptr) {
+    return;
+  }
+  removeChild(m_glyph);
+  m_glyph = nullptr;
+}
+
 void Button::setControlHeight(float height) {
   const float pinned = std::max(1.0F, height);
   setMinHeight(pinned);
@@ -583,6 +611,33 @@ void Button::ensureGlyph() {
   applyColors(m_targetBg, m_targetBorder, m_targetLabel);
 }
 
+void Button::ensureGlyphImage() {
+  if (m_glyphImage != nullptr) {
+    return;
+  }
+  // The image lands beside the glyph and before the label, in the children
+  // order Flex iterates to assign layout positions.
+  Node* anchor = m_label != nullptr ? static_cast<Node*>(m_label) : static_cast<Node*>(m_glyph);
+  auto image = std::make_unique<Image>();
+  if (anchor != nullptr) {
+    const auto& kids = children();
+    std::size_t anchorIndex = 0;
+    for (std::size_t i = 0; i < kids.size(); ++i) {
+      if (kids[i].get() == anchor) {
+        anchorIndex = i;
+        break;
+      }
+    }
+    m_glyphImage = static_cast<Image*>(insertChildAt(anchorIndex, std::move(image)));
+  } else {
+    m_glyphImage = static_cast<Image*>(addChild(std::move(image)));
+  }
+  if (anchor != nullptr) {
+    setDirection(FlexDirection::Horizontal);
+    setGap(Style::spaceXs);
+  }
+}
+
 void Button::applyColors(const Color& bg, const Color& border, const Color& label) {
   m_displayedBg = bg;
   m_displayedBorder = border;
@@ -594,6 +649,9 @@ void Button::applyColors(const Color& bg, const Color& border, const Color& labe
   }
   if (m_glyph != nullptr) {
     m_glyph->setColor(label);
+  }
+  if (m_glyphImage != nullptr) {
+    m_glyphImage->setSymbolicColor(label);
   }
   for (const auto& child : children()) {
     if (child.get() == m_label || child.get() == m_glyph || child.get() == m_badge) {
