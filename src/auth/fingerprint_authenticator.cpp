@@ -29,6 +29,31 @@ namespace {
 
   constexpr int kMaxRetries = 3;
   constexpr auto kRetryDelay = std::chrono::milliseconds(250);
+  // logind may announce resume before the user's session becomes active. Give polkit
+  // time to authorize it, but do not poll indefinitely if access really is denied.
+  constexpr int kMaxAuthorizationRetries = 20;
+
+  // /session/auto resolves the caller's session (or its user's display session
+  // for shells started by the user manager). Read immediately before the method
+  // call rather than depending on the order of resume and PropertiesChanged.
+  bool sessionInactive(sdbus::IConnection& connection) {
+    try {
+      auto session =
+          sdbus::createProxy(connection, kLoginBusName, sdbus::ObjectPath{"/org/freedesktop/login1/session/auto"});
+      sdbus::Variant active;
+      session->callMethod("Get")
+          .onInterface(kPropertiesInterface)
+          .withTimeout(std::chrono::milliseconds(100))
+          .withArguments(std::string{"org.freedesktop.login1.Session"}, std::string{"Active"})
+          .storeResultsTo(active);
+      return !active.get<bool>();
+    } catch (const sdbus::Error& e) {
+      // A stalled logind on wake isn't evidence of an active session. If the
+      // session API isn't available at all, preserve fprintd-only setups.
+      return e.getName() == sdbus::Error::Name{"org.freedesktop.DBus.Error.Timeout"}
+      || e.getName() == sdbus::Error::Name{"org.freedesktop.DBus.Error.NoReply"};
+    }
+  }
 
   enum class MatchResult {
     Invalid,
@@ -58,8 +83,8 @@ namespace {
   }
 
   bool isRecoverableVerifyStartError(const sdbus::Error& error) {
-    // Suspend/resume can drop the claim while the proxy survives; only that case is worth
-    // recreating+reclaiming. Other VerifyStart failures are permanent for this lock attempt.
+    // Suspend/resume can drop the claim while the proxy survives; only that case needs
+    // recreating+reclaiming. PermissionDenied is retried separately without dropping ownership.
     return error.getName() == sdbus::Error::Name{"net.reactivated.Fprint.Error.ClaimDevice"};
   }
 } // namespace
@@ -79,6 +104,7 @@ FingerprintAuthenticator::FingerprintAuthenticator(SystemBus& bus) : m_bus(bus) 
         m_retryTimer.stop();
         m_verifying = false;
       } else if (m_active && !m_abort) {
+        m_authorizationRetries = 0;
         startVerify(false);
       }
     });
@@ -104,6 +130,7 @@ void FingerprintAuthenticator::start() {
   m_active = true;
   m_abort = false;
   m_retries = 0;
+  m_authorizationRetries = 0;
   m_reclaimAttempted = false;
   if (m_sleeping) {
     return;
@@ -176,6 +203,9 @@ void FingerprintAuthenticator::claimDevice() {
   if (m_device == nullptr || m_claiming) {
     return;
   }
+  if (deferForInactiveSession(true, false)) {
+    return;
+  }
   m_claiming = true;
 
   m_device->callMethodAsync("Claim")
@@ -186,13 +216,52 @@ void FingerprintAuthenticator::claimDevice() {
         if (e.has_value()) {
           kLog.info("could not claim fingerprint device: {}", e->what());
           m_verifying = false;
+          if (e->getName() == sdbus::Error::Name{"net.reactivated.Fprint.Error.PermissionDenied"}
+              && scheduleAuthorizationRetry(true, false)) {
+            return;
+          }
+          emitStatus({}, false);
           return;
         }
         kLog.info("claimed fingerprint device");
-        if (m_active && !m_sleeping) {
+        if (m_active && !m_sleeping && !m_abort) {
           startVerify(false);
         }
       });
+}
+
+bool FingerprintAuthenticator::deferForInactiveSession(bool claiming, bool isRetry) {
+  if (!sessionInactive(m_bus.connection())) {
+    return false;
+  }
+  // fprintd's Claim checks verify OR enroll and permits interactive polkit
+  // challenges. Don't issue it just to find out whether the session is ready.
+  m_verifying = false;
+  if (!scheduleAuthorizationRetry(claiming, isRetry)) {
+    emitStatus({}, false);
+  }
+  return true;
+}
+
+bool FingerprintAuthenticator::scheduleAuthorizationRetry(bool claiming, bool isRetry) {
+  if (!m_active || m_sleeping || m_abort || m_authorizationRetries >= kMaxAuthorizationRetries) {
+    return false;
+  }
+  ++m_authorizationRetries;
+  // Reuse the proxy: a denied Claim must be retried as Claim, while a denied
+  // VerifyStart does not mean we lost ownership of the device. Defer all calls
+  // until after the async reply handler returns.
+  m_retryTimer.start(kRetryDelay, [this, claiming, isRetry]() {
+    if (!m_active || m_sleeping || m_abort) {
+      return;
+    }
+    if (claiming) {
+      claimDevice();
+    } else {
+      startVerify(isRetry);
+    }
+  });
+  return true;
 }
 
 void FingerprintAuthenticator::startVerify(bool isRetry) {
@@ -211,7 +280,7 @@ void FingerprintAuthenticator::startVerify(bool isRetry) {
     claimDevice();
     return;
   }
-  if (m_claiming) {
+  if (m_claiming || deferForInactiveSession(false, isRetry)) {
     return;
   }
 
@@ -222,6 +291,10 @@ void FingerprintAuthenticator::startVerify(bool isRetry) {
         if (e.has_value()) {
           kLog.info("could not start fingerprint verification: {}", e->what());
           m_verifying = false;
+          if (e->getName() == sdbus::Error::Name{"net.reactivated.Fprint.Error.PermissionDenied"}
+              && scheduleAuthorizationRetry(false, isRetry)) {
+            return;
+          }
           // A claim dropped across suspend/resume makes VerifyStart fail with ClaimDevice; drop the
           // stale proxy and recreate+reclaim once. Destroying the proxy here would use-after-free
           // the async reply handler, so defer the reset until after it returns.
