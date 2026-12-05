@@ -1,6 +1,6 @@
 ---
 title: Look and feel
-description: Corner roundness, borders, font, animation, shadows, screen corners, and app icon colorization across the shell.
+description: Corner roundness, borders, font, animation, shadows, screen corners, tooltips, and app icon colorization across the shell.
 sidebar:
   order: 3
 ---
@@ -87,6 +87,24 @@ size    = 32
 | --------- | ------- | ----------------------------------------------- |
 | `enabled` | `false` | Overlay black rounded corners on each screen.   |
 | `size`    | `32`    | Corner radius in logical pixels (`1` to `100`). |
+
+## Tooltips
+
+Tooltips share the floating-panel fill and outline (without a shadow): `corner_radius_scale` sets their roundness, and [`[shell.panel]`](/noctalia/configuration/panels/#look) sets their opacity (`transparency_mode`) and outline (`borders`, `border_color`, `border_width`).
+
+```toml
+# Show tooltips sooner and keep them opaque with glass panels
+[shell.tooltip]
+delay_ms           = 250
+background_opacity = 1.0
+```
+
+| Key                  | Default | Description                                                                                                       |
+| -------------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
+| `delay_ms`           | `500`   | Hover time before a tooltip appears, in milliseconds (`0` to `2000`).                                             |
+| `background_opacity` | unset   | Background opacity from `0.0` to `1.0`. Unset follows `transparency_mode`: `1.0` solid, `0.8` soft, `0.55` glass. |
+
+Settings → Appearance → Tooltips holds both keys.
 
 ## App icon colorization
 
