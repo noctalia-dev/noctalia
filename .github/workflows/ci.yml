@@ -137,7 +137,7 @@ jobs:
           clang-tidy --version | grep -q 'version 23\.' || { clang-tidy --version; echo "error: expected clang-tidy 23" >&2; exit 1; }
 
       # Needs only a configured build dir and generated headers, not a build.
-      # A PR that only touches .cpp files (plus docs/assets) tidies just those files;
+      # A PR tidies the changed .cpp files and the sources that include changed headers;
       # anything else, and every push to main, runs the full pass.
       - name: Lint
         env:
@@ -147,9 +147,8 @@ jobs:
           if [[ "$EVENT" == pull_request ]]; then
             git config --global --add safe.directory "$GITHUB_WORKSPACE"
             git fetch --depth=1 origin "$BASE_SHA"
-            mapfile -t changed < <(git diff --name-only --diff-filter=d "$BASE_SHA" HEAD)
-            if ! printf '%s\n' "${changed[@]}" | grep -qvE '^(src|lib|tests)/.*\.cpp$|^(docs|assets|\.github)/|\.md$'; then
-              mapfile -t files < <(printf '%s\n' "${changed[@]}" | grep -E '^(src|lib|tests)/.*\.cpp$' || true)
+            mapfile -t files < <(git diff --name-only --diff-filter=d "$BASE_SHA" HEAD | python3 .github/workflows/scripts/tidy-targets.py src lib tests)
+            if [[ "${files[0]-}" != ALL ]]; then
               if (( ${#files[@]} == 0 )); then echo "No C++ sources changed."; exit 0; fi
               just _ensure-configured
               meson compile -C build-debug generated-headers
