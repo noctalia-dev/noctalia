@@ -1201,6 +1201,7 @@ if build_tests
   # Tests of lib/ code link only the UI library (and its codec pack).
   _ui_test_names = [
     'cairo_text_renderer',
+    'selectable_label',
     'context_menu_control',
     'stepper_input',
     'grid_item_cursor',

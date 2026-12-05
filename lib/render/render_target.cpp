@@ -57,6 +57,16 @@ void ScaledRenderer::measureTextCursorStopsWrapped(
   );
 }
 
+std::unique_ptr<TextSelectionLayout> ScaledRenderer::makeTextSelectionLayout(
+    std::string_view text, float fontSize, const TextFont& font, float maxWidth, int maxLines, TextAlign align,
+    TextEllipsize ellipsize, bool markup
+) {
+  assert(m_context != nullptr && "ScaledRenderer selection layout without a bound RenderContext");
+  return m_context->makeTextSelectionLayoutScaled(
+      currentScale(), text, fontSize * currentTextScale(), font, maxWidth, maxLines, align, ellipsize, markup
+  );
+}
+
 void ScaledRenderer::measureTextCharSpans(
     std::string_view text, float fontSize, const std::vector<std::size_t>& byteOffsets,
     std::vector<TextCharSpan>& outSpans, const TextFont& font
