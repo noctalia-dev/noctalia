@@ -118,6 +118,7 @@ private:
     // matching stay on title.
     std::string displayName;
     ResolvedIcon icon;
+    std::shared_ptr<const ToplevelIconPixels> iconPixels;
     std::string workspaceKey;
     std::string workspaceWindowId;
     // Authoritative compositor window identity for focus/close actions.
@@ -214,7 +215,8 @@ private:
       const std::vector<WorkspaceModel>& nextWorkspaces
   );
   void buildDesktopIconIndex();
-  ResolvedIcon resolveIcon(const std::string& appId, const std::string& iconNameOrPath);
+  ResolvedIcon
+  resolveIcon(const std::string& appId, const std::string& iconNameOrPath, const std::string& customIconName = {});
   void openTaskContextMenu(const TaskModel& task, InputArea& area, const std::vector<TaskRef>& members = {});
   void activateAdjacentWorkspace(int direction);
   void activateAdjacentTask(int direction);
