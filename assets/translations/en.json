@@ -3005,6 +3005,10 @@
           "description": "Draw a rounded background behind each launcher and clipboard list item",
           "label": "List Item Background"
         },
+        "media-artist-line-limit": {
+          "description": "Maximum number of lines shown for the artist in the Media tab",
+          "label": "Artist Line Limit"
+        },
         "open-near-click-clipboard": {
           "description": "When opened by clicking its bar widget, open the clipboard next to the widget instead of at its Position",
           "label": "Open Near Clicked Widget"
