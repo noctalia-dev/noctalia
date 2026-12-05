@@ -4,6 +4,7 @@
 #include "i18n/i18n.h"
 #include "render/core/renderer.h"
 #include "render/core/texture_manager.h"
+#include "shell/wayland/wayland_toplevels.h"
 #include "ui/builders.h"
 #include "ui/controls/button.h"
 #include "ui/controls/image.h"
@@ -274,8 +275,17 @@ void WindowSwitcherTile::bind(
     );
   }
 
-  if (entry.iconPath != m_iconPath) {
+  const auto sameIconPixels = [](const std::shared_ptr<const ToplevelIconPixels>& a,
+                                 const std::shared_ptr<const ToplevelIconPixels>& b) {
+    if (a == b) {
+      return true;
+    }
+    return a != nullptr && b != nullptr && a->serial == b->serial;
+  };
+  if (entry.iconPath != m_iconPath || !sameIconPixels(entry.iconPixels, m_iconPixels)) {
     m_iconPath = entry.iconPath;
+    m_iconPixels = entry.iconPixels;
+    m_uploadedIconPixels.reset();
     m_iconTargetSize = 0;
     m_icon->clear(renderer);
   }
@@ -316,13 +326,32 @@ bool WindowSwitcherTile::refreshIcon(Renderer& renderer) {
     m_fallbackGlyph->setVisible(false);
     return false;
   }
-  if (!m_hasEntry || m_iconPath.empty()) {
+  const bool hasRawPixels =
+      m_iconPixels != nullptr && m_iconPixels->width > 0 && m_iconPixels->height > 0 && !m_iconPixels->rgba.empty();
+  if (!m_hasEntry || (!hasRawPixels && m_iconPath.empty())) {
     m_icon->setVisible(false);
     m_fallbackGlyph->setVisible(true);
     return false;
   }
   m_icon->setAppIconColorization(m_appIconColorizeTint);
-  const bool ready = m_icon->setSourceFile(renderer, m_iconPath, {.targetSize = m_iconTargetSize, .mipmap = true});
+  bool ready = false;
+  if (hasRawPixels) {
+    const bool alreadyUploaded = m_icon->hasImage()
+        && m_uploadedIconPixels != nullptr
+        && (m_uploadedIconPixels == m_iconPixels || m_uploadedIconPixels->serial == m_iconPixels->serial);
+    if (alreadyUploaded) {
+      ready = true;
+    } else {
+      ready = m_icon->setSourceRaw(
+          renderer, m_iconPixels->rgba.data(), m_iconPixels->rgba.size(), m_iconPixels->width, m_iconPixels->height, 0,
+          PixmapFormat::RGBA, true
+      );
+      m_uploadedIconPixels = ready ? m_iconPixels : nullptr;
+    }
+  } else {
+    m_uploadedIconPixels.reset();
+    ready = m_icon->setSourceFile(renderer, m_iconPath, {.targetSize = m_iconTargetSize, .mipmap = true});
+  }
   m_icon->setVisible(ready);
   m_fallbackGlyph->setVisible(!ready);
   return ready;
@@ -404,7 +433,7 @@ void WindowSwitcherTile::layoutContent(Renderer& renderer) {
   if (m_showAppIcon && targetSize != m_iconTargetSize) {
     m_iconTargetSize = targetSize;
     refreshIcon(renderer);
-  } else if (m_showAppIcon && m_hasEntry && !m_iconPath.empty()) {
+  } else if (m_showAppIcon && m_hasEntry && (!m_iconPath.empty() || m_iconPixels != nullptr)) {
     refreshIcon(renderer);
   } else if (!m_showAppIcon) {
     m_icon->setVisible(false);
