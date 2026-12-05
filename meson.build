@@ -1217,6 +1217,7 @@ if build_tests
     'input_readline_shortcuts',
     'log',
     'string_utils',
+    'surface_viewport',
     'virtual_grid_view_gesture',
     'virtual_grid_view_contract',
     'wayland_output_scale',
