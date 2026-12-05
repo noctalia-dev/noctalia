@@ -36,6 +36,8 @@ private:
   LockKeysState m_state;
   bool m_hasState = false;
   bool m_sysfsDiscovered = false;
+  // Deadline for retrying discovery while no LED devices have been found.
+  std::chrono::steady_clock::time_point m_nextDiscoveryAttemptAt;
   int m_sysfsReadFailures = 0;
   std::chrono::steady_clock::time_point m_nextRefreshAt;
   ChangeCallback m_changeCallback;
