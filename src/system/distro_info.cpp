@@ -153,7 +153,7 @@ std::string osAgeLabel() {
   std::uint64_t oldest = 0;
 
   for (const char* path : {"/", "/etc", "/var", "/home"}) {
-#if defined(__linux__)
+#ifdef __linux__
     struct statx sx{};
     if (statx(AT_FDCWD, path, AT_SYMLINK_NOFOLLOW, STATX_BTIME, &sx) == 0
         && (sx.stx_mask & STATX_BTIME) != 0
@@ -163,7 +163,7 @@ std::string osAgeLabel() {
         oldest = birth;
       }
     }
-#elif defined(__FreeBSD__)
+#elifdef __FreeBSD__
     struct stat st{};
     if (lstat(path, &st) == 0 && st.st_birthtim.tv_sec > 0) {
       const auto birth = static_cast<std::uint64_t>(st.st_birthtim.tv_sec);
@@ -194,7 +194,7 @@ std::string osAgeLabel() {
   const std::uint64_t years = days / 365;
   const std::uint64_t months = (days % 365) / 30;
   if (years > 0) {
-    const std::string yearText = i18n::trp("time.units.year", static_cast<long>(years));
+    std::string yearText = i18n::trp("time.units.year", static_cast<long>(years));
     if (months > 0) {
       const std::string monthText = i18n::trp("time.units.month", static_cast<long>(months));
       return i18n::tr("time.duration.two-parts", "first", yearText, "second", monthText);

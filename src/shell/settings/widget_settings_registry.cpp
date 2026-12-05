@@ -1,5 +1,6 @@
 #include "shell/settings/widget_settings_registry.h"
 
+#include "config/schema/ranges.h"
 #include "i18n/i18n.h"
 #include "scripting/plugin_i18n.h"
 #include "scripting/plugin_panel_shell.h"
@@ -13,6 +14,7 @@
 #include "shell/bar/widgets/caffeine_widget_definition.h"
 #include "shell/bar/widgets/clipboard_widget_definition.h"
 #include "shell/bar/widgets/clock_widget_definition.h"
+#include "shell/bar/widgets/color_picker_widget_definition.h"
 #include "shell/bar/widgets/control_center_widget_definition.h"
 #include "shell/bar/widgets/custom_button_widget_definition.h"
 #include "shell/bar/widgets/keyboard_layout_widget_definition.h"
@@ -47,6 +49,7 @@
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <cstring>
 #include <format>
 #include <iterator>
 #include <stdexcept>
@@ -117,7 +120,7 @@ namespace settings {
           .type = [] { return DefinitionAccessor().type; },
           .schemaFields = [] { return DefinitionAccessor().schemaFields(); },
           .presentedSettingSpecs = [] { return DefinitionAccessor().presentedSettingSpecs(); },
-          .commonOverrides = []() -> const std::vector<noctalia::bar::WidgetCommonSettingOverride>& {
+          .commonOverrides = [] -> const std::vector<noctalia::bar::WidgetCommonSettingOverride>& {
             return DefinitionAccessor().commonOverrides;
           },
           .glyph = [](const WidgetConfig* config) -> std::string {
@@ -143,6 +146,7 @@ namespace settings {
         projectWidgetDefinition<caffeineWidgetDefinition>(),
         projectWidgetDefinition<clipboardWidgetDefinition>(),
         projectWidgetDefinition<clockWidgetDefinition>(),
+        projectWidgetDefinition<colorPickerWidgetDefinition>(),
         projectWidgetDefinition<controlCenterWidgetDefinition>(),
         projectWidgetDefinition<customButtonWidgetDefinition>(),
         projectWidgetDefinition<keyboardLayoutWidgetDefinition>(),
@@ -171,7 +175,7 @@ namespace settings {
     };
 
     const TypedWidgetDefinitionProjection* findTypedWidgetDefinitionProjection(std::string_view type) {
-      const auto projection =
+      const auto* projection =
           std::ranges::find_if(kTypedWidgetDefinitions, [type](const TypedWidgetDefinitionProjection& candidate) {
             return candidate.type() == type;
           });
@@ -231,6 +235,7 @@ namespace settings {
         {.type = "bluetooth", .labelKey = "settings.widgets.types.bluetooth", .glyph = "bluetooth"},
         {.type = "brightness", .labelKey = "settings.widgets.types.brightness", .glyph = "brightness-high"},
         {.type = "clock", .labelKey = "settings.widgets.types.clock", .glyph = "clock"},
+        {.type = "color_picker", .labelKey = "settings.widgets.types.color-picker", .glyph = "color-picker"},
         {.type = "control-center", .labelKey = "settings.widgets.types.control-center", .glyph = "noctalia"},
         {.type = "clipboard", .labelKey = "settings.widgets.types.clipboard", .glyph = "clipboard"},
         {.type = "custom_button", .labelKey = "settings.widgets.types.custom-button", .glyph = "circuit-pushbutton"},
@@ -321,13 +326,13 @@ namespace settings {
       if (version.empty()) {
         return text;
       }
-      const std::string versionText = "version " + std::string(version);
+      std::string versionText = "version " + std::string(version);
       if (text.empty()) {
         return versionText;
       }
       text += " (";
       text += versionText;
-      text += ")";
+      text += ')';
       return text;
     }
 
@@ -433,7 +438,7 @@ namespace settings {
 
     void addPickerEntry(
         std::vector<WidgetPickerEntry>& entries, std::unordered_set<std::string>& seen, std::string value,
-        std::string label, std::string description, std::string icon, WidgetReferenceKind kind
+        std::string label, std::string icon, WidgetReferenceKind kind
     ) {
       if (!seen.insert(value).second) {
         return;
@@ -442,7 +447,6 @@ namespace settings {
           WidgetPickerEntry{
               .value = std::move(value),
               .label = std::move(label),
-              .description = std::move(description),
               .icon = std::move(icon),
               .kind = kind,
           }
@@ -457,7 +461,7 @@ namespace settings {
         if (isBuiltInWidgetType(name) || cfg.widgets.contains(name)) {
           continue;
         }
-        addPickerEntry(entries, seen, name, name, name, "warning", WidgetReferenceKind::Unknown);
+        addPickerEntry(entries, seen, name, name, "warning", WidgetReferenceKind::Unknown);
       }
     }
 
@@ -472,8 +476,6 @@ namespace settings {
     return projection != nullptr ? projection->validateConfig(config) : std::nullopt;
   }
 
-  bool isPluginWidgetType(std::string_view type) { return resolvePluginWidget(type).has_value(); }
-
   bool widgetTypeRequiresNamedConfig(std::string_view type) {
     return type == "custom_button" || type == "spacer" || type == "text" || resolvePluginWidget(type).has_value();
   }
@@ -486,24 +488,6 @@ namespace settings {
       return std::string(name);
     }
     return {};
-  }
-
-  std::string titleFromWidgetKey(std::string_view key) {
-    std::string out;
-    out.reserve(key.size());
-    bool upperNext = true;
-    for (const char c : key) {
-      if (c == '_' || c == '-') {
-        out.push_back(' ');
-        upperNext = true;
-      } else if (upperNext) {
-        out.push_back(static_cast<char>(std::toupper(static_cast<unsigned char>(c))));
-        upperNext = false;
-      } else {
-        out.push_back(c);
-      }
-    }
-    return out;
   }
 
   WidgetReferenceInfo widgetReferenceInfo(const Config& cfg, std::string_view name, bool includeManifestVersion) {
@@ -559,7 +543,7 @@ namespace settings {
       const auto configIt = cfg.widgets.find(std::string(spec.type));
       const WidgetConfig* widgetConfig = configIt != cfg.widgets.end() ? &configIt->second : nullptr;
       addPickerEntry(
-          entries, seen, std::string(spec.type), tr(spec.labelKey), std::string(spec.type),
+          entries, seen, std::string(spec.type), tr(spec.labelKey),
           widgetGlyph(
               widgetConfig != nullptr && !widgetConfig->type.empty() ? widgetConfig->type : spec.type, widgetConfig
           ),
@@ -578,11 +562,7 @@ namespace settings {
         continue;
       }
       std::string label = widgetInstanceDisplayLabel(name);
-      std::string description = widget.type.empty() ? tr("settings.entities.widget.detail.custom") : widget.type;
-      addPickerEntry(
-          entries, seen, name, label, std::move(description), widgetGlyph(widget.type, &widget),
-          WidgetReferenceKind::Named
-      );
+      addPickerEntry(entries, seen, name, label, widgetGlyph(widget.type, &widget), WidgetReferenceKind::Named);
     }
 
     // Plugin [[widget]] entries appear as one-click adds (value = entry id).
@@ -593,14 +573,10 @@ namespace settings {
         continue;
       }
       std::string label = pluginWidgetDisplayLabel(entry);
-      // Lead with the entry id so same-plugin widgets stay distinguishable.
-      std::string description = appendVersion(entry.manifest->description, entry.manifest->version);
-      description = description.empty() ? entryId : entryId + " - " + description;
       entries.push_back(
           WidgetPickerEntry{
               .value = entryId,
               .label = std::move(label),
-              .description = std::move(description),
               .icon = entry.manifest->icon.empty() ? "apps" : entry.manifest->icon,
               .kind = WidgetReferenceKind::Plugin,
           }
@@ -625,10 +601,11 @@ namespace settings {
     }
 
     std::ranges::sort(entries, [](const auto& a, const auto& b) {
-      if (a.label == b.label) {
+      const int result = std::strcoll(a.label.c_str(), b.label.c_str());
+      if (result == 0) {
         return a.value < b.value;
       }
-      return a.label < b.label;
+      return result < 0;
     });
     return entries;
   }
@@ -638,12 +615,16 @@ namespace settings {
 
     auto enabled = boolSpec("enabled", true);
     enabled.visibleInInspector = false;
-    auto anchor = withGroup(boolSpec("anchor", false, true), "presentation");
-    auto interactive = withGroup(boolSpec("interactive", true), "presentation");
-    auto scale = withGroup(doubleSpec("scale", 1.0, 0.2, 2.5, 0.05), "presentation");
-    auto fontScale = withGroup(doubleSpec("font_scale", 1.0, 0.2, 2.5, 0.01), "presentation");
-    auto widgetColor = withGroup(colorSpec("color", {}, true), "presentation");
-    auto widgetIconColor = withGroup(colorSpec("icon_color", {}, true), "presentation");
+    auto anchor = withGroup(boolSpec("anchor", false, true), "behavior");
+    auto interactive = withGroup(boolSpec("interactive", true), "behavior");
+    // Non-interactive widgets never show tooltips.
+    auto showTooltip = withGroup(boolSpec("show_tooltip", true), "behavior");
+    showTooltip.schema.inheritsFromBar = true;
+    showTooltip.visibleWhen = WidgetSettingVisibility{"interactive", {"true"}};
+    auto scale = withGroup(doubleSpec("scale", 1.0, 0.2, 2.5, 0.05), "size-text");
+    auto fontScale = withGroup(doubleSpec("font_scale", 1.0, 0.2, 2.5, 0.01), "size-text");
+    auto widgetColor = withGroup(colorSpec("color", {}, true), "colors");
+    auto widgetIconColor = withGroup(colorSpec("icon_color", {}, true), "colors");
     std::vector<WidgetSettingSelectOption> fontWeightOptions;
     if (populateFontCatalogs) {
       fontWeightOptions =
@@ -654,8 +635,11 @@ namespace settings {
         fontWeightOptions.push_back({std::to_string(static_cast<int>(option.weight)), std::string(option.labelKey)});
       }
     }
-    auto fontWeight = withGroup(selectSpec("font_weight", "", std::move(fontWeightOptions), true), "presentation");
+    auto fontWeight = withGroup(selectSpec("font_weight", "", std::move(fontWeightOptions), true), "size-text");
     fontWeight.integerValue = true;
+
+    auto customLabel = withGroup(baseSpec("custom_label", WidgetControlKind::String, std::string{}, false), "content");
+    auto showGlyph = withGroup(boolSpec("show_glyph", true), "content");
 
     // Font picker rendered as a filterable search picker but validated as a free string: a font configured
     // elsewhere but absent here must still load. Empty value = inherit the bar/shell font.
@@ -665,25 +649,36 @@ namespace settings {
       fontFamily.options = buildFontFamilySelectOptions();
     }
     fontFamily.literalLabels = true;
-    fontFamily = withGroup(std::move(fontFamily), "presentation");
+    fontFamily = withGroup(std::move(fontFamily), "size-text");
 
-    auto capsuleToggle = withGroup(boolSpec("capsule", false), "presentation");
-    auto capsuleFill = withGroup(colorSpec("capsule_fill", "", true), "presentation");
+    auto capsuleToggle = withGroup(boolSpec("capsule", false), "capsule");
+    capsuleToggle.schema.inheritsFromBar = true;
+    auto capsuleFill = withGroup(colorSpec("capsule_fill", "", true), "capsule");
     capsuleFill.visibleWhen = capsuleOn;
 
-    auto capsuleBorder = withGroup(colorSpec("capsule_border", {}, true), "presentation");
+    auto capsuleBorder = withGroup(colorSpec("capsule_border", {}, true), "capsule");
     capsuleBorder.visibleWhen = capsuleOn;
 
-    auto capsuleForeground = withGroup(colorSpec("capsule_foreground", {}, true), "presentation");
+    const auto& borderWidthRange = noctalia::config::schema::kBarCapsuleBorderWidthRange;
+    auto capsuleBorderWidth = withGroup(
+        doubleSpec(
+            "capsule_border_width", static_cast<double>(Style::borderWidth), static_cast<double>(*borderWidthRange.min),
+            static_cast<double>(*borderWidthRange.max), static_cast<double>(*borderWidthRange.step)
+        ),
+        "capsule"
+    );
+    capsuleBorderWidth.visibleWhen = capsuleOn;
+
+    auto capsuleForeground = withGroup(colorSpec("capsule_foreground", {}, true), "capsule");
     capsuleForeground.visibleWhen = capsuleOn;
 
     auto capsulePadding = withGroup(
-        intSpec("capsule_padding", static_cast<double>(Style::barCapsulePadding), 0.0, 48.0, 1.0), "presentation"
+        intSpec("capsule_padding", static_cast<std::int64_t>(Style::barCapsulePadding), 0.0, 48.0, 1.0), "capsule"
     );
     capsulePadding.visibleWhen = capsuleOn;
-    auto capsuleRadius = withGroup(optionalDoubleSpec("capsule_radius", 0.0, 80.0), "presentation");
+    auto capsuleRadius = withGroup(optionalDoubleSpec("capsule_radius", 0.0, 80.0), "capsule");
     capsuleRadius.visibleWhen = capsuleOn;
-    auto capsuleOpacity = withGroup(doubleSpec("capsule_opacity", 1.0, 0.0, 1.0, 0.01), "presentation");
+    auto capsuleOpacity = withGroup(doubleSpec("capsule_opacity", 1.0, 0.0, 1.0, 0.01), "capsule");
     capsuleOpacity.visibleWhen = capsuleOn;
 
     // Gesture -> action bindings. Reaches every widget type, including those without a typed
@@ -702,16 +697,16 @@ namespace settings {
     scrollRepeat.visibleWhen = WidgetSettingVisibility{"interactive", {"true"}};
     actions.visibleWhen = WidgetSettingVisibility{"interactive", {"true"}};
 
+    // Declaration order is section order: the editor coalesces by group in first-appearance order.
     return {
-        std::move(enabled),         std::move(anchor),
-        std::move(interactive),     std::move(scale),
-        std::move(fontScale),       std::move(widgetColor),
-        std::move(widgetIconColor), std::move(fontFamily),
-        std::move(fontWeight),      std::move(capsuleToggle),
-        std::move(capsuleRadius),   std::move(capsuleFill),
-        std::move(capsuleBorder),   std::move(capsuleForeground),
-        std::move(capsulePadding),  std::move(capsuleOpacity),
-        std::move(scrollRepeat),    std::move(actions),
+        std::move(enabled),        std::move(customLabel),        std::move(showGlyph),
+        std::move(widgetColor),    std::move(widgetIconColor),    std::move(scale),
+        std::move(fontScale),      std::move(fontFamily),         std::move(fontWeight),
+        std::move(capsuleToggle),  std::move(capsuleRadius),      std::move(capsuleFill),
+        std::move(capsuleBorder),  std::move(capsuleBorderWidth), std::move(capsuleForeground),
+        std::move(capsulePadding), std::move(capsuleOpacity),     std::move(anchor),
+        std::move(interactive),    std::move(showTooltip),        std::move(scrollRepeat),
+        std::move(actions),
     };
   }
 
@@ -742,6 +737,10 @@ namespace settings {
       auto commonSpecs = commonWidgetSettingSpecs(shellFontFamily, populateFontCatalogs);
       if (projection != nullptr) {
         applyCommonOverrides(commonSpecs, projection->commonOverrides(), type);
+        const auto typedFields = projection->schemaFields();
+        std::erase_if(commonSpecs, [&](const WidgetSettingSpec& spec) {
+          return std::ranges::contains(typedFields, spec.schema.key, &schema::WidgetSettingField::key);
+        });
       }
 
       if (projection != nullptr) {
@@ -904,7 +903,6 @@ namespace settings {
         spec.schema.enumValues.push_back(option.value);
       }
       spec.schema.type = schemaTypeForControl(spec.control);
-      spec.visibleWhen = WidgetSettingVisibility{placementKey, {"floating"}};
       return spec;
     };
 
@@ -918,6 +916,7 @@ namespace settings {
       spec.literalLabels = true;
       spec.schema.defaultValue = field != nullptr ? field->defaultValue() : entry.panelLayerDefault;
       spec.options = {
+          {"follow", tr("settings.options.layer.follow")},
           {"top", tr("settings.options.layer.top")},
           {"overlay", tr("settings.options.layer.overlay")},
       };
@@ -934,14 +933,8 @@ namespace settings {
       spec.schema.key = openNearClickKey;
       spec.literalLabel = entryPrefix(tr("settings.plugins.panels.open-near-click.label"));
       spec.literalDescription = tr("settings.plugins.panels.open-near-click.description");
-      spec.control = WidgetControlKind::Select;
-      spec.segmented = true;
-      spec.literalLabels = true;
+      spec.control = WidgetControlKind::Bool;
       spec.schema.defaultValue = field != nullptr ? field->defaultValue() : entry.panelOpenNearClickDefault;
-      spec.options = {
-          {"false", tr("settings.options.panel-bar-alignment.centered")},
-          {"true", tr("settings.options.panel-bar-alignment.near-trigger")},
-      };
       spec.schema.type = schema::WidgetSettingType::Bool;
       spec.visibleWhen = WidgetSettingVisibility{
           {placementKey, {"attached"}},
@@ -985,7 +978,7 @@ namespace settings {
       }
       return false;
     };
-    const auto* widget = [&]() -> const WidgetConfig* {
+    const auto* widget = [&] -> const WidgetConfig* {
       const auto it = config.widgets.find(std::string(widgetName));
       return it != config.widgets.end() ? &it->second : nullptr;
     }();
@@ -1132,6 +1125,9 @@ namespace settings {
       auto fields = projection->schemaFields();
       auto common = commonWidgetSettingSpecs("sans-serif", false);
       applyCommonOverrides(common, projection->commonOverrides(), type);
+      std::erase_if(common, [&](const WidgetSettingSpec& spec) {
+        return std::ranges::contains(fields, spec.schema.key, &schema::WidgetSettingField::key);
+      });
       std::ranges::transform(common, std::back_inserter(fields), [](const WidgetSettingSpec& spec) {
         return spec.schema;
       });
@@ -1166,6 +1162,11 @@ namespace settings {
               .defaultValue = true,
           }
       );
+      // Generic bar-widget settings (scale, color, anchor, capsule_*, gestures, ...) are applied to
+      // plugin widgets at runtime too, so keep this schema in sync with widgetSettingSpecs().
+      for (const auto& spec : commonWidgetSettingSpecs("sans-serif", false)) {
+        out.push_back(spec.schema);
+      }
       return out;
     }
     if (auto fields = typedWidgetSettingSchema(type)) {
@@ -1249,20 +1250,6 @@ namespace settings {
     );
   }
 
-  bool widgetOverrideValueMatchesRegistryDefault(
-      std::string_view widgetType, std::string_view settingKey, const ConfigOverrideValue& overrideValue
-  ) {
-    const auto field = findWidgetSettingField(widgetType, settingKey);
-    if (!field.has_value()) {
-      return false;
-    }
-    // OptionalDouble unset means inherit/auto, 0 is a valid explicit radius and must persist.
-    if (field->type == schema::WidgetSettingType::OptionalDouble) {
-      return false;
-    }
-    return configOverrideValueMatchesWidgetSetting(overrideValue, field->defaultValue);
-  }
-
   bool widgetSettingOverrideIsEffective(
       std::string_view widgetName, std::string_view settingKey, const Config& withOverride,
       const Config& withoutOverride
@@ -1328,19 +1315,20 @@ namespace settings {
       }
       return !widgetSettingValuesEqual(*withValue, *withoutValue);
     }
-    if (field->type == schema::WidgetSettingType::OptionalDouble) {
+    if (field->type == schema::WidgetSettingType::OptionalDouble
+        || field->inheritsFromBar
+        || field->defaultValueCountsAsOverride) {
       if (!withValue.has_value() || !withoutValue.has_value()) {
         return true;
       }
       return !widgetSettingValuesEqual(*withValue, *withoutValue);
     }
 
-    const WidgetSettingValue defaultValue = field->defaultValue;
     const auto resolvedValue = [&](const Config& cfg) -> WidgetSettingValue {
       if (const auto value = valueInConfig(cfg, widgetName, settingKey); value.has_value()) {
         return *value;
       }
-      return defaultValue;
+      return field->defaultValue;
     };
 
     return !widgetSettingValuesEqual(resolvedValue(withOverride), resolvedValue(withoutOverride));

@@ -1,14 +1,14 @@
 #pragma once
 
 #include "render/animation/animation_manager.h"
-#include "render/core/texture_handle.h"
+#include "render/core/shared_texture_cache.h"
 #include "render/scene/input_dispatcher.h"
 #include "render/scene/node.h"
 #include "shell/desktop/desktop_widget_factory.h"
 #include "shell/desktop/editor/desktop_widgets_editor_types.h"
+#include "shell/dialogs/layer_popup_host.h"
+#include "shell/wayland/layer_surface.h"
 #include "ui/controls/select_dropdown_popup.h"
-#include "ui/dialogs/layer_popup_host.h"
-#include "wayland/layer_surface.h"
 
 #include <array>
 #include <functional>
@@ -39,14 +39,15 @@ public:
   void setExitRequestedCallback(std::function<void()> callback);
 
   void open(const DesktopWidgetsEditorSnapshot& snapshot);
-  [[nodiscard]] const DesktopWidgetsEditorSnapshot& snapshot() const noexcept { return m_snapshot; }
+  const DesktopWidgetsEditorSnapshot& snapshot() const noexcept { return m_snapshot; }
   [[nodiscard]] DesktopWidgetsEditorSnapshot close();
-  [[nodiscard]] bool isOpen() const noexcept;
+  bool isOpen() const noexcept;
 
   bool onPointerEvent(const PointerEvent& event);
-  void onKeyboardEvent(const KeyboardEvent& event);
-  [[nodiscard]] std::optional<LayerPopupParentContext> popupParentContextForSurface(wl_surface* surface) const;
-  [[nodiscard]] std::optional<LayerPopupParentContext> fallbackPopupParentContext() const;
+  void onKeyboardModifiers(std::uint32_t modifiers);
+  bool onKeyboardEvent(const KeyboardEvent& event);
+  std::optional<LayerPopupParentContext> popupParentContextForSurface(wl_surface* surface) const;
+  std::optional<LayerPopupParentContext> fallbackPopupParentContext() const;
   void onOutputChange();
   void onSecondTick();
   void requestUpdate();
@@ -128,8 +129,12 @@ private:
     bool pointerInside = false;
     bool wallpaperPreviewActive = false;
     std::string wallpaperPreviewPath;
+    SharedTextureCache::Lease wallpaperPreviewLease;
+    // Lease for wallpaperPreviewPath while it decodes; swapped into wallpaperPreviewLease once ready.
+    SharedTextureCache::Lease wallpaperPreviewPendingLease;
     std::string wallpaperPreviewLoadedPath;
-    TextureHandle wallpaperPreviewTexture;
+    std::string wallpaperPreviewPendingPath;
+    std::string wallpaperPreviewFailedPath;
     WallpaperNode* wallpaperPreview = nullptr;
   };
 
@@ -183,6 +188,7 @@ private:
   void clampInspectorPosition(OverlaySurface& surface, float inspectorWidth, float inspectorHeight);
   void buildInspector(OverlaySurface& surface, Node& root, const DesktopWidgetState& selectedState);
   void deferEditorMutation(std::function<void()> action);
+  void resetModifierState();
   void requestExit();
   void startDrag(
       DragMode mode, const std::string& widgetId, bool rebuildOnFinish,
@@ -194,26 +200,26 @@ private:
   void updateDrag();
   void finishDrag();
   void updateLassoVisual(OverlaySurface& surface);
-  [[nodiscard]] OverlaySurface* findSurface(wl_surface* surface);
-  [[nodiscard]] const OverlaySurface* findSurface(wl_surface* surface) const;
-  [[nodiscard]] std::optional<LayerPopupParentContext> overlayPopupParentContext(const OverlaySurface& surface) const;
-  [[nodiscard]] OverlaySurface* findSurface(const std::string& outputName);
-  [[nodiscard]] OverlaySurface* findSurfaceForWidget(const std::string& widgetId);
-  [[nodiscard]] EditorWidgetView* findView(const std::string& id);
-  [[nodiscard]] DesktopWidgetState* findWidgetState(const std::string& id);
-  [[nodiscard]] const DesktopWidgetState* findWidgetState(const std::string& id) const;
-  [[nodiscard]] std::string effectiveOutputName(const DesktopWidgetState& state) const;
-  [[nodiscard]] bool shouldSnap() const;
-  [[nodiscard]] float widgetContentScale() const;
-  [[nodiscard]] std::string nextWidgetId() const;
-  [[nodiscard]] float duplicateOffset() const;
-  [[nodiscard]] std::vector<DesktopWidgetState> selectedWidgetTemplates() const;
+  OverlaySurface* findSurface(wl_surface* surface);
+  const OverlaySurface* findSurface(wl_surface* surface) const;
+  std::optional<LayerPopupParentContext> overlayPopupParentContext(const OverlaySurface& surface) const;
+  OverlaySurface* findSurface(const std::string& outputName);
+  OverlaySurface* findSurfaceForWidget(const std::string& widgetId);
+  EditorWidgetView* findView(const std::string& id);
+  DesktopWidgetState* findWidgetState(const std::string& id);
+  const DesktopWidgetState* findWidgetState(const std::string& id) const;
+  std::string effectiveOutputName(const DesktopWidgetState& state) const;
+  bool shouldSnap() const;
+  float widgetContentScale() const;
+  std::string nextWidgetId() const;
+  float duplicateOffset() const;
+  std::vector<DesktopWidgetState> selectedWidgetTemplates() const;
   std::vector<std::string> insertWidgetCopies(
       const std::vector<DesktopWidgetState>& templates, float offsetX, float offsetY, bool selectInserted,
       const std::string& targetOutputName = {}
   );
-  [[nodiscard]] std::string currentPointerOutputName() const;
-  [[nodiscard]] bool isWidgetSelected(const std::string& id) const;
+  std::string currentPointerOutputName() const;
+  bool isWidgetSelected(const std::string& id) const;
   void clearSelection();
   void setSingleSelection(const std::string& id);
   void handleWidgetPress(const std::string& id);
@@ -235,14 +241,8 @@ private:
   DragState m_drag;
   bool m_open = false;
   bool m_shiftHeld = false;
-  bool m_leftShiftHeld = false;
-  bool m_rightShiftHeld = false;
   bool m_ctrlHeld = false;
-  bool m_leftCtrlHeld = false;
-  bool m_rightCtrlHeld = false;
   bool m_altHeld = false;
-  bool m_leftAltHeld = false;
-  bool m_rightAltHeld = false;
   float m_currentEventSceneX = 0.0F;
   float m_currentEventSceneY = 0.0F;
   std::string m_currentEventOutputName;

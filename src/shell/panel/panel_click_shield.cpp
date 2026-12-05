@@ -3,8 +3,9 @@
 #include "compositors/compositor_detect.h"
 #include "core/files/anonymous_file.h"
 #include "core/log.h"
+#include "shell/wayland/layer_shell.h"
+#include "shell/wayland/layer_surface.h"
 #include "viewporter-client-protocol.h"
-#include "wayland/layer_surface.h"
 #include "wayland/wayland_connection.h"
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"
 
@@ -81,7 +82,7 @@ bool PanelClickShield::ensureSharedBuffer() {
 }
 
 void PanelClickShield::activate(
-    const std::vector<wl_output*>& outputs, LayerShellLayer layer, ExcludeProvider excludeProvider
+    const std::vector<wl_output*>& outputs, LayerShellLayer layer, const ExcludeProvider& excludeProvider
 ) {
   if (m_wayland == nullptr) {
     return;
@@ -95,7 +96,7 @@ void PanelClickShield::activate(
     kLog.warn("disabled: shared shm buffer unavailable");
     return;
   }
-  if (m_wayland->layerShell() == nullptr || m_wayland->compositor() == nullptr) {
+  if (m_wayland->extension<LayerShell>().manager() == nullptr || m_wayland->compositor() == nullptr) {
     return;
   }
   if (m_wayland->viewporter() == nullptr) {
@@ -150,7 +151,8 @@ PanelClickShield::createShield(wl_output* output, LayerShellLayer layer, std::ve
   shield->viewport = wp_viewporter_get_viewport(m_wayland->viewporter(), shield->surface);
 
   shield->layerSurface = zwlr_layer_shell_v1_get_layer_surface(
-      m_wayland->layerShell(), shield->surface, output, static_cast<std::uint32_t>(layer), "noctalia-panel-click-shield"
+      m_wayland->extension<LayerShell>().manager(), shield->surface, output, static_cast<std::uint32_t>(layer),
+      "noctalia-panel-click-shield"
   );
   if (shield->layerSurface == nullptr) {
     if (shield->viewport != nullptr) {

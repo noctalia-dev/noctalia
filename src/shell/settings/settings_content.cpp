@@ -4,20 +4,21 @@
 #include "config/config_types.h"
 #include "i18n/i18n.h"
 #include "notification/notification_filter.h"
+#include "shell/dialogs/glyph_picker_dialog.h"
 #include "shell/settings/bar_widget_editor.h"
 #include "shell/settings/settings_content_common.h"
 #include "shell/settings/settings_control_factory.h"
 #include "ui/builders.h"
+#include "ui/controls/box.h"
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/input.h"
 #include "ui/controls/keybind_recorder.h"
 #include "ui/controls/label.h"
-#include "ui/controls/list_editor.h"
+#include "ui/controls/list_drag.h"
 #include "ui/controls/segmented.h"
 #include "ui/controls/select.h"
 #include "ui/controls/toggle.h"
-#include "ui/dialogs/glyph_picker_dialog.h"
 #include "ui/palette.h"
 #include "ui/style.h"
 
@@ -68,19 +69,20 @@ namespace settings {
         .showAdvanced = ctx.showAdvanced,
         .showOverriddenOnly = ctx.showOverriddenOnly,
         .batteryDeviceOptions = ctx.batteryDeviceOptions,
+        .availableOutputs = ctx.availableOutputs,
         .editingWidgetName = ctx.editingWidgetName,
         .editingCapsuleGroupId = ctx.editingCapsuleGroupId,
         .selectedLaneWidgets = ctx.selectedLaneWidgets,
         .pendingDeleteWidgetName = ctx.pendingDeleteWidgetName,
         .pendingDeleteWidgetSettingPath = ctx.pendingDeleteWidgetSettingPath,
         .renamingWidgetName = ctx.renamingWidgetName,
-        .makeGestureActionRow =
-            [&factory](const GestureActionSetting& setting, const std::string& title, std::vector<std::string> path) {
-              return factory.makeGestureActionRow(setting, title, std::move(path));
-            },
+        .makeGestureActionRow = [&factory](
+                                    const GestureActionSetting& setting, const std::string& title,
+                                    const std::vector<std::string>& path
+                                ) { return factory.makeGestureActionRow(setting, title, path); },
         .pendingGestureKey = ctx.pendingGestureKey,
         .pendingGestureVerb = ctx.pendingGestureVerb,
-        .actionsExpandedFor = ctx.actionsExpandedFor,
+        .expandedWidgetGroups = ctx.expandedWidgetGroups,
         .actionCatalog = ctx.actionCatalog,
         .requestRebuild = ctx.requestRebuild,
         .resetContentScroll = ctx.resetContentScroll,
@@ -103,32 +105,32 @@ namespace settings {
         .makeRow = [&factory](
                        Flex& section, const SettingEntry& entry, std::unique_ptr<Node> control
                    ) { factory.makeRow(section, entry, std::move(control)); },
-        .makeToggle = [&factory](bool checked, std::vector<std::string> path, std::optional<bool> clearWhenValue)
-            -> std::unique_ptr<Node> { return factory.makeToggle(checked, true, std::move(path), clearWhenValue); },
-        .makeSelect = [&factory](const SelectSetting& setting, std::vector<std::string> path) -> std::unique_ptr<Node> {
-          return factory.makeSelect(setting, std::move(path));
-        },
+        .makeToggle = [&factory](bool checked, const std::vector<std::string>& path, std::optional<bool> clearWhenValue)
+            -> std::unique_ptr<Node> { return factory.makeToggle(checked, true, path, clearWhenValue); },
+        .makeSelect = [&factory](const SelectSetting& setting, const std::vector<std::string>& path)
+            -> std::unique_ptr<Node> { return factory.makeSelect(setting, path); },
         .makeSearchPicker = [&factory](
                                 const SearchPickerSetting& setting, std::string title, std::vector<std::string> path
                             ) -> std::unique_ptr<Node> {
           return factory.makeSearchPicker(setting, std::move(title), std::move(path));
         },
         .makeSlider = [&factory](
-                          double value, double minValue, double maxValue, double step, std::vector<std::string> path,
-                          bool integerValue
+                          double value, double minValue, double maxValue, double step,
+                          const std::vector<std::string>& path, bool integerValue
                       ) -> std::unique_ptr<Node> {
-          return factory.makeSlider(value, minValue, maxValue, step, std::move(path), integerValue);
+          return factory.makeSlider(value, minValue, maxValue, step, path, integerValue);
         },
-        .makeOptionalNumber = [&factory](const OptionalNumberSetting& setting, std::vector<std::string> path)
-            -> std::unique_ptr<Node> { return factory.makeOptionalNumber(setting, std::move(path)); },
-        .makeOptionalStepper = [&factory](const OptionalStepperSetting& setting, std::vector<std::string> path)
-            -> std::unique_ptr<Node> { return factory.makeOptionalStepper(setting, std::move(path)); },
-        .makeStepper = [&factory](const StepperSetting& setting, std::vector<std::string> path)
-            -> std::unique_ptr<Node> { return factory.makeStepper(setting, std::move(path)); },
-        .makeText = [&factory](const std::string& value, const std::string& placeholder, std::vector<std::string> path)
-            -> std::unique_ptr<Node> { return factory.makeText(value, placeholder, std::move(path)); },
-        .makeColorSpecPicker = [&factory](const ColorSpecPickerSetting& setting, std::vector<std::string> path)
-            -> std::unique_ptr<Node> { return factory.makeColorSpecPicker(setting, std::move(path)); },
+        .makeOptionalNumber = [&factory](const OptionalNumberSetting& setting, const std::vector<std::string>& path)
+            -> std::unique_ptr<Node> { return factory.makeOptionalNumber(setting, path); },
+        .makeOptionalStepper = [&factory](const OptionalStepperSetting& setting, const std::vector<std::string>& path)
+            -> std::unique_ptr<Node> { return factory.makeOptionalStepper(setting, path); },
+        .makeStepper = [&factory](const StepperSetting& setting, const std::vector<std::string>& path)
+            -> std::unique_ptr<Node> { return factory.makeStepper(setting, path); },
+        .makeText = [&factory](
+                        const std::string& value, const std::string& placeholder, const std::vector<std::string>& path
+                    ) -> std::unique_ptr<Node> { return factory.makeText(value, placeholder, path); },
+        .makeColorSpecPicker = [&factory](const ColorSpecPickerSetting& setting, const std::vector<std::string>& path)
+            -> std::unique_ptr<Node> { return factory.makeColorSpecPicker(setting, path); },
         .makeListBlock = [&factory](
                              Flex& section, const SettingEntry& entry, const ListSetting& list
                          ) { factory.makeListBlock(section, entry, list); },
@@ -202,25 +204,26 @@ namespace settings {
       factory.makeRow(section, entry, std::move(control));
     };
 
-    const auto makeToggle = [&](bool checked, bool enabled, std::vector<std::string> path,
+    const auto makeToggle = [&](bool checked, bool enabled, const std::vector<std::string>& path,
                                 std::optional<bool> clearWhenValue = std::nullopt) {
-      return factory.makeToggle(checked, enabled, std::move(path), clearWhenValue);
+      return factory.makeToggle(checked, enabled, path, clearWhenValue);
     };
 
-    const auto makeSelect = [&](const SelectSetting& setting, std::vector<std::string> path) -> std::unique_ptr<Node> {
-      return factory.makeSelect(setting, std::move(path));
+    const auto makeSelect = [&](const SelectSetting& setting,
+                                const std::vector<std::string>& path) -> std::unique_ptr<Node> {
+      return factory.makeSelect(setting, path);
     };
 
     const auto makeSlider =
-        [&](double value, double minValue, double maxValue, double step, std::vector<std::string> path,
+        [&](double value, double minValue, double maxValue, double step, const std::vector<std::string>& path,
             bool integerValue = false, std::string valueSuffix = {},
-            std::function<std::vector<std::pair<std::vector<std::string>, ConfigOverrideValue>>(double)> linkedCommit =
-                {},
-            SliderSetting::InvertSlot invertSlot = SliderSetting::InvertSlot::None,
-            bool invertEnabled = true) -> std::unique_ptr<Node> {
+            const std::function<std::vector<std::pair<std::vector<std::string>, ConfigOverrideValue>>(double)>&
+                linkedCommit = {},
+            SliderSetting::InvertSlot invertSlot = SliderSetting::InvertSlot::None, bool invertEnabled = true,
+            const std::function<void(double)>& preview = {}) -> std::unique_ptr<Node> {
       return factory.makeSlider(
-          value, minValue, maxValue, step, std::move(path), integerValue, std::move(linkedCommit),
-          std::move(valueSuffix), invertSlot, invertEnabled
+          value, minValue, maxValue, step, path, integerValue, linkedCommit, std::move(valueSuffix), invertSlot,
+          invertEnabled, preview
       );
     };
 
@@ -229,16 +232,16 @@ namespace settings {
       return factory.makeRangeSlider(setting, lowPath);
     };
 
-    const auto makeText = [&](const std::string& value, const std::string& placeholder, std::vector<std::string> path,
-                              float width = 0.0F) {
-      return factory.makeText(value, placeholder, std::move(path), width);
-    };
+    const auto makeText = [&](const std::string& value, const std::string& placeholder,
+                              const std::vector<std::string>& path,
+                              float width = 0.0F) { return factory.makeText(value, placeholder, path, width); };
 
     const auto makeTextWithPathBrowse = [&](const TextSetting& setting, const std::vector<std::string>& path) {
       return factory.makePathBrowse(setting, path);
     };
 
-    const auto makeGlyphText = [&](const TextSetting& setting, std::vector<std::string> path) -> std::unique_ptr<Node> {
+    const auto makeGlyphText = [&](const TextSetting& setting,
+                                   const std::vector<std::string>& path) -> std::unique_ptr<Node> {
       auto wrap = ui::row({.align = FlexAlign::Center, .gap = Style::spaceSm * scale});
       wrap->addChild(makeText(setting.value, setting.placeholder, path, setting.width));
 
@@ -250,8 +253,9 @@ namespace settings {
           .minHeight = Style::controlHeight * scale,
           .paddingV = Style::spaceXs * scale,
           .paddingH = Style::spaceSm * scale,
-          .radius = Style::scaledRadiusMd(scale),
-          .onClick = [setOverride = ctx.setOverride, path, currentValue = setting.value]() {
+          .styleRadius = Style::radiusMd,
+          .styleRadiusScale = scale,
+          .onClick = [setOverride = ctx.setOverride, path, currentValue = setting.value] {
             GlyphPickerDialogOptions options;
             if (!currentValue.empty()) {
               options.initialGlyph = currentValue;
@@ -270,21 +274,21 @@ namespace settings {
       return wrap;
     };
 
-    const auto makeOptionalNumber = [&](const OptionalNumberSetting& setting, std::vector<std::string> path) {
-      return factory.makeOptionalNumber(setting, std::move(path));
+    const auto makeOptionalNumber = [&](const OptionalNumberSetting& setting, const std::vector<std::string>& path) {
+      return factory.makeOptionalNumber(setting, path);
     };
 
-    const auto makeStepper = [&](const StepperSetting& setting, std::vector<std::string> path) {
-      return factory.makeStepper(setting, std::move(path));
+    const auto makeStepper = [&](const StepperSetting& setting, const std::vector<std::string>& path) {
+      return factory.makeStepper(setting, path);
     };
 
-    const auto makeOptionalStepper = [&](const OptionalStepperSetting& setting, std::vector<std::string> path) {
-      return factory.makeOptionalStepper(setting, std::move(path));
+    const auto makeOptionalStepper = [&](const OptionalStepperSetting& setting, const std::vector<std::string>& path) {
+      return factory.makeOptionalStepper(setting, path);
     };
 
     const auto makeColorSpecPicker = [&](const ColorSpecPickerSetting& setting,
-                                         std::vector<std::string> path) -> std::unique_ptr<Node> {
-      return factory.makeColorSpecPicker(setting, std::move(path));
+                                         const std::vector<std::string>& path) -> std::unique_ptr<Node> {
+      return factory.makeColorSpecPicker(setting, path);
     };
 
     const auto makeSearchPickerButton = [&](const SettingEntry& entry,
@@ -382,15 +386,15 @@ namespace settings {
 
       constexpr std::size_t kTemplateCardsPerRow = 5;
       auto selected = std::make_shared<std::vector<std::string>>(setting.selectedValues);
-      const auto options = std::make_shared<std::vector<SelectOption>>(setting.options);
+      const auto options = std::make_shared<std::vector<noctalia::theme::AvailableTemplate>>(setting.options);
       const auto path = entry.path;
 
-      auto commit = [setOverride = ctx.setOverride, path, options, selected]() {
+      auto commit = [setOverride = ctx.setOverride, path, options, selected] {
         std::vector<std::string> ordered;
         ordered.reserve(selected->size());
         for (const auto& opt : *options) {
-          if (std::ranges::contains(*selected, opt.value)) {
-            ordered.push_back(opt.value);
+          if (std::ranges::contains(*selected, opt.id)) {
+            ordered.push_back(opt.id);
           }
         }
         setOverride(path, std::move(ordered));
@@ -403,7 +407,7 @@ namespace settings {
       std::unique_ptr<Flex> row;
       std::size_t countInRow = 0;
 
-      auto flushRow = [&]() {
+      auto flushRow = [&] {
         if (row == nullptr) {
           return;
         }
@@ -421,23 +425,22 @@ namespace settings {
           row = ui::row({.align = FlexAlign::Stretch, .gap = Style::spaceSm * scale, .fillWidth = true});
         }
 
-        const bool checked = std::ranges::contains(*selected, option.value);
-        const std::string value = option.value;
+        const bool checked = std::ranges::contains(*selected, option.id);
+        const std::string value = option.id;
         Button* card = nullptr;
         Label* titleLabel = nullptr;
         Label* categoryLabel = nullptr;
         Checkbox* checkbox = nullptr;
+        Button* documentationButton = nullptr;
         auto checkedState = std::make_shared<bool>(checked);
         const auto cardPaletteFor = [scale](bool active) {
           return Button::ButtonPalette{
               .borderWidth = 1.0F * scale,
               .normal =
                   Button::ButtonStateColors{
-                      .bg = colorSpecFromRole(
-                          active ? ColorRole::Primary : ColorRole::SurfaceVariant, active ? 1.0F : 0.45F
-                      ),
+                      .bg = colorSpecFromRole(active ? ColorRole::Primary : ColorRole::SurfaceContainerLow),
                       .border = active ? colorSpecFromRole(ColorRole::Primary, 0.9F)
-                                       : colorSpecFromRole(ColorRole::Outline, Style::disabledOutlineAlpha),
+                                       : colorSpecFromRole(ColorRole::OutlineVariant, Style::disabledOutlineAlpha),
                       .label = colorSpecFromRole(active ? ColorRole::OnPrimary : ColorRole::OnSurface),
                   },
               .hover =
@@ -454,8 +457,8 @@ namespace settings {
                   },
               .disabled =
                   Button::ButtonStateColors{
-                      .bg = colorSpecFromRole(ColorRole::SurfaceVariant, 0.35F),
-                      .border = colorSpecFromRole(ColorRole::Outline, Style::disabledOutlineAlpha),
+                      .bg = colorSpecFromRole(ColorRole::SurfaceContainer, 0.35F),
+                      .border = colorSpecFromRole(ColorRole::OutlineVariant, Style::disabledOutlineAlpha),
                       .label = colorSpecFromRole(ColorRole::OnSurfaceVariant),
                   },
               .selected = std::nullopt,
@@ -469,7 +472,8 @@ namespace settings {
             .paddingV = Style::spaceXs * scale,
             .paddingH = Style::spaceSm * scale,
             .gap = Style::spaceXs * scale,
-            .radius = Style::scaledRadiusMd(scale),
+            .styleRadius = Style::radiusMd,
+            .styleRadiusScale = scale,
             .flexGrow = 1.0F,
         });
         card->addChild(
@@ -480,21 +484,6 @@ namespace settings {
                 .checkedFill = colorSpecFromRole(ColorRole::Surface),
                 .checkedBorder = colorSpecFromRole(ColorRole::OnPrimary),
                 .checkedGlyph = colorSpecFromRole(ColorRole::Primary),
-                .onChange = [selected, value, commit, checkedState, card, cardPaletteFor](bool nextChecked) mutable {
-                  auto it = std::find(selected->begin(), selected->end(), value);
-                  if (nextChecked) {
-                    if (it == selected->end()) {
-                      selected->push_back(value);
-                    }
-                  } else if (it != selected->end()) {
-                    selected->erase(it);
-                  }
-                  *checkedState = nextChecked;
-                  if (card != nullptr) {
-                    card->setCustomPalette(cardPaletteFor(nextChecked));
-                  }
-                  commit();
-                },
             })
         );
 
@@ -502,55 +491,87 @@ namespace settings {
         text->addChild(
             ui::label({
                 .out = &titleLabel,
-                .text = option.label,
+                .text = option.displayName,
                 .fontSize = Style::fontSizeBody * scale,
                 .fontWeight = FontWeight::Medium,
                 .color = colorSpecFromRole(checked ? ColorRole::OnPrimary : ColorRole::OnSurface),
                 .maxLines = 1,
+                .ellipsize = TextEllipsize::End,
             })
         );
-        if (!option.description.empty()) {
+        if (!option.category.empty()) {
           text->addChild(
               ui::label({
                   .out = &categoryLabel,
-                  .text = option.description,
+                  .text = option.category,
                   .fontSize = Style::fontSizeCaption * scale,
                   .color = colorSpecFromRole(
                       checked ? ColorRole::OnPrimary : ColorRole::OnSurfaceVariant, checked ? 0.75F : 1.0F
                   ),
                   .maxLines = 1,
+                  .ellipsize = TextEllipsize::End,
               })
           );
         }
         card->addChild(std::move(text));
-        const auto syncNormalText = [titleLabel, categoryLabel](bool active) {
-          if (titleLabel != nullptr) {
-            titleLabel->setColor(colorSpecFromRole(active ? ColorRole::OnPrimary : ColorRole::OnSurface));
+        if (!option.documentationUrl.empty()) {
+          card->addChild(
+              ui::button({
+                  .out = &documentationButton,
+                  .glyph = "external-link",
+                  .glyphSize = Style::fontSizeBody * scale,
+                  .controlHeight = Style::controlHeightSm * scale,
+                  .variant = ButtonVariant::Ghost,
+                  .tooltip = i18n::tr("settings.templates.documentation"),
+                  .width = Style::controlHeightSm * scale,
+                  .height = Style::controlHeightSm * scale,
+                  .onClick =
+                      [openBrowserUrl = ctx.openBrowserUrl, url = option.documentationUrl] {
+                        if (openBrowserUrl) {
+                          openBrowserUrl(url);
+                        }
+                      },
+                  .configure = [](Button& button) { button.setZIndex(2); },
+              })
+          );
+        }
+        const auto syncDocumentationColor = [documentationButton](ColorRole role) {
+          if (documentationButton == nullptr) {
+            return;
           }
-          if (categoryLabel != nullptr) {
-            categoryLabel->setColor(
-                colorSpecFromRole(active ? ColorRole::OnPrimary : ColorRole::OnSurfaceVariant, active ? 0.75F : 1.0F)
-            );
-          }
+          auto palette = Button::defaultPalette(ButtonVariant::Ghost);
+          palette.normal.label = colorSpecFromRole(role);
+          palette.hover.bg = colorSpecFromRole(ColorRole::Surface);
+          palette.hover.label = colorSpecFromRole(ColorRole::OnSurface);
+          documentationButton->setCustomPalette(palette);
         };
-        const auto syncHoverText = [titleLabel, categoryLabel](bool active) {
+        const auto syncTileState = [checkedState, card, documentationButton, titleLabel, categoryLabel,
+                                    syncDocumentationColor] {
+          const bool linkHovered = documentationButton != nullptr && documentationButton->hovered();
+          card->setHoveredVisual(linkHovered);
+          const bool hovered = card->hovered() || linkHovered;
+          ColorRole foreground = ColorRole::OnSurface;
+          ColorRole detail = ColorRole::OnSurfaceVariant;
+          float detailOpacity = 1.0F;
+          if (*checkedState || card->pressed()) {
+            foreground = ColorRole::OnPrimary;
+            detail = ColorRole::OnPrimary;
+            detailOpacity = 0.75F;
+          } else if (hovered) {
+            foreground = ColorRole::OnHover;
+            detail = ColorRole::OnHover;
+            detailOpacity = 0.75F;
+          }
           if (titleLabel != nullptr) {
-            titleLabel->setColor(colorSpecFromRole(active ? ColorRole::OnPrimary : ColorRole::OnHover));
+            titleLabel->setColor(colorSpecFromRole(foreground));
           }
           if (categoryLabel != nullptr) {
-            categoryLabel->setColor(colorSpecFromRole(active ? ColorRole::OnPrimary : ColorRole::OnHover, 0.75F));
+            categoryLabel->setColor(colorSpecFromRole(detail, detailOpacity));
           }
-        };
-        const auto syncPressedText = [titleLabel, categoryLabel]() {
-          if (titleLabel != nullptr) {
-            titleLabel->setColor(colorSpecFromRole(ColorRole::OnPrimary));
-          }
-          if (categoryLabel != nullptr) {
-            categoryLabel->setColor(colorSpecFromRole(ColorRole::OnPrimary, 0.75F));
-          }
+          syncDocumentationColor(foreground);
         };
         auto setTileActive = [selected, value, commit, checkedState, card, checkbox, cardPaletteFor,
-                              syncNormalText](bool nextChecked) mutable {
+                              syncTileState](bool nextChecked) mutable {
           auto it = std::find(selected->begin(), selected->end(), value);
           if (nextChecked) {
             if (it == selected->end()) {
@@ -566,21 +587,22 @@ namespace settings {
           if (checkbox != nullptr) {
             checkbox->setChecked(nextChecked);
           }
-          syncNormalText(nextChecked);
+          syncTileState();
           commit();
         };
-        syncNormalText(*checkedState);
-        card->setOnEnter([checkedState, syncHoverText]() { syncHoverText(*checkedState); });
-        card->setOnLeave([checkedState, syncNormalText]() { syncNormalText(*checkedState); });
-        card->setOnPress([syncPressedText](float /*localX*/, float /*localY*/, bool pressed) {
-          if (!pressed) {
-            return;
-          }
-          syncPressedText();
-        });
-        card->setOnClick([checkedState, setTileActive]() mutable { setTileActive(!*checkedState); });
-        if (!option.tooltip.empty()) {
-          card->setTooltip(option.tooltip);
+        checkbox->setOnChange(setTileActive);
+        syncTileState();
+        card->setOnEnter(syncTileState);
+        card->setOnLeave(syncTileState);
+        card->setOnPress([syncTileState](float /*localX*/, float /*localY*/, bool /*pressed*/) { syncTileState(); });
+        if (documentationButton != nullptr) {
+          documentationButton->setOnEnter(syncTileState);
+          documentationButton->setOnLeave(syncTileState);
+        }
+        card->setOnClick([checkedState, setTileActive] mutable { setTileActive(!*checkedState); });
+        const std::string tooltip = noctalia::theme::formatTemplateTooltip(option);
+        if (!tooltip.empty()) {
+          card->setTooltip(tooltip);
         }
 
         row->addChild(std::move(cardNode));
@@ -590,10 +612,6 @@ namespace settings {
 
       block->addChild(std::move(grid));
       section.addChild(std::move(block));
-    };
-
-    const auto makeListBlock = [&](Flex& section, const SettingEntry& entry, const ListSetting& list) {
-      factory.makeListBlock(section, entry, list);
     };
 
     const auto makeKeybindListBlock = [&](Flex& section, const SettingEntry& entry,
@@ -668,6 +686,7 @@ namespace settings {
                     commitItems(std::move(items));
                   }
                 },
+            .onReject = notifyKeybindRejected,
             .configure = configureGridRecorder,
         });
         row->addChild(std::move(recorder));
@@ -681,8 +700,9 @@ namespace settings {
             .maxWidth = Style::controlHeightSm * scale,
             .maxHeight = Style::controlHeightSm * scale,
             .padding = Style::spaceXs * scale,
-            .radius = Style::scaledRadiusSm(scale),
-            .onClick = [commitItems, items = keybinds.items, i]() mutable {
+            .styleRadius = Style::radiusSm,
+            .styleRadiusScale = scale,
+            .onClick = [commitItems, items = keybinds.items, i] mutable {
               if (i >= items.size()) {
                 return;
               }
@@ -714,6 +734,7 @@ namespace settings {
                   items.push_back(chord);
                   commitItems(std::move(items));
                 },
+            .onReject = notifyKeybindRejected,
             .configure =
                 [configureGridRecorder, focusKey = keybindTabFocusKey(".add")](KeybindRecorder& recorder) {
                   configureGridRecorder(recorder);
@@ -736,59 +757,6 @@ namespace settings {
       section.addChild(std::move(block));
     };
 
-    const auto makeShortcutListBlock = [&](Flex& section, const SettingEntry& entry,
-                                           const ShortcutListSetting& shortcuts) {
-      const bool overridden = (ctx.configService != nullptr && ctx.configService->hasEffectiveOverride(entry.path));
-
-      auto block = makeCollectionBlock(entry, overridden);
-
-      std::vector<std::string> itemTypes;
-      itemTypes.reserve(shortcuts.items.size());
-      for (const auto& item : shortcuts.items) {
-        itemTypes.push_back(item.type);
-      }
-
-      std::vector<ListEditorOption> suggestedOptions;
-      suggestedOptions.reserve(shortcuts.suggestedOptions.size());
-      for (const auto& opt : shortcuts.suggestedOptions) {
-        suggestedOptions.push_back(ListEditorOption{.value = opt.value, .label = opt.label});
-      }
-
-      auto listEditor = std::make_unique<ListEditor>();
-      listEditor->setScale(scale);
-      listEditor->setMaxItems(shortcuts.maxItems);
-      listEditor->setAddPlaceholder(i18n::tr("settings.controls.list.add-entry-placeholder"));
-      listEditor->setSuggestedOptions(std::move(suggestedOptions));
-      listEditor->setItems(std::move(itemTypes));
-      listEditor->setOnAddRequested([setOverride = ctx.setOverride, items = shortcuts.items,
-                                     path = entry.path](std::string value) mutable {
-        if (value.empty() || std::ranges::contains(items, value, &ShortcutConfig::type)) {
-          return;
-        }
-        items.push_back(ShortcutConfig{std::move(value)});
-        setOverride(path, items);
-      });
-      listEditor->setOnRemoveRequested([setOverride = ctx.setOverride, items = shortcuts.items,
-                                        path = entry.path](std::size_t index) mutable {
-        if (index >= items.size()) {
-          return;
-        }
-        items.erase(items.begin() + static_cast<std::ptrdiff_t>(index));
-        setOverride(path, items);
-      });
-      listEditor->setOnMoveRequested([setOverride = ctx.setOverride, items = shortcuts.items,
-                                      path = entry.path](std::size_t from, std::size_t to) mutable {
-        if (from >= items.size() || to >= items.size() || from == to) {
-          return;
-        }
-        std::swap(items[from], items[to]);
-        setOverride(path, items);
-      });
-      block->addChild(std::move(listEditor));
-
-      section.addChild(std::move(block));
-    };
-
     const auto makeSessionActionsInlineBlock = [&](Flex& section, const SettingEntry& entry,
                                                    const SessionPanelActionsSetting& sa) {
       const bool overridden = (ctx.configService != nullptr && ctx.configService->hasEffectiveOverride(entry.path));
@@ -801,12 +769,24 @@ namespace settings {
       if (ctx.bindSessionActionsEditState) {
         ctx.bindSessionActionsEditState(state);
       }
-      const auto commit = [setOverride = ctx.setOverride, path = entry.path, state, req = ctx.requestContentRebuild]() {
+      const auto commit = [setOverride = ctx.setOverride, path = entry.path, state, req = ctx.requestContentRebuild] {
         setOverride(path, *state);
         req();
       };
 
-      const float iconBtnH = Style::controlHeight * scale;
+      auto listColumn = ui::column({
+          .align = FlexAlign::Stretch,
+          .gap = Style::spaceXs * scale,
+          .fillWidth = true,
+      });
+      auto* listColumnPtr = listColumn.get();
+
+      Box* dropIndicatorPtr = nullptr;
+      listColumn->addChild(makeListDropIndicator(scale, &dropIndicatorPtr));
+
+      auto itemNodes = std::make_shared<std::vector<Flex*>>();
+      itemNodes->reserve(state->size());
+      const std::string dragTooltip = i18n::tr("settings.controls.list.drag");
 
       for (std::size_t idx = 0; idx < state->size(); ++idx) {
         auto row = ui::row({
@@ -815,6 +795,16 @@ namespace settings {
             .gap = Style::spaceSm * scale,
             .minHeight = Style::controlHeightSm * scale,
         });
+        auto* rowPtr = row.get();
+
+        row->addChild(makeListDragHandle(
+            *rowPtr, *listColumnPtr, *dropIndicatorPtr, itemNodes, idx, scale, dragTooltip,
+            [state, commit](std::size_t from, std::size_t insertion) {
+              if (moveListItem(*state, from, insertion)) {
+                commit();
+              }
+            }
+        ));
 
         Label* summaryLabel = nullptr;
         auto summary = ui::label({
@@ -829,47 +819,6 @@ namespace settings {
         }
         row->addChild(std::move(summary));
 
-        auto reorder = ui::row({.align = FlexAlign::Center, .gap = Style::spaceXs * scale});
-
-        auto upBtn = ui::button({
-            .glyph = "chevron-up",
-            .glyphSize = Style::fontSizeBody * scale,
-            .enabled = idx > 0,
-            .variant = ButtonVariant::Ghost,
-            .minWidth = Style::controlHeightSm * scale,
-            .minHeight = iconBtnH,
-            .padding = Style::spaceXs * scale,
-            .radius = Style::scaledRadiusMd(scale),
-            .onClick = [state, rowIndex = idx, commit]() {
-              if (rowIndex == 0 || rowIndex >= state->size()) {
-                return;
-              }
-              std::swap((*state)[rowIndex - 1], (*state)[rowIndex]);
-              commit();
-            },
-        });
-        reorder->addChild(std::move(upBtn));
-
-        auto downBtn = ui::button({
-            .glyph = "chevron-down",
-            .glyphSize = Style::fontSizeBody * scale,
-            .enabled = idx + 1 < state->size(),
-            .variant = ButtonVariant::Ghost,
-            .minWidth = Style::controlHeightSm * scale,
-            .minHeight = iconBtnH,
-            .padding = Style::spaceXs * scale,
-            .radius = Style::scaledRadiusMd(scale),
-            .onClick = [state, rowIndex = idx, commit]() {
-              if (rowIndex + 1 >= state->size()) {
-                return;
-              }
-              std::swap((*state)[rowIndex + 1], (*state)[rowIndex]);
-              commit();
-            },
-        });
-        reorder->addChild(std::move(downBtn));
-        row->addChild(std::move(reorder));
-
         auto entrySettings = ui::button({
             .glyph = "settings",
             .glyphSize = Style::fontSizeCaption * scale,
@@ -877,8 +826,9 @@ namespace settings {
             .minWidth = Style::controlHeightSm * scale,
             .minHeight = Style::controlHeightSm * scale,
             .padding = Style::spaceXs * scale,
-            .radius = Style::scaledRadiusSm(scale),
-            .onClick = [openEntry = ctx.openSessionActionEntryEditor, rowIndex = idx]() {
+            .styleRadius = Style::radiusSm,
+            .styleRadiusScale = scale,
+            .onClick = [openEntry = ctx.openSessionActionEntryEditor, rowIndex = idx] {
               if (openEntry) {
                 openEntry(rowIndex);
               }
@@ -900,8 +850,11 @@ namespace settings {
         });
         row->addChild(std::move(enabledToggle));
 
-        block->addChild(std::move(row));
+        itemNodes->push_back(rowPtr);
+        listColumn->addChild(std::move(row));
       }
+
+      block->addChild(std::move(listColumn));
 
       auto addBtn = ui::button({
           .text = i18n::tr("settings.session-actions.add"),
@@ -912,8 +865,9 @@ namespace settings {
           .minHeight = Style::controlHeight * scale,
           .paddingV = Style::spaceSm * scale,
           .paddingH = Style::spaceMd * scale,
-          .radius = Style::scaledRadiusMd(scale),
-          .onClick = [state, commit]() {
+          .styleRadius = Style::radiusMd,
+          .styleRadiusScale = scale,
+          .onClick = [state, commit] {
             state->push_back(
                 SessionPanelActionConfig{
                     .action = "command",
@@ -936,13 +890,26 @@ namespace settings {
 
       auto state = std::make_shared<std::vector<IdleBehaviorConfig>>(idle.items);
       normalizeIdleBehaviorNames(*state);
-      const auto commit = [setOverride = ctx.setOverride, path = entry.path, state, req = ctx.requestContentRebuild]() {
+      const auto commit = [setOverride = ctx.setOverride, path = entry.path, state, req = ctx.requestContentRebuild] {
         normalizeIdleBehaviorNames(*state);
         setOverride(path, *state);
         req();
       };
 
-      const float iconBtnH = Style::controlHeight * scale;
+      auto listColumn = ui::column({
+          .align = FlexAlign::Stretch,
+          .gap = Style::spaceXs * scale,
+          .fillWidth = true,
+      });
+      auto* listColumnPtr = listColumn.get();
+
+      Box* dropIndicatorPtr = nullptr;
+      listColumn->addChild(makeListDropIndicator(scale, &dropIndicatorPtr));
+
+      auto itemNodes = std::make_shared<std::vector<Flex*>>();
+      itemNodes->reserve(state->size());
+      const std::string dragTooltip = i18n::tr("settings.controls.list.drag");
+
       for (std::size_t idx = 0; idx < state->size(); ++idx) {
         auto row = ui::row({
             .align = FlexAlign::Center,
@@ -950,6 +917,16 @@ namespace settings {
             .gap = Style::spaceSm * scale,
             .minHeight = Style::controlHeightSm * scale,
         });
+        auto* rowPtr = row.get();
+
+        row->addChild(makeListDragHandle(
+            *rowPtr, *listColumnPtr, *dropIndicatorPtr, itemNodes, idx, scale, dragTooltip,
+            [state, commit](std::size_t from, std::size_t insertion) {
+              if (moveListItem(*state, from, insertion)) {
+                commit();
+              }
+            }
+        ));
 
         auto summary = ui::label({
             .text = idleBehaviorRowSummary((*state)[idx]),
@@ -959,47 +936,6 @@ namespace settings {
         });
         row->addChild(std::move(summary));
 
-        auto reorder = ui::row({.align = FlexAlign::Center, .gap = Style::spaceXs * scale});
-
-        auto upBtn = ui::button({
-            .glyph = "chevron-up",
-            .glyphSize = Style::fontSizeBody * scale,
-            .enabled = idx > 0,
-            .variant = ButtonVariant::Ghost,
-            .minWidth = Style::controlHeightSm * scale,
-            .minHeight = iconBtnH,
-            .padding = Style::spaceXs * scale,
-            .radius = Style::scaledRadiusMd(scale),
-            .onClick = [state, rowIndex = idx, commit]() {
-              if (rowIndex == 0 || rowIndex >= state->size()) {
-                return;
-              }
-              std::swap((*state)[rowIndex - 1], (*state)[rowIndex]);
-              commit();
-            },
-        });
-        reorder->addChild(std::move(upBtn));
-
-        auto downBtn = ui::button({
-            .glyph = "chevron-down",
-            .glyphSize = Style::fontSizeBody * scale,
-            .enabled = idx + 1 < state->size(),
-            .variant = ButtonVariant::Ghost,
-            .minWidth = Style::controlHeightSm * scale,
-            .minHeight = iconBtnH,
-            .padding = Style::spaceXs * scale,
-            .radius = Style::scaledRadiusMd(scale),
-            .onClick = [state, rowIndex = idx, commit]() {
-              if (rowIndex + 1 >= state->size()) {
-                return;
-              }
-              std::swap((*state)[rowIndex + 1], (*state)[rowIndex]);
-              commit();
-            },
-        });
-        reorder->addChild(std::move(downBtn));
-        row->addChild(std::move(reorder));
-
         auto entrySettings = ui::button({
             .glyph = "settings",
             .glyphSize = Style::fontSizeCaption * scale,
@@ -1007,8 +943,9 @@ namespace settings {
             .minWidth = Style::controlHeightSm * scale,
             .minHeight = Style::controlHeightSm * scale,
             .padding = Style::spaceXs * scale,
-            .radius = Style::scaledRadiusSm(scale),
-            .onClick = [openEntry = ctx.openIdleBehaviorEntryEditor, rowIndex = idx]() {
+            .styleRadius = Style::radiusSm,
+            .styleRadiusScale = scale,
+            .onClick = [openEntry = ctx.openIdleBehaviorEntryEditor, rowIndex = idx] {
               if (openEntry) {
                 openEntry(rowIndex);
               }
@@ -1030,8 +967,11 @@ namespace settings {
         });
         row->addChild(std::move(enabledToggle));
 
-        block->addChild(std::move(row));
+        itemNodes->push_back(rowPtr);
+        listColumn->addChild(std::move(row));
       }
+
+      block->addChild(std::move(listColumn));
 
       auto addBtn = ui::button({
           .text = i18n::tr("settings.idle.behavior.add"),
@@ -1042,8 +982,9 @@ namespace settings {
           .minHeight = Style::controlHeight * scale,
           .paddingV = Style::spaceSm * scale,
           .paddingH = Style::spaceMd * scale,
-          .radius = Style::scaledRadiusMd(scale),
-          .onClick = [openCreate = ctx.openIdleBehaviorCreateEditor]() {
+          .styleRadius = Style::radiusMd,
+          .styleRadiusScale = scale,
+          .onClick = [openCreate = ctx.openIdleBehaviorCreateEditor] {
             if (openCreate) {
               openCreate();
             }
@@ -1062,7 +1003,7 @@ namespace settings {
 
       auto state = std::make_shared<std::vector<NotificationFilterConfig>>(filters.items);
       normalizeNotificationFilterNames(*state);
-      const auto commit = [setOverride = ctx.setOverride, path = entry.path, state, req = ctx.requestContentRebuild]() {
+      const auto commit = [setOverride = ctx.setOverride, path = entry.path, state, req = ctx.requestContentRebuild] {
         normalizeNotificationFilterNames(*state);
         setOverride(path, *state);
         req();
@@ -1091,8 +1032,9 @@ namespace settings {
             .minWidth = Style::controlHeightSm * scale,
             .minHeight = Style::controlHeightSm * scale,
             .padding = Style::spaceXs * scale,
-            .radius = Style::scaledRadiusSm(scale),
-            .onClick = [openEntry = ctx.openNotificationFilterEntryEditor, rowIndex = idx]() {
+            .styleRadius = Style::radiusSm,
+            .styleRadiusScale = scale,
+            .onClick = [openEntry = ctx.openNotificationFilterEntryEditor, rowIndex = idx] {
               if (openEntry) {
                 openEntry(rowIndex);
               }
@@ -1127,8 +1069,9 @@ namespace settings {
           .minHeight = Style::controlHeight * scale,
           .paddingV = Style::spaceSm * scale,
           .paddingH = Style::spaceMd * scale,
-          .radius = Style::scaledRadiusMd(scale),
-          .onClick = [openCreate = ctx.openNotificationFilterCreateEditor]() {
+          .styleRadius = Style::radiusMd,
+          .styleRadiusScale = scale,
+          .onClick = [openCreate = ctx.openNotificationFilterCreateEditor] {
             if (openCreate) {
               openCreate();
             }
@@ -1150,7 +1093,7 @@ namespace settings {
             } else if constexpr (std::is_same_v<T, SliderSetting>) {
               return makeSlider(
                   control.value, control.minValue, control.maxValue, control.step, entry.path, control.integerValue,
-                  control.valueSuffix, control.linkedCommit, control.invertSlot, control.invertEnabled
+                  control.valueSuffix, control.linkedCommit, control.invertSlot, control.invertEnabled, control.preview
               );
             } else if constexpr (std::is_same_v<T, RangeSliderSetting>) {
               return makeRangeSlider(control, entry.path);
@@ -1168,6 +1111,8 @@ namespace settings {
               return makeOptionalStepper(control, entry.path);
             } else if constexpr (std::is_same_v<T, StepperSetting>) {
               return makeStepper(control, entry.path);
+            } else if constexpr (std::is_same_v<T, LengthSetting>) {
+              return factory.makeLength(control, entry.path);
             } else if constexpr (std::is_same_v<T, SearchPickerSetting>) {
               return nullptr;
             } else if constexpr (std::is_same_v<T, MultiSelectSetting>) {
@@ -1197,7 +1142,8 @@ namespace settings {
                     .minHeight = Style::controlHeight * scale,
                     .paddingV = Style::spaceSm * scale,
                     .paddingH = Style::spaceMd * scale,
-                    .radius = Style::scaledRadiusMd(scale),
+                    .styleRadius = Style::radiusMd,
+                    .styleRadiusScale = scale,
                     .onClick = control.action,
                 });
               }
@@ -1210,7 +1156,8 @@ namespace settings {
                   .minHeight = Style::controlHeight * scale,
                   .paddingV = Style::spaceSm * scale,
                   .paddingH = Style::spaceMd * scale,
-                  .radius = Style::scaledRadiusMd(scale),
+                  .styleRadius = Style::radiusMd,
+                  .styleRadiusScale = scale,
                   .onClick = control.action,
               });
             } else if constexpr (std::is_same_v<T, ColorSpecPickerSetting>) {
@@ -1245,11 +1192,10 @@ namespace settings {
 
     const std::string_view selectedBarName =
         ctx.selectedBar != nullptr ? std::string_view{ctx.selectedBar->name} : std::string_view{};
-    const std::string_view selectedMonitorMatch = ctx.selectedMonitorOverride != nullptr
-        ? std::string_view{ctx.selectedMonitorOverride->match}
-        : std::string_view{};
+    const std::string_view selectedMonitorMatch = ctx.selectedMonitorOverride;
     const std::optional<SettingsSection> selectedSettingsSection =
-        ctx.selectedSection != "bar" ? settingsSectionFromId(ctx.selectedSection) : std::nullopt;
+        ctx.selectedSection != "bar" && ctx.selectedSection != "dock" ? settingsSectionFromId(ctx.selectedSection)
+                                                                      : std::nullopt;
 
     // Coalesce entries by (content section, group) so each group renders once even if its entries were
     // declared non-contiguously in the registry. See coalesceByGroupKey().
@@ -1260,12 +1206,18 @@ namespace settings {
       if (ctx.searchQuery.empty()
           && !ctx.selectedSection.empty()
           && ctx.selectedSection != "bar"
+          && ctx.selectedSection != "dock"
           && (!selectedSettingsSection.has_value() || entry.section != *selectedSettingsSection)) {
         return false;
       }
       if (ctx.searchQuery.empty()
           && ctx.selectedSection == "bar"
           && !settingEntryMatchesBarNavigation(entry, selectedBarName, selectedMonitorMatch)) {
+        return false;
+      }
+      if (ctx.searchQuery.empty()
+          && ctx.selectedSection == "dock"
+          && !settingEntryMatchesDockNavigation(entry, selectedMonitorMatch)) {
         return false;
       }
       if (!ctx.showAdvanced && entry.advanced) {
@@ -1304,7 +1256,11 @@ namespace settings {
     if (collapsibleGroups) {
       auto [pageIt, fresh] = ctx.expandedGroupsByPage.try_emplace(pageKey);
       if (fresh) {
-        pageIt->second.insert(pageGroupKeys.front());
+        if (ctx.config.shell.settingsExpandAllGroups) {
+          pageIt->second.insert(pageGroupKeys.begin(), pageGroupKeys.end());
+        } else {
+          pageIt->second.insert(pageGroupKeys.front());
+        }
       }
       expandedGroups = &pageIt->second;
     }
@@ -1319,7 +1275,8 @@ namespace settings {
                 .text = groupLabel(group),
                 .fontSize = Style::fontSizeCaption * scale,
                 .variant = expandedGroups->contains(group) ? ButtonVariant::Primary : ButtonVariant::Default,
-                .radius = Style::scaledRadiusMd(scale),
+                .styleRadius = Style::radiusMd,
+                .styleRadiusScale = scale,
             })
         );
         pillByGroup.emplace(group, pill);
@@ -1350,6 +1307,8 @@ namespace settings {
           if (isBarMonitorOverrideSettingPath(entry.path)) {
             displayTitle += " / " + entry.path[3];
           }
+        } else if (isDockMonitorOverrideSettingPath(entry.path)) {
+          displayTitle = sectionLabel(entry.section) + " / " + entry.path[2];
         } else {
           displayTitle = sectionLabel(entry.section);
         }
@@ -1408,12 +1367,12 @@ namespace settings {
           if (isFirstBarWidgetListPath(entry.path)) {
             addBarWidgetLaneEditor(*activeGroupBody, entry, barWidgetEditorCtx);
           } else if (!isBarWidgetListPath(entry.path)) {
-            makeListBlock(*activeGroupBody, entry, *list);
+            factory.makeListBlock(*activeGroupBody, entry, *list);
           }
         } else if (const auto* map = std::get_if<StringMapSetting>(&entry.control)) {
           factory.makeStringMapBlock(*activeGroupBody, entry, *map);
         } else if (const auto* shortcuts = std::get_if<ShortcutListSetting>(&entry.control)) {
-          makeShortcutListBlock(*activeGroupBody, entry, *shortcuts);
+          factory.makeShortcutListBlock(*activeGroupBody, entry, *shortcuts);
         } else if (const auto* keybindList = std::get_if<KeybindListSetting>(&entry.control)) {
           if (activeKeybindRow == nullptr || activeKeybindRowCount >= kKeybindsPerRow) {
             auto row = ui::row({
@@ -1460,9 +1419,10 @@ namespace settings {
            .justify = FlexJustify::Center,
            .gap = Style::spaceSm * scale,
            .padding = (Style::spaceLg * 2.0F) * scale,
-           .fill = colorSpecFromRole(ColorRole::SurfaceVariant, 0.24F),
-           .radius = Style::scaledRadiusMd(scale),
-           .border = colorSpecFromRole(ColorRole::Outline),
+           .fill = colorSpecFromRole(ColorRole::SurfaceContainerLow),
+           .styleRadius = Style::radiusMd,
+           .styleRadiusScale = scale,
+           .border = colorSpecFromRole(ColorRole::OutlineVariant),
            .minWidth = 360.0F * scale,
            .minHeight = 160.0F * scale,
            .fillWidth = true,
