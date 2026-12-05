@@ -70,9 +70,11 @@ namespace {
       return {.initial = LayerShellKeyboard::None, .relaxed = std::nullopt};
     }
     if (hasFocusGrab) {
+      // Without an active grab nothing else relaxes Exclusive, so an on_demand panel would keep the keyboard.
+      const bool relax = grabWillActivate || mode == LayerShellKeyboard::OnDemand;
       return {
           .initial = LayerShellKeyboard::Exclusive,
-          .relaxed = grabWillActivate ? std::optional{LayerShellKeyboard::OnDemand} : std::nullopt
+          .relaxed = relax ? std::optional{LayerShellKeyboard::OnDemand} : std::nullopt
       };
     }
     if (attached) {
