@@ -22,10 +22,12 @@ namespace {
     }
   };
 
-  nlohmann::json windowSnapshot(std::string_view id, bool minimized, bool minimizable) {
+  nlohmann::json
+  windowSnapshot(std::string_view id, bool minimized, bool minimizable, std::string_view output = "DP-1") {
     return {
         {"id", id},
         {"workspace", "DP-1:1"},
+        {"output", output},
         {"app_id", "sample.app"},
         {"title", "Shared title"},
         {"active", false},
@@ -249,6 +251,22 @@ namespace {
     TEST_CHECK(fixture.windowChanges == 7);
   }
 
+  void checkMovedWorkspaceOutputFilter() {
+    Fixture fixture;
+    // Workspaces can move across outputs while retaining their original ID prefix.
+    auto snapshot = nlohmann::json::array({windowSnapshot("moved", false, true, "HDMI-A-1")});
+    fixture.backend.handleEvent("windows", snapshot);
+    TEST_CHECK(fixture.workspaceChanges == 1);
+    TEST_CHECK(fixture.backend.workspaceWindows("HDMI-A-1").size() == 1);
+    TEST_CHECK(fixture.backend.workspaceWindows("DP-1").empty());
+
+    snapshot[0]["output"] = "DP-1";
+    fixture.backend.handleEvent("windows", snapshot);
+    TEST_CHECK(fixture.workspaceChanges == 2);
+    TEST_CHECK(fixture.backend.workspaceWindows("DP-1").size() == 1);
+    TEST_CHECK(fixture.backend.workspaceWindows("HDMI-A-1").empty());
+  }
+
 } // namespace
 
 int main() {
@@ -256,5 +274,6 @@ int main() {
   checkMalformedStates();
   checkWorkspaceSnapshots();
   checkWorkspaceNotificationRouting();
+  checkMovedWorkspaceOutputFilter();
   return 0;
 }

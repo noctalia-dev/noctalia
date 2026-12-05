@@ -161,14 +161,13 @@ UmbrielWorkspaceBackend::appIdsByWorkspace(const std::string& outputName) const 
 std::vector<WorkspaceWindow> UmbrielWorkspaceBackend::workspaceWindows(const std::string& outputName) const {
   std::vector<WorkspaceWindow> result;
   result.reserve(m_windows.size());
-  const std::string prefix = outputName.empty() ? std::string{} : outputName + ":";
   for (const auto& [windowId, window] : m_windows) {
     if (window.workspaceId.empty()) {
       // Scratchpad windows carry no workspace and are intentionally hidden in
       // Umbriel's UX.
       continue;
     }
-    if (!prefix.empty() && !window.workspaceId.starts_with(prefix)) {
+    if (!outputName.empty() && window.output != outputName) {
       continue;
     }
     result.push_back(
@@ -306,7 +305,8 @@ void UmbrielWorkspaceBackend::handleEvent(std::string_view event, const nlohmann
           return a.first == b.first
               && a.second.workspaceId == b.second.workspaceId
               && a.second.appId == b.second.appId
-              && a.second.title == b.second.title;
+              && a.second.title == b.second.title
+              && a.second.output == b.second.output;
         });
     m_focusedWindowId = std::move(focused);
     m_windows = std::move(next);
