@@ -1212,7 +1212,7 @@ void TaskbarWidget::buildTaskButtons(Renderer& renderer) {
         if (task.iconPixels->opaqueCorners) {
           const AppIconShape shape = opaqueAppIconShape(iconSize);
           image->setPadding(shape.padding);
-          image->setRadius(shape.radius);
+          image->setStyleRadius(shape.radius);
         }
         image->setSourceRaw(
             renderer, task.iconPixels->rgba.data(), task.iconPixels->rgba.size(), task.iconPixels->width,

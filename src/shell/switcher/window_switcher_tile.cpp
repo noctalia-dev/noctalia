@@ -453,7 +453,7 @@ void WindowSwitcherTile::layoutContent(Renderer& renderer) {
       ? opaqueAppIconShape(iconSize)
       : AppIconShape{};
   m_icon->setPadding(iconShape.padding);
-  m_icon->setRadius(iconShape.radius);
+  m_icon->setStyleRadius(iconShape.radius);
   m_icon->setPosition(std::round(iconX), std::round(iconY));
   m_fallbackGlyph->setGlyphSize(iconSize);
   m_fallbackGlyph->measure(renderer);

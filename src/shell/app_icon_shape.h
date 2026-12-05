@@ -1,6 +1,7 @@
 #pragma once
 
-// Inset and corner radius in logical px that an app icon is drawn with inside its square.
+// Inset and base corner radius in logical px that an app icon is drawn with inside its square. The radius is scaled by
+// the shell corner radius scale like other style radii (Image::setStyleRadius, Style::scaledRadius).
 struct AppIconShape {
   float padding = 0.0F;
   float radius = 0.0F;
