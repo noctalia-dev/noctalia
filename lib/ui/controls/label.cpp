@@ -234,6 +234,7 @@ void Label::rebuildMarkupText() {
     }
   };
 
+  const Color baseColor = resolveColorSpec(m_color);
   std::size_t cursor = 0;
   for (const auto& run : m_textRuns) {
     if (run.startByte >= m_plainText.size()) {
@@ -251,8 +252,9 @@ void Label::rebuildMarkupText() {
     m_markupText += "<span";
     m_markupText += std::format(" foreground=\"{}\"", formatRgbHex(color));
     // The whole label already draws at the base color's alpha (opacity), so a
-    // run that reuses the base color must not bake that alpha a second time.
-    if (run.color != m_color && color.a < 1.0F) {
+    // run that resolves to the base color must not bake that alpha a second
+    // time, even when it comes from a different ColorSpec.
+    if (color != baseColor && color.a < 1.0F) {
       m_markupText += std::format(" alpha=\"{:.3f}\"", std::clamp(color.a, 0.0F, 1.0F));
     }
     m_markupText += std::format(" weight=\"{}\"", static_cast<int>(run.weight));
