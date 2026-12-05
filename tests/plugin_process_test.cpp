@@ -151,6 +151,25 @@ noctalia.setWallpaperMask("DP-1", nil)
       && !bindingContext.sideEffects[1].number.has_value()
   );
 
+  // togglePanel carries an optional anchor key; a non-table option or non-string anchor is an error
+  bindingContext.beginCall({});
+  TEST_CHECK(host.exec(
+      "=toggle-panel-anchor",
+      "noctalia.togglePanel('test/plugin:menu')\n"
+      "noctalia.togglePanel('test/plugin:menu', { anchor = 'menu-file' })\n"
+      "noctalia.togglePanel('test/plugin:menu', {})\n"
+      "assert(not pcall(noctalia.togglePanel, 'test/plugin:menu', 'menu-file'))\n"
+      "assert(not pcall(noctalia.togglePanel, 'test/plugin:menu', { anchor = 3 }))\n"
+  ));
+  TEST_CHECK(bindingContext.sideEffects.size() == 3);
+  TEST_CHECK(
+      bindingContext.sideEffects[0].kind == scripting::ScriptSideEffectKind::TogglePanel
+      && bindingContext.sideEffects[0].title == "test/plugin:menu"
+      && bindingContext.sideEffects[0].body.empty()
+  );
+  TEST_CHECK(bindingContext.sideEffects[1].body == "menu-file");
+  TEST_CHECK(bindingContext.sideEffects[2].body.empty());
+
   bindingContext.beginCall({});
   TEST_CHECK(host.exec(
       "=nightlight-watch",

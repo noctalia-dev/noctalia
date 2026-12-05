@@ -1014,6 +1014,14 @@ namespace ui {
     return structureChanged;
   }
 
+  const Node* UiTreeReconciler::nodeForKey(const std::string& key) const {
+    if (key.empty()) {
+      return nullptr;
+    }
+    const Slot* slot = findKeyedSlot(m_rootSlots, key);
+    return slot != nullptr ? slot->node : nullptr;
+  }
+
   const UiTreeReconciler::Slot*
   UiTreeReconciler::findKeyedSlot(const std::vector<Slot>& slots, const std::string& key) {
     for (const auto& slot : slots) {
