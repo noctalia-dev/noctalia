@@ -11,7 +11,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <format>
 #include <memory>
+#include <string_view>
 
 namespace {
 
@@ -55,7 +57,10 @@ bool Label::setText(std::string_view text) {
     return false;
   }
   m_plainText = std::string(text);
-  m_textNode->setText(m_plainText);
+  if (!m_textRuns.empty()) {
+    rebuildMarkupText();
+  }
+  m_textNode->setText(layoutText());
   m_measureCached = false;
   return true;
 }
@@ -85,6 +90,9 @@ void Label::setFontFeatures(std::string features) {
 }
 
 void Label::setColor(const ColorSpec& color) {
+  if (m_color == color) {
+    return;
+  }
   m_color = color;
   applyPalette();
 }
@@ -95,6 +103,10 @@ void Label::applyPalette() {
   m_textNode->setColor(resolveColorSpec(m_color));
   if (m_shadowColor.has_value()) {
     m_textNode->setShadow(resolveColorSpec(*m_shadowColor), m_shadowOffsetX, m_shadowOffsetY);
+  }
+  if (!m_textRuns.empty()) {
+    rebuildMarkupText();
+    m_textNode->setText(m_markupText);
   }
 }
 
@@ -167,11 +179,91 @@ void Label::setEllipsize(TextEllipsize ellipsize) {
 }
 
 void Label::setUseMarkup(bool markup) {
-  if (m_textNode->useMarkup() == markup) {
+  if (m_markup == markup) {
     return;
   }
-  m_textNode->setUseMarkup(markup);
+  m_markup = markup;
+  syncTextNodeMarkup();
   m_measureCached = false;
+}
+
+void Label::setTextRuns(std::vector<LabelTextRun> runs) {
+  for (auto& run : runs) {
+    run.startByte = std::min(run.startByte, m_plainText.size());
+    run.endByte = std::min(run.endByte, m_plainText.size());
+  }
+  std::erase_if(runs, [](const LabelTextRun& run) { return run.startByte >= run.endByte; });
+  std::sort(runs.begin(), runs.end(), [](const LabelTextRun& a, const LabelTextRun& b) {
+    return a.startByte < b.startByte;
+  });
+  if (m_textRuns == runs) {
+    return;
+  }
+  m_textRuns = std::move(runs);
+  ++m_textRunsGeneration;
+  m_measureCached = false;
+  rebuildMarkupText();
+  syncTextNodeMarkup();
+  m_textNode->setText(layoutText());
+}
+
+void Label::syncTextNodeMarkup() { m_textNode->setUseMarkup(layoutUsesMarkup()); }
+
+void Label::rebuildMarkupText() {
+  m_markupText.clear();
+  if (m_textRuns.empty()) {
+    return;
+  }
+
+  const auto appendEscaped = [this](std::string_view text) {
+    for (const char c : text) {
+      switch (c) {
+      case '&':
+        m_markupText += "&amp;";
+        break;
+      case '<':
+        m_markupText += "&lt;";
+        break;
+      case '>':
+        m_markupText += "&gt;";
+        break;
+      default:
+        m_markupText.push_back(c);
+        break;
+      }
+    }
+  };
+
+  std::size_t cursor = 0;
+  for (const auto& run : m_textRuns) {
+    if (run.startByte >= m_plainText.size()) {
+      break;
+    }
+    const std::size_t start = std::max(run.startByte, cursor);
+    const std::size_t end = std::min(run.endByte, m_plainText.size());
+    if (start >= end) {
+      continue;
+    }
+    if (start > cursor) {
+      appendEscaped(std::string_view(m_plainText).substr(cursor, start - cursor));
+    }
+    const Color color = resolveColorSpec(run.color);
+    m_markupText += "<span";
+    m_markupText += std::format(" foreground=\"{}\"", formatRgbHex(color));
+    // The whole label already draws at the base color's alpha (opacity), so a
+    // run that reuses the base color must not bake that alpha a second time.
+    if (run.color != m_color && color.a < 1.0F) {
+      m_markupText += std::format(" alpha=\"{:.3f}\"", std::clamp(color.a, 0.0F, 1.0F));
+    }
+    m_markupText += std::format(" weight=\"{}\"", static_cast<int>(run.weight));
+    m_markupText += '>';
+    appendEscaped(std::string_view(m_plainText).substr(start, end - start));
+    m_markupText += "</span>";
+    cursor = end;
+  }
+  if (cursor < m_plainText.size()) {
+    appendEscaped(std::string_view(m_plainText).substr(cursor));
+  }
 }
 
 void Label::setBaselineMode(LabelBaselineMode mode) {
@@ -447,7 +539,7 @@ void Label::restartScrollIfNeeded() {
     stopSnapAnimation();
     m_scrollOffset = 0.0F;
     setClipChildren(false);
-    m_textNode->setText(m_plainText);
+    m_textNode->setText(layoutText());
     applyScrollPosition();
     return;
   }
@@ -527,6 +619,7 @@ LayoutSize Label::measureWithConstraints(Renderer& renderer, const LayoutConstra
       && m_cachedFont == font
       && m_cachedMaxWidth == m_userMaxWidth
       && m_cachedMaxLines == m_userMaxLines
+      && m_cachedTextRunsGeneration == m_textRunsGeneration
       && m_cachedMinWidth == m_minWidth
       && m_cachedConstraintMinWidth == constraints.minWidth
       && m_cachedConstraintMaxWidth == constraints.maxWidth
@@ -557,8 +650,8 @@ LayoutSize Label::measureWithConstraints(Renderer& renderer, const LayoutConstra
   }
 
   auto metrics = renderer.measureText(
-      m_plainText, m_textNode->fontSize(), font, measureMaxWidth, effectiveMaxLines, align, m_textNode->ellipsize(),
-      m_textNode->useMarkup()
+      layoutText(), m_textNode->fontSize(), font, measureMaxWidth, effectiveMaxLines, align, m_textNode->ellipsize(),
+      layoutUsesMarkup()
   );
   // Line breaking is decided once, on the measure pass. A divergent line count
   // on arrange means the wrap budget drifted between phases — the baseline mode
@@ -708,7 +801,7 @@ LayoutSize Label::measureWithConstraints(Renderer& renderer, const LayoutConstra
     m_textNode->setText(textWithGap);
   } else {
     m_marqueeLoopPeriod = 0.0F;
-    m_textNode->setText(m_plainText);
+    m_textNode->setText(layoutText());
   }
   if (Style::rtl() && overflow) {
     const float contentWidth = m_marqueeLoopPeriod > 0.0F ? m_fullTextWidth + m_marqueeLoopPeriod : m_fullTextWidth;
@@ -722,6 +815,7 @@ LayoutSize Label::measureWithConstraints(Renderer& renderer, const LayoutConstra
   m_cachedFont = font;
   m_cachedMaxWidth = m_userMaxWidth;
   m_cachedMaxLines = m_userMaxLines;
+  m_cachedTextRunsGeneration = m_textRunsGeneration;
   m_cachedMinWidth = m_minWidth;
   m_cachedConstraintMinWidth = constraints.minWidth;
   m_cachedConstraintMaxWidth = constraints.maxWidth;

@@ -124,7 +124,11 @@ namespace ui {
     syncChildren(Node& parent, std::vector<Slot>& slots, const std::vector<UiTreeNode>& desired, Renderer& renderer);
     void applyProps(Slot& slot, const UiTreeNode& desired, Renderer& renderer);
     // Text props shared by ui.label and ui.fillLabel (everything but maxLines).
-    void applyLabelProps(Label& label, const UiTreeNode& desired);
+    // Returns the label's base color spec so ui.label can default highlightColor to it.
+    ColorSpec applyLabelProps(Label& label, const UiTreeNode& desired);
+    // ui.label highlight runs, computed by the native fuzzy matcher and cached
+    // per slot until the text or pattern changes.
+    void applyLabelHighlight(Slot& slot, Label& label, const UiTreeNode& desired, const ColorSpec& labelColor);
     // onClick/onHover wiring shared by the InputArea-wrapped controls
     // (row/column/box/image).
     void syncWrapperCallbacks(Slot& slot, const UiTreeNode& desired, Node* node);

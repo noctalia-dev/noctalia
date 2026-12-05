@@ -191,6 +191,52 @@ int main() {
     TEST_CHECK(column->children()[0].get() == labelBefore);
   }
 
+  // ui.label highlight runs come from the native fuzzy matcher, update in
+  // place, and clear again for an empty or non-matching pattern.
+  {
+    ui::UiTreeReconciler reconciler;
+    Flex host;
+
+    ui::UiTreeNode tree = makeNode("column");
+    ui::UiTreeNode labelNode = makeLabel("alpha beta");
+    labelNode.props.emplace("highlight", std::string("ab"));
+    tree.children.push_back(labelNode);
+    reconciler.reconcile(host, tree, renderer);
+
+    auto* column = dynamic_cast<Flex*>(host.children().front().get());
+    auto* label = column != nullptr ? dynamic_cast<Label*>(column->children()[0].get()) : nullptr;
+    TEST_CHECK(label != nullptr);
+    TEST_CHECK(label != nullptr && label->text() == "alpha beta");
+    TEST_CHECK(label != nullptr && label->textRuns().size() == 2);
+    if (label != nullptr && !label->textRuns().empty()) {
+      TEST_CHECK(label->textRuns().front().weight == FontWeight::Bold);
+    }
+
+    const std::string highlightColor = "#112233";
+    tree.children[0].props["highlightColor"] = highlightColor;
+    tree.children[0].props["highlightWeight"] = std::string("heavy");
+    reconciler.reconcile(host, tree, renderer);
+    TEST_CHECK(label != nullptr && label->textRuns().size() == 2);
+    if (label != nullptr && !label->textRuns().empty()) {
+      TEST_CHECK(label->textRuns().front().color == fixedColorSpec(rgbHex(0x112233)));
+      TEST_CHECK(label->textRuns().front().weight == FontWeight::Heavy);
+    }
+
+    const Node* before = label;
+    tree.children[0].props["highlight"] = std::string("zz");
+    reconciler.reconcile(host, tree, renderer);
+    TEST_CHECK(column != nullptr && column->children()[0].get() == before);
+    TEST_CHECK(label != nullptr && label->textRuns().empty());
+
+    tree.children[0].props["highlight"] = std::string("");
+    reconciler.reconcile(host, tree, renderer);
+    TEST_CHECK(label != nullptr && label->textRuns().empty());
+
+    tree.children[0].props.erase("highlight");
+    reconciler.reconcile(host, tree, renderer);
+    TEST_CHECK(label != nullptr && label->textRuns().empty());
+  }
+
   // Host label/glyph colors apply only while the tree leaves color unset.
   {
     ui::UiTreeReconciler reconciler;
