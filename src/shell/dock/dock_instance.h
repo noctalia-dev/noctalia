@@ -43,7 +43,7 @@ namespace shell::dock {
     std::uint64_t modelSerial = 0;
     std::uint64_t entriesVersion = 0;
     std::unique_ptr<LayerSurface> surface;
-    // sceneRoot must be destroyed before `animations` — ~Node() calls cancelForOwner().
+    // sceneRoot must be destroyed before `animations`: ~Node() calls cancelForOwner().
     AnimationManager animations;
     std::unique_ptr<Node> sceneRoot;
     Node* slideRoot = nullptr;
@@ -75,7 +75,7 @@ namespace shell::dock {
     float hideOpacity = 0.0F;
     AnimationManager::Id hideAnimId = 0;
     Timer revealTimer;
-    // smart_auto_hide: active workspace empty (or overview open) — keep the dock visible.
+    // smart_auto_hide: active workspace empty (or overview open); keep the dock visible.
     bool smartAutoHidePinnedVisible = false;
     Signal<>::ScopedConnection paletteConn;
     bool suppressItemClick = false; // set on press-release when a hold/drag consumed the gesture

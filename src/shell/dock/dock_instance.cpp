@@ -47,6 +47,30 @@ namespace shell::dock {
       }
     }
 
+    // While slid away or waiting for the reveal dwell use the edge strip; when pinned or hovered use the
+    // unslid capsule region. Never hit-test the slide-translated panel: it goes off-surface when
+    // smart_auto_hide flips to pinned before hideOpacity recovers (dock rebuild on a new window).
+    void syncDockInputRegion(DockInstance& instance) {
+      if (instance.surface == nullptr) {
+        return;
+      }
+      const int surfW = static_cast<int>(instance.surface->width());
+      const int surfH = static_cast<int>(instance.surface->height());
+      if (surfW <= 0 || surfH <= 0) {
+        return;
+      }
+
+      const auto& cfg = instance.config;
+      const bool revealed = !dockUsesAnyAutoHide(cfg)
+          || ((instance.pointerInside || (cfg.smartAutoHide && instance.smartAutoHidePinnedVisible))
+              && !instance.revealTimer.active());
+      instance.surface->setInputRegion(
+          shell::dock::computeInputRegion(
+              cfg, instance.panelGeometry, surfW, surfH, !revealed, instance.fractionalScale, instance.pointerInside
+          )
+      );
+    }
+
   } // namespace
 
   void prepareFrame(
@@ -102,30 +126,6 @@ namespace shell::dock {
     }
   }
 
-  // While slid away or waiting for the reveal dwell use the edge strip; when pinned or hovered use the
-  // unslid capsule region. Never hit-test the slide-translated panel: it goes off-surface when
-  // smart_auto_hide flips to pinned before hideOpacity recovers (dock rebuild on a new window).
-  static void syncDockInputRegion(DockInstance& instance) {
-    if (instance.surface == nullptr) {
-      return;
-    }
-    const int surfW = static_cast<int>(instance.surface->width());
-    const int surfH = static_cast<int>(instance.surface->height());
-    if (surfW <= 0 || surfH <= 0) {
-      return;
-    }
-
-    const auto& cfg = instance.config;
-    const bool revealed = !dockUsesAnyAutoHide(cfg)
-        || ((instance.pointerInside || (cfg.smartAutoHide && instance.smartAutoHidePinnedVisible))
-            && !instance.revealTimer.active());
-    instance.surface->setInputRegion(
-        shell::dock::computeInputRegion(
-            cfg, instance.panelGeometry, surfW, surfH, !revealed, instance.fractionalScale, instance.pointerInside
-        )
-    );
-  }
-
   void setDockPointerInside(DockInstance& instance, bool inside) {
     if (instance.pointerInside == inside) {
       return;
@@ -151,7 +151,7 @@ namespace shell::dock {
       instance.surface->releaseBlurEffect();
       return;
     }
-    // Compositor blur is independent of scene opacity — empty it while auto-hide
+    // Compositor blur is independent of scene opacity: empty it while auto-hide
     // has faded the dock out so a transparent buffer does not leave a blur halo.
     // Empty, not cleared: without an effect object, compositor blur rules cover the whole surface.
     constexpr float kBlurVisibleOpacity = 0.02F;
