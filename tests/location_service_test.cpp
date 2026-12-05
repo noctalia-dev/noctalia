@@ -1,4 +1,5 @@
 #include "config/config_service.h"
+#include "core/deferred_call.h"
 #include "i18n/i18n_service.h"
 #include "net/http_client.h"
 #include "system/location_service.h"
@@ -23,6 +24,13 @@ namespace {
   void writeConfig(const std::filesystem::path& path, std::string_view locationConfig) {
     std::ofstream file(path);
     file << "[location]\n" << locationConfig;
+  }
+
+  // Offline mode completes a request on a later main loop iteration; run those callbacks here.
+  void finishPendingRequests() {
+    for (auto& callback : DeferredCall::takePending()) {
+      callback();
+    }
   }
 
 } // namespace
@@ -91,6 +99,25 @@ int main() {
     TEST_CHECK(resolved.has_value());
     TEST_NEAR(resolved->latitude, 51.5072, 1e-9);
     TEST_NEAR(resolved->longitude, -0.1276, 1e-9);
+
+    // auto_locate = true starts a request whose transport cache lives in the per-user cache directory.
+    writeConfig(configPath, "auto_locate = true\naddress = \"\"\nlatitude = 51.5072\nlongitude = -0.1276\n");
+    config.forceReload();
+    location.tick();
+    TEST_CHECK(std::filesystem::is_directory(cacheHome / "noctalia" / "location"));
+    finishPendingRequests();
+
+    // Without XDG_CACHE_HOME the transport cache follows $HOME/.cache, like the resolved state file.
+    ::setenv("XDG_CACHE_HOME", "", 1);
+    const auto home = root / "home";
+    ::setenv("HOME", home.c_str(), 1);
+    writeConfig(configPath, "auto_locate = false\naddress = \"\"\nlatitude = 51.5072\nlongitude = -0.1276\n");
+    config.forceReload();
+    writeConfig(configPath, "auto_locate = true\naddress = \"\"\nlatitude = 51.5072\nlongitude = -0.1276\n");
+    config.forceReload();
+    location.tick();
+    TEST_CHECK(std::filesystem::is_directory(home / ".cache" / "noctalia" / "location"));
+    finishPendingRequests();
   }
 
   return 0;
