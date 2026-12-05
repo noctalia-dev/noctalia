@@ -30,7 +30,10 @@ jobs:
       - name: Check commit messages
         env:
           GH_TOKEN: ${{ github.token }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
           PR_COMMITS: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/commits
         run: |
-          gh api --paginate "$PR_COMMITS" --jq '.[] | {sha, message: .commit.message}' \
-            | python3 .github/workflows/scripts/check-commit-authorship.py
+          {
+            jq -nc --arg title "$PR_TITLE" '{sha: "PR title", message: $title, title: true}'
+            gh api --paginate "$PR_COMMITS" --jq '.[] | {sha, message: .commit.message}'
+          } | python3 .github/workflows/scripts/check-commit-authorship.py

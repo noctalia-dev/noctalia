@@ -215,7 +215,7 @@ Follow the Conventional Commits style used in the history: `type(scope): summary
 
 Default to the summary line alone. Add a body only when it carries information a reader would otherwise miss: a non-obvious root cause, a constraint that forced the approach, a behavior change users will notice, or a `Fixes #N` reference. Do not restate the diff or list touched files.
 
-Commits are authored by the person who makes them, and that person is responsible for every line in them. Do not add credit trailers for tools (`Co-authored-by`, `Generated-by`, `Assisted-by`) or "Generated with" footers; CI rejects them.
+Commits are authored by the person who makes them, and that person is responsible for every line in them. Do not add credit trailers for tools (`Co-authored-by`, `Generated-by`, `Assisted-by`) or "Generated with" footers. Squash merges keep only the PR title and `Co-authored-by` lines, so CI checks those.
 
 ## Pull Request Template
 
