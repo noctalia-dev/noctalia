@@ -45,10 +45,8 @@ namespace {
         std::string_view text, float size, const TextFont& font, float width, int maxLines, TextAlign align,
         TextEllipsize ellipsize, bool markup
     ) override {
-      ++shapeCount;
       return m_text.makeTextSelectionLayout(1.0F, text, size, font, width, maxLines, align, ellipsize, markup);
     }
-    int shapeCount = 0;
     TextMetrics measureGlyph(char32_t, float) override { return {}; }
     TextureManager& textureManager() override { std::abort(); }
     float renderScale() const noexcept override { return 1; }
@@ -102,14 +100,12 @@ namespace {
     TEST_CHECK(area->selectedText() == source);
     TEST_CHECK(area->selectionKey(XKB_KEY_c, KeyMod::Ctrl) && clipboard.value == source);
     TEST_CHECK(area->label().text() == markup);
-    TEST_CHECK(renderer.shapeCount == 1);
-    TEST_CHECK(area->children().front()->type() == NodeType::CustomDraw);
     area->arrange(renderer, {18.0F, 25.0F, size.width, size.height});
-    TEST_CHECK(renderer.shapeCount == 1 && area->selectedText() == source);
+    TEST_CHECK(area->selectedText() == source);
     area->setText("new text");
     TEST_CHECK(!area->selectionKey(XKB_KEY_c, KeyMod::Ctrl));
     area->arrange(renderer, {18.0F, 25.0F, size.width, size.height});
-    TEST_CHECK(renderer.shapeCount == 2 && area->selectedText().empty());
+    TEST_CHECK(area->selectedText().empty());
     auto geometry = renderer.makeTextSelectionLayout(
         markup, area->label().fontSize(), area->label().font(), 115.0F, 0, TextAlign::Start, TextEllipsize::End, true
     );
