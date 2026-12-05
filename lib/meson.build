@@ -66,9 +66,15 @@ _noctalia_ui_system_dependencies = [
 _noctalia_ui_cpp_args = [
   '-Wall', '-Wextra', '-Wno-missing-field-initializers', '-Wpedantic', '-Wconversion', '-Wshadow',
   '-fno-strict-aliasing', '-fno-strict-overflow',
-  '-DNOCTALIA_UI_INSTALL_PREFIX="' + get_option('prefix') + '"',
-  '-DNOCTALIA_UI_INSTALL_DATADIR="' + get_option('datadir') + '"',
 ]
+
+configure_file(
+  output: 'noctalia_ui_build_config.h',
+  configuration: {
+    'NOCTALIA_UI_INSTALL_PREFIX': '"' + get_option('prefix') + '"',
+    'NOCTALIA_UI_INSTALL_DATADIR': '"' + get_option('datadir') + '"',
+  },
+)
 
 # ── Wayland protocols bound by the library ────────────────────────────────────
 _noctalia_ui_wayland_scanner = find_program('wayland-scanner')

@@ -4,6 +4,7 @@
 #include "cli/parse.h"
 #include "cli/schema_firefox_theme.h"
 #include "core/inotify/inotify.h"
+#include "noctalia_build_config.h"
 #include "theme/firefox_theme/css.h"
 #include "theme/firefox_theme/manifest.h"
 #include "theme/firefox_theme/native_messaging.h"
