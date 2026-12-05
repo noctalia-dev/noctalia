@@ -1344,6 +1344,7 @@ if build_tests
     'plugin_app_icon_path',
     'plugin_bindings',
     'plugin_catalog',
+    'plugin_file_cache',
     'plugin_file_privacy',
     'plugin_git_export',
     'plugin_gpu_monitoring',

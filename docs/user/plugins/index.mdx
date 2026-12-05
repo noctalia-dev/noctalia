@@ -77,6 +77,8 @@ location = "~/dev/my-plugins"
 enabled  = true
 ```
 
+`path` source locations support `~/` for your home directory. Missing preview files are omitted; filesystem lookup errors are logged without closing Noctalia.
+
 `auto_update` accepts one of:
 
 - `"all"` (default) - update every enabled git source on startup and every 6 hours
