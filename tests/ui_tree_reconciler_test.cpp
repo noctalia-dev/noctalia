@@ -191,6 +191,34 @@ int main() {
     TEST_CHECK(column->children()[0].get() == labelBefore);
   }
 
+  // nodeForKey: finds a keyed control at any depth (what togglePanel anchors resolve against),
+  // and forgets the tree on reset.
+  {
+    ui::UiTreeReconciler reconciler;
+    Flex host;
+    ui::UiTreeNode tree = makeNode("row");
+    ui::UiTreeNode first = makeNode("box");
+    first.key = "menu-file";
+    ui::UiTreeNode inner = makeNode("column");
+    ui::UiTreeNode second = makeNode("box");
+    second.key = "menu-edit";
+    inner.children.push_back(second);
+    tree.children.push_back(first);
+    tree.children.push_back(inner);
+    reconciler.reconcile(host, tree, renderer);
+
+    auto* row = dynamic_cast<Flex*>(host.children().front().get());
+    TEST_CHECK(row != nullptr && row->children().size() == 2);
+    TEST_CHECK(reconciler.nodeForKey("menu-file") == row->children()[0].get());
+    const auto* innerColumn = row->children()[1].get();
+    TEST_CHECK(reconciler.nodeForKey("menu-edit") == innerColumn->children().front().get());
+    TEST_CHECK(reconciler.nodeForKey("menu-view") == nullptr);
+    TEST_CHECK(reconciler.nodeForKey("") == nullptr);
+
+    reconciler.reset();
+    TEST_CHECK(reconciler.nodeForKey("menu-file") == nullptr);
+  }
+
   // Host label/glyph colors apply only while the tree leaves color unset.
   {
     ui::UiTreeReconciler reconciler;

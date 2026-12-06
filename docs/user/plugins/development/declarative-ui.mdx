@@ -371,7 +371,7 @@ function onToggle(value) enabled = value == "true"; render() end
 function onCloseClicked() panel.close() end
 ```
 
-From a widget or shortcut script, toggle a panel by its full entry id with `noctalia.togglePanel("author/plugin:panel")`. The same panel can also be opened, closed, or toggled externally over IPC:
+From a widget or shortcut script, toggle a panel by its full entry id with `noctalia.togglePanel("author/plugin:panel")`. A bar widget whose panel opens near the click (`open_near_click`) can pass `{ anchor = key }` to center the panel on one of its keyed controls instead of the pointer, e.g. `noctalia.togglePanel(id, { anchor = "menu-file" })` for a menu label (<PluginApiBadge feature="panel-anchor" />); a key that names no laid-out control falls back to the pointer. The same panel can also be opened, closed, or toggled externally over IPC:
 
 ```sh
 noctalia msg panel-toggle noctalia/example:panel

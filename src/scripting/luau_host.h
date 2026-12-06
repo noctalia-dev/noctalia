@@ -236,8 +236,9 @@ public:
   // Queued as a side effect and applied on the main thread.
   void scriptSetWallpaper(std::string connector, std::string path);
   void scriptSetWallpaperMask(std::string outputName, std::string path, std::string wallpaperPath);
-  // Toggle a host panel by id ("author/plugin:panel"). Queued, applied on the main thread.
-  void scriptTogglePanel(std::string panelId);
+  // Toggle a host panel by id ("author/plugin:panel"), optionally anchored on the ui control keyed
+  // `anchorKey` (empty = no anchor). Queued, applied on the main thread.
+  void scriptTogglePanel(std::string panelId, std::string anchorKey = {});
   // Open the settings window at this plugin's own settings. Queued, applied on the main thread.
   void scriptOpenSettings();
   // noctalia.idle.watch()/unwatch(): compositor idle notifications. The Wayland objects live on
