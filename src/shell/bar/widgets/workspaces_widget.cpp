@@ -25,6 +25,8 @@
 #include <cstdint>
 #include <linux/input-event-codes.h>
 #include <optional>
+#include <string>
+#include <string_view>
 #include <utility>
 #include <wayland-client-protocol.h>
 
@@ -1489,7 +1491,7 @@ std::string WorkspacesWidget::workspaceLabel(const Workspace& workspace, std::si
       label = std::to_string(displayIndex + 1);
     }
   } else {
-    label = !workspace.name.empty() ? workspace.name : workspace.id;
+    label = !workspace.name.empty() ? std::string(workspaceDisplayName(workspace)) : workspace.id;
   }
 
   // Only truncate non-numeric labels (words like "VESKTOP" → "VE").
@@ -1499,6 +1501,20 @@ std::string WorkspacesWidget::workspaceLabel(const Workspace& workspace, std::si
   }
 
   return label;
+}
+
+std::string_view workspaceDisplayName(const Workspace& workspace) {
+  const std::string_view name = workspace.name;
+  if (workspace.index == 0) {
+    return name;
+  }
+  const std::string prefix = std::to_string(workspace.index) + ':';
+  if (!name.starts_with(prefix)) {
+    return name;
+  }
+  std::string_view rest = name.substr(prefix.size());
+  rest.remove_prefix(std::min(rest.find_first_not_of(' '), rest.size()));
+  return rest.empty() ? name : rest;
 }
 
 std::string
