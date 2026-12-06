@@ -41,6 +41,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <charconv>
 #include <csignal>
 #include <cstdlib>
 #include <functional>
@@ -948,6 +949,41 @@ std::vector<std::string> CompositorPlatform::runningAppIds(wl_output* outputFilt
   return m_toplevels.runningAppIds(outputFilter);
 }
 
+std::vector<ToplevelInfo> CompositorPlatform::gamescopeWindows(wl_output* outputFilter) const {
+  std::vector<ToplevelInfo> windows;
+  if (!compositors::isNiri() || m_workspaceMetadataBackend == nullptr) {
+    return windows;
+  }
+  const auto assignments = m_workspaceMetadataBackend->workspaceWindows(connectorNameForOutput(outputFilter));
+  if (std::ranges::none_of(assignments, [](const auto& window) { return window.steamAppId.has_value(); })) {
+    return windows;
+  }
+  for (const auto& window : assignments) {
+    if (window.appId != "gamescope") {
+      continue;
+    }
+    std::uint64_t order = 0;
+    const auto* const end = window.windowId.data() + window.windowId.size();
+    const auto [ptr, error] = std::from_chars(window.windowId.data(), end, order);
+    if (error != std::errc{} || ptr != end) {
+      continue;
+    }
+    windows.push_back(
+        ToplevelInfo{
+            .title = window.title,
+            .appId = window.steamAppId ? std::string("steam_app_") + std::to_string(*window.steamAppId) : window.appId,
+            .identifier = window.windowId,
+            .order = order,
+            .outputAnnounced = true,
+            .exactIdentity = true,
+            .minimizeState = window.minimizeState,
+        }
+    );
+  }
+  std::ranges::sort(windows, {}, &ToplevelInfo::order);
+  return windows;
+}
+
 std::vector<ToplevelInfo> CompositorPlatform::windowsForApp(
     const std::string& idLower, const std::string& wmClassLower, wl_output* outputFilter
 ) const {
@@ -1629,6 +1665,7 @@ std::vector<WorkspaceWindowAssignment> CompositorPlatform::workspaceWindowAssign
             .iconName = std::move(iconName),
             .iconPixels = std::move(iconPixels),
             .minimizeState = window.minimizeState,
+            .steamAppId = window.steamAppId,
         }
     );
   }
@@ -2042,6 +2079,7 @@ bool CompositorPlatform::sameWorkspaceModelSnapshot(
         && a.workspaceKey == b.workspaceKey
         && a.appId == b.appId
         && a.title == b.title
+        && a.steamAppId == b.steamAppId
         && a.x == b.x
         && a.y == b.y;
   };
