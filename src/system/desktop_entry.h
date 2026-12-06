@@ -10,8 +10,8 @@ struct DesktopAction {
   std::string id;
   std::string name;
   std::string exec;
-  // Pre-lowercased for matching
-  std::string nameLower;
+  // Search key (StringUtils::normalizeForSearch) and pre-lowercased exec for matching
+  std::string nameKey;
   std::string execLower;
 };
 
@@ -43,11 +43,12 @@ struct DesktopEntry {
   bool terminal = false;
   bool dbusActivatable = false;
 
-  // Pre-lowercased for matching
+  // Pre-lowercased for matching; *Key fields are StringUtils::normalizeForSearch keys for search
   std::string nameLower;
-  std::vector<std::string> localizedNamesLower;
-  std::string genericNameLower;
-  std::string keywordsLower;
+  std::string nameKey;
+  std::vector<std::string> localizedNameKeys;
+  std::string genericNameKey;
+  std::string keywordsKey;
   std::string categoriesLower;
   std::string startupWmClassLower;
   std::string idLower;

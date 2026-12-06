@@ -3274,7 +3274,7 @@ std::vector<LauncherResult> LauncherPanel::providerOverviewResults(std::string_v
   std::string filter;
   if (startsWithLauncherPrefix(text)) {
     const std::string& prefix = m_config != nullptr ? m_config->config().shell.launcher.providerPrefix : "/";
-    filter = StringUtils::toLower(StringUtils::trim(text.substr(prefix.size())));
+    filter = StringUtils::normalizeForSearch(StringUtils::trim(text.substr(prefix.size())));
   }
 
   std::vector<LauncherResult> results;
@@ -3287,7 +3287,7 @@ std::vector<LauncherResult> LauncherPanel::providerOverviewResults(std::string_v
 
     const std::string title(provider->displayName());
     const std::string prefixText(prefix);
-    const std::string searchable = StringUtils::toLower(std::format("{} {}", title, prefixText));
+    const std::string searchable = StringUtils::normalizeForSearch(std::format("{} {}", title, prefixText));
     const double score = filter.empty() ? 0.0 : FuzzyMatch::score(filter, searchable);
     if (!filter.empty() && !FuzzyMatch::isMatch(score)) {
       continue;
