@@ -12,6 +12,7 @@
 #include "wayland/wayland_connection.h"
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <cstdlib>
 #include <format>
@@ -60,6 +61,8 @@ namespace {
   };
 
   constexpr std::uint32_t kFractionalScaleDenominator = 120U;
+  // Intel Tile4 CCS uses four 128-byte tile columns per pitch for 32-bit buffers.
+  constexpr std::uint32_t kViewportBufferWidthAlignment = 4U * 128U / 4U;
 
   std::uint32_t scaledExtentForNumerator(std::uint32_t logical, std::uint32_t numerator) noexcept {
     if (logical == 0) {
@@ -628,12 +631,24 @@ void Surface::applyViewportSource(std::uint32_t bufferWidth, std::uint32_t buffe
       wl_fixed_from_double(std::min(static_cast<double>(m_height) * exactScale, maxSrcH)), wl_fixed_from_int(1),
       wl_fixed_from_int(static_cast<int>(bufferHeight))
   );
-  if (srcW == m_viewportSourceWidth && srcH == m_viewportSourceHeight) {
+  setViewportSource(srcW, srcH);
+}
+
+void Surface::setViewportSource(wl_fixed_t widthFixed, wl_fixed_t heightFixed) {
+  assert((widthFixed == 0 && heightFixed == 0) || (widthFixed > 0 && heightFixed > 0));
+  if (m_viewport == nullptr || (widthFixed == m_viewportSourceWidth && heightFixed == m_viewportSourceHeight)) {
     return;
   }
-  m_viewportSourceWidth = srcW;
-  m_viewportSourceHeight = srcH;
-  wp_viewport_set_source(m_viewport, wl_fixed_from_int(0), wl_fixed_from_int(0), srcW, srcH);
+  if (widthFixed == 0) {
+    const wl_fixed_t unset = wl_fixed_from_int(-1);
+    wp_viewport_set_source(m_viewport, unset, unset, unset, unset);
+    m_viewportSourceWidth = 0;
+    m_viewportSourceHeight = 0;
+  } else {
+    wp_viewport_set_source(m_viewport, wl_fixed_from_int(0), wl_fixed_from_int(0), widthFixed, heightFixed);
+    m_viewportSourceWidth = widthFixed;
+    m_viewportSourceHeight = heightFixed;
+  }
 }
 
 void Surface::clearViewportSource() {
@@ -655,8 +670,18 @@ void Surface::resizeRenderTarget() {
     m_renderTarget.create(m_surface, *m_renderContext);
   }
 
-  const auto bufferWidth = bufferWidthFor(m_width);
+  auto bufferWidth = bufferWidthFor(m_width);
   const auto bufferHeight = bufferHeightFor(m_height);
+  if (m_viewport != nullptr && m_fractionalScale != nullptr) {
+    // Mesa may export a compressed buffer smaller than stride * height when the
+    // width straddles a Tile4 CCS pitch boundary. The viewport hides this padding.
+    const auto alignedWidth = (static_cast<std::uint64_t>(bufferWidth) + kViewportBufferWidthAlignment - 1U)
+        / kViewportBufferWidthAlignment
+        * kViewportBufferWidthAlignment;
+    if (alignedWidth <= std::numeric_limits<std::uint32_t>::max()) {
+      bufferWidth = static_cast<std::uint32_t>(alignedWidth);
+    }
+  }
 
   m_renderTarget.setLogicalSize(m_width, m_height);
   if (m_renderTarget.bufferWidth() == bufferWidth
@@ -1253,10 +1278,18 @@ void Surface::render() {
   m_firstFrameRendered = true;
   m_pendingContentTimer.stop();
 
+  const wl_fixed_t previousSourceWidth = m_viewportSourceWidth;
+  const wl_fixed_t previousSourceHeight = m_viewportSourceHeight;
+  applyViewportSource(m_renderTarget.bufferWidth(), m_renderTarget.bufferHeight());
   requestFrame();
   traceSurfaceEvent(*this, "render-begin");
-  const float renderMs =
-      elapsedMs([this] { m_renderContext->renderScene(m_renderTarget, m_sceneRoot, m_overlayNode); });
+  bool swapped = false;
+  const float renderMs = elapsedMs([this, &swapped] {
+    swapped = m_renderContext->renderScene(m_renderTarget, m_sceneRoot, m_overlayNode);
+  });
+  if (!swapped) {
+    setViewportSource(previousSourceWidth, previousSourceHeight);
+  }
   traceSurfaceEvent(*this, "render-end");
   recordSurfaceProfileEvent(*this, SurfaceProfileEvent::Render, renderMs);
   logSlowSurfaceOperation(
