@@ -33,11 +33,11 @@ namespace {
   // lands just short of a full minute from pushing the refresh out to two.
   constexpr auto kTooltipForceRefreshInterval = std::chrono::seconds(59);
 
-  const char* batteryStateGlyph(BatteryState state) {
+  const char* batteryStateGlyph(BatteryState state, bool powerSupply) {
     if (state == BatteryState::Charging) {
       return "bolt-filled";
     }
-    if (state == BatteryState::FullyCharged || state == BatteryState::PendingCharge) {
+    if (state == BatteryState::PendingCharge || (state == BatteryState::FullyCharged && powerSupply)) {
       return "plug-filled";
     }
     return nullptr;
@@ -376,7 +376,7 @@ void BatteryWidget::syncPalette() {
   const bool isWarning = m_warningThreshold > 0
       && m_lastPct >= 0.0
       && std::round(m_lastPct) <= m_warningThreshold
-      && !batteryStatePlugged(m_lastState).value_or(false);
+      && !batteryStatePlugged(m_lastState, m_lastPowerSupply).value_or(false);
   const ColorSpec foreground = isWarning ? m_warningColor : normalFg;
 
   if (m_showLabel) {
@@ -416,6 +416,7 @@ void BatteryWidget::syncState(Renderer& renderer) {
   if (s.percentage == m_lastPct
       && s.state == m_lastState
       && s.isPresent == m_lastPresent
+      && s.powerSupply == m_lastPowerSupply
       && s.energyRate == m_lastEnergyRate
       && s.timeToEmpty == m_lastTimeToEmpty
       && m_isVertical == m_lastVertical
@@ -426,12 +427,13 @@ void BatteryWidget::syncState(Renderer& renderer) {
   m_lastPct = s.percentage;
   m_lastState = s.state;
   m_lastPresent = s.isPresent;
+  m_lastPowerSupply = s.powerSupply;
   m_lastEnergyRate = s.energyRate;
   m_lastTimeToEmpty = s.timeToEmpty;
   m_lastVertical = m_isVertical;
   m_lastTooltipRefreshTime = now;
 
-  const bool isPluggedIn = batteryStatePlugged(s.state).value_or(false);
+  const bool isPluggedIn = batteryStatePlugged(s.state, s.powerSupply).value_or(false);
 
   const bool hasVisibleContent = m_displayMode != BatteryDisplayMode::None || m_showLabel;
 
@@ -482,7 +484,7 @@ void BatteryWidget::syncState(Renderer& renderer) {
     }
 
     // State icon
-    const char* stateGlyph = batteryStateGlyph(s.state);
+    const char* stateGlyph = batteryStateGlyph(s.state, s.powerSupply);
     if (m_overlayGlyph != nullptr && stateGlyph != nullptr) {
       m_overlayGlyph->setGlyph(stateGlyph);
       m_overlayGlyph->measure(renderer);
@@ -501,7 +503,7 @@ void BatteryWidget::syncState(Renderer& renderer) {
         isWarning ? m_warningColor : widgetForegroundOr(colorSpecFromRole(ColorRole::OnSurface));
 
     if (m_glyph != nullptr) {
-      m_glyph->setGlyph(batteryGlyphName(s.percentage, s.state));
+      m_glyph->setGlyph(batteryGlyphName(s.percentage, s.state, s.powerSupply));
       m_glyph->setGlyphSize(Style::baseGlyphSize * m_contentScale);
       m_glyph->setColor(iconColor);
       m_glyph->measure(renderer);
