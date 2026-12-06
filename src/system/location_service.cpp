@@ -281,8 +281,7 @@ bool LocationService::coordinatesValid(double latitude, double longitude) noexce
 }
 
 std::filesystem::path LocationService::transportCacheDir() {
-  // /tmp is shared by every user, so a fixed directory there is owned by whoever ran Noctalia first
-  // and cannot be written by any other user.
+  // Per-user: other users cannot write into a shared /tmp directory created by the first user.
   if (const char* xdg = std::getenv("XDG_CACHE_HOME"); xdg != nullptr && xdg[0] != '\0') {
     return std::filesystem::path(xdg) / "noctalia" / "location";
   }
