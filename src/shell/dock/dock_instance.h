@@ -59,6 +59,7 @@ namespace shell::dock {
     InputDispatcher inputDispatcher;
     std::vector<shell::dock::DockItemView> items;
     float iconRenderScale = 0.0F;
+    float iconCornerRadiusScale = 0.0F;
     DockSnapshot snapshot;
     bool pointerInside = false;
     float hoverPointerMain = 0.0F;
