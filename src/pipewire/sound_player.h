@@ -27,6 +27,9 @@ public:
   ~SoundPlayer();
 
   static std::vector<std::pair<std::string, std::string>> availableThemes();
+  // Returns the PipeWire media.role for a sound event, or nullptr to leave it unset (so
+  // WirePlumber routes it with the default non-ducking Multimedia role instead of ducking media).
+  [[nodiscard]] static const char* mediaRoleForEvent(std::string_view event) noexcept;
 
   SoundPlayer(const SoundPlayer&) = delete;
   SoundPlayer& operator=(const SoundPlayer&) = delete;

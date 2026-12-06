@@ -351,6 +351,17 @@ void SoundPlayer::playPluginSound(std::uint64_t ownerId, const std::string& name
   playBuffer(name, soundIt->second);
 }
 
+const char* SoundPlayer::mediaRoleForEvent(std::string_view event) noexcept {
+  // Volume-change clicks fire repeatedly while adjusting output volume; tagging them as
+  // Notification triggers WirePlumber's role-based ducking policy (e.g. feedbackd's
+  // media-role-nodes.conf), chopping up active media on every tick. Leaving media.role unset lets
+  // WirePlumber mix the click alongside multimedia without ducking.
+  if (event == kEventVolumeChange) {
+    return nullptr;
+  }
+  return "Notification";
+}
+
 void SoundPlayer::playBuffer(const std::string& name, const std::shared_ptr<const SoundBuffer>& buffer) {
   if (m_loop == nullptr || m_volume <= 0.0F || buffer->samples.empty()) {
     return;
@@ -372,12 +383,18 @@ void SoundPlayer::playBuffer(const std::string& name, const std::shared_ptr<cons
   active->buffer = buffer;
   active->createdAt = std::chrono::steady_clock::now();
 
+  const char* const mediaRole = mediaRoleForEvent(name);
+
   // pw_stream_new_simple() creates a private context from a copy of these properties.
   pw_properties* props = pw_properties_new(
-      PW_KEY_MEDIA_TYPE, "Audio", PW_KEY_MEDIA_CATEGORY, "Playback", PW_KEY_MEDIA_ROLE, "Notification", PW_KEY_APP_NAME,
-      "Noctalia", noctalia::pipewire::kContextRtModuleKey, noctalia::pipewire::kContextRtModuleDisabled, nullptr
+      PW_KEY_MEDIA_TYPE, "Audio", PW_KEY_MEDIA_CATEGORY, "Playback", PW_KEY_APP_NAME, "Noctalia",
+      noctalia::pipewire::kContextRtModuleKey, noctalia::pipewire::kContextRtModuleDisabled, nullptr
   );
-  active->stream = pw_stream_new_simple(m_loop, "noctalia-sound", props, &kStreamEvents, active.get());
+  if (props != nullptr && mediaRole != nullptr) {
+    pw_properties_set(props, PW_KEY_MEDIA_ROLE, mediaRole);
+  }
+  active->stream =
+      pw_stream_new_simple(m_loop, noctalia::pipewire::kSoundStreamName, props, &kStreamEvents, active.get());
   if (active->stream == nullptr) {
     kLog.warn("failed to create stream for sound \"{}\"", name);
     return;
@@ -403,7 +420,7 @@ void SoundPlayer::playBuffer(const std::string& name, const std::shared_ptr<cons
     return;
   }
 
-  kLog.debug("sound \"{}\": stream created (media.role=Notification)", name);
+  kLog.debug("sound \"{}\": stream created (media.role={})", name, mediaRole != nullptr ? mediaRole : "default");
   m_active.push_back(std::move(active));
   armStartTimeout();
 }
