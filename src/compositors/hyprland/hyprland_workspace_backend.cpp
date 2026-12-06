@@ -955,10 +955,13 @@ void HyprlandWorkspaceBackend::handleFocusedMonitor(std::string_view monitorName
     return;
   }
   // The payload can name a stale workspace after a workspace move, so it is only a fallback for the refresh.
-  m_activeWorkspaceByMonitor[std::string(monitorName)] = workspaceKey;
+  const std::string monitor(monitorName);
+  m_activeWorkspaceByMonitor[monitor] = workspaceKey;
   (void)refreshWorkspaces();
   refreshMonitors();
-  clearUrgentForWorkspace(workspaceKey);
+  if (const auto it = m_activeWorkspaceByMonitor.find(monitor); it != m_activeWorkspaceByMonitor.end()) {
+    clearUrgentForWorkspace(it->second);
+  }
   recomputeWorkspaceFlags();
   notifyChanged();
 }
