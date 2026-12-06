@@ -414,29 +414,16 @@ namespace {
     return tokens;
   }
 
+  std::string_view reverseDnsAppSegment(std::string_view id) {
+    const auto lastDot = id.rfind('.');
+    if (lastDot == std::string_view::npos || lastDot + 1 >= id.size()) {
+      return {};
+    }
+    return id.substr(lastDot + 1);
+  }
+
   const DesktopEntry* findDesktopEntryByTerm(std::string_view term) {
-    const std::string trimmed = StringUtils::trim(term);
-    if (trimmed.empty()) {
-      return nullptr;
-    }
-    const std::string key = lowerIdentifier(trimmed);
-    if (isBlankSearchKey(key)) {
-      return nullptr;
-    }
-    const auto& entries = desktopEntries();
-    // Entries are sorted by name, so without this an unrelated launcher that only shares the term via
-    // its Icon (e.g. a browser-profile entry with Icon=librewolf) wins over librewolf.desktop itself.
-    for (const auto& entry : entries) {
-      if (lowerIdentifier(entry.id) == key) {
-        return &entry;
-      }
-    }
-    for (const auto& entry : entries) {
-      if (isValidDesktopMatch(key, entry)) {
-        return &entry;
-      }
-    }
-    return nullptr;
+    return AudioTab::matchDesktopEntryByTerm(term, desktopEntries());
   }
 
   struct DesktopEntryMatch {
@@ -2453,4 +2440,41 @@ void AudioTab::flushPendingVolumes(bool force) {
       m_inputDeviceVolume.volumeDebounceTimer.stop();
     }
   }
+}
+
+const DesktopEntry* AudioTab::matchDesktopEntryByTerm(std::string_view term, std::span<const DesktopEntry> entries) {
+  const std::string trimmed = StringUtils::trim(term);
+  if (trimmed.empty()) {
+    return nullptr;
+  }
+  const std::string key = lowerIdentifier(trimmed);
+  if (isBlankSearchKey(key)) {
+    return nullptr;
+  }
+  // Entries are sorted by name, so prefer exact id, exact name, and exact reverse-DNS app suffix
+  // before falling back to whole-token substring matching. Otherwise an unrelated launcher that
+  // shares a vendor prefix (e.g. dev.noctalia.luciole for "noctalia") or icon (e.g. a browser
+  // profile with Icon=librewolf) can win simply by sorting earlier alphabetically.
+  for (const auto& entry : entries) {
+    if (lowerIdentifier(entry.id) == key) {
+      return &entry;
+    }
+  }
+  for (const auto& entry : entries) {
+    if (lowerIdentifier(entry.name) == key) {
+      return &entry;
+    }
+  }
+  for (const auto& entry : entries) {
+    const std::string id = lowerIdentifier(entry.id);
+    if (reverseDnsAppSegment(id) == key) {
+      return &entry;
+    }
+  }
+  for (const auto& entry : entries) {
+    if (isValidDesktopMatch(key, entry)) {
+      return &entry;
+    }
+  }
+  return nullptr;
 }
