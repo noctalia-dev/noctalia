@@ -179,7 +179,9 @@ void BatteryWarningMonitor::evaluate(
 
     // Re-arm when charging, absent, or warnings disabled. firedLevel is percentage-based, so a
     // threshold change across config reloads needs no special handling — the next level decides.
-    if (!warningState.isPresent || batteryStatePlugged(warningState.state).value_or(false) || threshold <= 0) {
+    if (!warningState.isPresent
+        || batteryStatePlugged(warningState.state, device.powerSupply).value_or(false)
+        || threshold <= 0) {
       state.firedLevel = kNoLevel;
       continue;
     }

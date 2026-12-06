@@ -48,12 +48,13 @@ std::string batteryStateLabel(BatteryState state) {
   }
 }
 
-std::optional<bool> batteryStatePlugged(BatteryState state) {
+std::optional<bool> batteryStatePlugged(BatteryState state, bool powerSupply) {
   switch (state) {
   case BatteryState::Charging:
-  case BatteryState::FullyCharged:
   case BatteryState::PendingCharge:
     return true;
+  case BatteryState::FullyCharged:
+    return powerSupply ? std::optional<bool>{true} : std::nullopt;
   case BatteryState::Discharging:
   case BatteryState::PendingDischarge:
     return false;
@@ -64,11 +65,11 @@ std::optional<bool> batteryStatePlugged(BatteryState state) {
   return std::nullopt;
 }
 
-const char* batteryGlyphName(double percentage, BatteryState state) {
+const char* batteryGlyphName(double percentage, BatteryState state, bool powerSupply) {
   if (state == BatteryState::Charging) {
     return "battery-charging";
   }
-  if (state == BatteryState::FullyCharged || state == BatteryState::PendingCharge) {
+  if (state == BatteryState::PendingCharge || (state == BatteryState::FullyCharged && powerSupply)) {
     return "battery-plugged";
   }
   if (state == BatteryState::Unknown && percentage <= 0.0) {
@@ -268,6 +269,7 @@ namespace {
     info.state.energy = 36.2;
     info.state.isPresent = true;
     info.state.onBattery = true;
+    info.state.powerSupply = true;
     return info;
   }
 
@@ -398,7 +400,7 @@ std::optional<bool> UPowerService::externalPowerConnected() const {
     return std::nullopt;
   }
   if (!m_statePeripheralPath.empty()) {
-    return batteryStatePlugged(m_state.state);
+    return batteryStatePlugged(m_state.state, false);
   }
   return !m_state.onBattery;
 }
@@ -497,6 +499,7 @@ UPowerService::DefaultState UPowerService::readDefaultState() const {
     next.state = readDeviceState(*m_displayDeviceProxy);
     next.state.onBattery = getPropertyOr<bool>(*m_upowerProxy, kUpowerInterface, "OnBattery", false);
     if (next.state.isPresent) {
+      next.state.powerSupply = true;
       return next;
     }
   }
@@ -524,6 +527,7 @@ UPowerState UPowerService::readDeviceState(sdbus::IProxy& proxy) const {
   UPowerState next;
 
   next.onBattery = getPropertyOr<bool>(*m_upowerProxy, kUpowerInterface, "OnBattery", false);
+  next.powerSupply = getPropertyOr<bool>(proxy, kDeviceInterface, "PowerSupply", false);
   next.percentage = getPropertyOr<double>(proxy, kDeviceInterface, "Percentage", 0.0);
   next.isPresent = getPropertyOr<bool>(proxy, kDeviceInterface, "IsPresent", false);
   const auto rawState = getPropertyOr<std::uint32_t>(proxy, kDeviceInterface, "State", 0);
@@ -554,10 +558,10 @@ UPowerDeviceInfo UPowerService::readDeviceInfoBase(std::string path, sdbus::IPro
   info.model = getPropertyOr<std::string>(proxy, kDeviceInterface, "Model", "");
   info.serial = getPropertyOr<std::string>(proxy, kDeviceInterface, "Serial", "");
   info.type = static_cast<UPowerDeviceType>(getPropertyOr<std::uint32_t>(proxy, kDeviceInterface, "Type", 0));
-  info.powerSupply = getPropertyOr<bool>(proxy, kDeviceInterface, "PowerSupply", false);
   info.energyFull = getPropertyOr<double>(proxy, kDeviceInterface, "EnergyFull", 0.0);
   info.energyFullDesign = getPropertyOr<double>(proxy, kDeviceInterface, "EnergyFullDesign", 0.0);
   info.state = readDeviceState(proxy);
+  info.powerSupply = info.state.powerSupply;
   info.isPresent = info.state.isPresent;
   return info;
 }

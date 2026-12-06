@@ -90,11 +90,12 @@ struct UPowerChargeLimitState {
 };
 
 std::string batteryStateLabel(BatteryState state);
-// Whether the battery state implies external power; empty when the state does not say (Unknown, Empty).
-std::optional<bool> batteryStatePlugged(BatteryState state);
+// Whether the battery state implies external power; empty when the state does not say
+// (Unknown, Empty, or FullyCharged on a non-power-supply peripheral).
+std::optional<bool> batteryStatePlugged(BatteryState state, bool powerSupply = true);
 
 // Level-aware battery icon (battery-0..4 / charging / plugged), shared by the bar widget and Power tab.
-const char* batteryGlyphName(double percentage, BatteryState state);
+const char* batteryGlyphName(double percentage, BatteryState state, bool powerSupply = true);
 
 // Icon for a non-laptop battery device (peripherals) keyed on its UPower device type.
 const char* batteryDeviceGlyphName(UPowerDeviceType type);
@@ -108,6 +109,7 @@ struct UPowerState {
   double energy = 0.0;          // Wh
   bool isPresent = false;
   bool onBattery = false;
+  bool powerSupply = true;
 
   bool operator==(const UPowerState&) const = default;
 };
