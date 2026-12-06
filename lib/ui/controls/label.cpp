@@ -106,7 +106,7 @@ void Label::applyPalette() {
   }
   if (!m_textRuns.empty()) {
     rebuildMarkupText();
-    m_textNode->setText(m_markupText);
+    m_textNode->setText(layoutText());
   }
 }
 
