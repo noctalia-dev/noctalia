@@ -19,8 +19,9 @@
 #include <condition_variable>
 #include <filesystem>
 #include <format>
-#include <iterator>
+#include <map>
 #include <mutex>
+#include <ranges>
 #include <set>
 #include <string>
 #include <thread>
@@ -277,13 +278,15 @@ namespace noctalia::theme {
         }
       } else {
         bool newlyEnabled = false;
-        request.undoBuiltinIds = syncAppliedIds(m_builtinIds, enabledBuiltinIds(request.templates), newlyEnabled);
-        request.undoCommunityIds = syncAppliedIds(m_communityIds, enabledCommunityIds(request.templates), newlyEnabled);
+        request.generation = ++m_nextGeneration;
+        request.undoBuiltinIds =
+            syncAppliedIds(m_builtinIds, enabledBuiltinIds(request.templates), request.generation, newlyEnabled);
+        request.undoCommunityIds =
+            syncAppliedIds(m_communityIds, enabledCommunityIds(request.templates), request.generation, newlyEnabled);
         // Hooks may not have run for unchanged outputs when an undo hook kept the output of a
         // re-enabled template, or when this request supersedes or coalesces another one.
         request.force =
             request.force || newlyEnabled || m_inFlight || (m_pendingRequest.has_value() && m_pendingRequest->force);
-        request.generation = ++m_nextGeneration;
         m_warningGeneration->store(request.generation);
         m_lastAppliedRequest = request;
         m_pendingRequest = std::move(request);
@@ -382,10 +385,10 @@ namespace noctalia::theme {
     std::vector<std::string> undoneBuiltin = undoBuiltinTemplates(request);
     std::vector<std::string> undoneCommunity = undoCommunityTemplates(request);
     if (!undoneBuiltin.empty() || !undoneCommunity.empty()) {
-      DeferredCall::callLater([this, undoneBuiltin = std::move(undoneBuiltin),
+      DeferredCall::callLater([this, generation = request.generation, undoneBuiltin = std::move(undoneBuiltin),
                                undoneCommunity = std::move(undoneCommunity)] {
-        forgetAppliedIds(m_builtinIds, undoneBuiltin);
-        forgetAppliedIds(m_communityIds, undoneCommunity);
+        forgetAppliedIds(m_builtinIds, undoneBuiltin, generation);
+        forgetAppliedIds(m_communityIds, undoneCommunity, generation);
       });
     }
 
@@ -477,7 +480,7 @@ namespace noctalia::theme {
   }
 
   std::vector<std::string> TemplateApplyService::syncAppliedIds(
-      AppliedTemplateIds& ids, const std::set<std::string>& enabled, bool& newlyEnabled
+      AppliedTemplateIds& ids, const std::set<std::string>& enabled, std::uint64_t generation, bool& newlyEnabled
   ) const {
     if (!ids.loaded) {
       if (const auto encoded = m_config.stateString(kStateOwner, ids.stateKey)) {
@@ -495,25 +498,42 @@ namespace noctalia::theme {
 
     // Everything applied or still owing an undo, minus what is enabled again now. Owed ids
     // survive a request that never ran (coalesced away, superseded) and a restart.
-    std::set<std::string> owed;
-    ids.owed.insert(ids.applied.begin(), ids.applied.end());
-    std::ranges::set_difference(ids.owed, enabled, std::inserter(owed, owed.end()));
+    std::map<std::string, std::uint64_t> owed;
+    for (const auto& [id, since] : ids.owed) {
+      if (!enabled.contains(id)) {
+        owed.emplace(id, since);
+      }
+    }
+    for (const auto& id : ids.applied) {
+      if (!enabled.contains(id)) {
+        owed.try_emplace(id, generation);
+      }
+    }
     ids.owed = std::move(owed);
 
     ids.applied = enabled;
-    ids.applied.insert(ids.owed.begin(), ids.owed.end());
+    std::vector<std::string> owedIds;
+    owedIds.reserve(ids.owed.size());
+    for (const auto& id : ids.owed | std::views::keys) {
+      ids.applied.insert(id);
+      owedIds.push_back(id);
+    }
     persistAppliedIds(ids);
 
-    return {ids.owed.begin(), ids.owed.end()};
+    return owedIds;
   }
 
-  void TemplateApplyService::forgetAppliedIds(AppliedTemplateIds& ids, const std::vector<std::string>& resolved) const {
+  void TemplateApplyService::forgetAppliedIds(
+      AppliedTemplateIds& ids, const std::vector<std::string>& resolved, std::uint64_t generation
+  ) const {
     if (resolved.empty()) {
       return;
     }
     for (const auto& id : resolved) {
-      // An id re-enabled since its undo was queued is no longer owed and stays applied.
-      if (ids.owed.erase(id) > 0) {
+      // An id re-enabled since this undo is no longer owed; one disabled again later owes a new undo.
+      const auto it = ids.owed.find(id);
+      if (it != ids.owed.end() && it->second <= generation) {
+        ids.owed.erase(it);
         ids.applied.erase(id);
       }
     }
