@@ -87,7 +87,7 @@ namespace noctalia::theme {
     ApplyRequest makeRequest(const GeneratedPalette& palette, std::string_view defaultMode) const;
     static bool sameInputs(const ApplyRequest& a, const ApplyRequest& b);
     // Diffs `enabled` against the ids Noctalia has applied and returns the ids that still
-    // owe an undo. Sets `newlyEnabled` when `enabled` holds an id not applied before.
+    // owe an undo. Sets `newlyEnabled` when `enabled` holds an id not applied before or still owed.
     [[nodiscard]] std::vector<std::string>
     syncAppliedIds(AppliedTemplateIds& ids, const std::set<std::string>& enabled, bool& newlyEnabled) const;
     // Clears ids whose undo hook has run from the applied/owed sets.

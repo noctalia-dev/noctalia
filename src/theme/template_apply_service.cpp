@@ -488,7 +488,10 @@ namespace noctalia::theme {
       ids.loaded = true;
     }
 
-    newlyEnabled = newlyEnabled || !std::ranges::includes(ids.applied, enabled);
+    // An id still owed an undo counts as new: its undo hook may already have run.
+    newlyEnabled = newlyEnabled || std::ranges::any_of(enabled, [&ids](const std::string& id) {
+                     return !ids.applied.contains(id) || ids.owed.contains(id);
+                   });
 
     // Everything applied or still owing an undo, minus what is enabled again now. Owed ids
     // survive a request that never ran (coalesced away, superseded) and a restart.
@@ -509,8 +512,10 @@ namespace noctalia::theme {
       return;
     }
     for (const auto& id : resolved) {
-      ids.owed.erase(id);
-      ids.applied.erase(id);
+      // An id re-enabled since its undo was queued is no longer owed and stays applied.
+      if (ids.owed.erase(id) > 0) {
+        ids.applied.erase(id);
+      }
     }
     persistAppliedIds(ids);
   }
