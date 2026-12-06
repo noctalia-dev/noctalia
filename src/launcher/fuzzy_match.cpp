@@ -33,9 +33,14 @@ namespace FuzzyMatch {
 
     bool isAsciiUpper(unsigned char c) { return c >= 'A' && c <= 'Z'; }
 
+    bool isAsciiAlnum(unsigned char c) { return isAsciiLower(c) || isAsciiUpper(c) || (c >= '0' && c <= '9'); }
+
     score_t bonusFor(unsigned char previous, unsigned char current) {
-      // fzy gives the separator bonus to any character following a separator,
-      // not only to letters (digits and punctuation included).
+      // fzy indexes the bonus by the current byte (bonus_index): only ASCII
+      // letters and digits can receive one, punctuation and non-ASCII get 0.
+      if (!isAsciiAlnum(current)) {
+        return 0.0;
+      }
       switch (previous) {
       case '/':
         return kMatchSlash;

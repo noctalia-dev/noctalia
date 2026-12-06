@@ -68,6 +68,9 @@ int main() {
   );
   // Duplicate haystack characters: the optimum keeps the earlier one.
   expectRanges("s2", "S02E02", {MatchRange{.startByte = 0, .endByte = 1}, MatchRange{.startByte = 2, .endByte = 3}});
+  // A multi-byte character after a separator gets no word bonus, because fzy
+  // only scores ASCII alphanumerics; the mirrored DP must agree.
+  expectRanges("aé", "a é", {MatchRange{.startByte = 0, .endByte = 1}, MatchRange{.startByte = 2, .endByte = 4}});
 
   // The highlight must never silently drop a match the scorer accepted. This
   // runs the mirrored DP against the vendored scorer over camelCase, separators,
