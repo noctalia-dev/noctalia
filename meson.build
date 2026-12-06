@@ -1277,6 +1277,7 @@ if build_tests
     'desktop_entry_launch',
     'desktop_entry_localization',
     'desktop_entry_symlink',
+    'desktop_entry_try_exec',
     'desktop_entry_watch',
     'desktop_widget_output',
     'disk_mounts',
