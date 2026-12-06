@@ -68,7 +68,9 @@ namespace FuzzyMatch {
 
     // Character boundary: string ends or a non-continuation byte.
     const auto isCharBoundary = [&](std::size_t pos) {
-      return pos == 0 || pos >= haystackLength || (static_cast<unsigned char>(haystack[pos]) & 0xC0U) != 0x80U;
+      return pos == 0
+          || pos >= haystackLength
+          || !StringUtils::isUtf8ContinuationByte(static_cast<unsigned char>(haystack[pos]));
     };
 
     // Literal occurrences are the strongest match; highlight all of them and
@@ -132,7 +134,7 @@ namespace FuzzyMatch {
         return std::size_t{1};
       }
       for (std::size_t k = 1; k < length; ++k) {
-        if ((static_cast<unsigned char>(haystack[pos + k]) & 0xC0U) != 0x80U) {
+        if (!StringUtils::isUtf8ContinuationByte(static_cast<unsigned char>(haystack[pos + k]))) {
           return std::size_t{1};
         }
       }
