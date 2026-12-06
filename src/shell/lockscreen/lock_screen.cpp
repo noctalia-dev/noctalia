@@ -28,6 +28,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <csignal>
 #include <ctime>
 #include <string>
 #include <thread>
@@ -107,6 +108,7 @@ namespace {
 LockScreen::LockScreen() = default;
 
 LockScreen::~LockScreen() {
+  stopSecondAuth();
   m_aliveGuard.reset();
   invalidatePendingAuthentication();
   clearInstances();
@@ -279,6 +281,7 @@ void LockScreen::unlock() {
   resetGracePeriod();
   invalidatePendingAuthentication();
   stopFingerprint();
+  stopSecondAuth();
 
   if (m_locked) {
     m_unlocking = true;
@@ -488,6 +491,10 @@ void LockScreen::onPointerEvent(const PointerEvent& event) {
     m_pointerSurface = event.surface;
   }
 
+  if (event.type == PointerEvent::Type::Button || event.type == PointerEvent::Type::Motion) {
+    noteSecondAuthWake();
+  }
+
   if (event.type == PointerEvent::Type::Motion && isInGracePeriod()) {
     const double dx = event.sx - m_pointerEnterX;
     const double dy = event.sy - m_pointerEnterY;
@@ -523,6 +530,8 @@ void LockScreen::onKeyboardEvent(const KeyboardEvent& event) {
   if (!event.pressed) {
     return;
   }
+
+  noteSecondAuthWake();
 
   if (isInGracePeriod()) {
     tryGraceUnlock();
@@ -913,6 +922,7 @@ void LockScreen::handleFinished(void* data, ext_session_lock_v1* /*lock*/) {
   self->m_unlockFinishQueued = false;
   self->invalidatePendingAuthentication();
   self->stopFingerprint();
+  self->stopSecondAuth();
 
   if (self->m_lock != nullptr) {
     if (self->m_locked) {
@@ -1452,6 +1462,9 @@ void LockScreen::handlePasswordEdited(const std::string& value) {
   m_password = value;
   m_status.clear();
   m_statusIsError = false;
+  if (!m_password.empty()) {
+    stopSecondAuth();
+  }
   updatePromptOnSurfaces();
 }
 
@@ -1468,6 +1481,7 @@ void LockScreen::tryAuthenticate() {
   }
 
   stopFingerprint();
+  stopSecondAuth();
   if (m_wayland != nullptr) {
     m_wayland->stopKeyRepeat();
   }
@@ -1533,6 +1547,76 @@ void LockScreen::startFingerprint() {
 void LockScreen::stopFingerprint() {
   if (m_fingerprint != nullptr) {
     m_fingerprint->stop();
+  }
+}
+
+void LockScreen::startSecondAuth() {
+  const std::string service =
+      m_configService != nullptr ? m_configService->config().lockscreen.secondAuthService : std::string{};
+  if (service.empty() || !m_locked || m_unlocking) {
+    return;
+  }
+  stopSecondAuth();
+
+  const std::uint64_t generation = ++m_secondAuthGeneration;
+  const PamAuthenticator authenticator = m_authenticator;
+  PamAuthenticator::Messages pamMessages{
+      .startFailed = i18n::tr("auth.pam.start-failed"),
+      .userUnavailable = i18n::tr("auth.pam.user-unavailable"),
+      .authenticationFailed = i18n::tr("auth.pam.authentication-failed"),
+  };
+  m_secondAuthPid.store(-1);
+  m_secondAuthActive.store(true);
+  m_secondAuthThread = std::thread([this, generation, service, authenticator, pamMessages] {
+    const PamAuthenticator::Options options{
+        .service = service,
+        .timeout = std::chrono::seconds(45),
+        .pidOut = &m_secondAuthPid,
+    };
+    const auto result = authenticator.authenticateCurrentUser("", pamMessages, options);
+    m_secondAuthActive.store(false);
+    m_secondAuthEndedAtMs.store(
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
+            .count()
+    );
+    if (!result.success) {
+      return;
+    }
+    DeferredCall::callLater([this, generation] {
+      if (generation != m_secondAuthGeneration || !m_locked || m_unlocking) {
+        return;
+      }
+      kLog.debug("lockscreen unlocked by the second auth service");
+      m_status = i18n::tr("lockscreen.unlocked");
+      m_statusIsError = false;
+      updatePromptOnSurfaces();
+      unlock();
+    });
+  });
+}
+
+void LockScreen::noteSecondAuthWake() {
+  if (!m_locked || m_unlocking || m_authenticating || m_secondAuthActive.load() || !m_password.empty()) {
+    return;
+  }
+  const auto now =
+      std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
+          .count();
+  if (now - m_secondAuthEndedAtMs.load() < 5'000) {
+    return;
+  }
+  startSecondAuth();
+}
+
+void LockScreen::stopSecondAuth() {
+  ++m_secondAuthGeneration;
+  m_secondAuthActive.store(false);
+  const std::int32_t pid = m_secondAuthPid.exchange(-1);
+  if (pid > 0) {
+    (void)::kill(pid, SIGKILL);
+  }
+  if (m_secondAuthThread.joinable()) {
+    m_secondAuthThread.join();
   }
 }
 
