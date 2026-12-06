@@ -1915,7 +1915,7 @@ void Bar::rearmTooltipForHoveredWidget() {
   // tooltip must not blink into existence the instant the panel disappears.
   TooltipManager::instance().onBarHoverChange(
       tooltipAreaForHover(*m_hoveredInstance, hovered), m_hoveredInstance->surface->layerSurface(),
-      m_hoveredInstance->output
+      m_hoveredInstance->output, tooltipStyleForInstance(*m_hoveredInstance)
   );
 }
 
@@ -2574,6 +2574,25 @@ void Bar::createInstance(const WaylandOutput& output, std::size_t barIndex, cons
   m_instances.push_back(std::move(instance));
 }
 
+std::string Bar::resolveBarFontFamily(const BarConfig& barConfig) const {
+  if (barConfig.fontFamily && !barConfig.fontFamily->empty()) {
+    return *barConfig.fontFamily;
+  }
+  if (m_config != nullptr) {
+    return text::resolveFontFamily(m_config->config().shell.fontFamily);
+  }
+  return {};
+}
+
+TooltipStyle Bar::tooltipStyleForInstance(const BarInstance& instance) const {
+  return {
+      .scale = std::max(0.1F, instance.barConfig.scale),
+      .fontScale = std::max(0.1F, instance.barConfig.fontScale),
+      .fontWeight = static_cast<FontWeight>(instance.barConfig.fontWeight),
+      .fontFamily = resolveBarFontFamily(instance.barConfig),
+  };
+}
+
 void Bar::populateWidgets(BarInstance& instance) {
   instance.deadZoneBindings.resolve(
       noctalia::bar::WidgetActionBindings::Inputs{
@@ -2603,9 +2622,7 @@ void Bar::populateWidgets(BarInstance& instance) {
 
   const auto& widgetConfigs = m_config->config().widgets;
   const auto labelFontWeight = static_cast<FontWeight>(instance.barConfig.fontWeight);
-  const std::string barFontFamily = (instance.barConfig.fontFamily && !instance.barConfig.fontFamily->empty())
-      ? *instance.barConfig.fontFamily
-      : text::resolveFontFamily(m_config->config().shell.fontFamily);
+  const std::string barFontFamily = resolveBarFontFamily(instance.barConfig);
   // Creates one widget for `name`. When `groupSpec` is set the widget is a member of a capsule group and
   // takes the group's capsule style + foreground; otherwise it resolves its own per-widget/bar capsule.
   auto createWidget = [&](const std::string& name, const WidgetBarCapsuleSpec* groupSpec,
@@ -3610,7 +3627,7 @@ void Bar::buildScene(BarInstance& instance, std::uint32_t width, std::uint32_t h
         next->setTooltipPlacement(tooltipPlacementAwayFromEdge(inst->barConfig.position));
       }
       TooltipManager::instance().onBarHoverChange(
-          tooltipAreaForHover(*inst, next), inst->surface->layerSurface(), inst->output
+          tooltipAreaForHover(*inst, next), inst->surface->layerSurface(), inst->output, tooltipStyleForInstance(*inst)
       );
       updateWidgetHoverHighlight(*inst, next);
       updateWidgetPeek(*inst, next);
