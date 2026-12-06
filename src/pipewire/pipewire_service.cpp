@@ -757,24 +757,27 @@ namespace {
     return !nd.applicationName.empty() || !nd.applicationId.empty() || !nd.applicationBinary.empty();
   }
 
-  bool isProgramOutputNode(const PipeWireService::NodeData& nd) {
-    // Match the "Streams" pavucontrol shows: Stream/Output/Audio without node.link-group /
-    // node.passive (loopback and filter endpoints). Streams that pin a sink via target.object
-    // (Telegram/OpenAL, etc.) stay visible when they have client/app identity; anonymous
-    // target.object nodes are still treated as filter plumbing.
-    if (!isProgramStreamClass(nd.mediaClass) || !nd.streamClassificationReady) {
-      return false;
-    }
-    if (!nd.linkGroup.empty() || nd.nodePassive) {
-      return false;
-    }
-    if (!nd.targetObject.empty() && !hasProgramStreamIdentity(nd)) {
-      return false;
-    }
-    return true;
-  }
-
 } // namespace
+
+bool PipeWireService::isProgramOutputNode(const PipeWireService::NodeData& nd) {
+  // Match the "Streams" pavucontrol shows: Stream/Output/Audio without node.link-group /
+  // node.passive (loopback and filter endpoints) and excluding Noctalia's own UI feedback streams.
+  // Streams that pin a sink via target.object (Telegram/OpenAL, etc.) stay visible when they have
+  // client/app identity; anonymous target.object nodes are still treated as filter plumbing.
+  if (!isProgramStreamClass(nd.mediaClass) || !nd.streamClassificationReady) {
+    return false;
+  }
+  if (!nd.linkGroup.empty() || nd.nodePassive) {
+    return false;
+  }
+  if (nd.name == noctalia::pipewire::kSoundStreamName) {
+    return false;
+  }
+  if (!nd.targetObject.empty() && !hasProgramStreamIdentity(nd)) {
+    return false;
+  }
+  return true;
+}
 
 PipeWireService::PipeWireService() {
   pw_init(nullptr, nullptr);
