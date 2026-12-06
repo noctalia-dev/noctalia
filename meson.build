@@ -1468,6 +1468,11 @@ if build_tests
     dependencies: noctalia_core_dep,
     override_options: ['b_ndebug=false'],
   )
+  screensaver_service_integration_exe = executable('screensaver_service_integration_test',
+    sources: files('tests/screensaver_service_integration_test.cpp'),
+    dependencies: noctalia_core_dep,
+    override_options: ['b_ndebug=false'],
+  )
   secret_collection_probe_integration_exe = executable('secret_collection_probe_integration_test',
     sources: files('tests/secret_collection_probe_integration_test.cpp'),
     dependencies: noctalia_core_dep,
@@ -1535,6 +1540,15 @@ if build_tests
         'sh', upower_integration_exe.full_path(),
       ],
       depends: upower_integration_exe,
+    )
+    test('screensaver_service_integration',
+      dbus_run_session,
+      args: [
+        '--', 'sh', '-c',
+        'export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"; exec "$1"',
+        'sh', screensaver_service_integration_exe.full_path(),
+      ],
+      depends: screensaver_service_integration_exe,
     )
     test('secret_collection_probe_integration',
       dbus_run_session,
