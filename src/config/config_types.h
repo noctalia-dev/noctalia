@@ -1460,7 +1460,9 @@ struct CalendarConfig {
   std::vector<std::string> dedupeIgnorePatterns; // regexes stripped from a title before two events are compared
   std::int32_t refreshMinutes = 15;
   std::string eventDateFormat = "%A %e %B";
-  std::string eventTimeFormat = "%H:%M";
+  std::string eventTimeFormat = "%H:%M";    // timed event start time
+  std::string eventEndTimeFormat = "%H:%M"; // timed event end time
+  std::string eventTimeSeparator = " - ";   // between start and end
   Reminders reminders;
   std::vector<Account> accounts;
 

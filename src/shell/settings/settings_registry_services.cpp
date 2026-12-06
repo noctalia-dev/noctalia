@@ -40,7 +40,29 @@ namespace settings::registry {
           SettingsSection::Calendar, "general", tr("settings.schema.services.calendar-event-time-format.label"),
           tr("settings.schema.services.calendar-event-time-format.description"), {"calendar", "event_time_format"},
           TextSetting{.value = cfg.calendar.eventTimeFormat, .placeholder = "%H:%M", .browseFileExtensions = {}},
-          "calendar time format strftime chrono"
+          "calendar start time format strftime chrono"
+      );
+      e.visibleWhen = calendarOn;
+      entries.push_back(std::move(e));
+    }
+    {
+      auto e = makeEntry(
+          SettingsSection::Calendar, "general", tr("settings.schema.services.calendar-event-end-time-format.label"),
+          tr("settings.schema.services.calendar-event-end-time-format.description"),
+          {"calendar", "event_end_time_format"},
+          TextSetting{.value = cfg.calendar.eventEndTimeFormat, .placeholder = "%H:%M", .browseFileExtensions = {}},
+          "calendar end time format strftime chrono"
+      );
+      e.visibleWhen = calendarOn;
+      entries.push_back(std::move(e));
+    }
+    {
+      auto e = makeEntry(
+          SettingsSection::Calendar, "general", tr("settings.schema.services.calendar-event-time-separator.label"),
+          tr("settings.schema.services.calendar-event-time-separator.description"),
+          {"calendar", "event_time_separator"},
+          TextSetting{.value = cfg.calendar.eventTimeSeparator, .placeholder = " - ", .browseFileExtensions = {}},
+          "calendar time separator dash spaces range"
       );
       e.visibleWhen = calendarOn;
       entries.push_back(std::move(e));
