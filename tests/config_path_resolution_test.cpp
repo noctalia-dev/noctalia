@@ -43,6 +43,7 @@ int main() {
   TEST_CHECK(isKnownConfigPath({"calendar", "account", "icloud", "provider"}));
   TEST_CHECK(isKnownConfigPath({"control_center", "calendar", "show_events_card"}));
   TEST_CHECK(isKnownConfigPath({"control_center", "media", "show_visualizer"}));
+  TEST_CHECK(isKnownConfigPath({"control_center", "media", "artist_line_limit"}));
   TEST_CHECK(isKnownConfigPath({"nightlight", "temperature_day"}));
   TEST_CHECK(isKnownConfigPath({"location", "auto_locate"}));
   TEST_CHECK(isKnownConfigPath({"keybinds", "validate"}));
