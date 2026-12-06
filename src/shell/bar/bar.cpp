@@ -995,7 +995,13 @@ namespace {
           hasVisibleContent = hasVisibleContent || widget->root()->visible();
           hasCapsuleContent = hasCapsuleContent || widget->shouldShowBarCapsule();
         }
-        const bool hasPaintedFill = resolveColorSpec(scaleAlpha(run.spec.fill, run.spec.opacity)).a > 0.0F;
+        // A single widget's capsule takes its runtime fill override; a group keeps its shared configured fill.
+        ColorSpec fill = scaleAlpha(run.spec.fill, run.spec.opacity);
+        if (run.container == nullptr && run.widgets.size() == 1 && run.widgets.front() != nullptr) {
+          fill = scaleAlpha(run.widgets.front()->barCapsuleFillOverride().value_or(run.spec.fill), run.spec.opacity);
+          bg->setFill(fill);
+        }
+        const bool hasPaintedFill = resolveColorSpec(fill).a > 0.0F;
         const bool hasPaintedBorder =
             run.spec.border.has_value() && run.spec.borderWidth > 0.0F && resolveColorSpec(*run.spec.border).a > 0.0F;
         run.hasPaintedCapsuleBackground = hasCapsuleContent && (hasPaintedFill || hasPaintedBorder);
@@ -2817,7 +2823,7 @@ void Bar::attachWidgetsToSections(BarInstance& instance) {
     capsuleRuns.clear();
 
     auto addPlainWidget = [&](Widget& widget) {
-      widget.setBarCapsuleScene(nullptr, nullptr);
+      widget.setBarCapsuleScene(nullptr, nullptr, false);
       // No capsule: the hover pill lives on the bar-level underlay (unclipped, no layout
       // footprint) and is positioned after sections are laid out.
       if (hoverHighlight
@@ -2857,7 +2863,7 @@ void Bar::attachWidgetsToSections(BarInstance& instance) {
       shellPtr->addChild(std::move(capsuleBg));
       Box* hoverPtr = addHoverBox(widget, *shellPtr);
       shellPtr->addChild(widget.releaseRoot());
-      widget.setBarCapsuleScene(shellPtr, bgPtr);
+      widget.setBarCapsuleScene(shellPtr, bgPtr, false);
       if (auto* area = dynamic_cast<InputArea*>(widget.root())) {
         area->setTooltipAnchorNode(shellPtr);
       }
@@ -3018,7 +3024,7 @@ void Bar::attachWidgetsToSections(BarInstance& instance) {
 
       for (const std::size_t memberIndex : memberOrder) {
         auto& member = widgets[memberIndex];
-        member->setBarCapsuleScene(shellPtr, bgPtr);
+        member->setBarCapsuleScene(shellPtr, bgPtr, true);
         run.widgets.push_back(member.get());
         auto* added = innerPtr->addChild(member->releaseRoot());
         if (auto* area = dynamic_cast<InputArea*>(member->root())) {

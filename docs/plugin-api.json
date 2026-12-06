@@ -346,5 +346,11 @@
     "noctaliaVersion": null,
     "feature": "ui-segmented",
     "introduced": "`ui.segmented`, an exclusive button group (segmented control) for mutually exclusive options, with `options` (strings or `{ label, value?, glyph?, tooltip? }` tables), `selectedIndex`, `enabled`, and `onChange` props (which reports the selected option's value)."
+  },
+  {
+    "level": 61,
+    "noctaliaVersion": null,
+    "feature": "capsule-fill",
+    "introduced": "`barWidget.setCapsuleFill(color)` to replace a bar widget's configured capsule fill at runtime (`nil` restores it), and `barWidget.hasCapsule()` to tell whether the widget sits in a capsule of its own."
   }
 ]
