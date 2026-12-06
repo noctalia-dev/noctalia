@@ -209,9 +209,9 @@ namespace {
       platform.focusCompositorWindow(entry.windowId);
       return;
     }
-    // Umbriel's exact-id action preserves the switcher's pointer-warp intent without changing taskbar activation.
+    // Umbriel: its [input.cursor] follows_focus setting decides whether the pointer warps.
     if (compositors::isUmbriel() && !entry.windowId.empty()) {
-      platform.focusCompositorWindow(entry.windowId, true);
+      platform.focusCompositorWindow(entry.windowId);
       return;
     }
     // Prefer wlr-foreign-toplevel activate (same path as the taskbar). On Hyprland this
