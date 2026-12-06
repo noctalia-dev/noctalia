@@ -276,8 +276,13 @@ namespace noctalia::theme {
           }
         }
       } else {
-        request.undoBuiltinIds = syncAppliedIds(m_builtinIds, enabledBuiltinIds(request.templates));
-        request.undoCommunityIds = syncAppliedIds(m_communityIds, enabledCommunityIds(request.templates));
+        bool newlyEnabled = false;
+        request.undoBuiltinIds = syncAppliedIds(m_builtinIds, enabledBuiltinIds(request.templates), newlyEnabled);
+        request.undoCommunityIds = syncAppliedIds(m_communityIds, enabledCommunityIds(request.templates), newlyEnabled);
+        // Hooks may not have run for unchanged outputs when an undo hook kept the output of a
+        // re-enabled template, or when this request supersedes or coalesces another one.
+        request.force =
+            request.force || newlyEnabled || m_inFlight || (m_pendingRequest.has_value() && m_pendingRequest->force);
         request.generation = ++m_nextGeneration;
         m_warningGeneration->store(request.generation);
         m_lastAppliedRequest = request;
@@ -471,8 +476,9 @@ namespace noctalia::theme {
     }
   }
 
-  std::vector<std::string>
-  TemplateApplyService::syncAppliedIds(AppliedTemplateIds& ids, const std::set<std::string>& enabled) const {
+  std::vector<std::string> TemplateApplyService::syncAppliedIds(
+      AppliedTemplateIds& ids, const std::set<std::string>& enabled, bool& newlyEnabled
+  ) const {
     if (!ids.loaded) {
       if (const auto encoded = m_config.stateString(kStateOwner, ids.stateKey)) {
         for (std::string& id : StringUtils::splitWhitespace(*encoded)) {
@@ -481,6 +487,8 @@ namespace noctalia::theme {
       }
       ids.loaded = true;
     }
+
+    newlyEnabled = newlyEnabled || !std::ranges::includes(ids.applied, enabled);
 
     // Everything applied or still owing an undo, minus what is enabled again now. Owed ids
     // survive a request that never ran (coalesced away, superseded) and a restart.
