@@ -193,6 +193,96 @@ namespace app_identity {
       return *best;
     }
 
+    enum class ProgressiveMatchState : std::uint8_t {
+      UniqueMatch,
+      NoCandidates,
+      AmbiguousFollowedByZero,
+      AmbiguousExhausted,
+      NoUsableComponents,
+    };
+
+    struct ProgressiveMatchResult {
+      ProgressiveMatchState state = ProgressiveMatchState::NoCandidates;
+      const DesktopEntry* entry = nullptr;
+    };
+
+    std::vector<std::string> identityComponents(std::string_view value) {
+      std::vector<std::string> components;
+      std::size_t start = 0;
+      while (start <= value.size()) {
+        const auto dot = value.find('.', start);
+        const std::string_view component =
+            dot == std::string_view::npos ? value.substr(start) : value.substr(start, dot - start);
+        if (!component.empty()) {
+          components.emplace_back(StringUtils::toLower(component));
+        }
+        if (dot == std::string_view::npos) {
+          break;
+        }
+        start = dot + 1;
+      }
+      return components;
+    }
+
+    ProgressiveMatchResult
+    findDesktopEntryByProgressiveSuffix(std::string_view appKey, std::span<const DesktopEntry> allEntries) {
+      static constexpr std::string_view kDesktopSuffix = ".desktop";
+      std::string normalized = StringUtils::toLower(appKey);
+      if (normalized.size() > kDesktopSuffix.size() && normalized.ends_with(kDesktopSuffix)) {
+        normalized.resize(normalized.size() - kDesktopSuffix.size());
+      }
+
+      std::vector<std::string> components = identityComponents(normalized);
+      std::vector<std::string> filtered;
+      filtered.reserve(components.size());
+      for (auto& component : components) {
+        if (!isGenericIdentityToken(component)) {
+          filtered.push_back(std::move(component));
+        }
+      }
+      if (filtered.empty()) {
+        return ProgressiveMatchResult{ProgressiveMatchState::NoUsableComponents, nullptr};
+      }
+
+      bool ambiguitySeen = false;
+      for (std::size_t length = 1; length <= filtered.size(); ++length) {
+        std::vector<const DesktopEntry*> candidates;
+        for (const auto& entry : allEntries) {
+          const std::vector<std::string> entryComponents = identityComponents(entry.id);
+          if (entryComponents.size() < length) {
+            continue;
+          }
+          bool matches = true;
+          for (std::size_t i = 0; i < length; ++i) {
+            if (entryComponents[entryComponents.size() - length + i] != filtered[filtered.size() - length + i]) {
+              matches = false;
+              break;
+            }
+          }
+          if (matches) {
+            candidates.push_back(&entry);
+          }
+        }
+
+        if (candidates.empty()) {
+          return ProgressiveMatchResult{
+              ambiguitySeen ? ProgressiveMatchState::AmbiguousFollowedByZero : ProgressiveMatchState::NoCandidates,
+              nullptr,
+          };
+        }
+        if (candidates.size() > 1) {
+          ambiguitySeen = true;
+          continue;
+        }
+        return ProgressiveMatchResult{ProgressiveMatchState::UniqueMatch, candidates.front()};
+      }
+
+      return ProgressiveMatchResult{
+          ambiguitySeen ? ProgressiveMatchState::AmbiguousExhausted : ProgressiveMatchState::NoCandidates,
+          nullptr,
+      };
+    }
+
     std::optional<DesktopEntry>
     findDesktopEntryByIdTail(std::string_view appKey, std::span<const DesktopEntry> allEntries) {
       const std::string appLower = StringUtils::toLower(appKey);
@@ -293,6 +383,15 @@ namespace app_identity {
 
     if (auto matched = findDesktopEntryByIdTail(appKey, allEntries)) {
       return matched;
+    }
+
+    const ProgressiveMatchResult progressive = findDesktopEntryByProgressiveSuffix(appKey, allEntries);
+    if (progressive.state == ProgressiveMatchState::UniqueMatch) {
+      return *progressive.entry;
+    }
+    if (progressive.state != ProgressiveMatchState::NoCandidates
+        && progressive.state != ProgressiveMatchState::NoUsableComponents) {
+      return std::nullopt;
     }
 
     if (!appKey.starts_with("steam_app_")) {
