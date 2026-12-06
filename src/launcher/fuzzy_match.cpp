@@ -4,59 +4,18 @@
 #include "util/string_utils.h"
 
 #include <cmath>
-#include <cstdint>
 #include <cstring>
 #include <string>
-#include <utility>
 #include <vector>
 
 namespace FuzzyMatch {
   namespace {
 
-    // fzy's scorer constants. matchRanges() mirrors its recurrence so the
-    // highlighted path is the one that produced the score.
-    constexpr score_t kGapLeading = -0.005;
-    constexpr score_t kGapTrailing = -0.005;
-    constexpr score_t kGapInner = -0.01;
-    constexpr score_t kMatchConsecutive = 1.0;
-    constexpr score_t kMatchSlash = 0.9;
-    constexpr score_t kMatchWord = 0.8;
-    constexpr score_t kMatchCapital = 0.7;
-    constexpr score_t kMatchDot = 0.6;
-    constexpr std::size_t kMatchMaxLen = 1024;
+    // fzy's hard input limit, enforced by match() and match_positions().
+    constexpr std::size_t kMatchMaxLen = MATCH_MAX_LEN;
 
     unsigned char asciiLower(unsigned char c) {
       return c >= 'A' && c <= 'Z' ? static_cast<unsigned char>(c - 'A' + 'a') : c;
-    }
-
-    bool isAsciiLower(unsigned char c) { return c >= 'a' && c <= 'z'; }
-
-    bool isAsciiUpper(unsigned char c) { return c >= 'A' && c <= 'Z'; }
-
-    bool isAsciiAlnum(unsigned char c) { return isAsciiLower(c) || isAsciiUpper(c) || (c >= '0' && c <= '9'); }
-
-    score_t bonusFor(unsigned char previous, unsigned char current) {
-      // fzy indexes the bonus by the current byte (bonus_index): only ASCII
-      // letters and digits can receive one, punctuation and non-ASCII get 0.
-      if (!isAsciiAlnum(current)) {
-        return 0.0;
-      }
-      switch (previous) {
-      case '/':
-        return kMatchSlash;
-      case '-':
-      case '_':
-      case ' ':
-        return kMatchWord;
-      case '.':
-        return kMatchDot;
-      default:
-        break;
-      }
-      if (isAsciiLower(previous) && isAsciiUpper(current)) {
-        return kMatchCapital;
-      }
-      return 0.0;
     }
 
   } // namespace
@@ -95,18 +54,17 @@ namespace FuzzyMatch {
 
     const std::string needle = StringUtils::toLower(pattern);
     const std::string haystack(text);
-    const std::size_t needleLength = needle.size();
+    // fzy scans both strings as C strings; use the same bounds here so the
+    // literal scan and the scorer never disagree about the input.
+    const std::size_t needleLength = std::strlen(needle.c_str());
     const std::size_t haystackLength = std::strlen(haystack.c_str());
     if (needleLength == 0 || haystackLength == 0 || needleLength > haystackLength) {
       return {};
     }
-    if (has_match(needle.c_str(), haystack.c_str()) == 0) {
+    if (needleLength > kMatchMaxLen || haystackLength > kMatchMaxLen) {
       return {};
     }
-    if (needleLength == haystackLength) {
-      return {MatchRange{.startByte = 0, .endByte = haystackLength}};
-    }
-    if (needleLength > kMatchMaxLen || haystackLength > kMatchMaxLen) {
+    if (has_match(needle.c_str(), haystack.c_str()) == 0) {
       return {};
     }
 
@@ -140,109 +98,20 @@ namespace FuzzyMatch {
       return literalRanges;
     }
 
-    std::vector<score_t> bonus(haystackLength, 0.0);
-    auto previous = static_cast<unsigned char>('/');
-    for (std::size_t j = 0; j < haystackLength; ++j) {
-      const auto current = static_cast<unsigned char>(haystack[j]);
-      bonus[j] = bonusFor(previous, current);
-      previous = current;
-    }
-
-    // Parent bits per cell: which branch of the fzy recurrence won. They are
-    // all backtracking needs, so the score matrices stay rolling rows.
-    constexpr std::uint8_t kMFromGap = 1U;
-    constexpr std::uint8_t kDFromConsecutive = 2U;
-    std::vector<std::uint8_t> parents(needleLength * haystackLength, 0);
-    std::vector<score_t> lastD(haystackLength, SCORE_MIN);
-    std::vector<score_t> lastM(haystackLength, SCORE_MIN);
-    std::vector<score_t> currentD(haystackLength, SCORE_MIN);
-    std::vector<score_t> currentM(haystackLength, SCORE_MIN);
-
-    for (std::size_t i = 0; i < needleLength; ++i) {
-      const score_t gap = i + 1 == needleLength ? kGapTrailing : kGapInner;
-      score_t previousM = SCORE_MIN;
-      for (std::size_t j = 0; j < haystackLength; ++j) {
-        score_t matchScore = SCORE_MIN;
-        std::uint8_t flags = 0;
-        if (asciiLower(static_cast<unsigned char>(needle[i])) == asciiLower(static_cast<unsigned char>(haystack[j]))) {
-          if (i == 0) {
-            matchScore = static_cast<score_t>(j) * kGapLeading + bonus[j];
-          } else if (j > 0) {
-            const score_t fromM = lastM[j - 1] + bonus[j];
-            const score_t fromD = lastD[j - 1] + kMatchConsecutive;
-            if (fromD >= fromM) {
-              matchScore = fromD;
-              flags |= kDFromConsecutive;
-            } else {
-              matchScore = fromM;
-            }
-          }
-        }
-        currentD[j] = matchScore;
-        const score_t gapScore = previousM + gap;
-        if (matchScore > gapScore) {
-          currentM[j] = matchScore;
-        } else {
-          currentM[j] = gapScore;
-          flags |= kMFromGap;
-        }
-        previousM = currentM[j];
-        parents[i * haystackLength + j] = flags;
-      }
-      std::swap(lastD, currentD);
-      std::swap(lastM, currentM);
-    }
-
-    if (!(lastM[haystackLength - 1] > SCORE_MIN)) {
+    // fzy returns both the score and the positions of the optimal path, so the
+    // highlighted characters are exactly the ones that produced the score.
+    std::vector<std::size_t> positions(needleLength, haystackLength);
+    const score_t result = match_positions(needle.c_str(), haystack.c_str(), positions.data());
+    if (!(result > SCORE_MIN)) {
       return {};
     }
 
-    // Guard against drifting from the vendored scorer: only highlight a path
-    // whose optimum is exactly the score fzy reports for this pair. A mismatch
-    // (e.g. an unexpected scorer revision) degrades to no highlight instead of
-    // emphasizing characters the ranking did not pick.
-    constexpr double kScoreTolerance = 1e-6;
-    const score_t reference = match(needle.c_str(), haystack.c_str());
-    if (reference == SCORE_MIN
-        || reference == SCORE_MAX
-        || !std::isfinite(reference)
-        || std::fabs(static_cast<double>(lastM[haystackLength - 1]) - static_cast<double>(reference))
-            > kScoreTolerance) {
-      return {};
-    }
-
-    // Walk the winning optimum back through the M (best within a prefix) and D
-    // (needle[i] matched exactly at j) states, marking every matched column.
     std::vector<bool> matched(haystackLength, false);
-    std::ptrdiff_t row = static_cast<std::ptrdiff_t>(needleLength) - 1;
-    std::ptrdiff_t column = static_cast<std::ptrdiff_t>(haystackLength) - 1;
-    bool inMatch = false;
-    while (row >= 0 && column >= 0) {
-      const std::uint8_t flags =
-          parents[static_cast<std::size_t>(row) * haystackLength + static_cast<std::size_t>(column)];
-      if (!inMatch) {
-        if ((flags & kMFromGap) != 0U) {
-          if (column == 0) {
-            return {};
-          }
-          --column;
-          continue;
-        }
-        inMatch = true;
-        continue;
-      }
-      matched[static_cast<std::size_t>(column)] = true;
-      if (row == 0) {
-        break;
-      }
-      // A consecutive D came from D at (row-1, column-1); otherwise it came from
-      // M at that cell, which may have skipped haystack bytes before matching.
-      inMatch = (flags & kDFromConsecutive) != 0U;
-      --row;
-      if (column == 0) {
+    for (const std::size_t position : positions) {
+      if (position >= haystackLength) {
         return {};
       }
-      --column;
+      matched[position] = true;
     }
 
     const auto utf8Length = [&](std::size_t pos) {

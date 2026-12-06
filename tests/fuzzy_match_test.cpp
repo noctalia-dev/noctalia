@@ -1,6 +1,7 @@
 #include "launcher/fuzzy_match.h"
 #include "tests/test_check.h"
 
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -20,9 +21,19 @@ int main() {
   expectRanges("zz", "alpha", {});
   expectRanges("abc", "", {});
 
+  // fzy reads both strings as C strings; a NUL truncates them, so the highlight
+  // follows the scored prefix instead of the raw std::string length.
+  expectRanges(std::string_view("a\0b", 3), "abc", {MatchRange{.startByte = 0, .endByte = 1}});
+  expectRanges(std::string_view("a\0b", 3), std::string_view("a\0b", 3), {MatchRange{.startByte = 0, .endByte = 1}});
+
   // Equal lengths are a full match; matching is ASCII case-insensitive.
   expectRanges("abc", "abc", {MatchRange{.startByte = 0, .endByte = 3}});
   expectRanges("AB", "ab", {MatchRange{.startByte = 0, .endByte = 2}});
+
+  // fzy rejects candidates beyond MATCH_MAX_LEN; the highlight must not invent
+  // a full-length run for them, and the literal scan stays bounded.
+  const std::string longText(1025, 'a');
+  expectRanges(longText, longText, {});
 
   // Non-contiguous matches become separate runs.
   expectRanges("ac", "abc", {MatchRange{.startByte = 0, .endByte = 1}, MatchRange{.startByte = 2, .endByte = 3}});
@@ -59,7 +70,7 @@ int main() {
       "hin", "Hotel Inhumans", {MatchRange{.startByte = 0, .endByte = 1}, MatchRange{.startByte = 6, .endByte = 8}}
   );
 
-  // Non-literal patterns go through the mirrored DP; assert the chosen path.
+  // Non-literal patterns come from fzy's position backtrace; assert the chosen path.
   expectRanges(
       "mc", "myCamelCase", {MatchRange{.startByte = 0, .endByte = 1}, MatchRange{.startByte = 2, .endByte = 3}}
   );
@@ -69,12 +80,12 @@ int main() {
   // Duplicate haystack characters: the optimum keeps the earlier one.
   expectRanges("s2", "S02E02", {MatchRange{.startByte = 0, .endByte = 1}, MatchRange{.startByte = 2, .endByte = 3}});
   // A multi-byte character after a separator gets no word bonus, because fzy
-  // only scores ASCII alphanumerics; the mirrored DP must agree.
+  // only scores ASCII alphanumerics; the positions must agree with the score.
   expectRanges("aé", "a é", {MatchRange{.startByte = 0, .endByte = 1}, MatchRange{.startByte = 2, .endByte = 4}});
 
   // The highlight must never silently drop a match the scorer accepted. This
-  // runs the mirrored DP against the vendored scorer over camelCase, separators,
-  // digits, repeats and UTF-8; a drift makes the score guard return no ranges.
+  // runs the position backtrace against the scorer over camelCase, separators,
+  // digits, repeats and UTF-8.
   constexpr std::string_view kTexts[] = {
       "Hotel Inhumans",
       "Ao no Hako - S02E02",
