@@ -545,7 +545,8 @@ std::unique_ptr<Flex> HomeTab::create() {
 
   // Opens Weather when weather is enabled, otherwise Calendar.
   m_dateTimeCardArea = addCardOverlay(*m_dateTimeCard, [this] {
-    openControlCenterTab(m_weather != nullptr && m_weather->enabled() ? "weather" : "calendar");
+    const bool showWeather = m_config == nullptr || m_config->config().controlCenter.showWeather;
+    openControlCenterTab(showWeather && m_weather != nullptr && m_weather->enabled() ? "weather" : "calendar");
   });
 
   leftColumn->addChild(std::move(mediaCard));
@@ -935,14 +936,22 @@ void HomeTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeight)
     if (m_mediaCard != nullptr && m_dateTimeCard != nullptr) {
       const float colGap = Style::spaceMd * contentScale();
       const float avail = std::max(0.0F, gridH - colGap);
-      const float cardGrowTotal = kHomeMediaCardFlexGrow + kHomeDateTimeCardFlexGrow;
-      const float mediaH = std::round(avail * (kHomeMediaCardFlexGrow / cardGrowTotal));
-      const float dateH = std::max(0.0F, avail - mediaH);
+      const bool mediaVisible = m_mediaCard->visible() && m_mediaCard->participatesInLayout();
+      if (mediaVisible) {
+        const float cardGrowTotal = kHomeMediaCardFlexGrow + kHomeDateTimeCardFlexGrow;
+        const float mediaH = std::round(avail * (kHomeMediaCardFlexGrow / cardGrowTotal));
+        const float dateH = std::max(0.0F, avail - mediaH);
 
-      m_mediaCard->setMinHeight(mediaH);
-      m_mediaCard->setMaxHeight(mediaH);
-      m_dateTimeCard->setMinHeight(dateH);
-      m_dateTimeCard->setMaxHeight(dateH);
+        m_mediaCard->setMinHeight(mediaH);
+        m_mediaCard->setMaxHeight(mediaH);
+        m_dateTimeCard->setMinHeight(dateH);
+        m_dateTimeCard->setMaxHeight(dateH);
+      } else {
+        m_mediaCard->setMinHeight(0.0F);
+        m_mediaCard->setMaxHeight(0.0F);
+        m_dateTimeCard->setMinHeight(gridH);
+        m_dateTimeCard->setMaxHeight(gridH);
+      }
     }
   }
 
@@ -1033,7 +1042,12 @@ void HomeTab::layoutCardOverlays() {
     area->setPosition(0.0F, 0.0F);
     area->setSize(card->width(), card->height());
   };
-  cover(m_mediaCard, m_mediaCardArea);
+  if (m_mediaCard != nullptr && m_mediaCard->visible() && m_mediaCard->participatesInLayout()) {
+    cover(m_mediaCard, m_mediaCardArea);
+  } else if (m_mediaCardArea != nullptr) {
+    m_mediaCardArea->setPosition(0.0F, 0.0F);
+    m_mediaCardArea->setSize(0.0F, 0.0F);
+  }
   cover(m_dateTimeCard, m_dateTimeCardArea);
   cover(m_userCard, m_userCardKeyboardArea);
 
@@ -1054,6 +1068,9 @@ void HomeTab::layoutCardOverlays() {
 
 bool HomeTab::resizeMediaArtToCard() {
   if (m_mediaCard == nullptr || m_mediaArt == nullptr || m_mediaArtSlot == nullptr) {
+    return false;
+  }
+  if (!m_mediaCard->visible() || !m_mediaCard->participatesInLayout()) {
     return false;
   }
 
@@ -1424,11 +1441,15 @@ void HomeTab::onPanelCardOpacityChanged(float opacity) {
 
 void HomeTab::syncScaledFonts() {
   const float s = contentScale();
+  const bool showWeather = m_config == nullptr || m_config->config().controlCenter.showWeather;
+  const bool weatherEnabled = showWeather && m_weather != nullptr && m_weather->enabled();
+  const bool showMedia = m_config == nullptr || m_config->config().controlCenter.showMedia;
+  const bool largerText = !showMedia || !weatherEnabled;
   if (m_timeLabel != nullptr) {
-    m_timeLabel->setFontSize(Style::fontSizeTitle * 1.7F * s);
+    m_timeLabel->setFontSize(Style::fontSizeTitle * (largerText ? 2.2F : 1.7F) * s);
   }
   if (m_dateLabel != nullptr) {
-    m_dateLabel->setFontSize(Style::fontSizeBody * 0.9F * s);
+    m_dateLabel->setFontSize(Style::fontSizeBody * (largerText ? 1.2F : 0.9F) * s);
   }
   if (m_weatherGlyph != nullptr) {
     m_weatherGlyph->setGlyphSize(Style::fontSizeCaption * 1.12F * s);
@@ -1515,7 +1536,18 @@ void HomeTab::sync(Renderer& renderer) {
     m_userCompositor->setText(compositorLine(versionLine));
   }
 
-  const bool weatherEnabled = m_weather != nullptr && m_weather->enabled();
+  const bool showMedia = m_config == nullptr || m_config->config().controlCenter.showMedia;
+  if (m_mediaCard != nullptr) {
+    m_mediaCard->setVisible(showMedia);
+    m_mediaCard->setParticipatesInLayout(showMedia);
+  }
+  if (m_mediaCardArea != nullptr) {
+    m_mediaCardArea->setVisible(showMedia);
+    m_mediaCardArea->setHitTestVisible(showMedia);
+  }
+
+  const bool showWeather = m_config == nullptr || m_config->config().controlCenter.showWeather;
+  const bool weatherEnabled = showWeather && m_weather != nullptr && m_weather->enabled();
   if (m_weatherRow != nullptr) {
     m_weatherRow->setVisible(weatherEnabled);
     m_weatherRow->setParticipatesInLayout(weatherEnabled);
