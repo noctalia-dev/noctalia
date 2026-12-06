@@ -68,6 +68,12 @@ namespace FuzzyMatch {
       return {};
     }
 
+    // A position is a character boundary at the ends of the string or on a byte
+    // that does not continue a sequence.
+    const auto isCharBoundary = [&](std::size_t pos) {
+      return pos == 0 || pos >= haystackLength || (static_cast<unsigned char>(haystack[pos]) & 0xC0U) != 0x80U;
+    };
+
     // An exact (ASCII case-insensitive) occurrence is the strongest possible
     // fuzzy match, so highlight every occurrence instead of only the single
     // path the optimum picks (e.g. both "2" in "S02E02"). Overlapping
@@ -87,6 +93,12 @@ namespace FuzzyMatch {
         continue;
       }
       const std::size_t end = literalPos + needleLength;
+      // Invalid UTF-8 in the pattern can hit bytes inside a multi-byte
+      // character; skip it so a literal range never cuts one.
+      if (!isCharBoundary(literalPos) || !isCharBoundary(end)) {
+        ++literalPos;
+        continue;
+      }
       if (!literalRanges.empty() && literalPos <= literalRanges.back().endByte) {
         literalRanges.back().endByte = end;
       } else {

@@ -46,6 +46,12 @@ int main() {
   expectRanges("é", "café", {MatchRange{.startByte = 3, .endByte = 5}});
   expectRanges("caf", "café", {MatchRange{.startByte = 0, .endByte = 3}});
 
+  // An invalid UTF-8 pattern can hit bytes inside a multi-byte character; the
+  // literal fast path must not cut it. The fuzzy path then widens to the whole
+  // character.
+  expectRanges(std::string_view("\xA9", 1), "é", {MatchRange{.startByte = 0, .endByte = 2}});
+  expectRanges(std::string_view("\xC3", 1), "é", {MatchRange{.startByte = 0, .endByte = 2}});
+
   // A literal pattern highlights every occurrence, not only the fuzzy optimum.
   expectRanges("2", "Hotel Inhumans Season 2 - 09", {MatchRange{.startByte = 22, .endByte = 23}});
   expectRanges(
