@@ -67,9 +67,7 @@ public:
   // Which end of an overflowing single line gets the ellipsis (Start keeps the tail, e.g. file paths).
   void setEllipsize(TextEllipsize ellipsize);
   void setUseMarkup(bool markup);
-  // Styled runs over the plain text (currently used for fuzzy-match
-  // highlighting). Ranges are clamped to the text and drawn as Pango markup, so
-  // the label keeps a single layout for wrapping, ellipsis and kerning.
+  // Styled runs over the plain text, drawn as Pango markup (fuzzy-match highlighting).
   void setTextRuns(std::vector<LabelTextRun> runs);
   const std::vector<LabelTextRun>& textRuns() const noexcept { return m_textRuns; }
   // Text uses the resolved font line box; InkCentered centers the current glyph ink.

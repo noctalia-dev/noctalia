@@ -249,9 +249,8 @@ void Label::rebuildMarkupText() {
     const Color color = resolveColorSpec(run.color);
     m_markupText += "<span";
     m_markupText += std::format(" foreground=\"{}\"", formatRgbHex(color));
-    // The whole label already draws at the base color's alpha (opacity), so a
-    // run that resolves to the base color must not bake that alpha a second
-    // time, even when it comes from a different ColorSpec.
+    // The label already draws at the base color's alpha; don't bake it twice
+    // when a run resolves to the base color.
     if (color != baseColor && color.a < 1.0F) {
       m_markupText += std::format(" alpha=\"{:.3f}\"", std::clamp(color.a, 0.0F, 1.0F));
     }

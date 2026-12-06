@@ -191,8 +191,7 @@ int main() {
     TEST_CHECK(column->children()[0].get() == labelBefore);
   }
 
-  // ui.label highlight runs come from the native fuzzy matcher, update in
-  // place, and clear again for an empty or non-matching pattern.
+  // ui.label highlight runs update in place and clear on empty or no match.
   {
     ui::UiTreeReconciler reconciler;
     Flex host;

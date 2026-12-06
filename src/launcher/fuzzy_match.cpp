@@ -11,7 +11,6 @@
 namespace FuzzyMatch {
   namespace {
 
-    // fzy's hard input limit, enforced by match() and match_positions().
     constexpr std::size_t kMatchMaxLen = MATCH_MAX_LEN;
 
     unsigned char asciiLower(unsigned char c) {
@@ -54,8 +53,7 @@ namespace FuzzyMatch {
 
     const std::string needle = StringUtils::toLower(pattern);
     const std::string haystack(text);
-    // fzy scans both strings as C strings; use the same bounds here so the
-    // literal scan and the scorer never disagree about the input.
+    // fzy scans C strings; use the same bounds so the literal scan agrees with it.
     const std::size_t needleLength = std::strlen(needle.c_str());
     const std::size_t haystackLength = std::strlen(haystack.c_str());
     if (needleLength == 0 || haystackLength == 0 || needleLength > haystackLength) {
@@ -68,16 +66,13 @@ namespace FuzzyMatch {
       return {};
     }
 
-    // A position is a character boundary at the ends of the string or on a byte
-    // that does not continue a sequence.
+    // Character boundary: string ends or a non-continuation byte.
     const auto isCharBoundary = [&](std::size_t pos) {
       return pos == 0 || pos >= haystackLength || (static_cast<unsigned char>(haystack[pos]) & 0xC0U) != 0x80U;
     };
 
-    // An exact (ASCII case-insensitive) occurrence is the strongest possible
-    // fuzzy match, so highlight every occurrence instead of only the single
-    // path the optimum picks (e.g. both "2" in "S02E02"). Overlapping
-    // occurrences merge into their union.
+    // Literal occurrences are the strongest match; highlight all of them and
+    // merge overlaps (e.g. both "2" in "S02E02").
     std::vector<MatchRange> literalRanges;
     std::size_t literalPos = 0;
     while (literalPos + needleLength <= haystackLength) {
@@ -93,8 +88,7 @@ namespace FuzzyMatch {
         continue;
       }
       const std::size_t end = literalPos + needleLength;
-      // Invalid UTF-8 in the pattern can hit bytes inside a multi-byte
-      // character; skip it so a literal range never cuts one.
+      // Skip hits that would cut a multi-byte character (invalid UTF-8).
       if (!isCharBoundary(literalPos) || !isCharBoundary(end)) {
         ++literalPos;
         continue;
@@ -110,8 +104,6 @@ namespace FuzzyMatch {
       return literalRanges;
     }
 
-    // fzy returns both the score and the positions of the optimal path, so the
-    // highlighted characters are exactly the ones that produced the score.
     std::vector<std::size_t> positions(needleLength, haystackLength);
     const score_t result = match_positions(needle.c_str(), haystack.c_str(), positions.data());
     if (!(result > SCORE_MIN)) {
