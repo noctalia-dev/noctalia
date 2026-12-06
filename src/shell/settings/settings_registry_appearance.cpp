@@ -17,6 +17,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <optional>
 #include <string>
@@ -279,6 +280,29 @@ namespace settings::registry {
         SettingsSection::Appearance, "effects", tr("settings.schema.appearance.popup-shadows.label"),
         tr("settings.schema.appearance.popup-shadows.description"), {"shell", "popup_shadows"},
         ToggleSetting{cfg.shell.popupShadows}, "popup menu dropdown drop shadow depth"
+    ));
+    {
+      auto delay = sliderFor(
+          static_cast<std::int64_t>(cfg.shell.tooltip.delayMs), noctalia::config::schema::kTooltipDelayMsRange, true
+      );
+      delay.valueSuffix = "ms";
+      entries.push_back(makeEntry(
+          SettingsSection::Appearance, "tooltips", tr("settings.schema.appearance.tooltip-delay.label"),
+          tr("settings.schema.appearance.tooltip-delay.description"), {"shell", "tooltip", "delay_ms"},
+          std::move(delay), "tooltip hover delay wait ms"
+      ));
+    }
+    entries.push_back(makeEntry(
+        SettingsSection::Appearance, "tooltips", tr("settings.schema.appearance.tooltip-background-opacity.label"),
+        tr("settings.schema.appearance.tooltip-background-opacity.description"),
+        {"shell", "tooltip", "background_opacity"},
+        sliderFor(
+            cfg.shell.tooltip.backgroundOpacity.value_or(
+                detachedPanelBackgroundOpacityForTransparencyMode(cfg.shell.panel.transparencyMode)
+            ),
+            noctalia::config::schema::kUnitRange, false
+        ),
+        "tooltip alpha transparency translucent opacity glass"
     ));
   }
 
