@@ -123,7 +123,7 @@ namespace ui {
     bool
     syncChildren(Node& parent, std::vector<Slot>& slots, const std::vector<UiTreeNode>& desired, Renderer& renderer);
     void applyProps(Slot& slot, const UiTreeNode& desired, Renderer& renderer);
-    // Text props shared by ui.label and ui.fillLabel (everything but maxLines).
+    // Text props shared by ui.label and ui.fillLabel (everything but maxLines and the highlight props).
     // Returns the label's base color spec so ui.label can default highlightColor to it.
     ColorSpec applyLabelProps(Label& label, const UiTreeNode& desired);
     // ui.label highlight runs, computed by the native fuzzy matcher and cached
