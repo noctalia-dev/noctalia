@@ -1,9 +1,12 @@
 #include "render/core/renderer.h"
 #include "render/core/texture_manager.h"
 #include "tests/test_check.h"
+#include "ui/controls/box.h"
 #include "ui/controls/button.h"
+#include "ui/controls/flex.h"
 #include "ui/controls/glyph.h"
 #include "ui/controls/label.h"
+#include "ui/controls/separator.h"
 #include "ui/style.h"
 
 #include <algorithm>
@@ -68,7 +71,11 @@ namespace {
     }
 
     TextureManager& textureManager() override { std::abort(); }
-    float renderScale() const noexcept override { return 1.0F; }
+    void setRenderScale(float scale) noexcept { m_scale = scale; }
+    float renderScale() const noexcept override { return m_scale; }
+
+  private:
+    float m_scale = 1.0F;
   };
 
 } // namespace
@@ -158,6 +165,45 @@ int main() {
   }
   const float besideExpected = std::ceil(78.0F - (beside.glyph()->width() + beside.gap()));
   TEST_NEAR(beside.label()->maxWidth(), besideExpected, 0.001F);
+
+  // Fractional layout centering lands on exact 1.25x buffer pixels (10.4 * 1.25 = 13.0).
+  StubRenderer fractionalRenderer;
+  fractionalRenderer.setRenderScale(1.25F);
+
+  Flex flex;
+  flex.setDirection(FlexDirection::Horizontal);
+  flex.setJustify(FlexJustify::Center);
+  flex.setAlign(FlexAlign::Center);
+  auto* child = static_cast<Box*>(flex.addChild(std::make_unique<Box>()));
+  child->setSize(10.0F, 10.0F);
+  flex.arrange(fractionalRenderer, LayoutRect{.x = 0.0F, .y = 0.0F, .width = 31.0F, .height = 31.0F});
+  TEST_NEAR(child->x(), 10.4F, 0.001F);
+  TEST_NEAR(child->y(), 10.4F, 0.001F);
+
+  // Separator's abutting gradient halves split on an exact 1.25x buffer pixel (15.2 * 1.25 = 19.0).
+  Separator separator;
+  separator.setOrientation(SeparatorOrientation::HorizontalRule);
+  separator.setThickness(1.0F);
+  separator.setSize(31.0F, 1.0F);
+  separator.layout(fractionalRenderer);
+  TEST_CHECK(separator.children().size() == 2U);
+  const Node* startHalf = separator.children()[0].get();
+  const Node* endHalf = separator.children()[1].get();
+  TEST_NEAR(startHalf->width(), 15.2F, 0.001F);
+  TEST_NEAR(endHalf->x(), 15.2F, 0.001F);
+  TEST_NEAR(startHalf->width() + endHalf->width(), 31.0F, 0.001F);
+
+  // Button leaves glyph positions fractional so the glyph renderer snaps once at draw time.
+  Button fractionalButton;
+  fractionalButton.setGlyph("home");
+  fractionalButton.setGlyphSize(21.0F);
+  fractionalButton.setContentAlign(ButtonContentAlign::Center);
+  fractionalButton.setPadding(4.0F);
+  fractionalButton.setSize(32.0F, 32.0F);
+  fractionalButton.layout(fractionalRenderer);
+  TEST_CHECK(fractionalButton.glyph() != nullptr);
+  TEST_NEAR(fractionalButton.glyph()->x(), 5.5F, 0.001F);
+  TEST_NEAR(fractionalButton.glyph()->y(), 5.5F, 0.001F);
 
   return 0;
 }
