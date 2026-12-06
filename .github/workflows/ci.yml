@@ -130,7 +130,10 @@ jobs:
     steps:
       - *arch-deps
 
+      # Depth 2 keeps the PR merge commit's first parent: the base tip GitHub merged onto.
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
 
       - name: Check clang-tidy version
         run: |
@@ -142,12 +145,11 @@ jobs:
       - name: Lint
         env:
           EVENT: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        # pull_request.base.sha goes stale when the base branch advances; HEAD^1 does not.
         run: |
           if [[ "$EVENT" == pull_request ]]; then
             git config --global --add safe.directory "$GITHUB_WORKSPACE"
-            git fetch --depth=1 origin "$BASE_SHA"
-            mapfile -t files < <(git diff --name-only --diff-filter=d "$BASE_SHA" HEAD | python3 .github/workflows/scripts/tidy-targets.py src lib tests)
+            mapfile -t files < <(git diff --name-only --diff-filter=d HEAD^1 HEAD | python3 .github/workflows/scripts/tidy-targets.py src lib tests)
             if [[ "${files[0]-}" != ALL ]]; then
               if (( ${#files[@]} == 0 )); then echo "No C++ sources changed."; exit 0; fi
               just _ensure-configured
