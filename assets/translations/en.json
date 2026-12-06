@@ -5004,6 +5004,11 @@
           "label": "Max Label Characters",
           "workspaces-description": "Maximum characters for non-numeric workspace labels"
         },
+        "labels-trim-from-left": {
+          "description": "Whether the trim of the name should happen from the left",
+          "label": "Trim labels from left",
+          "workspaces-description": "Whether trim characters from the left of the workspace name"
+        },
         "max-length": {
           "description": "Maximum widget length in pixels",
           "label": "Max Length"
