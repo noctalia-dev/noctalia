@@ -427,6 +427,26 @@ namespace StringUtils {
     return std::string(text.substr(0, end));
   }
 
+  // Escape the Pango markup metacharacters (&, <, >) of plain text.
+  inline void appendPangoEscaped(std::string& out, std::string_view text) {
+    for (const char c : text) {
+      switch (c) {
+      case '&':
+        out += "&amp;";
+        break;
+      case '<':
+        out += "&lt;";
+        break;
+      case '>':
+        out += "&gt;";
+        break;
+      default:
+        out.push_back(c);
+        break;
+      }
+    }
+  }
+
   // Strip only the Freedesktop notification markup tags that this renderer does
   // not support. Unknown or malformed angle-bracket text remains visible.
   inline std::string sanitizeMarkup(std::string_view s) {

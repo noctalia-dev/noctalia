@@ -213,25 +213,6 @@ void Label::rebuildMarkupText() {
     return;
   }
 
-  const auto appendEscaped = [this](std::string_view text) {
-    for (const char c : text) {
-      switch (c) {
-      case '&':
-        m_markupText += "&amp;";
-        break;
-      case '<':
-        m_markupText += "&lt;";
-        break;
-      case '>':
-        m_markupText += "&gt;";
-        break;
-      default:
-        m_markupText.push_back(c);
-        break;
-      }
-    }
-  };
-
   const Color baseColor = resolveColorSpec(m_color);
   std::size_t cursor = 0;
   for (const auto& run : m_textRuns) {
@@ -244,7 +225,7 @@ void Label::rebuildMarkupText() {
       continue;
     }
     if (start > cursor) {
-      appendEscaped(std::string_view(m_plainText).substr(cursor, start - cursor));
+      StringUtils::appendPangoEscaped(m_markupText, std::string_view(m_plainText).substr(cursor, start - cursor));
     }
     const Color color = resolveColorSpec(run.color);
     m_markupText += "<span";
@@ -256,12 +237,12 @@ void Label::rebuildMarkupText() {
     }
     m_markupText += std::format(" weight=\"{}\"", static_cast<int>(run.weight));
     m_markupText += '>';
-    appendEscaped(std::string_view(m_plainText).substr(start, end - start));
+    StringUtils::appendPangoEscaped(m_markupText, std::string_view(m_plainText).substr(start, end - start));
     m_markupText += "</span>";
     cursor = end;
   }
   if (cursor < m_plainText.size()) {
-    appendEscaped(std::string_view(m_plainText).substr(cursor));
+    StringUtils::appendPangoEscaped(m_markupText, std::string_view(m_plainText).substr(cursor));
   }
 }
 
