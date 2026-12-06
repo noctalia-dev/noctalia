@@ -8,9 +8,11 @@
 #include "ui/builders.h"
 #include "ui/controls/scroll_view.h"
 #include "ui/palette.h"
+#include "wayland/output_scale.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <memory>
 #include <string>
 
@@ -50,10 +52,14 @@ namespace {
       return resolutionText;
     }
 
-    const double scaleX = static_cast<double>(physicalWidth) / static_cast<double>(logicalWidth);
-    const double scaleY = static_cast<double>(physicalHeight) / static_cast<double>(logicalHeight);
-    const double scale = std::max(0.01, (scaleX + scaleY) * 0.5);
-    const int scalePercent = static_cast<int>(std::lround(scale * 100.0));
+    // Rotated outputs swap the logical axes, so averaging the per-axis ratios reports a
+    // bogus scale: a 1920x1080 panel rotated to 1080x1920 averaged 117% at scale 1.0. Use
+    // the canonical transform-aware resolver, which also falls back to the integer
+    // wl_output scale when the reported geometry is unreliable.
+    const auto detected =
+        wayland::detectScaleFromDimensions(physicalWidth, physicalHeight, logicalWidth, logicalHeight);
+    const std::int32_t numerator = wayland::resolveConfiguredScaleNumerator(0.0, detected.scale, display.scale);
+    const int scalePercent = static_cast<int>(std::lround(static_cast<double>(numerator) * 100.0 / 120.0));
     return resolutionText + " @ " + std::to_string(scalePercent) + "%";
   }
 
