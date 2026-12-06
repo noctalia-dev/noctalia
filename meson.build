@@ -304,12 +304,17 @@ if pam_service == '' or pam_service.contains('/') or pam_service.contains('"') o
   error('pam_service must be a plain PAM service name, got "@0@"'.format(pam_service))
 endif
 
-_noctalia_compile_definitions = [
-  '-DNOCTALIA_INSTALL_PREFIX="' + get_option('prefix') + '"',
-  '-DNOCTALIA_INSTALL_DATADIR="' + get_option('datadir') + '"',
-  '-DNOCTALIA_PAM_HELPER="' + (get_option('prefix') / get_option('libexecdir') / 'noctalia' / 'noctalia-pam-helper') + '"',
-  '-DNOCTALIA_VERSION="' + meson.project_version() + '"',
-] + jemalloc_cpp_args
+configure_file(
+  output: 'noctalia_build_config.h',
+  configuration: {
+    'NOCTALIA_INSTALL_PREFIX': '"' + get_option('prefix') + '"',
+    'NOCTALIA_INSTALL_DATADIR': '"' + get_option('datadir') + '"',
+    'NOCTALIA_PAM_HELPER': '"' + (get_option('prefix') / get_option('libexecdir') / 'noctalia' / 'noctalia-pam-helper') + '"',
+    'NOCTALIA_VERSION': '"' + meson.project_version() + '"',
+  },
+)
+
+_noctalia_compile_definitions = jemalloc_cpp_args
 
 # PipeWire's pkg-config adds -fno-strict-aliasing and -fno-strict-overflow to
 # every target that uses it. lib/ does not depend on PipeWire, so both trees set

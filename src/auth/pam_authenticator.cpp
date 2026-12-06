@@ -2,6 +2,7 @@
 
 #include "auth/pam_helper_protocol.h"
 #include "core/log.h"
+#include "noctalia_build_config.h"
 
 #include <array>
 #include <cerrno>
