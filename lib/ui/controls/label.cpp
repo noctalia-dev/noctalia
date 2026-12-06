@@ -193,9 +193,7 @@ void Label::setTextRuns(std::vector<LabelTextRun> runs) {
     run.endByte = std::min(run.endByte, m_plainText.size());
   }
   std::erase_if(runs, [](const LabelTextRun& run) { return run.startByte >= run.endByte; });
-  std::sort(runs.begin(), runs.end(), [](const LabelTextRun& a, const LabelTextRun& b) {
-    return a.startByte < b.startByte;
-  });
+  std::ranges::sort(runs, {}, &LabelTextRun::startByte);
   if (m_textRuns == runs) {
     return;
   }
