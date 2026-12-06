@@ -448,18 +448,45 @@ namespace {
     entry.comment = localizedValue(language, localizedComments, entry.comment);
     entry.keywords = localizedValue(language, localizedKeywords, entry.keywords);
 
-    entry.localizedNamesLower.reserve(localizedNames.size() + 1);
-    auto appendNameAlias = [&](std::string_view name) {
+    // Two alias tiers: localizedNamesLower holds names a user of the active language
+    // could plausibly be typing (untranslated default + active-language fallback chain
+    // + English), scored like the displayed name. otherLocalizedNamesLower holds every
+    // remaining translation - still searchable (e.g. a multilingual user typing an
+    // app's name in a language they know, unrelated to the active UI language), but
+    // scored far lower by the caller so a coincidental match in an unrelated,
+    // irrelevant translation can't outrank a real match elsewhere (see
+    // noctalia-dev/noctalia#5428: a short query only needs to be a subsequence of ONE
+    // of a few dozen translations to spuriously out-rank a genuinely relevant result).
+    entry.localizedNamesLower.reserve(4);
+    std::unordered_set<std::string> primaryLocales;
+    for (const std::string& candidate : i18n::detail::catalogLanguageCandidates(language)) {
+      primaryLocales.insert(candidate);
+    }
+    primaryLocales.insert("en");
+
+    auto appendAlias = [&](std::vector<std::string>& target, std::string_view name) {
       const std::string lower = StringUtils::toLower(name);
       if (!lower.empty()
           && lower != StringUtils::toLower(entry.name)
-          && !std::ranges::contains(entry.localizedNamesLower, lower)) {
-        entry.localizedNamesLower.push_back(lower);
+          && !std::ranges::contains(entry.localizedNamesLower, lower)
+          && !std::ranges::contains(entry.otherLocalizedNamesLower, lower)) {
+        target.push_back(lower);
       }
     };
-    appendNameAlias(defaultName);
-    for (const auto& [_, name] : localizedNames) {
-      appendNameAlias(name);
+    appendAlias(entry.localizedNamesLower, defaultName);
+    // Two passes so a primary-locale name always claims the high-score tier before any
+    // other-locale name with an identical string can claim it instead; localizedNames is
+    // an unordered_map, so iterating it in a single pass would let hash order decide which
+    // locale's name wins the dedupe in appendAlias (see noctalia-dev/noctalia#5556 review).
+    for (const auto& [locale, name] : localizedNames) {
+      if (primaryLocales.contains(locale)) {
+        appendAlias(entry.localizedNamesLower, name);
+      }
+    }
+    for (const auto& [locale, name] : localizedNames) {
+      if (!primaryLocales.contains(locale)) {
+        appendAlias(entry.otherLocalizedNamesLower, name);
+      }
     }
 
     // Pre-lowercase for matching
