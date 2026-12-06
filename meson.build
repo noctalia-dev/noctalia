@@ -1583,6 +1583,23 @@ if build_tests
     )
   endif
 
+  bluetooth_agent_late_start_exe = executable('bluetooth_agent_late_start_test',
+    sources: files('tests/bluetooth_agent_late_start_test.cpp'),
+    dependencies: noctalia_core_dep,
+    override_options: ['b_ndebug=false'],
+  )
+  if dbus_run_session.found()
+    test('bluetooth_agent_late_start',
+      dbus_run_session,
+      args: [
+        '--', 'sh', '-c',
+        'export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"; exec "$1"',
+        'sh', bluetooth_agent_late_start_exe.full_path(),
+      ],
+      depends: bluetooth_agent_late_start_exe,
+    )
+  endif
+
   bluetooth_connect_pass_integration_exe = executable('bluetooth_connect_pass_integration_test',
     sources: files('tests/bluetooth_connect_pass_integration_test.cpp'),
     dependencies: noctalia_core_dep,
