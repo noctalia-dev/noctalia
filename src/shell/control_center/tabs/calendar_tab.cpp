@@ -613,6 +613,8 @@ void CalendarTab::rebuildEventList(float scale) {
       .showEventsLocation = m_showEventsLocation,
       .dateFormat = calendarConfig.eventDateFormat,
       .timeFormat = calendarConfig.eventTimeFormat,
+      .endTimeFormat = calendarConfig.eventEndTimeFormat,
+      .timeSeparator = calendarConfig.eventTimeSeparator,
       .state = &m_eventListState,
       .platform = m_platform,
       .hidePastEvents = tabConfig.hidePastEvents,
