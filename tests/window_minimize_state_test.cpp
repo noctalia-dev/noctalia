@@ -25,7 +25,8 @@ namespace {
   nlohmann::json windowSnapshot(std::string_view id, bool minimized, bool minimizable) {
     return {
         {"id", id},
-        {"workspace", "DP-1:1"},
+        {"workspace", "ws-1"},
+        {"output", "DP-1"},
         {"app_id", "sample.app"},
         {"title", "Shared title"},
         {"active", false},
@@ -108,6 +109,43 @@ namespace {
     TEST_CHECK(fixture.windowChanges == 6);
   }
 
+  void checkOutputTransfer() {
+    Fixture fixture;
+    auto snapshot =
+        nlohmann::json::array({windowSnapshot("first", false, true), windowSnapshot("second", false, true)});
+    snapshot[1]["workspace"] = "ws-2";
+    snapshot[1]["output"] = "DP-2";
+    snapshot[1]["app_id"] = "other.app";
+    fixture.backend.handleEvent("windows", snapshot);
+
+    const auto firstOutput = fixture.backend.workspaceWindows("DP-1");
+    const auto secondOutput = fixture.backend.workspaceWindows("DP-2");
+    TEST_CHECK(firstOutput.size() == 1);
+    TEST_CHECK(secondOutput.size() == 1);
+    TEST_CHECK(firstOutput[0].windowId == "first");
+    TEST_CHECK(firstOutput[0].outputName == "DP-1");
+    TEST_CHECK(secondOutput[0].windowId == "second");
+    TEST_CHECK(fixture.backend.workspaceWindows().size() == 2);
+    TEST_CHECK(fixture.backend.appIdsByWorkspace("DP-1").at("ws-1") == std::vector<std::string>{"sample.app"});
+
+    snapshot[0]["output"] = "DP-2";
+    fixture.backend.handleEvent("windows", snapshot);
+    TEST_CHECK(fixture.workspaceChanges == 2);
+    TEST_CHECK(fixture.windowChanges == 2);
+    TEST_CHECK(fixture.backend.workspaceWindows("DP-1").empty());
+    TEST_CHECK(fixture.backend.appIdsByWorkspace("DP-1").empty());
+    const auto transferred = fixture.backend.workspaceWindows("DP-2");
+    TEST_CHECK(transferred.size() == 2);
+    const auto& moved = windowForId(transferred, "first");
+    TEST_CHECK(moved.workspaceKey == "ws-1");
+    TEST_CHECK(moved.outputName == "DP-2");
+    TEST_CHECK(fixture.backend.appIdsByWorkspace("DP-2").at("ws-1") == std::vector<std::string>{"sample.app"});
+
+    fixture.backend.handleEvent("windows", snapshot);
+    TEST_CHECK(fixture.workspaceChanges == 2);
+    TEST_CHECK(fixture.windowChanges == 2);
+  }
+
   void checkMalformedStates() {
     Fixture fixture;
     const auto valid = nlohmann::json::array({windowSnapshot("first", true, true)});
@@ -149,12 +187,12 @@ namespace {
 
   void checkWorkspaceSnapshots() {
     Fixture fixture;
-    std::vector<Workspace> firstOutput{{.id = "DP-1:1", .active = true}, {.id = "DP-1:2"}};
-    std::vector<Workspace> secondOutput{{.id = "DP-2:1"}};
+    std::vector<Workspace> firstOutput{{.id = "ws-1", .active = true}, {.id = "ws-2"}};
+    std::vector<Workspace> secondOutput{{.id = "ws-3"}};
     auto snapshot = nlohmann::json::array({
-        {{"id", "DP-1:1"}, {"occupied", false}},
-        {{"id", "DP-1:2"}, {"occupied", true}},
-        {{"id", "DP-2:1"}, {"occupied", true}},
+        {{"id", "ws-1"}, {"occupied", false}},
+        {{"id", "ws-2"}, {"occupied", true}},
+        {{"id", "ws-3"}, {"occupied", true}},
     });
 
     fixture.backend.handleEvent("workspaces", snapshot);
@@ -178,8 +216,8 @@ namespace {
     const std::array<nlohmann::json, 4> invalidSnapshots = {
         nlohmann::json::object(),
         nlohmann::json::array({nullptr}),
-        nlohmann::json::array({{{"id", "DP-1:2"}}}),
-        nlohmann::json::array({{{"id", "DP-1:2"}, {"occupied", "true"}}}),
+        nlohmann::json::array({{{"id", "ws-2"}}}),
+        nlohmann::json::array({{{"id", "ws-2"}, {"occupied", "true"}}}),
     };
     for (const auto& invalid : invalidSnapshots) {
       fixture.backend.handleEvent("workspaces", invalid);
@@ -236,7 +274,7 @@ namespace {
     TEST_CHECK(fixture.workspaceChanges == 2);
     TEST_CHECK(!fixture.backend.focusedWindowId().has_value());
 
-    snapshot[0]["workspace"] = "DP-2:1";
+    snapshot[0]["workspace"] = "ws-3";
     fixture.backend.handleEvent("windows", snapshot);
     TEST_CHECK(fixture.workspaceChanges == 3);
 
@@ -253,6 +291,7 @@ namespace {
 
 int main() {
   checkSnapshotChanges();
+  checkOutputTransfer();
   checkMalformedStates();
   checkWorkspaceSnapshots();
   checkWorkspaceNotificationRouting();
