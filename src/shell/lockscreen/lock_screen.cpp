@@ -60,6 +60,12 @@ namespace {
     return resolveColorSpec(*config.fillColor);
   }
 
+  WallpaperSpanParams
+  wallpaperSpanFor(const std::vector<WaylandOutput>& outputs, std::uint32_t outputName, WallpaperFillMode fillMode) {
+    return fillMode == WallpaperFillMode::Span ? computeWallpaperSpanParams(outputs, outputName)
+                                               : WallpaperSpanParams{};
+  }
+
   LockscreenTransitionKind renderTransitionKind(LockscreenTransition transition) {
     switch (transition) {
     case LockscreenTransition::Fade:
@@ -1295,6 +1301,7 @@ void LockScreen::applyWallpaperStyleToSurfaces() {
     instance.surface->setWallpaperCoverage(
         wallpaperTextureCoverage(m_wayland->outputs(), instance.outputName, fillMode)
     );
+    instance.surface->setWallpaperSpan(wallpaperSpanFor(m_wayland->outputs(), instance.outputName, fillMode));
     instance.surface->setWallpaperFillColor(fillColor);
   }
 }
@@ -1311,6 +1318,7 @@ void LockScreen::createInstance(const WaylandOutput& output) {
     const WallpaperFillMode fillMode = m_configService->config().wallpaper.fillMode;
     surface->setWallpaperFillMode(fillMode);
     surface->setWallpaperCoverage(wallpaperTextureCoverage(m_wayland->outputs(), output.name, fillMode));
+    surface->setWallpaperSpan(wallpaperSpanFor(m_wayland->outputs(), output.name, fillMode));
     surface->setWallpaperFillColor(resolveWallpaperFillColor(m_configService->config().wallpaper));
   }
   if (auto captureIt = m_desktopCaptures.find(output.output); captureIt != m_desktopCaptures.end()) {
