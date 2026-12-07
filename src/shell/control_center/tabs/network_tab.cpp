@@ -1,11 +1,13 @@
 #include "shell/control_center/tabs/network_tab.h"
 
+#include "compositors/compositor_platform.h"
 #include "core/ui_phase.h"
 #include "dbus/modem/modem_manager_service.h"
 #include "dbus/network/external_ip_service.h"
 #include "dbus/network/inetwork_service.h"
 #include "dbus/network/network_display.h"
 #include "i18n/i18n.h"
+#include "net/url_open.h"
 #include "render/core/renderer.h"
 #include "render/scene/input_area.h"
 #include "shell/panel/panel_manager.h"
@@ -565,9 +567,10 @@ private:
 };
 
 NetworkTab::NetworkTab(
-    INetworkService* network, NetworkSecretAgent* secrets, ExternalIpService* externalIp, ModemManagerService* modem
+    INetworkService* network, NetworkSecretAgent* secrets, ExternalIpService* externalIp, ModemManagerService* modem,
+    CompositorPlatform* platform
 )
-    : m_network(network), m_secrets(secrets), m_externalIpService(externalIp), m_modem(modem) {
+    : m_network(network), m_secrets(secrets), m_externalIpService(externalIp), m_modem(modem), m_platform(platform) {
   if (m_secrets != nullptr) {
     m_secrets->setRequestCallback([this](const NetworkSecretAgent::SecretRequest& request) {
       showPasswordPrompt(request);
@@ -641,6 +644,47 @@ std::unique_ptr<Flex> NetworkTab::create() {
       })
   );
   currentCard->addChild(std::move(connRow));
+
+  // Shown only while NM reports Connectivity == Portal (see syncCurrentCard);
+  // clicking opens the check URI, which a real captive portal intercepts and
+  // redirects to its actual login page.
+  auto portalRow = ui::row(
+      {.out = &m_portalRow, .align = FlexAlign::Center, .gap = Style::spaceSm * scale, .opacity = 0.0F},
+      ui::glyph({
+          .glyph = "alert-triangle",
+          .glyphSize = Style::baseGlyphSize * scale,
+          .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+      }),
+      ui::label({
+          .text = i18n::tr("control-center.network.captive-portal-detected"),
+          .fontSize = Style::fontSizeCaption * scale,
+          .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+          .flexGrow = 1.0F,
+      }),
+      ui::button({
+          .out = &m_portalButton,
+          .text = i18n::tr("control-center.network.captive-portal-login"),
+          .fontSize = Style::fontSizeCaption * scale,
+          .variant = ButtonVariant::Default,
+          .padding = Style::spaceXs * scale,
+          .styleRadius = Style::radiusSm,
+          .styleRadiusScale = scale,
+          .onClick = [this] {
+            if (m_network == nullptr) {
+              return;
+            }
+            const std::string uri = m_network->state().connectivityCheckUri;
+            if (uri.empty()) {
+              return;
+            }
+            const std::string token = m_platform != nullptr
+                ? m_platform->requestActivationToken(m_platform->lastPointerSurface())
+                : std::string{};
+            net::openInBrowser(uri, token);
+          },
+      })
+  );
+  currentCard->addChild(std::move(portalRow));
 
   tab->addChild(std::move(currentCard));
 
@@ -936,6 +980,8 @@ void NetworkTab::onClose() {
   m_scanSpinner = nullptr;
   m_currentRow = nullptr;
   m_disconnectButton = nullptr;
+  m_portalRow = nullptr;
+  m_portalButton = nullptr;
   m_cellularToggle = nullptr;
   m_cellularRows.clear();
   m_cellularTogglePending = false;
@@ -1262,6 +1308,14 @@ void NetworkTab::syncCurrentCard() {
       m_scanSpinner->start();
     } else if (!s.scanning && m_scanSpinner->spinning()) {
       m_scanSpinner->stop();
+    }
+  }
+  if (m_portalRow != nullptr) {
+    const bool showPortal = s.connectivity == NmConnectivityState::Portal;
+    m_portalRow->setVisible(showPortal);
+    m_portalRow->setOpacity(showPortal ? 1.0F : 0.0F);
+    if (m_portalButton != nullptr) {
+      m_portalButton->setEnabled(!s.connectivityCheckUri.empty());
     }
   }
 }
