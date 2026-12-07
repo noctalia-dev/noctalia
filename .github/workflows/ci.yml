@@ -147,17 +147,17 @@ jobs:
           EVENT: ${{ github.event_name }}
         # pull_request.base.sha goes stale when the base branch advances; HEAD^1 does not.
         run: |
+          files=()
           if [[ "$EVENT" == pull_request ]]; then
             git config --global --add safe.directory "$GITHUB_WORKSPACE"
             mapfile -t files < <(git diff --name-only --diff-filter=d HEAD^1 HEAD | python3 .github/workflows/scripts/tidy-targets.py src lib tests)
-            if [[ "${files[0]-}" != ALL ]]; then
-              if (( ${#files[@]} == 0 )); then echo "No C++ sources changed."; exit 0; fi
-              just _ensure-configured
-              meson compile -C build-debug generated-headers
-              exec clang-tidy -p build-debug -quiet '--warnings-as-errors=*' "${files[@]}"
+            if [[ "${files[0]-}" == ALL ]]; then
+              files=()
+            elif (( ${#files[@]} == 0 )); then
+              echo "No C++ sources changed."; exit 0
             fi
           fi
-          just lint
+          just lint "${files[@]}"
 
   build-fedora:
     name: Build (Fedora 44)

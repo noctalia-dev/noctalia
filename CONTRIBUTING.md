@@ -70,7 +70,7 @@ The repo also includes `lefthook.yml`. Run `lefthook install` to install the pre
 Code must pass clang-tidy with warnings treated as errors. `just lint` checks the whole tree; while iterating, lint only the `.cpp` files you touched:
 
 ```sh
-clang-tidy -p build-debug --warnings-as-errors='*' <touched .cpp files...>
+just lint <touched .cpp files...>
 ```
 
 Headers are linted through the `.cpp` files that include them. Fix every finding before opening a pull request.
