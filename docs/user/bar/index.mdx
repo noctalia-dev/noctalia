@@ -34,6 +34,7 @@ enabled            = true
 auto_hide          = false
 auto_hide_delay_ms = 0
 smart_auto_hide    = false
+auto_show          = true
 show_on_workspace_switch = true
 reserve_space      = true
 auto_hide_reserve_space = false
@@ -204,7 +205,7 @@ end                = ["volume", "clock"]
 
 - `match` defaults to the subtable name, so `[bar.default.monitor."DP-1"]` works without it.
 - Only the fields you set are overridden; the rest come from `[bar.*]`.
-- Every bar field can be overridden, including `position`, `dead_zone`, `auto_hide`, `auto_hide_delay_ms`, `auto_hide_reserve_space`, `smart_auto_hide`, `show_on_workspace_switch`, `reserve_space`, `layer`, `scale`, `font_scale`, `background_opacity`, `compositor_blur`, `panel_overlap`, `color`, `font_family`, and all `capsule_*` keys.
+- Every bar field can be overridden, including `position`, `dead_zone`, `auto_hide`, `auto_hide_delay_ms`, `auto_hide_reserve_space`, `smart_auto_hide`, `auto_show`, `show_on_workspace_switch`, `reserve_space`, `layer`, `scale`, `font_scale`, `background_opacity`, `compositor_blur`, `panel_overlap`, `color`, `font_family`, and all `capsule_*` keys.
 - Use a per-monitor `panel_overlap` on mixed fractional-scale setups, since the right value depends on the output scale.
 - For a per-monitor `font_scale` in Settings, select the monitor nested under the bar.
 
@@ -214,7 +215,8 @@ end                = ["volume", "clock"]
 
 With `auto_hide = true`, the bar:
 
-- Slides out once the pointer leaves it, and slides back in when the pointer reaches the matching screen edge.
+- Slides out once the pointer leaves it, and slides back in when the pointer reaches the matching screen edge (unless `auto_show = false`).
+- Set `auto_show = false` (**Auto-Show** in bar settings) to disable edge-hover reveal while keeping auto-hide active — useful when you only want to open the bar via commands (`bar-show`, `bar-toggle`) or widgets/panels without blocking hover targets along the screen edge.
 - Waits `auto_hide_delay_ms` (0 to 600000) after the pointer leaves before hiding; returning cancels the wait. The delay doesn't apply to Smart mode, `bar-hide`, or the workspace-switch peek.
 - With `show_on_workspace_switch = true` (default), briefly reveals when the active workspace changes on that monitor.
 - Reveals from the physical screen edge even when floating (`margin_edge > 0`).

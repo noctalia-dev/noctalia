@@ -1082,6 +1082,9 @@ BarConfig ConfigService::resolveForOutput(const BarConfig& base, const WaylandOu
     if (ovr.autoHideReserveSpace) {
       resolved.autoHideReserveSpace = *ovr.autoHideReserveSpace;
     }
+    if (ovr.autoShow) {
+      resolved.autoShow = *ovr.autoShow;
+    }
     if (ovr.showOnWorkspaceSwitch) {
       resolved.showOnWorkspaceSwitch = *ovr.showOnWorkspaceSwitch;
     }

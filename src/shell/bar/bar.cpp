@@ -13,6 +13,7 @@
 #include "render/render_context.h"
 #include "render/scene/input_area.h"
 #include "render/text/system_font.h"
+#include "shell/bar/bar_auto_hide.h"
 #include "shell/bar/bar_corner_shape.h"
 #include "shell/bar/bar_reserved_zone.h"
 #include "shell/bar/widget.h"
@@ -47,7 +48,6 @@ namespace {
   constexpr Logger kLog("bar");
   constexpr std::chrono::milliseconds kWorkspaceRevealDebounce{80};
   constexpr std::chrono::milliseconds kWorkspacePeekHold{450};
-  constexpr std::int32_t kAutoHideTriggerPx = 3;
   constexpr float kAutoHideSlideExtraPx = 4.0F;
 
   std::string activeWorkspaceId(const std::vector<Workspace>& workspaces) {
@@ -81,27 +81,6 @@ namespace {
       return 0;
     }
     return cfg.marginEdge;
-  }
-
-  std::vector<InputRect> barAutoHideSurfaceInputRegion(const BarConfig& cfg, int surfW, int surfH, bool fullSurface) {
-    if (surfW <= 0 || surfH <= 0) {
-      return {};
-    }
-    if (fullSurface) {
-      return {InputRect{0, 0, surfW, surfH}};
-    }
-
-    const int strip = std::min(kAutoHideTriggerPx, cfg.position == "left" || cfg.position == "right" ? surfW : surfH);
-    if (cfg.position == "bottom") {
-      return {InputRect{0, surfH - strip, surfW, strip}};
-    }
-    if (cfg.position == "left") {
-      return {InputRect{0, 0, strip, surfH}};
-    }
-    if (cfg.position == "right") {
-      return {InputRect{surfW - strip, 0, strip, surfH}};
-    }
-    return {InputRect{0, 0, surfW, strip}};
   }
 
   bool pointInsideNode(const Node* node, float sceneX, float sceneY) {
@@ -1982,6 +1961,9 @@ void Bar::setInstanceIpcVisible(BarInstance& instance, bool visible) {
     if (visible) {
       revealAutoHideBar(instance);
     } else {
+      if (!instance.autoHideDisablePending && !instance.smartAutoHidePinnedVisible) {
+        clearInstancePointerState(instance);
+      }
       startHideFadeOut(instance, true);
     }
     return;
@@ -3486,6 +3468,9 @@ void Bar::startHideFadeOut(BarInstance& instance, bool immediate) {
         if (inst->surface == nullptr) {
           return;
         }
+        if (!inst->barConfig.autoShow) {
+          clearInstancePointerState(*inst);
+        }
         syncBarAutoHideInputRegion(*inst);
         syncBarSurfaceChrome(*inst);
         inst->surface->requestRedraw();
@@ -3887,7 +3872,16 @@ bool Bar::onPointerEvent(const PointerEvent& event) {
       break;
     }
     if (barSupportsSlideBehavior(m_hoveredInstance->barConfig) && m_hoveredInstance->sceneRoot != nullptr) {
-      revealAutoHideBar(*m_hoveredInstance);
+      switch (barAutoHidePointerEnterAction(m_hoveredInstance->barConfig, m_hoveredInstance->hideOpacity)) {
+      case BarAutoHidePointerEnterAction::Reveal:
+        revealAutoHideBar(*m_hoveredInstance);
+        break;
+      case BarAutoHidePointerEnterAction::StopHideDelay:
+        m_hoveredInstance->autoHideDelayTimer.stop();
+        break;
+      case BarAutoHidePointerEnterAction::None:
+        break;
+      }
     }
     break;
   }

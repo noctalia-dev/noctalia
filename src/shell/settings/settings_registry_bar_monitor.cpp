@@ -51,6 +51,23 @@ namespace settings::registry {
             ),
             "autohide smart workspace"
         ));
+        const SettingVisibility monitorAutoHideOn = [barName = bar.name, match = ovr.match](const Config& c) {
+          const BarConfig* b = findBar(c, barName);
+          if (b == nullptr) {
+            return false;
+          }
+          const BarMonitorOverride* o = findMonitorOverride(*b, match);
+          return o != nullptr ? o->isAutoHideEnabled(b->autoHide, b->smartAutoHide) : b->isAutoHideEnabled();
+        };
+        {
+          auto e = makeEntry(
+              section, "general", tr("settings.schema.bar.auto-show.label"),
+              tr("settings.schema.bar.auto-show.description"), monitorPath("auto_show"),
+              ToggleSetting{ovr.autoShow.value_or(bar.autoShow)}, "autohide hover edge reveal autoshow"
+          );
+          e.visibleWhen = monitorAutoHideOn;
+          entries.push_back(std::move(e));
+        }
         {
           auto e = makeEntry(
               section, "general", tr("settings.schema.bar.auto-hide-delay.label"),
@@ -76,14 +93,6 @@ namespace settings::registry {
           };
           entries.push_back(std::move(e));
         }
-        const SettingVisibility monitorAutoHideOn = [barName = bar.name, match = ovr.match](const Config& c) {
-          const BarConfig* b = findBar(c, barName);
-          if (b == nullptr) {
-            return false;
-          }
-          const BarMonitorOverride* o = findMonitorOverride(*b, match);
-          return o != nullptr ? o->isAutoHideEnabled(b->autoHide, b->smartAutoHide) : b->isAutoHideEnabled();
-        };
         {
           auto e = makeEntry(
               section, "general", tr("settings.schema.bar.show-on-workspace-switch.label"),
