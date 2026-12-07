@@ -63,8 +63,8 @@ namespace {
       }
       return outputKey + key;
     }
-    if (workspace.index > 0) {
-      return outputKey + "index:" + std::to_string(workspace.index);
+    if (workspace.index.has_value()) {
+      return outputKey + "index:" + std::to_string(*workspace.index);
     }
     return {};
   }
@@ -1480,8 +1480,8 @@ void WorkspacesWidget::syncActiveWindowIcon(Renderer& renderer, Item& item) {
 std::string WorkspacesWidget::workspaceLabel(const Workspace& workspace, std::size_t displayIndex) const {
   std::string label;
   if (m_labelSource == WorkspacesLabelSource::Id) {
-    if (workspace.index > 0) {
-      label = std::to_string(workspace.index);
+    if (workspace.index.has_value()) {
+      label = std::to_string(*workspace.index);
     } else if (const auto numericId = numericWorkspaceId(workspace); numericId.has_value()) {
       label = std::to_string(*numericId);
     } else if (!workspace.name.empty()) {
@@ -1505,16 +1505,16 @@ std::string WorkspacesWidget::workspaceLabel(const Workspace& workspace, std::si
 
 std::string_view workspaceDisplayName(const Workspace& workspace) {
   const std::string_view name = workspace.name;
-  if (workspace.index == 0) {
+  if (!workspace.index.has_value()) {
     return name;
   }
-  const std::string prefix = std::to_string(workspace.index) + ':';
-  if (!name.starts_with(prefix)) {
+  const std::string indexStr = std::to_string(*workspace.index);
+  if (name.size() <= indexStr.size() || !name.starts_with(indexStr) || name[indexStr.size()] != ':') {
     return name;
   }
-  std::string_view rest = name.substr(prefix.size());
+  std::string_view rest = name.substr(indexStr.size() + 1);
   rest.remove_prefix(std::min(rest.find_first_not_of(' '), rest.size()));
-  return rest.empty() ? name : rest;
+  return rest.empty() ? name.substr(0, indexStr.size()) : rest;
 }
 
 std::string

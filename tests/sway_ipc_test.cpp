@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <optional>
 #include <poll.h>
 #include <string>
 #include <string_view>
@@ -108,7 +109,25 @@ int main() {
     sendAll(peer, frame(kIpcInputEvent, R"({"change":"libinput_config","input":{"type":"pointer"}})"));
     pump(runtime);
     TEST_CHECK(workspaces.all().size() == 1);
+    TEST_CHECK(workspaces.all()[0].index == std::optional<std::uint32_t>(1));
     TEST_CHECK(changes == 0);
+
+    sendAll(
+        peer,
+        frame(
+            kIpcGetWorkspaces,
+            R"([{"name":"1","num":1,"output":"DP-1","visible":false},{"name":"0:foo","num":0,"output":"DP-1","visible":true},{"name":"web","num":-1,"output":"DP-1","visible":false}])"
+        )
+    );
+    pump(runtime);
+    const auto allWorkspaces = workspaces.all();
+    TEST_CHECK(allWorkspaces.size() == 3);
+    TEST_CHECK(allWorkspaces[0].name == "0:foo");
+    TEST_CHECK(allWorkspaces[0].index == std::optional<std::uint32_t>(0));
+    TEST_CHECK(allWorkspaces[1].name == "1");
+    TEST_CHECK(allWorkspaces[1].index == std::optional<std::uint32_t>(1));
+    TEST_CHECK(allWorkspaces[2].name == "web");
+    TEST_CHECK(!allWorkspaces[2].index.has_value());
 
     sendAll(peer, frame(kIpcInputEvent, R"({"change":"xkb_layout","input":{"type":"keyboard"}})"));
     pump(runtime);

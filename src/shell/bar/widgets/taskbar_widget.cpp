@@ -3406,7 +3406,7 @@ std::string TaskbarWidget::workspaceGroupLabel(
     const Workspace& workspace, std::size_t index, std::string_view displayKey, TaskbarLabelSource source
 ) {
   if (source == TaskbarLabelSource::Id) {
-    return workspace.index > 0 ? std::to_string(workspace.index) : workspaceLabel(workspace, index);
+    return workspace.index.has_value() ? std::to_string(*workspace.index) : workspaceLabel(workspace, index);
   }
   if (!displayKey.empty()) {
     return std::string(displayKey);
