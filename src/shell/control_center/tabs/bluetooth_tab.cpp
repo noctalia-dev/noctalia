@@ -190,9 +190,11 @@ public:
     const auto bucket = bucketFor(m_device);
 
     if (m_device.connecting) {
-      auto slot = ui::box({
-        .width = Style::controlHeightSm,
-        .height = Style::controlHeightSm
+      auto slot = ui::row({
+          .align = FlexAlign::Center,
+          .justify = FlexJustify::Center,
+          .minWidth = Style::controlHeightSm,
+          .minHeight = Style::controlHeightSm,
       });
       slot->addChild(
           ui::spinner({
