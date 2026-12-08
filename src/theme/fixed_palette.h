@@ -138,8 +138,8 @@ namespace noctalia::theme {
   FixedPalette fixedPaletteFromTokens(const TokenMap& tokens);
   ::Palette mapGeneratedPaletteMode(const TokenMap& tokens);
 
-  // Wallpaper schemes have no hover role of their own: hover mirrors the tertiary accent,
-  // the pairing the builtin palettes use.
+  // Wallpaper schemes have no hover role of their own: hover uses the muted tertiary container,
+  // so it stays calmer than the accent.
   void setGeneratedHoverTokens(GeneratedPalette& palette);
 
   void applyTerminalPalette(TokenMap& tokens, const TerminalPalette& terminal);
