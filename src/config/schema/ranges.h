@@ -36,6 +36,7 @@ namespace noctalia::config::schema {
 
   // Bar.
   inline constexpr Range<std::int64_t> kBarAutoHideDelayMsRange{0, 600000, 1000};
+  inline constexpr Range<std::int64_t> kBarAutoHideRevealDelayMsRange{0, 2000, 50};
   inline constexpr Range<float> kBarFontScaleRange{0.2F, 2.5F, 0.01F};
   inline constexpr Range<float> kBarCapsuleBorderWidthRange{0.0F, 8.0F, 0.5F};
   inline constexpr Range<std::int64_t> kBarCapsuleAccordionMsRange{0, 2000, 25};

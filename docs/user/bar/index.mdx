@@ -33,6 +33,7 @@ position           = "top"
 enabled            = true
 auto_hide          = false
 auto_hide_delay_ms = 0
+auto_hide_reveal_delay_ms = 0
 smart_auto_hide    = false
 show_on_workspace_switch = true
 reserve_space      = true
@@ -80,19 +81,20 @@ end    = ["media", "tray", "notifications", "clipboard", "network", "bluetooth",
 
 ### Placement and layering
 
-| Setting                  | Type          | Default | Description                                                                                                                                                                                                               |
-| ------------------------ | ------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `[bar].order`            | list          | `[]`    | Order in which bar surfaces are created. Matters only for bars with `reserve_space = true`; the compositor still owns the final arrangement. Unlisted names are appended.                                                 |
-| `position`               | string        | `top`   | `top`, `bottom`, `left` or `right`.                                                                                                                                                                                       |
-| `enabled`                | bool          | `true`  | Show or hide this bar.                                                                                                                                                                                                    |
-| `layer`                  | string        | `top`   | `top`, `overlay` (above fullscreen apps) or `auto`. See [Auto-hide](#auto-hide) for `auto`.                                                                                                                               |
-| `reserve_space`          | bool          | `true`  | Reserve a compositor exclusive zone so windows are pushed away. See [Auto-hide](#auto-hide).                                                                                                                              |
-| `margin_ends`            | int or string | `100`   | Inset from each end along the main axis: logical pixels (`100`) or a percentage of the screen length (`"15%"`, 0 to 49). A percentage is computed per monitor.                                                            |
-| `margin_edge`            | int           | `0`     | Distance from the nearest screen edge. Positive values float the bar.                                                                                                                                                     |
-| `margin_opposite_edge`   | int           | `0`     | Extra reserved space on the inward side of the bar. The bar doesn't move; windows stop further away. Use it when a compositor under-reserves (for example labwc with maximized windows). Requires `reserve_space = true`. |
-| `padding`                | int           | `14`    | Main-axis padding from the bar ends to the start and end sections.                                                                                                                                                        |
-| `widget_spacing`         | int           | `6`     | Gap between widgets within a section.                                                                                                                                                                                     |
-| `start`, `center`, `end` | list          |         | Widgets in each lane.                                                                                                                                                                                                     |
+| Setting                     | Type          | Default | Description                                                                                                                                                                                                               |
+| --------------------------- | ------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `[bar].order`               | list          | `[]`    | Order in which bar surfaces are created. Matters only for bars with `reserve_space = true`; the compositor still owns the final arrangement. Unlisted names are appended.                                                 |
+| `position`                  | string        | `top`   | `top`, `bottom`, `left` or `right`.                                                                                                                                                                                       |
+| `enabled`                   | bool          | `true`  | Show or hide this bar.                                                                                                                                                                                                    |
+| `layer`                     | string        | `top`   | `top`, `overlay` (above fullscreen apps) or `auto`. See [Auto-hide](#auto-hide) for `auto`.                                                                                                                               |
+| `reserve_space`             | bool          | `true`  | Reserve a compositor exclusive zone so windows are pushed away. See [Auto-hide](#auto-hide).                                                                                                                              |
+| `auto_hide_reveal_delay_ms` | int           | `0`     | Pointer dwell on the edge before revealing, 0 to 2000 ms. `0` reveals immediately. See [Auto-hide](#auto-hide).                                                                                                           |
+| `margin_ends`               | int or string | `100`   | Inset from each end along the main axis: logical pixels (`100`) or a percentage of the screen length (`"15%"`, 0 to 49). A percentage is computed per monitor.                                                            |
+| `margin_edge`               | int           | `0`     | Distance from the nearest screen edge. Positive values float the bar.                                                                                                                                                     |
+| `margin_opposite_edge`      | int           | `0`     | Extra reserved space on the inward side of the bar. The bar doesn't move; windows stop further away. Use it when a compositor under-reserves (for example labwc with maximized windows). Requires `reserve_space = true`. |
+| `padding`                   | int           | `14`    | Main-axis padding from the bar ends to the start and end sections.                                                                                                                                                        |
+| `widget_spacing`            | int           | `6`     | Gap between widgets within a section.                                                                                                                                                                                     |
+| `start`, `center`, `end`    | list          |         | Widgets in each lane.                                                                                                                                                                                                     |
 
 ### Look
 
@@ -182,6 +184,7 @@ match              = "DP-1"
 position           = "bottom"
 enabled            = true
 thickness          = 44
+auto_hide_reveal_delay_ms = 250  # when auto-hide is enabled
 background_opacity = 0.9
 compositor_blur    = false
 border_width       = 1.0
@@ -204,7 +207,7 @@ end                = ["volume", "clock"]
 
 - `match` defaults to the subtable name, so `[bar.default.monitor."DP-1"]` works without it.
 - Only the fields you set are overridden; the rest come from `[bar.*]`.
-- Every bar field can be overridden, including `position`, `dead_zone`, `auto_hide`, `auto_hide_delay_ms`, `auto_hide_reserve_space`, `smart_auto_hide`, `show_on_workspace_switch`, `reserve_space`, `layer`, `scale`, `font_scale`, `background_opacity`, `compositor_blur`, `panel_overlap`, `color`, `font_family`, and all `capsule_*` keys.
+- Every bar field can be overridden, including `position`, `dead_zone`, `auto_hide`, `auto_hide_delay_ms`, `auto_hide_reveal_delay_ms`, `auto_hide_reserve_space`, `smart_auto_hide`, `show_on_workspace_switch`, `reserve_space`, `layer`, `scale`, `font_scale`, `background_opacity`, `compositor_blur`, `panel_overlap`, `color`, `font_family`, and all `capsule_*` keys.
 - Use a per-monitor `panel_overlap` on mixed fractional-scale setups, since the right value depends on the output scale.
 - For a per-monitor `font_scale` in Settings, select the monitor nested under the bar.
 
@@ -214,8 +217,9 @@ end                = ["volume", "clock"]
 
 With `auto_hide = true`, the bar:
 
-- Slides out once the pointer leaves it, and slides back in when the pointer reaches the matching screen edge.
+- Slides out after the pointer leaves and slides back in when the pointer rests at the matching screen edge.
 - Waits `auto_hide_delay_ms` (0 to 600000) after the pointer leaves before hiding; returning cancels the wait. The delay doesn't apply to Smart mode, `bar-hide`, or the workspace-switch peek.
+- Waits `auto_hide_reveal_delay_ms` (0 to 2000, default `0`) at the screen edge before revealing a fully hidden bar. Leaving the edge cancels the wait. Only edge hover uses the delay, in both On and Smart modes.
 - With `show_on_workspace_switch = true` (default), briefly reveals when the active workspace changes on that monitor.
 - Reveals from the physical screen edge even when floating (`margin_edge > 0`).
 
