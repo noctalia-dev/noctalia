@@ -6,6 +6,7 @@
 #include "core/deferred_call.h"
 #include "core/log.h"
 #include "ipc/ipc_service.h"
+#include "net/url_open.h"
 #include "render/scene/node.h"
 #include "shell/app_icon_colorization_settings.h"
 #include "shell/dock/dock_context_menu.h"
@@ -21,6 +22,7 @@
 #include "shell/wayland/wayland_toplevels.h"
 #include "system/desktop_entry.h"
 #include "system/desktop_entry_launch.h"
+#include "system/process.h"
 #include "ui/style.h"
 #include "wayland/surface.h"
 
@@ -30,6 +32,7 @@
 #include <chrono>
 #include <format>
 #include <optional>
+#include <unistd.h>
 #include <unordered_map>
 #include <wayland-client-core.h>
 
@@ -395,6 +398,7 @@ void Dock::detachInstanceState(shell::dock::DockInstance& inst) {
     m_itemMenu.reset();
     m_popupOwnerInstance = nullptr;
   }
+  closeFolderMenu(false);
 }
 
 void Dock::onOutputChange() {
@@ -460,6 +464,24 @@ bool Dock::onPointerEvent(const PointerEvent& event) {
     }
   }
 
+  if (m_folderMenu != nullptr) {
+    const bool wasInside = m_folderMenu->pointerInside;
+    const bool consumed = shell::dock::routePopupEvent(*m_folderMenu, event);
+    if (m_folderMenu != nullptr && m_folderMenu->pointerInside != wasInside) {
+      if (m_folderMenu->pointerInside) {
+        m_folderCloseTimer.stop();
+      } else {
+        folderHoverLeave();
+      }
+    }
+    if (consumed) {
+      return true;
+    }
+    if (event.type == PointerEvent::Type::Button && event.pressed) {
+      closeFolderMenu();
+    }
+  }
+
   switch (event.type) {
   case PointerEvent::Type::Enter: {
     auto it = m_surfaceMap.find(event.surface);
@@ -502,7 +524,9 @@ bool Dock::onPointerEvent(const PointerEvent& event) {
       shell::dock::setDockPointerInside(*m_hoveredInstance, false);
       m_hoveredInstance->inputDispatcher.pointerLeave();
 
-      if (dockPointerHideAllowed(m_hoveredInstance->config, *m_hoveredInstance) && m_popupOwnerInstance == nullptr) {
+      if (dockPointerHideAllowed(m_hoveredInstance->config, *m_hoveredInstance)
+          && m_popupOwnerInstance == nullptr
+          && m_folderMenu == nullptr) {
         shell::dock::startHideFadeOut(*m_hoveredInstance);
       }
       m_hoveredInstance = nullptr;
@@ -883,6 +907,10 @@ void Dock::rebuildItems(shell::dock::DockInstance& instance) {
           .openItemMenu = [this](
                               shell::dock::DockInstance& inst, const shell::dock::DockItemAction& action
                           ) { openItemMenu(inst, action); },
+          .folderHoverEnter = [this](
+                                  shell::dock::DockInstance& inst, const shell::dock::DockItemAction& action
+                              ) { folderHoverEnter(inst, action); },
+          .folderHoverLeave = [this](shell::dock::DockInstance& /*inst*/) { folderHoverLeave(); },
           .beginDrag = [this](
                            shell::dock::DockInstance& inst, std::size_t index, float mainPos
                        ) { beginDrag(inst, index, mainPos); },
@@ -1113,6 +1141,12 @@ void Dock::tryFulfillPendingLaunchFocus() {
 void Dock::activateOrLaunchItem(shell::dock::DockInstance& instance, const shell::dock::DockItemAction& action) {
   assertDockInitialized(m_platform, m_config, m_renderContext);
 
+  if (shell::dock::pinned_apps::isFolderEntry(action.entry)) {
+    closeFolderMenu();
+    openPath(shell::dock::pinned_apps::folderPath(action.entry.id));
+    return;
+  }
+
   pruneCachedToplevelHandles();
 
   auto windows = shell::dock::windowsForDockItem(
@@ -1164,6 +1198,7 @@ void Dock::openItemMenu(shell::dock::DockInstance& instance, const shell::dock::
   assertDockInitialized(m_platform, m_config, m_renderContext);
 
   closeItemMenu();
+  closeFolderMenu();
 
   if (!m_platform->hasXdgShell()) {
     return;
@@ -1247,6 +1282,83 @@ void Dock::openItemMenu(shell::dock::DockInstance& instance, const shell::dock::
   );
   if (m_itemMenu == nullptr) {
     m_popupOwnerInstance = nullptr;
+  }
+}
+
+void Dock::folderHoverEnter(shell::dock::DockInstance& instance, const shell::dock::DockItemAction& action) {
+  m_folderCloseTimer.stop();
+  if (m_itemMenu != nullptr || (m_folderMenu != nullptr && m_folderMenuPinId == action.entry.id)) {
+    return;
+  }
+  m_folderOpenTimer.start(std::chrono::milliseconds{150}, [this, &instance, action] {
+    openFolderMenu(instance, action);
+  });
+}
+
+void Dock::folderHoverLeave() {
+  m_folderOpenTimer.stop();
+  if (m_folderMenu == nullptr) {
+    return;
+  }
+  m_folderCloseTimer.start(std::chrono::milliseconds{300}, [this] {
+    if (m_folderMenu != nullptr && !m_folderMenu->pointerInside) {
+      closeFolderMenu();
+    }
+  });
+}
+
+void Dock::openFolderMenu(shell::dock::DockInstance& instance, const shell::dock::DockItemAction& action) {
+  assertDockInitialized(m_platform, m_config, m_renderContext);
+
+  closeFolderMenu();
+  if (!m_platform->hasXdgShell() || instance.surface == nullptr || !instance.pointerInside) {
+    return;
+  }
+
+  shell::dock::dismissDockTooltip();
+  auto* layerSurface = m_platform->layerSurfaceFor(instance.surface->wlSurface());
+  m_folderMenu = shell::dock::createFolderMenu(
+      *m_platform, *m_config, *m_renderContext, layerSurface, instance.output, instance.config,
+      shell::dock::pinned_apps::folderPath(action.entry.id),
+      {
+          .openPath = [this](const std::filesystem::path& path) { openPath(path); },
+          .closeMenu = [this] { closeFolderMenu(); },
+      }
+  );
+  if (m_folderMenu != nullptr) {
+    m_folderMenuPinId = action.entry.id;
+  }
+}
+
+void Dock::closeFolderMenu(bool restoreAutoHide) {
+  m_folderOpenTimer.stop();
+  m_folderCloseTimer.stop();
+  m_folderMenuPinId.clear();
+  if (m_folderMenu == nullptr) {
+    return;
+  }
+  m_folderMenu.reset();
+  if (!restoreAutoHide) {
+    return;
+  }
+  for (const auto& inst : m_instances) {
+    if (!inst->pointerInside && inst->hideOpacity > 0.0F && dockPointerHideAllowed(inst->config, *inst)) {
+      shell::dock::startHideFadeOut(*inst);
+    }
+  }
+}
+
+void Dock::openPath(const std::filesystem::path& path) {
+  const std::string token = dockLaunchOptions(*m_platform, *m_config).activationToken;
+  std::error_code ec;
+  if (std::filesystem::is_regular_file(path, ec) && ::access(path.c_str(), X_OK) == 0) {
+    if (!process::runAsync(std::vector<std::string>{path.string()}, token, path.parent_path().string())) {
+      kLog.warn("failed to run {}", path.string());
+    }
+    return;
+  }
+  if (!net::openFile(path, token)) {
+    kLog.warn("failed to open {}", path.string());
   }
 }
 
