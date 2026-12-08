@@ -190,13 +190,18 @@ public:
     const auto bucket = bucketFor(m_device);
 
     if (m_device.connecting) {
-      header->addChild(
+      auto slot = ui::box({
+        .width = Style::controlHeightSm,
+        .height = Style::controlHeightSm
+      });
+      slot->addChild(
           ui::spinner({
               .out = &m_connectingSpinner,
               .color = colorSpecFromRole(ColorRole::Primary),
               .spinnerSize = Style::baseGlyphSize * scale,
           })
       );
+      header->addChild(std::move(slot));
     } else {
       ButtonVariant primaryVariant = ButtonVariant::Default;
       std::string primaryGlyph;
