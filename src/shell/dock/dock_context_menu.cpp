@@ -558,7 +558,7 @@ namespace shell::dock {
           ContextMenuControlEntry{
               .id = static_cast<std::int32_t>(i),
               .label = listing[i].path.filename().string(),
-              .glyph = folderGlyph(listing[i]),
+              .glyph = std::string(folderGlyph(listing[i])),
           }
       );
     }
