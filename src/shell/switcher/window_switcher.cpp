@@ -205,12 +205,8 @@ namespace {
 
   void activateWindowSwitcherEntry(CompositorPlatform& platform, const WindowSwitcherEntry& entry) {
     // Niri: foreign-toplevel activate does not reliably focus/scroll the column.
-    if (compositors::isNiri() && !entry.windowId.empty()) {
-      platform.focusCompositorWindow(entry.windowId);
-      return;
-    }
     // Umbriel: its [input.cursor] follows_focus setting decides whether the pointer warps.
-    if (compositors::isUmbriel() && !entry.windowId.empty()) {
+    if ((compositors::isNiri() || compositors::isUmbriel()) && !entry.windowId.empty()) {
       platform.focusCompositorWindow(entry.windowId);
       return;
     }
