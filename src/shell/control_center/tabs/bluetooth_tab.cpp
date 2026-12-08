@@ -193,8 +193,8 @@ public:
       auto slot = ui::row({
           .align = FlexAlign::Center,
           .justify = FlexJustify::Center,
-          .minWidth = Style::controlHeightSm,
-          .minHeight = Style::controlHeightSm,
+          .minWidth = Style::controlHeightSm * scale,
+          .minHeight = Style::controlHeightSm * scale,
       });
       slot->addChild(
           ui::spinner({
