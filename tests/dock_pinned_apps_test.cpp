@@ -2,6 +2,7 @@
 #include "system/internal_app_metadata.h"
 #include "tests/test_check.h"
 
+#include <cstdlib>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -60,6 +61,22 @@ int main() {
 
   shell::dock::pinned_apps::removeEntry(pinned, chat);
   TEST_CHECK((pinned == std::vector<std::string>{"calendar", "samplechat"}));
+
+  TEST_CHECK(shell::dock::pinned_apps::isFolderId("folder:/opt/AppImages"));
+  TEST_CHECK(!shell::dock::pinned_apps::isFolderId("folder:"));
+  TEST_CHECK(!shell::dock::pinned_apps::isFolderId("firefox"));
+  TEST_CHECK(!shell::dock::pinned_apps::isFolderId("my-folder:/opt"));
+
+  TEST_CHECK(shell::dock::pinned_apps::folderPath("folder:/opt/AppImages") == "/opt/AppImages");
+  TEST_CHECK(shell::dock::pinned_apps::folderPath("firefox").empty());
+  setenv("HOME", "/home/tester", 1);
+  TEST_CHECK(shell::dock::pinned_apps::folderPath("folder:~/Applications") == "/home/tester/Applications");
+  TEST_CHECK(shell::dock::pinned_apps::folderPath("folder:$HOME/Applications") == "/home/tester/Applications");
+
+  DesktopEntry folder;
+  folder.id = "folder:~/Applications";
+  TEST_CHECK(shell::dock::pinned_apps::isFolderEntry(folder));
+  TEST_CHECK(!shell::dock::pinned_apps::isFolderEntry(chat));
 
   return 0;
 }
