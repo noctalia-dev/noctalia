@@ -112,6 +112,7 @@ struct BarMonitorOverride {
   std::optional<std::int32_t> autoHideDelayMs;
   std::optional<bool> smartAutoHide;
   std::optional<bool> autoHideReserveSpace;
+  std::optional<bool> autoShow;
   std::optional<bool> showOnWorkspaceSwitch;
   std::optional<bool> reserveSpace;
   std::optional<std::string> layer; // top | overlay | auto
@@ -186,6 +187,7 @@ struct BarConfig {
   std::int32_t autoHideDelayMs = 0;  // wait after pointer leaves before hiding; 0 hides immediately
   bool smartAutoHide = false;        // hide while the active workspace has windows; show when it is empty
   bool autoHideReserveSpace = false; // with auto_hide/smart_auto_hide: reserve layout only while the bar is visible
+  bool autoShow = true;              // with auto_hide/smart_auto_hide: reveal when pointer reaches the screen edge
   bool showOnWorkspaceSwitch = true; // with auto_hide: briefly reveal when the active workspace changes
 
   constexpr bool isAutoHideEnabled() const noexcept { return autoHide || smartAutoHide; }

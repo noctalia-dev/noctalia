@@ -2098,6 +2098,10 @@
           "description": "With auto-hide or smart auto-hide, reserve layout only while the bar is visible so hidden windows use the full screen",
           "label": "Reserve Space While Visible"
         },
+        "auto-show": {
+          "description": "Reveal the bar when the pointer reaches the screen edge; disable if you prefer to only open the bar through widgets or commands",
+          "label": "Auto-Show"
+        },
         "background-opacity": {
           "description": "Background opacity of the bar"
         },

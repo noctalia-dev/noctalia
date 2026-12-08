@@ -41,6 +41,19 @@ namespace settings::registry {
           autoHideModeSelect(barAutoHideMode(bar.autoHide, bar.smartAutoHide), path("smart_auto_hide")),
           "autohide smart workspace"
       ));
+      const SettingVisibility autoHideOn = [barName = bar.name](const Config& c) {
+        const BarConfig* b = findBar(c, barName);
+        return b != nullptr && b->isAutoHideEnabled();
+      };
+      {
+        auto e = makeEntry(
+            section, "general", tr("settings.schema.bar.auto-show.label"),
+            tr("settings.schema.bar.auto-show.description"), path("auto_show"), ToggleSetting{bar.autoShow},
+            "autohide hover edge reveal autoshow"
+        );
+        e.visibleWhen = autoHideOn;
+        entries.push_back(std::move(e));
+      }
       {
         auto e = makeEntry(
             section, "general", tr("settings.schema.bar.auto-hide-delay.label"),
@@ -60,10 +73,6 @@ namespace settings::registry {
         };
         entries.push_back(std::move(e));
       }
-      const SettingVisibility autoHideOn = [barName = bar.name](const Config& c) {
-        const BarConfig* b = findBar(c, barName);
-        return b != nullptr && b->isAutoHideEnabled();
-      };
       {
         auto e = makeEntry(
             section, "general", tr("settings.schema.bar.show-on-workspace-switch.label"),

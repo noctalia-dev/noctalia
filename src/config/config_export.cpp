@@ -151,6 +151,9 @@ namespace config_export {
       if (ovr.autoHideReserveSpace) {
         resolved.autoHideReserveSpace = *ovr.autoHideReserveSpace;
       }
+      if (ovr.autoShow) {
+        resolved.autoShow = *ovr.autoShow;
+      }
       if (ovr.showOnWorkspaceSwitch) {
         resolved.showOnWorkspaceSwitch = *ovr.showOnWorkspaceSwitch;
       }
