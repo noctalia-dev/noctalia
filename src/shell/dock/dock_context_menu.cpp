@@ -28,6 +28,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <unistd.h>
 
@@ -81,7 +82,7 @@ namespace shell::dock {
       return out;
     }
 
-    std::string folderGlyph(const FolderEntry& entry) {
+    std::string_view folderGlyph(const FolderEntry& entry) {
       if (entry.directory) {
         return "folder";
       }
