@@ -1322,7 +1322,6 @@
         },
         "picker": {
           "empty": "ウィジェットが見つかりません",
-          "instance-description": "「{type}」の名前付きウィジェット",
           "instance-toggle": "名前付きウィジェット",
           "placeholder": "ウィジェットを検索…"
         },

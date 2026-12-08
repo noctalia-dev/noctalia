@@ -791,7 +791,7 @@
   "dock": {
     "actions": {
       "close": "关闭",
-      "close-all": "全部关闭"
+      "close-all": "关闭全部"
     },
     "launcher": "启动器"
   },
@@ -974,7 +974,7 @@
       "calendar-google-connect-rate-limited": "Google 授权暂时受到频率限制。请稍等片刻后重试。",
       "calendar-google-connect-result-failed": "无法完成 Google 授权。请重新发起连接。",
       "calendar-google-connect-start-failed": "无法启动 Google 授权。请检查网络连接并重试。",
-      "calendar-google-connect-start-http": "无法启动 Google 授权。OAuth 代理返回了 HTTP {status}。",
+      "calendar-google-connect-start-http": "无法启动 Google 授权。OAuth 代理返回 HTTP {status}。",
       "calendar-google-connect-timeout": "Google 授权超时。准备好登录时，请重新发起连接。",
       "calendar-reminder-catchup-body": "另有 {count} 个日程即将开始",
       "calendar-reminder-catchup-title": "更多即将开始的日程",
@@ -1330,7 +1330,6 @@
         },
         "picker": {
           "empty": "未找到小组件",
-          "instance-description": "类型为“{type}”的具名小组件",
           "instance-toggle": "具名小组件",
           "placeholder": "搜索小组件…"
         },
@@ -3704,7 +3703,7 @@
           "label": "输出前标注"
         },
         "screenshot-append-mode-suffix": {
-          "description": "在保存的文件名后追加截图模式后缀，例如 -region、-annotated、-window 或 -desktop",
+          "description": "在保存的文件名末尾添加截图模式后缀，例如 -region、-annotated、-window 或 -desktop",
           "label": "追加模式后缀"
         },
         "screenshot-confirm-region": {
@@ -4127,9 +4126,17 @@
             "description": "在 settings.toml 中设置配色来源及选项（内置名称、壁纸生成方案、社区 ID 或自定义方案文件夹名称）",
             "label": "设置配色方案"
           },
+          "config-get": {
+            "description": "获取配置值",
+            "label": "获取配置值"
+          },
           "config-reload": {
             "description": "重新加载配置文件",
             "label": "重新加载配置"
+          },
+          "config-set": {
+            "description": "设置配置值",
+            "label": "设置配置值"
           },
           "desktop-widgets-edit": {
             "description": "打开桌面小组件编辑器",
@@ -5503,6 +5510,50 @@
       },
       "glyph-picker": {
         "all-categories": "全部",
+        "categories": {
+          "animals": "动物",
+          "arrows": "箭头",
+          "badges": "徽标",
+          "brand": "品牌",
+          "buildings": "建筑",
+          "charts": "图表",
+          "communication": "通信",
+          "computers": "计算机",
+          "currencies": "货币",
+          "database": "数据库",
+          "design": "设计",
+          "development": "开发",
+          "devices": "设备",
+          "document": "文档",
+          "e-commerce": "电子商务",
+          "electrical": "电气",
+          "extensions": "扩展名",
+          "food": "食物",
+          "games": "游戏",
+          "gender": "性别",
+          "gestures": "手势",
+          "health": "健康",
+          "laundry": "洗衣",
+          "letters": "字母",
+          "logic": "逻辑",
+          "map": "地图",
+          "math": "数学",
+          "media": "媒体",
+          "mood": "表情",
+          "nature": "自然",
+          "numbers": "数字",
+          "photography": "摄影",
+          "shapes": "形状",
+          "sport": "运动",
+          "symbols": "符号",
+          "system": "系统",
+          "text": "文本",
+          "uncategorized": "未分类",
+          "vehicles": "交通工具",
+          "version-control": "版本控制",
+          "weather": "天气",
+          "zodiac": "星座"
+        },
         "search-placeholder": "搜索图标…",
         "title": "选择图标"
       }

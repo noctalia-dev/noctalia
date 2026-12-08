@@ -1082,7 +1082,6 @@
         },
         "picker": {
           "empty": "Keine Widgets gefunden",
-          "instance-description": "Benanntes Widget für Typ „{type}“",
           "instance-toggle": "Benanntes Widget",
           "placeholder": "Widgets suchen…"
         },

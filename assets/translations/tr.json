@@ -1085,7 +1085,6 @@
         },
         "picker": {
           "empty": "Araç bulunamadı",
-          "instance-description": "\"{type}\" tipi için isimlendirilmiş araç",
           "instance-toggle": "İsimlendirilmiş Araç",
           "placeholder": "Araçlarda ara..."
         },
