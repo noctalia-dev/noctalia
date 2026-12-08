@@ -82,11 +82,15 @@ namespace settings {
     m_categoryLabel->setParticipatesInLayout(hasCategory);
     m_readmeButton->setVisible(hasReadme);
     m_readmeButton->setParticipatesInLayout(hasReadme);
-    // A click toggles the template, so the grid selection marks where Enter acts: the focus ring. Enabled is chosen.
-    const bool resting = !enabled && !hovered;
-    const auto state = itemStateColors(
-        enabled, hovered, {colorSpecFromRole(ColorRole::SurfaceContainerLow), colorSpecFromRole(ColorRole::OnSurface)}
-    );
+    // A click toggles the template, so the grid selection marks where Enter acts: the focus ring, with the
+    // highlight fill unless the template is enabled (chosen).
+    const bool resting = !enabled && !selected && !hovered;
+    const auto state = selected && !enabled
+        ? highlightedItemColors()
+        : itemStateColors(
+              enabled, hovered,
+              {colorSpecFromRole(ColorRole::SurfaceContainerLow), colorSpecFromRole(ColorRole::OnSurface)}
+          );
     auto readmePalette = Button::defaultPalette(ButtonVariant::Ghost);
     readmePalette.normal.label = state.label;
     readmePalette.hover.bg = colorSpecFromRole(ColorRole::Surface);

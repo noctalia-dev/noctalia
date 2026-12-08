@@ -185,6 +185,12 @@ inline ItemStateColors itemStateColors(bool chosen, bool hovered, ItemStateColor
   return rest;
 }
 
+// Fill and label for the highlighted row of a list where a click runs the item (launcher, menus):
+// that row marks where Enter acts and has no other mark, so it gets this fill under its focus ring.
+inline ItemStateColors highlightedItemColors() noexcept {
+  return {colorSpecFromRole(ColorRole::SecondaryContainer), colorSpecFromRole(ColorRole::OnSecondaryContainer)};
+}
+
 // Border for thumbnails and cards, which show state through their outline.
 inline ColorSpec itemStateBorder(bool chosen, bool focused, bool hovered) noexcept {
   if (focused) {

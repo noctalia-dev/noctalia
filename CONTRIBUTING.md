@@ -173,7 +173,7 @@ When states overlap, focus beats chosen, and chosen beats hover. A solid `primar
 
 `itemStateColors()` in `ui/palette.h` returns the fill and content colors for rows and tiles; draw focus on top with `focusRingColorSpec()`. `itemStateBorder()` returns the outline for thumbnails and cards.
 
-Whether an item is chosen or only focused depends on what a click does. When a click runs the item (launcher, clipboard, window switcher, menus), the highlight marks where Enter acts: it is focus, drawn as the `secondary` ring, and always shown. When a click picks the item and another control acts on it (a file dialog's Open button, a picker's confirm), the highlight is a choice, drawn as chosen.
+Whether an item is chosen or only focused depends on what a click does. When a click runs the item (launcher, clipboard, window switcher, menus), the highlight marks where Enter acts: it is focus, always shown, and since nothing else marks it, the row also gets a `secondary_container` fill with `on_secondary_container` content under its ring (`highlightedItemColors()`), unless it is chosen. When a click picks the item and another control acts on it (a file dialog's Open button, a picker's confirm), the highlight is a choice, drawn as chosen.
 
 Focus that code moves, such as a dialog focusing its first control on open, shows only after keyboard input: check `InputDispatcher::keyboardModality()`. Text inputs are the exception and show their ring on any focus.
 

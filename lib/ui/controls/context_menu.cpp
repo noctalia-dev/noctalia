@@ -596,7 +596,7 @@ void ContextMenuControl::rebuildRows(Renderer& renderer) {
             .fill = clearColorSpec(),
             .label = interactive ? enabledItemColor(destructive) : disabledItemColor(destructive),
         };
-        const ItemStateColors state = itemStateColors(false, hovered, rest);
+        const ItemStateColors state = focused ? highlightedItemColors() : itemStateColors(false, hovered, rest);
         rowBgPtr->setFill(state.fill);
         if (focused) {
           rowBgPtr->setBorder(focusRingColorSpec(), Style::focusRingWidth);

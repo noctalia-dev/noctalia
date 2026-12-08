@@ -168,14 +168,17 @@ namespace {
     Colors applyState(bool enabled, bool highlighted, bool selected, bool hovered) {
       const ColorSpec restLabel = enabled ? colorSpecFromRole(ColorRole::OnSurface)
                                           : colorSpecFromRole(ColorRole::OnSurface, Style::disabledAlpha);
-      const ItemStateColors colors = itemStateColors(selected, hovered, {clearColorSpec(), restLabel});
+      // The current value keeps its chosen fill; otherwise the highlighted row gets the highlight fill.
+      const ItemStateColors colors = highlighted && !selected
+          ? highlightedItemColors()
+          : itemStateColors(selected, hovered, {clearColorSpec(), restLabel});
       setFill(colors.fill);
       if (highlighted) {
         setBorder(focusRingColorSpec(), Style::focusRingWidth);
       } else {
         clearBorder();
       }
-      if (selected || hovered) {
+      if (highlighted || selected || hovered) {
         return {colors.label, colors.label};
       }
       return {restLabel, colorSpecFromRole(ColorRole::OnSurfaceVariant, enabled ? 1.0F : Style::disabledAlpha)};
