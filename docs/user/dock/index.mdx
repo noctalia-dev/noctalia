@@ -75,7 +75,7 @@ pinned = ["firefox", "code", "kitty"]
 | `position`                  | string | `bottom` | `top`, `bottom`, `left` or `right`.                                                                 |
 | `active_monitor_only`       | bool   | `false`  | Only show apps and windows from the active monitor.                                                 |
 | `show_running`              | bool   | `true`   | Also show running apps that aren't pinned.                                                          |
-| `pinned`                    | list   | `[]`     | Desktop entry IDs, `StartupWMClass` values or app names. See [`pinned` matching](#pinned-matching). |
+| `pinned`                    | list   | `[]`     | Desktop entry IDs, `StartupWMClass` values or app names, or `folder:<path>`. See [`pinned` matching](#pinned-matching). |
 | `margin_ends`               | int    | `0`      | Inset from each end along the main axis.                                                            |
 | `margin_edge`               | int    | `0`      | Distance from the screen edge. Positive values float the dock.                                      |
 | `auto_hide`                 | bool   | `false`  | Pointer auto-hide. See [Auto-hide](#auto-hide).                                                     |
@@ -166,6 +166,20 @@ Each `pinned` entry is matched against desktop entries in this order:
 - With no match, a placeholder slot keeps the dock position.
 - Running apps match by app ID and desktop-entry metadata. Token matching ignores the publisher namespace, so `dev.noctalia.luciole` doesn't match `dev.noctalia.Noctalia`.
 - A running app with no desktop entry keeps its own ID and a generic icon.
+
+## Folders
+
+A `pinned` entry written as `folder:<path>` shows a directory in the dock instead of an app. `~` and environment variables in the path are expanded.
+
+```toml
+[dock]
+pinned = ["firefox", "folder:~/Applications", "kitty"]
+```
+
+- Hovering the folder opens a popup listing its entries: directories first, then files by name, with hidden files left out. The popup shows up to 24 entries; **Open folder** opens the rest in your file manager.
+- Clicking an entry in the popup runs it when it is an executable file, such as an AppImage, and otherwise opens it with its default application. Clicking the folder icon opens the folder in your file manager.
+- The popup closes when the pointer leaves both the folder icon and the popup.
+- A folder is pinned, so it can be reordered by dragging and removed from its right-click menu like any other pinned item.
 
 ---
 
