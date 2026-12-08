@@ -70,7 +70,12 @@ namespace {
 
 } // namespace
 
-InputDispatcher::~InputDispatcher() { m_lifetime.reset(); }
+InputDispatcher::InputDispatcher() { s_instances.push_back(this); }
+
+InputDispatcher::~InputDispatcher() {
+  std::erase(s_instances, this);
+  m_lifetime.reset();
+}
 
 void InputDispatcher::setSceneRoot(Node* root) {
   if (root != m_sceneRoot) {
@@ -208,9 +213,6 @@ bool InputDispatcher::pointerButton(
   }
 
   pruneDetachedAreas();
-  if (pressed) {
-    setKeyboardModality(false);
-  }
 
   InputArea* target = m_capturedArea;
   if (target == nullptr) {
@@ -446,13 +448,26 @@ bool InputDispatcher::cycleTabFocusInSubtree(Node* subtree, bool reverse) {
   return true;
 }
 
+void InputDispatcher::noteKeyPress(std::uint32_t sym) {
+  if (!KeySymbol::isModifier(sym)) {
+    setKeyboardModality(true);
+  }
+}
+
+void InputDispatcher::notePointerPress() { setKeyboardModality(false); }
+
 void InputDispatcher::setKeyboardModality(bool keyboard) {
   if (s_keyboardModality == keyboard) {
     return;
   }
   s_keyboardModality = keyboard;
-  if (m_focusedArea != nullptr) {
-    m_focusedArea->dispatchKeyboardModalityChange();
+  // Index loop, not range-for: a refresh callback may create or destroy a dispatcher.
+  for (std::size_t i = 0; i < s_instances.size(); ++i) { // NOLINT(modernize-loop-convert)
+    InputDispatcher* dispatcher = s_instances[i];
+    dispatcher->pruneDetachedAreas();
+    if (dispatcher->m_focusedArea != nullptr) {
+      dispatcher->m_focusedArea->dispatchKeyboardModalityChange();
+    }
   }
 }
 
@@ -460,10 +475,6 @@ void InputDispatcher::keyEvent(
     std::uint32_t sym, std::uint32_t utf32, std::uint32_t modifiers, bool pressed, bool preedit
 ) {
   pruneDetachedAreas();
-  // Modifiers alone (e.g. Ctrl held for a click) are not keyboard navigation.
-  if (pressed && !preedit && !KeySymbol::isModifier(sym)) {
-    setKeyboardModality(true);
-  }
   if (pressed && !preedit) {
     if (KeybindMatcher::matches(KeybindAction::TabPrevious, sym, modifiers) && cycleTabFocus(true)) {
       return;

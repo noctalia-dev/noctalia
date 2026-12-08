@@ -521,30 +521,42 @@ int main() {
   }
 
   {
+    // The seat reports presses straight to InputDispatcher, so modality also follows keys an
+    // application handles itself (for example its own Tab handling) without calling keyEvent().
     Node root;
     root.setSize(100.0F, 100.0F);
     auto* area = addArea(root);
     area->setFocusable(true);
     int modalityChanges = 0;
     area->setOnKeyboardModalityChange([&modalityChanges] { ++modalityChanges; });
+    Node otherRoot;
+    otherRoot.setSize(100.0F, 100.0F);
+    auto* otherArea = addArea(otherRoot);
+    otherArea->setFocusable(true);
+    int otherModalityChanges = 0;
+    otherArea->setOnKeyboardModalityChange([&otherModalityChanges] { ++otherModalityChanges; });
     InputDispatcher dispatcher;
     dispatcher.setSceneRoot(&root);
+    InputDispatcher otherDispatcher;
+    otherDispatcher.setSceneRoot(&otherRoot);
+    otherDispatcher.setFocus(otherArea);
 
-    press(dispatcher);
+    InputDispatcher::notePointerPress();
     // A pointer press leaves keyboard modality.
     TEST_CHECK(!InputDispatcher::keyboardModality());
-    dispatcher.keyEvent(XKB_KEY_Control_L, 0, 0, true);
+    InputDispatcher::noteKeyPress(XKB_KEY_Control_L);
     // A modifier alone, as held for a click, does not enter keyboard modality.
     TEST_CHECK(!InputDispatcher::keyboardModality());
     dispatcher.setFocus(area);
-    dispatcher.keyEvent(XKB_KEY_Right, 0, 0, true);
-    // A navigation key enters keyboard modality and tells the focused area.
+    InputDispatcher::noteKeyPress(XKB_KEY_Tab);
+    // A navigation key enters keyboard modality and tells the focused area of every dispatcher.
     TEST_CHECK(InputDispatcher::keyboardModality());
     TEST_CHECK(modalityChanges == 1);
-    dispatcher.keyEvent(XKB_KEY_Left, 0, 0, true);
+    TEST_CHECK(otherModalityChanges == 1);
+    InputDispatcher::noteKeyPress(XKB_KEY_Left);
     // Staying in keyboard modality does not notify again.
     TEST_CHECK(modalityChanges == 1);
-    press(dispatcher);
+    InputDispatcher::notePointerPress();
     // The next pointer press leaves it again and notifies the focused area.
     TEST_CHECK(!InputDispatcher::keyboardModality());
     TEST_CHECK(modalityChanges == 2);
