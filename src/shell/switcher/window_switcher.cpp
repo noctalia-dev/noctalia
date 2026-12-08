@@ -205,13 +205,9 @@ namespace {
 
   void activateWindowSwitcherEntry(CompositorPlatform& platform, const WindowSwitcherEntry& entry) {
     // Niri: foreign-toplevel activate does not reliably focus/scroll the column.
-    if (compositors::isNiri() && !entry.windowId.empty()) {
+    // Umbriel: its [input.cursor] follows_focus setting decides whether the pointer warps.
+    if ((compositors::isNiri() || compositors::isUmbriel()) && !entry.windowId.empty()) {
       platform.focusCompositorWindow(entry.windowId);
-      return;
-    }
-    // Umbriel's exact-id action preserves the switcher's pointer-warp intent without changing taskbar activation.
-    if (compositors::isUmbriel() && !entry.windowId.empty()) {
-      platform.focusCompositorWindow(entry.windowId, true);
       return;
     }
     // Prefer wlr-foreign-toplevel activate (same path as the taskbar). On Hyprland this
