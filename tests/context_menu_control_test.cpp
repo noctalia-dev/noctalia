@@ -119,6 +119,7 @@ int main() {
     colors.onHover = rgba(0.05F, 0.08F, 0.1F);
     colors.onSecondaryContainer = rgba(0.2F, 0.1F, 0.6F);
     colors.error = rgba(0.9F, 0.2F, 0.3F);
+    colors.onErrorContainer = rgba(0.3F, 0.05F, 0.1F);
     setPalette(colors);
     const std::string literal = "<b>café & 文件</b>";
     std::vector<ContextMenuControlEntry> entries{
@@ -149,8 +150,9 @@ int main() {
     menu.setHighlightedIndex(1, true);
     TEST_CHECK(labels(menu, 1).front()->color() == colors.onHover);
     TEST_CHECK(labels(menu, 5).front()->color() == colors.error);
+    // A highlighted destructive row uses the error container pair.
     menu.setHighlightedIndex(5);
-    TEST_CHECK(labels(menu, 5).front()->color() == colors.error);
+    TEST_CHECK(labels(menu, 5).front()->color() == colors.onErrorContainer);
     menu.setHighlightedIndex(menu.entryCount());
     TEST_CHECK(!menu.activateHighlighted());
     menu.setMenuWidth(width + 20.0F);

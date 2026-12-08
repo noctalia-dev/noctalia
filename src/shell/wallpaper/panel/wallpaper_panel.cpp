@@ -1578,11 +1578,14 @@ void WallpaperPanel::rebindGrid(bool resetScroll) {
   if (resetScroll || m_visibleEntries.empty()) {
     m_grid->scrollView().setScrollOffset(0.0F);
   }
+  // The grid's highlight is only the keyboard cursor; hiding it must not clear the logical selection.
+  m_syncingGridSelectionVisual = true;
   if (m_visibleEntries.empty() || !hasVisibleSelection() || !m_gridKeyboardActive) {
     m_grid->setSelectedIndex(std::nullopt);
   } else {
     m_grid->setSelectedIndex(m_selectedVisibleIndex);
   }
+  m_syncingGridSelectionVisual = false;
 }
 
 void WallpaperPanel::resetSelection() { m_selectedVisibleIndex = kNoVisibleSelection; }

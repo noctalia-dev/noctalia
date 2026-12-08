@@ -562,5 +562,32 @@ int main() {
     TEST_CHECK(modalityChanges == 2);
   }
 
+  {
+    // A modality callback that destroys its own dispatcher must not skip the next one.
+    Node root;
+    root.setSize(100.0F, 100.0F);
+    auto* area = addArea(root);
+    area->setFocusable(true);
+    Node otherRoot;
+    otherRoot.setSize(100.0F, 100.0F);
+    auto* otherArea = addArea(otherRoot);
+    otherArea->setFocusable(true);
+    int otherModalityChanges = 0;
+    otherArea->setOnKeyboardModalityChange([&otherModalityChanges] { ++otherModalityChanges; });
+    auto dispatcher = std::make_unique<InputDispatcher>();
+    dispatcher->setSceneRoot(&root);
+    dispatcher->setFocus(area);
+    area->setOnKeyboardModalityChange([&dispatcher] { dispatcher.reset(); });
+    InputDispatcher otherDispatcher;
+    otherDispatcher.setSceneRoot(&otherRoot);
+    otherDispatcher.setFocus(otherArea);
+
+    InputDispatcher::notePointerPress();
+    otherModalityChanges = 0;
+    InputDispatcher::noteKeyPress(XKB_KEY_Tab);
+    TEST_CHECK(dispatcher == nullptr);
+    TEST_CHECK(otherModalityChanges == 1);
+  }
+
   return 0;
 }

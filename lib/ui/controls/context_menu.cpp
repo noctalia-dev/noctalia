@@ -596,15 +596,18 @@ void ContextMenuControl::rebuildRows(Renderer& renderer) {
             .fill = clearColorSpec(),
             .label = interactive ? enabledItemColor(destructive) : disabledItemColor(destructive),
         };
-        const ItemStateColors state = focused ? highlightedItemColors() : itemStateColors(false, hovered, rest);
+        // Destructive rows take the error container pair so their content stays legible on the fill.
+        const ItemStateColors state = destructive && (focused || hovered)
+            ? ItemStateColors{colorSpecFromRole(ColorRole::ErrorContainer), colorSpecFromRole(ColorRole::OnErrorContainer)}
+            : focused ? highlightedItemColors()
+                      : itemStateColors(false, hovered, rest);
         rowBgPtr->setFill(state.fill);
         if (focused) {
           rowBgPtr->setBorder(focusRingColorSpec(), Style::focusRingWidth);
         } else {
           rowBgPtr->clearBorder();
         }
-        // Destructive rows keep their error-colored content on every fill.
-        const auto foreground = destructive ? rest.label : state.label;
+        const auto foreground = state.label;
         if (separator || header) {
           labelPtr->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
         } else {
@@ -630,6 +633,8 @@ void ContextMenuControl::rebuildRows(Renderer& renderer) {
           setHighlightedIndex(m_entries.size());
           return;
         }
+        // Keep the row as the Enter target, but it is no longer under the pointer.
+        m_pointerHighlight = false;
         applyHighlightVisuals();
         if (m_redrawCallback) {
           m_redrawCallback();

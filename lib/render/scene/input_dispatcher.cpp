@@ -461,9 +461,12 @@ void InputDispatcher::setKeyboardModality(bool keyboard) {
     return;
   }
   s_keyboardModality = keyboard;
-  // Index loop, not range-for: a refresh callback may register a new dispatcher.
-  for (std::size_t i = 0; i < s_instances.size(); ++i) { // NOLINT(modernize-loop-convert)
-    InputDispatcher* dispatcher = s_instances[i];
+  // Snapshot: a refresh callback may create or destroy dispatchers; skip any destroyed mid-loop.
+  const auto snapshot = s_instances;
+  for (InputDispatcher* dispatcher : snapshot) {
+    if (std::ranges::find(s_instances, dispatcher) == s_instances.end()) {
+      continue;
+    }
     dispatcher->pruneDetachedAreas();
     if (dispatcher->m_focusedArea != nullptr) {
       dispatcher->m_focusedArea->dispatchKeyboardModalityChange();
