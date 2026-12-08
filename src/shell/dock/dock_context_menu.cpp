@@ -18,6 +18,7 @@
 #include "ui/controls/context_menu.h"
 #include "ui/popup_chrome.h"
 #include "ui/style.h"
+#include "util/string_utils.h"
 #include "wayland/popup_surface.h"
 #include "wayland/wayland_connection.h"
 #include "xdg-shell-client-protocol.h"
@@ -25,6 +26,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
+#include <string>
+#include <system_error>
+#include <unistd.h>
 
 namespace shell::dock {
   namespace {
@@ -37,6 +42,52 @@ namespace shell::dock {
     constexpr std::int32_t kMenuSeparatorId = -3;
     constexpr std::int32_t kMenuPinToggleId = -4;
     constexpr std::int32_t kMenuWindowBaseId = -1000;
+
+    constexpr std::int32_t kFolderOpenId = -1;
+    constexpr std::size_t kFolderMaxEntries = 24;
+
+    struct FolderEntry {
+      std::filesystem::path path;
+      bool directory = false;
+      bool executable = false;
+    };
+
+    // Visible entries, directories first, then case-insensitive by name; at most kFolderMaxEntries.
+    std::vector<FolderEntry> listFolder(const std::filesystem::path& folder, bool& truncated) {
+      std::vector<FolderEntry> out;
+      truncated = false;
+      std::error_code ec;
+      for (std::filesystem::directory_iterator it(folder, std::filesystem::directory_options::skip_permission_denied, ec),
+           end;
+           !ec && it != end; it.increment(ec)) {
+        const std::string name = it->path().filename().string();
+        if (name.empty() || name.front() == '.') {
+          continue;
+        }
+        std::error_code statEc;
+        const bool directory = it->is_directory(statEc);
+        const bool executable = !directory && ::access(it->path().c_str(), X_OK) == 0;
+        out.push_back(FolderEntry{.path = it->path(), .directory = directory, .executable = executable});
+      }
+      std::ranges::sort(out, [](const FolderEntry& a, const FolderEntry& b) {
+        if (a.directory != b.directory) {
+          return a.directory;
+        }
+        return StringUtils::toLower(a.path.filename().string()) < StringUtils::toLower(b.path.filename().string());
+      });
+      if (out.size() > kFolderMaxEntries) {
+        out.resize(kFolderMaxEntries);
+        truncated = true;
+      }
+      return out;
+    }
+
+    std::string folderGlyph(const FolderEntry& entry) {
+      if (entry.directory) {
+        return "folder";
+      }
+      return entry.executable ? "app-window" : "file";
+    }
 
     bool isWindowClosable(const ToplevelInfo& window) {
       if (window.handle != nullptr) {
@@ -476,6 +527,199 @@ namespace shell::dock {
     if (parentLayerSurface == nullptr
         || !menu->surface->initialize(LayerShell::popupAttach(parentLayerSurface), output, popupCfg)) {
       kLog.warn("dock: failed to create item-menu popup");
+      return nullptr;
+    }
+
+    popup_chrome::setContentInputRegion(*menu->surface, menu->chrome);
+    menu->wlSurface = menu->surface->wlSurface();
+    return menu;
+  }
+
+  std::unique_ptr<DockPopup> createFolderMenu(
+      CompositorPlatform& platform, ConfigService& config, RenderContext& renderContext,
+      zwlr_layer_surface_v1* parentLayerSurface, wl_output* output, const DockConfig& dockConfig,
+      const std::filesystem::path& folder, const FolderMenuCallbacks& callbacks
+  ) {
+    auto menu = std::make_unique<DockPopup>();
+
+    bool truncated = false;
+    const auto listing = listFolder(folder, truncated);
+
+    // IDs 0..N-1 index `listing`; kFolderOpenId opens the folder itself.
+    std::vector<ContextMenuControlEntry> entries;
+    entries.reserve(listing.size() + 2);
+    if (listing.empty()) {
+      entries.push_back(
+          ContextMenuControlEntry{.id = kMenuSeparatorId, .label = i18n::tr("dock.folder.empty"), .enabled = false}
+      );
+    }
+    for (std::size_t i = 0; i < listing.size(); ++i) {
+      entries.push_back(
+          ContextMenuControlEntry{
+              .id = static_cast<std::int32_t>(i),
+              .label = listing[i].path.filename().string(),
+              .glyph = folderGlyph(listing[i]),
+          }
+      );
+    }
+    if (truncated || listing.empty()) {
+      if (!listing.empty()) {
+        entries.push_back(ContextMenuControlEntry{.id = kMenuSeparatorId, .separator = true});
+      }
+      entries.push_back(ContextMenuControlEntry{.id = kFolderOpenId, .label = i18n::tr("dock.folder.open")});
+    }
+
+    const float menuHeight = ContextMenuControl::preferredHeight(entries, entries.size());
+    float measureScale = 1.0F;
+    if (const WaylandOutput* menuOutput = platform.wayland().findOutputByWl(output); menuOutput != nullptr) {
+      measureScale = menuOutput->configuredScale();
+    }
+    ScaledRenderer measureRenderer(renderContext, measureScale);
+    const float menuWidth =
+        std::clamp(ContextMenuControl::preferredWidth(measureRenderer, entries), kMenuWidth, Style::menuAutoMaxWidth);
+
+    const DockEdge edge = dockConfig.position;
+    const bool isBottom = edge == DockEdge::Bottom;
+    const bool isTop = edge == DockEdge::Top;
+    const bool isRight = edge == DockEdge::Right;
+
+    std::uint32_t anchor = XDG_POSITIONER_ANCHOR_RIGHT;
+    std::uint32_t gravity = XDG_POSITIONER_GRAVITY_RIGHT;
+    std::int32_t offsetX = 0;
+    std::int32_t offsetY = 0;
+    const std::int32_t kGap = std::max(2, static_cast<std::int32_t>(Style::spaceLg + Style::spaceMd));
+    if (isBottom) {
+      anchor = XDG_POSITIONER_ANCHOR_TOP;
+      gravity = XDG_POSITIONER_GRAVITY_TOP;
+      offsetY = -kGap;
+    } else if (isTop) {
+      anchor = XDG_POSITIONER_ANCHOR_BOTTOM;
+      gravity = XDG_POSITIONER_GRAVITY_BOTTOM;
+      offsetY = kGap;
+    } else if (isRight) {
+      anchor = XDG_POSITIONER_ANCHOR_LEFT;
+      gravity = XDG_POSITIONER_GRAVITY_LEFT;
+      offsetX = -kGap;
+    } else {
+      offsetX = kGap;
+    }
+
+    const auto ptrX = static_cast<std::int32_t>(platform.lastPointerX());
+    const auto ptrY = static_cast<std::int32_t>(platform.lastPointerY());
+    const std::int32_t halfCell = std::max(1, dockConfig.iconSize / 2);
+
+    const auto menuChrome = popup_chrome::computeGeometry(
+        menuWidth, menuHeight, config.config().shell.shadow, Style::popupShadowsEnabled()
+    );
+    PopupSurfaceConfig popupCfg{
+        .anchorX = ptrX - halfCell,
+        .anchorY = ptrY - halfCell,
+        .anchorWidth = halfCell * 2,
+        .anchorHeight = halfCell * 2,
+        .width = menuChrome.surfaceWidth,
+        .height = menuChrome.surfaceHeight,
+        .anchor = anchor,
+        .gravity = gravity,
+        .constraintAdjustment = XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_X
+            | XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_Y
+            | XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_FLIP_X
+            | XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_FLIP_Y,
+        .offsetX = offsetX,
+        .offsetY = offsetY,
+        .serial = platform.lastInputSerial(),
+        .grab = false,
+    };
+    popup_chrome::applyToConfig(popupCfg, menuChrome, popupAttachmentForDockPosition(isBottom, isTop, isRight));
+
+    menu->surface = std::make_unique<PopupSurface>(platform.wayland());
+    menu->surface->setRenderContext(&renderContext);
+    menu->chrome = menuChrome;
+
+    auto* menuPtr = menu.get();
+    std::vector<std::filesystem::path> paths;
+    paths.reserve(listing.size());
+    for (const auto& item : listing) {
+      paths.push_back(item.path);
+    }
+
+    menu->surface->setConfigureCallback([menuPtr](std::uint32_t /*w*/, std::uint32_t /*h*/) {
+      menuPtr->surface->requestLayout();
+    });
+    menu->surface->setPrepareFrameCallback([&config, &renderContext, menuPtr, entries, callbacks, paths,
+                                            folder](bool /*needsUpdate*/, bool needsLayout) {
+      if (menuPtr->surface == nullptr) {
+        return;
+      }
+      const auto width = menuPtr->surface->width();
+      const auto height = menuPtr->surface->height();
+      if (width == 0 || height == 0) {
+        return;
+      }
+
+      renderContext.makeCurrent(menuPtr->surface->renderTarget());
+
+      const bool needsSceneBuild = menuPtr->sceneRoot == nullptr
+          || static_cast<std::uint32_t>(std::round(menuPtr->sceneRoot->width())) != width
+          || static_cast<std::uint32_t>(std::round(menuPtr->sceneRoot->height())) != height;
+      if (!needsSceneBuild && !needsLayout) {
+        return;
+      }
+
+      UiPhaseScope layoutPhase(UiPhase::Layout);
+
+      menuPtr->sceneRoot = ui::node({});
+      menuPtr->sceneRoot->setSize(static_cast<float>(width), static_cast<float>(height));
+      if (Style::popupShadowsEnabled()) {
+        popup_chrome::addShadow(
+            *menuPtr->sceneRoot, menuPtr->chrome, config.config().shell.shadow, Style::scaledRadiusLg()
+        );
+      }
+      popup_chrome::addCardBackground(*menuPtr->sceneRoot, menuPtr->chrome, 1.0F);
+
+      auto ctrl = std::make_unique<ContextMenuControl>();
+      ctrl->setMenuWidth(menuPtr->chrome.contentWidth);
+      ctrl->setMaxVisible(entries.size());
+      ctrl->setEntries(entries);
+      ctrl->setRedrawCallback([menuPtr] {
+        if (menuPtr->surface) {
+          menuPtr->surface->requestRedraw();
+        }
+      });
+      ctrl->setOnActivate([callbacks, paths, folder](const ContextMenuControlEntry& e) {
+        const std::int32_t id = e.id;
+        DeferredCall::callLater([callbacks, paths, folder, id] {
+          if (id == kFolderOpenId) {
+            if (callbacks.openPath) {
+              callbacks.openPath(folder);
+            }
+          } else if (id >= 0 && static_cast<std::size_t>(id) < paths.size() && callbacks.openPath) {
+            callbacks.openPath(paths[static_cast<std::size_t>(id)]);
+          }
+          if (callbacks.closeMenu) {
+            callbacks.closeMenu();
+          }
+        });
+      });
+      ctrl->setPosition(menuPtr->chrome.contentX(), menuPtr->chrome.contentY());
+      ctrl->setSize(menuPtr->chrome.contentWidth, menuPtr->chrome.contentHeight);
+      ctrl->layout(menuPtr->surface->renderTarget().renderer());
+
+      menuPtr->sceneRoot->addChild(std::move(ctrl));
+      menuPtr->inputDispatcher.setSceneRoot(menuPtr->sceneRoot.get());
+      menuPtr->surface->setSceneRoot(menuPtr->sceneRoot.get());
+    });
+
+    menu->surface->setDismissedCallback([callbacks] {
+      DeferredCall::callLater([callbacks] {
+        if (callbacks.closeMenu) {
+          callbacks.closeMenu();
+        }
+      });
+    });
+
+    if (parentLayerSurface == nullptr
+        || !menu->surface->initialize(LayerShell::popupAttach(parentLayerSurface), output, popupCfg)) {
+      kLog.warn("dock: failed to create folder popup");
       return nullptr;
     }
 
