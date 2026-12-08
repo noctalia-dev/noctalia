@@ -2,6 +2,7 @@
 
 #include "core/ui_phase.h"
 #include "render/scene/input_area.h"
+#include "render/scene/input_dispatcher.h"
 #include "ui/builders.h"
 #include "ui/controls/box.h"
 #include "ui/palette.h"
@@ -210,14 +211,14 @@ std::size_t ContextMenuControl::firstInteractiveIndex() const noexcept {
 void ContextMenuControl::applyHighlightVisuals() {
   for (std::size_t i = 0; i < m_rows.size(); ++i) {
     if (m_rows[i].apply) {
-      const bool highlighted = i == m_highlightedIndex && m_rows[i].interactive;
-      m_rows[i].apply(highlighted && !m_pointerHighlight, highlighted && m_pointerHighlight);
+      // Input modality decides the look, so a highlight restored on rebuild or seeded at open needs no origin.
+      const bool focused = i == m_highlightedIndex && m_rows[i].interactive && InputDispatcher::keyboardModality();
+      m_rows[i].apply(focused, m_hoveredIndex == i && m_rows[i].interactive);
     }
   }
 }
 
-void ContextMenuControl::setHighlightedIndex(std::size_t index, bool byPointer) {
-  m_pointerHighlight = byPointer;
+void ContextMenuControl::setHighlightedIndex(std::size_t index) {
   if (m_entries.empty()) {
     m_highlightedIndex = 0;
     applyHighlightVisuals();
@@ -258,7 +259,6 @@ bool ContextMenuControl::moveHighlight(int delta) {
     }
     if (m_rows[idx].interactive) {
       m_highlightedIndex = idx;
-      m_pointerHighlight = false;
       applyHighlightVisuals();
       if (m_redrawCallback) {
         m_redrawCallback();
@@ -393,6 +393,7 @@ void ContextMenuControl::rebuildRows(Renderer& renderer) {
   const float highlightRadius = std::max(0.0F, Style::scaledRadiusLg(scale) - menuPadding);
   float currentY = menuPadding;
   m_rows.clear();
+  m_hoveredIndex.reset();
   m_rows.reserve(visibleItems);
 
   for (std::size_t i = 0; i < visibleItems; ++i) {
@@ -627,14 +628,18 @@ void ContextMenuControl::rebuildRows(Renderer& renderer) {
         }
       };
 
-      row->setOnEnter([this, i](const InputArea::PointerData& /*data*/) { setHighlightedIndex(i, true); });
-      row->setOnLeave([this] {
+      row->setOnEnter([this, i](const InputArea::PointerData& /*data*/) {
+        m_hoveredIndex = i;
+        setHighlightedIndex(i);
+      });
+      row->setOnLeave([this, i] {
+        if (m_hoveredIndex == i) {
+          m_hoveredIndex.reset();
+        }
         if (m_clearHighlightOnLeave) {
           setHighlightedIndex(m_entries.size());
           return;
         }
-        // Keep the row as the Enter target, but it is no longer under the pointer.
-        m_pointerHighlight = false;
         applyHighlightVisuals();
         if (m_redrawCallback) {
           m_redrawCallback();
@@ -644,7 +649,7 @@ void ContextMenuControl::rebuildRows(Renderer& renderer) {
         if (!interactive) {
           return;
         }
-        setHighlightedIndex(i, true);
+        setHighlightedIndex(i);
       });
     }
     m_rows.push_back(std::move(visual));

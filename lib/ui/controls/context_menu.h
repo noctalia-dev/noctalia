@@ -63,8 +63,8 @@ public:
   void setRedrawCallback(std::function<void()> redrawCallback);
 
   // entryCount() (or larger) clears the highlight; Down/Up then starts at the first/last action.
-  // A highlight the pointer placed draws as hover; any other marks where Enter acts, drawn as focus.
-  void setHighlightedIndex(std::size_t index, bool byPointer = false);
+  // The highlight marks where Enter acts; it draws as focus only in keyboard modality.
+  void setHighlightedIndex(std::size_t index);
   bool moveHighlight(int delta);
   bool activateHighlighted();
   std::size_t highlightedIndex() const noexcept { return m_highlightedIndex; }
@@ -109,7 +109,7 @@ private:
   bool m_compact = false;
   bool m_bodyText = false;
   bool m_clearHighlightOnLeave = false;
-  bool m_pointerHighlight = false;
+  std::optional<std::size_t> m_hoveredIndex;
   std::function<void(const ContextMenuControlEntry&)> m_onActivate;
   std::function<void(const ContextMenuControlEntry&, float rowCenterY)> m_onSubmenuOpen;
   std::function<void()> m_redrawCallback;

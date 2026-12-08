@@ -17,6 +17,7 @@
 #include <print>
 #include <string>
 #include <vector>
+#include <xkbcommon/xkbcommon-keysyms.h>
 
 namespace {
   class MenuRenderer final : public Renderer {
@@ -145,10 +146,13 @@ int main() {
     TEST_CHECK(literalLabels.front()->text() == literal);
     const auto& node = dynamic_cast<const TextNode&>(*literalLabels.front()->children().front());
     TEST_CHECK(!node.useMarkup());
-    // A keyboard highlight gets the highlight fill under its ring; a pointer highlight fills with hover.
+    // The highlight draws as focus only in keyboard modality, however it was set.
+    InputDispatcher::notePointerPress();
+    menu.setHighlightedIndex(1);
+    TEST_CHECK(labels(menu, 1).front()->color() == colors.onSurface);
+    InputDispatcher::noteKeyPress(XKB_KEY_Down);
+    menu.setHighlightedIndex(1);
     TEST_CHECK(labels(menu, 1).front()->color() == colors.onSecondaryContainer);
-    menu.setHighlightedIndex(1, true);
-    TEST_CHECK(labels(menu, 1).front()->color() == colors.onHover);
     TEST_CHECK(labels(menu, 5).front()->color() == colors.error);
     // A highlighted destructive row uses the error container pair.
     menu.setHighlightedIndex(5);
@@ -174,9 +178,13 @@ int main() {
     dispatcher.setSceneRoot(&menu);
     const float x = row(menu, 4).x() + 12.0F;
     const float y = menu.rowTop(4) + 5.0F;
+    InputDispatcher::notePointerPress();
     dispatcher.pointerEnter(x, y, 1);
+    TEST_CHECK(labels(menu, 4).front()->color() == colors.onHover);
     dispatcher.pointerLeave();
+    // A sticky highlight stays the Enter target but no longer looks hovered.
     TEST_CHECK(menu.highlightedIndex() == 4);
+    TEST_CHECK(labels(menu, 4).front()->color() == colors.onSurface);
     menu.setClearHighlightOnLeave(true);
     dispatcher.pointerEnter(x, y, 2);
     dispatcher.pointerLeave();
