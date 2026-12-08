@@ -45,9 +45,124 @@ namespace {
 
 } // namespace
 
-SwayOutputBackend::SwayOutputBackend(compositors::sway::SwayRuntime& runtime) : m_runtime(runtime) {}
+SwayOutputBackend::SwayOutputBackend(compositors::sway::SwayRuntime& runtime)
+    : compositors::sway::SwayEventHandler(runtime) {}
+
+// Track the focused output and output power states from the shared sway IPC connection:
+//  - workspace "focus" events (current.output) and GET_WORKSPACES replies requested by
+//    SwayWorkspaceBackend (the workspace with focused == true) give the focused output;
+//  - output events (hot-plug, enable/disable, power on/off, mode changes) trigger one GET_OUTPUTS
+//    request per read batch; its reply refreshes both the focused output and the power states.
+// GET_OUTPUTS is also requested once after (re)connecting, when the first GET_WORKSPACES reply
+// shows the connection is up. No other handler consumes GET_OUTPUTS replies.
+void SwayOutputBackend::handleMessage(std::uint32_t type, std::string_view payload) {
+  namespace ipc = compositors::sway::ipc;
+
+  if (type == ipc::kOutputEvent) {
+    m_outputsDirty = true;
+    return;
+  }
+
+  if (type == ipc::kGetOutputs) {
+    m_outputsRequested = false;
+    if (auto focused = parseFocusedOutputName(payload); focused.has_value() && !focused->empty()) {
+      m_focusedOutput = std::move(*focused);
+    }
+    try {
+      const auto json = nlohmann::json::parse(payload);
+      if (!json.is_array()) {
+        return;
+      }
+      std::unordered_map<std::string, bool> states;
+      for (const auto& item : json) {
+        if (!item.is_object()) {
+          continue;
+        }
+        const auto name = item.find("name");
+        const auto power = item.find("power");
+        if (name != item.end()
+            && name->is_string()
+            && !name->get_ref<const std::string&>().empty()
+            && power != item.end()
+            && power->is_boolean()) {
+          states.emplace(name->get<std::string>(), power->get<bool>());
+        }
+      }
+      m_powerStates = std::move(states);
+      m_powerStatesKnown = true;
+    } catch (const nlohmann::json::exception&) {
+    }
+    return;
+  }
+
+  if (type != ipc::kWorkspaceEvent && type != ipc::kGetWorkspaces) {
+    return;
+  }
+
+  if (type == ipc::kGetWorkspaces && !m_powerStatesKnown && !m_outputsRequested) {
+    m_outputsDirty = true;
+  }
+
+  try {
+    const auto json = nlohmann::json::parse(payload);
+
+    if (type == ipc::kWorkspaceEvent) {
+      if (!json.is_object() || json.value("change", std::string{}) != "focus") {
+        return;
+      }
+      const auto current = json.find("current");
+      if (current != json.end() && current->is_object()) {
+        const auto output = current->find("output");
+        if (output != current->end() && output->is_string() && !output->get_ref<const std::string&>().empty()) {
+          m_focusedOutput = output->get<std::string>();
+        }
+      }
+      return;
+    }
+
+    if (!json.is_array()) {
+      return;
+    }
+    for (const auto& workspace : json) {
+      if (!workspace.is_object() || !workspace.value("focused", false)) {
+        continue;
+      }
+      const auto output = workspace.find("output");
+      if (output != workspace.end() && output->is_string() && !output->get_ref<const std::string&>().empty()) {
+        m_focusedOutput = output->get<std::string>();
+      }
+      break;
+    }
+  } catch (const nlohmann::json::exception&) {
+  }
+}
+
+void SwayOutputBackend::handleBatchEnd() {
+  if (!m_outputsDirty || m_outputsRequested) {
+    return;
+  }
+  m_outputsDirty = false;
+  if (!m_runtime.connected()) {
+    return;
+  }
+  m_outputsRequested = true;
+  m_runtime.sendMessage(compositors::sway::ipc::kGetOutputs, "");
+}
+
+void SwayOutputBackend::handleCleanup() {
+  m_focusedOutput.clear();
+  m_powerStates.clear();
+  m_powerStatesKnown = false;
+  m_outputsDirty = false;
+  m_outputsRequested = false;
+}
 
 std::optional<std::string> SwayOutputBackend::focusedOutputName() const {
+  if (!m_focusedOutput.empty()) {
+    return m_focusedOutput;
+  }
+
+  // Fallback until the first IPC frame arrives, or while the IPC connection is down.
   const auto& msgCommand = m_runtime.outputCommand();
   if (msgCommand.empty()) {
     return std::nullopt;
@@ -62,6 +177,11 @@ std::optional<std::string> SwayOutputBackend::focusedOutputName() const {
 }
 
 std::unordered_map<std::string, bool> SwayOutputBackend::outputPowerStates() const {
+  if (m_powerStatesKnown) {
+    return m_powerStates;
+  }
+
+  // Fallback until the first GET_OUTPUTS reply arrives, or while the IPC connection is down.
   const auto& msgCommand = m_runtime.outputCommand();
   if (msgCommand.empty()) {
     return {};
