@@ -63,7 +63,8 @@ public:
   void setRedrawCallback(std::function<void()> redrawCallback);
 
   // entryCount() (or larger) clears the highlight; Down/Up then starts at the first/last action.
-  void setHighlightedIndex(std::size_t index);
+  // A highlight the pointer placed draws as hover; any other marks where Enter acts, drawn as focus.
+  void setHighlightedIndex(std::size_t index, bool byPointer = false);
   bool moveHighlight(int delta);
   bool activateHighlighted();
   std::size_t highlightedIndex() const noexcept { return m_highlightedIndex; }
@@ -84,7 +85,7 @@ public:
 
 private:
   struct RowVisual {
-    std::function<void(bool)> apply;
+    std::function<void(bool focused, bool hovered)> apply;
     float y = 0.0F;
     float height = 0.0F;
     bool interactive = false;
@@ -108,6 +109,7 @@ private:
   bool m_compact = false;
   bool m_bodyText = false;
   bool m_clearHighlightOnLeave = false;
+  bool m_pointerHighlight = false;
   std::function<void(const ContextMenuControlEntry&)> m_onActivate;
   std::function<void(const ContextMenuControlEntry&, float rowCenterY)> m_onSubmenuOpen;
   std::function<void()> m_redrawCallback;

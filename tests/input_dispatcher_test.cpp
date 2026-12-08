@@ -5,6 +5,7 @@
 
 #include <linux/input-event-codes.h>
 #include <memory>
+#include <xkbcommon/xkbcommon-keysyms.h>
 
 namespace {
 
@@ -517,6 +518,36 @@ int main() {
     // Mouse press is not handed to the touch-scroll viewport.
     TEST_CHECK(viewportPresses == 0);
     dispatcher.pointerButton(10.0F, 10.0F, BTN_LEFT, false, 2, 20, false);
+  }
+
+  {
+    Node root;
+    root.setSize(100.0F, 100.0F);
+    auto* area = addArea(root);
+    area->setFocusable(true);
+    int modalityChanges = 0;
+    area->setOnKeyboardModalityChange([&modalityChanges] { ++modalityChanges; });
+    InputDispatcher dispatcher;
+    dispatcher.setSceneRoot(&root);
+
+    press(dispatcher);
+    // A pointer press leaves keyboard modality.
+    TEST_CHECK(!InputDispatcher::keyboardModality());
+    dispatcher.keyEvent(XKB_KEY_Control_L, 0, 0, true);
+    // A modifier alone, as held for a click, does not enter keyboard modality.
+    TEST_CHECK(!InputDispatcher::keyboardModality());
+    dispatcher.setFocus(area);
+    dispatcher.keyEvent(XKB_KEY_Right, 0, 0, true);
+    // A navigation key enters keyboard modality and tells the focused area.
+    TEST_CHECK(InputDispatcher::keyboardModality());
+    TEST_CHECK(modalityChanges == 1);
+    dispatcher.keyEvent(XKB_KEY_Left, 0, 0, true);
+    // Staying in keyboard modality does not notify again.
+    TEST_CHECK(modalityChanges == 1);
+    press(dispatcher);
+    // The next pointer press leaves it again and notifies the focused area.
+    TEST_CHECK(!InputDispatcher::keyboardModality());
+    TEST_CHECK(modalityChanges == 2);
   }
 
   return 0;

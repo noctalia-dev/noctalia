@@ -155,6 +155,28 @@ Do not patch vendored code under `third_party/` or `lib/third_party/` for Noctal
 
 Fills, tints, and borders use a palette role: `surface_container_low` to `surface_container_highest` for raised backgrounds, the `*_container` roles for tinted fills, and `outline_variant` for borders. Do not blend a role with a hardcoded alpha (`colorSpecFromRole(ColorRole::Primary, 0.16F)`) to get a color the palette does not have; if no role fits, propose a new one. Alpha is for real transparency only: shadows, scrims, overlays, disabled content, and hover or pressed state layers, ideally through a named `Style` constant. `just role-alpha-check` (run in CI) counts role-plus-literal-alpha uses and fails when the count goes up; after removing some, run `just role-alpha-update` to lower the baseline.
 
+### State colors
+
+Interactive state uses three roles, each with one meaning:
+
+- `primary`: chosen, applied, or active. A selected tab, the applied wallpaper, the file picked in a dialog, a multi-selection, an enabled toggle. Selections use `primary`, not `primary_container`.
+- `secondary`: where the keyboard is. A focused control, an arrow-key cursor, the highlighted result in a launcher-style list. Do not use `secondary` for other meanings in panels, dialogs, or applications.
+- `hover`: under the pointer. Never `primary` or `secondary`.
+
+When states overlap, focus beats chosen, and chosen beats hover. How a state is drawn depends on the kind of item:
+
+| Item                                                     | Focus                                     | Chosen                       | Focus on a chosen item                   |
+| -------------------------------------------------------- | ----------------------------------------- | ---------------------------- | ---------------------------------------- |
+| Controls (buttons, inputs, selects, toggles, checkboxes) | `secondary` ring, `Style::focusRingWidth` | `primary` fill               | `secondary` fill, `on_secondary` content |
+| List rows (launchers, menus, pickers, sidebars)          | `secondary` fill, `on_secondary` content  | `primary` fill, `on_primary` | `secondary` fill                         |
+| Thumbnails and cards                                     | `secondary` border                        | `primary` border             | `secondary` border                       |
+
+`itemStateColors()` and `itemStateBorder()` in `ui/palette.h` return these colors for rows and bordered items.
+
+Whether an item is chosen or only focused depends on what a click does. When a click runs the item (launcher, clipboard, window switcher, menus), the highlight marks where Enter acts: it is focus, drawn in `secondary`, and always shown. When a click picks the item and another control acts on it (a file dialog's Open button, a picker's confirm), the highlight is a choice, drawn in `primary`.
+
+Focus that code moves, such as a dialog focusing its first control on open, shows only after keyboard input: check `InputDispatcher::keyboardModality()`. Text inputs are the exception and show their ring on any focus.
+
 ## Testing
 
 Unit tests are not required for every change. Choose the verification that exercises the changed behavior most directly, and describe it in the pull request's Testing section.

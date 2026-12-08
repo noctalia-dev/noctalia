@@ -166,6 +166,40 @@ inline ColorSpec scrollbarTrackColor() noexcept {
 inline ColorSpec scrollbarThumbColor() noexcept { return colorSpecFromRole(ColorRole::OnSurfaceVariant, 0.5F); }
 inline ColorSpec focusRingColorSpec() noexcept { return colorSpecFromRole(ColorRole::Secondary); }
 
+// Item state colors, see CONTRIBUTING.md "State colors": focus beats chosen beats hover.
+struct ItemStateColors {
+  ColorSpec fill;
+  ColorSpec label;
+};
+
+// Fill and label for list rows and similar filled items; `rest` is the item's own idle look.
+inline ItemStateColors itemStateColors(bool chosen, bool focused, bool hovered, ItemStateColors rest) noexcept {
+  if (focused) {
+    return {colorSpecFromRole(ColorRole::Secondary), colorSpecFromRole(ColorRole::OnSecondary)};
+  }
+  if (chosen) {
+    return {colorSpecFromRole(ColorRole::Primary), colorSpecFromRole(ColorRole::OnPrimary)};
+  }
+  if (hovered) {
+    return {colorSpecFromRole(ColorRole::Hover), colorSpecFromRole(ColorRole::OnHover)};
+  }
+  return rest;
+}
+
+// Border for thumbnails and cards, which show state through their outline.
+inline ColorSpec itemStateBorder(bool chosen, bool focused, bool hovered) noexcept {
+  if (focused) {
+    return colorSpecFromRole(ColorRole::Secondary);
+  }
+  if (chosen) {
+    return colorSpecFromRole(ColorRole::Primary);
+  }
+  if (hovered) {
+    return colorSpecFromRole(ColorRole::Hover);
+  }
+  return colorSpecFromRole(ColorRole::OutlineVariant);
+}
+
 // Fired after setPalette() writes. Controls subscribe in their constructor
 // and re-apply palette-derived colors to their scene nodes on each emit.
 Signal<>& paletteChanged();

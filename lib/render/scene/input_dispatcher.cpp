@@ -1,5 +1,6 @@
 #include "render/scene/input_dispatcher.h"
 
+#include "core/input/key_symbols.h"
 #include "core/input/keybind_matcher.h"
 #include "render/scene/input_area.h"
 #include "render/scene/node.h"
@@ -207,6 +208,9 @@ bool InputDispatcher::pointerButton(
   }
 
   pruneDetachedAreas();
+  if (pressed) {
+    setKeyboardModality(false);
+  }
 
   InputArea* target = m_capturedArea;
   if (target == nullptr) {
@@ -442,10 +446,24 @@ bool InputDispatcher::cycleTabFocusInSubtree(Node* subtree, bool reverse) {
   return true;
 }
 
+void InputDispatcher::setKeyboardModality(bool keyboard) {
+  if (s_keyboardModality == keyboard) {
+    return;
+  }
+  s_keyboardModality = keyboard;
+  if (m_focusedArea != nullptr) {
+    m_focusedArea->dispatchKeyboardModalityChange();
+  }
+}
+
 void InputDispatcher::keyEvent(
     std::uint32_t sym, std::uint32_t utf32, std::uint32_t modifiers, bool pressed, bool preedit
 ) {
   pruneDetachedAreas();
+  // Modifiers alone (e.g. Ctrl held for a click) are not keyboard navigation.
+  if (pressed && !preedit && !KeySymbol::isModifier(sym)) {
+    setKeyboardModality(true);
+  }
   if (pressed && !preedit) {
     if (KeybindMatcher::matches(KeybindAction::TabPrevious, sym, modifiers) && cycleTabFocus(true)) {
       return;

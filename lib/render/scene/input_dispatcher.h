@@ -70,8 +70,16 @@ public:
   InputArea* focusedArea() const noexcept { return m_focusedArea; }
   InputArea* hoveredArea() const noexcept { return m_hoveredArea; }
   bool pointerCaptured() const noexcept { return m_capturedArea != nullptr; }
+  // True when the last press on any surface was a key rather than a pointer button, so focus that
+  // code moves shows its indicator only to keyboard users (like CSS :focus-visible).
+  static bool keyboardModality() noexcept { return s_keyboardModality; }
 
 private:
+  static inline bool s_keyboardModality = false;
+
+  // Updates the modality and tells this dispatcher's focused area, whose focus indicator depends on it.
+  void setKeyboardModality(bool keyboard);
+
   InputArea* findInputAreaAt(float x, float y);
   bool isAttachedToScene(const InputArea* area) const;
   void pruneDetachedAreas();

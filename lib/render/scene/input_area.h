@@ -109,6 +109,8 @@ public:
   void setOnKeyUp(KeyCallback callback);
   void setOnFocusGain(VoidCallback callback);
   void setOnFocusLoss(VoidCallback callback);
+  // Called on the focused area when InputDispatcher::keyboardModality() flips, so focus indicators can follow it.
+  void setOnKeyboardModalityChange(VoidCallback callback);
   void setTextInputClient(TextInputClient* client);
   TextInputClient* textInputClient() const noexcept { return m_textInputClient; }
   // Keyboard-capturing controls (e.g. keybind recorder) keep focus after a pointer release.
@@ -200,6 +202,7 @@ public:
   void dispatchKey(std::uint32_t sym, std::uint32_t utf32, std::uint32_t modifiers, bool pressed, bool preedit = false);
   void dispatchFocusGain();
   void dispatchFocusLoss();
+  void dispatchKeyboardModalityChange();
 
 protected:
   bool containsLocalPoint(float localX, float localY, bool includeHitOutset) const override;
@@ -226,6 +229,7 @@ private:
   KeyCallback m_onKeyUp;
   VoidCallback m_onFocusGain;
   VoidCallback m_onFocusLoss;
+  VoidCallback m_onKeyboardModalityChange;
 
   std::uint32_t m_cursorShape = 0;
   std::uint32_t m_acceptedButtons = buttonMask(BTN_LEFT);

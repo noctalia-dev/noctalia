@@ -211,6 +211,7 @@ Segmented::makeSegmentButton(std::string_view label, std::string_view glyph, std
   btn->setOnClick([this, index] { setSelectedIndex(index); });
   btn->setTabStop(false);
   btn->setFlexGrow(m_equalSegmentWidths ? 1.0F : 0.0F);
+  btn->setVariant(ButtonVariant::Tab);
   btn->setContentAlign(ButtonContentAlign::Center);
   btn->setEnabled(m_enabled);
   return btn;
@@ -246,7 +247,7 @@ void Segmented::refreshVariants() {
     if (m_buttons[i] == nullptr) {
       continue;
     }
-    m_buttons[i]->setVariant(i == m_selected ? ButtonVariant::TabActive : ButtonVariant::Tab);
+    m_buttons[i]->setSelected(i == m_selected);
     Radii radii;
     if (n == 1) {
       radii = Radii{Style::radiusMd, Style::radiusMd, Style::radiusMd, Style::radiusMd};

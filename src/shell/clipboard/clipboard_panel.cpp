@@ -463,26 +463,23 @@ namespace {
         return;
       }
 
-      if (m_selected) {
-        m_background->setFill(colorSpecFromRole(ColorRole::Primary));
-      } else if (m_hovered) {
-        m_background->setFill(colorSpecFromRole(ColorRole::Hover));
-      } else {
-        m_background->setFill(m_listItemBackground.value_or(clearColorSpec()));
-      }
+      // The selected entry is the keyboard cursor: Enter or a click on it pastes.
+      const ItemStateColors colors = itemStateColors(
+          false, m_selected, m_hovered,
+          {m_listItemBackground.value_or(clearColorSpec()), colorSpecFromRole(ColorRole::OnSurface)}
+      );
+      m_background->setFill(colors.fill);
 
-      const auto activeRole = m_selected ? ColorRole::OnPrimary : ColorRole::OnHover;
       const bool active = m_selected || m_hovered;
       m_glyph->setColor(
-          active ? colorSpecFromRole(activeRole)
-                 : colorSpecFromRole(m_isImage ? ColorRole::Secondary : ColorRole::Primary)
+          active ? colors.label : colorSpecFromRole(m_isImage ? ColorRole::Tertiary : ColorRole::Primary)
       );
-      m_title->setColor(colorSpecFromRole(active ? activeRole : ColorRole::OnSurface));
-      m_meta->setColor(active ? colorSpecFromRole(activeRole, 0.7F) : colorSpecFromRole(ColorRole::OnSurfaceVariant));
+      m_title->setColor(colors.label);
+      m_meta->setColor(active ? scaleAlpha(colors.label, 0.7F) : colorSpecFromRole(ColorRole::OnSurfaceVariant));
       if (m_pinGlyph != nullptr) {
         m_pinGlyph->setVisible(m_pinned);
         m_pinGlyph->setParticipatesInLayout(m_pinned);
-        m_pinGlyph->setColor(colorSpecFromRole(active ? activeRole : ColorRole::Primary));
+        m_pinGlyph->setColor(active ? colors.label : colorSpecFromRole(ColorRole::Primary));
       }
     }
 
