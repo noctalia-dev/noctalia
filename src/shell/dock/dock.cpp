@@ -738,7 +738,9 @@ void Dock::reevaluateSmartAutoHide() {
         needsRedraw = true;
       }
     } else if (
-        !instance->pointerInside && m_popupOwnerInstance == nullptr && m_folderMenu == nullptr
+        !instance->pointerInside
+        && m_popupOwnerInstance == nullptr
+        && m_folderMenu == nullptr
         && (instance->hideOpacity > 0.0F || pinnedChanged)
     ) {
       shell::dock::startHideFadeOut(*instance);
