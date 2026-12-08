@@ -56,10 +56,9 @@ namespace shell::dock {
     std::vector<FolderEntry> listFolder(const std::filesystem::path& folder, bool& truncated) {
       std::vector<FolderEntry> out;
       truncated = false;
+      const auto options = std::filesystem::directory_options::skip_permission_denied;
       std::error_code ec;
-      for (std::filesystem::directory_iterator it(folder, std::filesystem::directory_options::skip_permission_denied, ec),
-           end;
-           !ec && it != end; it.increment(ec)) {
+      for (std::filesystem::directory_iterator it(folder, options, ec), end; !ec && it != end; it.increment(ec)) {
         const std::string name = it->path().filename().string();
         if (name.empty() || name.front() == '.') {
           continue;
