@@ -10,6 +10,7 @@
 #include "render/codecs/thumbnail_service.h"
 #include "render/core/renderer.h"
 #include "render/scene/input_area.h"
+#include "render/scene/input_dispatcher.h"
 #include "shell/dialogs/color_picker_dialog.h"
 #include "shell/dialogs/search_picker_popup.h"
 #include "shell/palette_swatch_preview.h"
@@ -836,8 +837,9 @@ void WallpaperPanel::create() {
 
   if (m_grid != nullptr && m_grid->focusArea() != nullptr) {
     m_grid->focusArea()->setOnFocusGain([this] {
-      m_gridKeyboardActive = true;
-      if (m_grid != nullptr && hasVisibleSelection()) {
+      // A click into the grid shows no cursor; the first arrow key does (selectVisibleIndex).
+      m_gridKeyboardActive = InputDispatcher::keyboardModality();
+      if (m_grid != nullptr && m_gridKeyboardActive && hasVisibleSelection()) {
         m_syncingGridSelectionVisual = true;
         m_grid->setSelectedIndex(m_selectedVisibleIndex);
         m_syncingGridSelectionVisual = false;
@@ -1576,11 +1578,14 @@ void WallpaperPanel::rebindGrid(bool resetScroll) {
   if (resetScroll || m_visibleEntries.empty()) {
     m_grid->scrollView().setScrollOffset(0.0F);
   }
+  // The grid's highlight is only the keyboard cursor; hiding it must not clear the logical selection.
+  m_syncingGridSelectionVisual = true;
   if (m_visibleEntries.empty() || !hasVisibleSelection() || !m_gridKeyboardActive) {
     m_grid->setSelectedIndex(std::nullopt);
   } else {
     m_grid->setSelectedIndex(m_selectedVisibleIndex);
   }
+  m_syncingGridSelectionVisual = false;
 }
 
 void WallpaperPanel::resetSelection() { m_selectedVisibleIndex = kNoVisibleSelection; }
@@ -1669,6 +1674,9 @@ void WallpaperPanel::selectVisibleIndex(std::size_t index) {
 
   m_selectedVisibleIndex = index;
   if (m_grid != nullptr) {
+    if (m_grid->focusArea() != nullptr && m_grid->focusArea()->focused()) {
+      m_gridKeyboardActive = true;
+    }
     m_grid->setSelectedIndex(index);
     m_grid->scrollToIndex(index);
   }

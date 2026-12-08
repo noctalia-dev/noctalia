@@ -113,7 +113,7 @@ WindowSwitcherTile::WindowSwitcherTile(float contentScale) : m_contentScale(cont
   m_previewHost->addChild(
       ui::box({
           .out = &m_minimizeIndicator,
-          .fill = colorSpecFromRole(ColorRole::Secondary),
+          .fill = colorSpecFromRole(ColorRole::Tertiary),
           .radius = Style::borderWidth * 2.0F * m_contentScale,
           .visible = false,
           .participatesInLayout = false,
@@ -358,21 +358,16 @@ bool WindowSwitcherTile::refreshIcon(Renderer& renderer) {
 }
 
 void WindowSwitcherTile::applyVisualState() {
-  if (m_selected) {
-    m_frame->setFill(colorSpecFromRole(ColorRole::Surface));
-    m_frame->setBorder(colorSpecFromRole(ColorRole::Primary), Style::emphasizedBorderWidth);
-    m_previewHost->setFill(colorSpecFromRole(ColorRole::SurfaceContainer));
-  } else if (m_pointerHovered) {
-    m_frame->setFill(colorSpecFromRole(ColorRole::Surface));
-    m_frame->setBorder(colorSpecFromRole(ColorRole::Hover), Style::emphasizedBorderWidth);
-    m_previewHost->setFill(colorSpecFromRole(ColorRole::SurfaceContainer));
+  // The selected tile is the keyboard cursor: a click activates the window.
+  m_frame->setFill(colorSpecFromRole(ColorRole::Surface));
+  if (m_selected || m_pointerHovered) {
+    m_frame->setBorder(itemStateBorder(false, m_selected, m_pointerHovered), Style::emphasizedBorderWidth);
   } else {
-    m_frame->setFill(colorSpecFromRole(ColorRole::Surface));
     m_frame->setBorder(
         scaleAlpha(colorSpecFromRole(ColorRole::OutlineVariant), Style::disabledOutlineAlpha), Style::borderWidth
     );
-    m_previewHost->setFill(colorSpecFromRole(ColorRole::SurfaceContainer));
   }
+  m_previewHost->setFill(colorSpecFromRole(ColorRole::SurfaceContainer));
   if (m_toneOverlay != nullptr) {
     const float tone = m_depth == WindowSwitcherTileDepth::Far
         ? kFarToneAlpha
