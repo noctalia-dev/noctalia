@@ -1262,6 +1262,13 @@ void NetworkTab::syncCurrentCard() {
     if (m_currentRow != nullptr) {
       m_currentRow->setVisible(false);
     }
+    if (m_portalRow != nullptr) {
+      m_portalRow->setVisible(false);
+      m_portalRow->setOpacity(0.0F);
+      if (m_portalButton != nullptr) {
+        m_portalButton->setEnabled(false);
+      }
+    }
     return;
   }
   if (m_currentRow != nullptr) {
