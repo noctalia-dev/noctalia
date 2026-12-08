@@ -159,21 +159,21 @@ Fills, tints, and borders use a palette role: `surface_container_low` to `surfac
 
 Interactive state uses three roles, each with one meaning:
 
-- `primary`: chosen, applied, or active. A selected tab, the applied wallpaper, the file picked in a dialog, a multi-selection, an enabled toggle. Selections use `primary`, not `primary_container`.
+- `primary`: chosen, applied, or active. A selected tab, the applied wallpaper, the file picked in a dialog, a multi-selection, an enabled toggle.
 - `secondary`: where the keyboard is. A focused control, an arrow-key cursor, the highlighted result in a launcher-style list. Do not use `secondary` for other meanings in panels, dialogs, or applications.
 - `hover`: under the pointer. Never `primary` or `secondary`.
 
-When states overlap, focus beats chosen, and chosen beats hover. How a state is drawn depends on the kind of item:
+When states overlap, focus beats chosen, and chosen beats hover. A solid `primary` or `secondary` fill only goes behind content drawn in the matching `on_` color, such as a button's label and glyph. Items that show icons, thumbnails, or other colored content use the container role instead, because a folder icon in the primary color would vanish on a `primary` fill. How a state is drawn depends on the kind of item:
 
-| Item                                                     | Focus                                     | Chosen                       | Focus on a chosen item                   |
-| -------------------------------------------------------- | ----------------------------------------- | ---------------------------- | ---------------------------------------- |
-| Controls (buttons, inputs, selects, toggles, checkboxes) | `secondary` ring, `Style::focusRingWidth` | `primary` fill               | `secondary` fill, `on_secondary` content |
-| List rows (launchers, menus, pickers, sidebars)          | `secondary` fill, `on_secondary` content  | `primary` fill, `on_primary` | `secondary` fill                         |
-| Thumbnails and cards                                     | `secondary` border                        | `primary` border             | `secondary` border                       |
+| Item                                                                           | Focus                                     | Chosen                                                   | Focus on a chosen item                   |
+| ------------------------------------------------------------------------------ | ----------------------------------------- | -------------------------------------------------------- | ---------------------------------------- |
+| Controls (buttons, tabs, inputs, selects, toggles, checkboxes)                 | `secondary` ring, `Style::focusRingWidth` | `primary` fill, `on_primary` content                     | `secondary` fill, `on_secondary` content |
+| Rows and tiles (file lists, launchers, menus, pickers, clipboard, stores)      | `secondary` ring, `Style::focusRingWidth` | `primary_container` fill, `on_primary_container` content | `secondary` ring over the chosen fill    |
+| Thumbnails and cards shown through their outline (wallpapers, window previews) | `secondary` border                        | `primary` border                                         | `secondary` border                       |
 
-`itemStateColors()` and `itemStateBorder()` in `ui/palette.h` return these colors for rows and bordered items.
+`itemStateColors()` in `ui/palette.h` returns the fill and content colors for rows and tiles; draw focus on top with `focusRingColorSpec()`. `itemStateBorder()` returns the outline for thumbnails and cards.
 
-Whether an item is chosen or only focused depends on what a click does. When a click runs the item (launcher, clipboard, window switcher, menus), the highlight marks where Enter acts: it is focus, drawn in `secondary`, and always shown. When a click picks the item and another control acts on it (a file dialog's Open button, a picker's confirm), the highlight is a choice, drawn in `primary`.
+Whether an item is chosen or only focused depends on what a click does. When a click runs the item (launcher, clipboard, window switcher, menus), the highlight marks where Enter acts: it is focus, drawn as the `secondary` ring, and always shown. When a click picks the item and another control acts on it (a file dialog's Open button, a picker's confirm), the highlight is a choice, drawn as chosen.
 
 Focus that code moves, such as a dialog focusing its first control on open, shows only after keyboard input: check `InputDispatcher::keyboardModality()`. Text inputs are the exception and show their ring on any focus.
 

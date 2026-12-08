@@ -596,8 +596,13 @@ void ContextMenuControl::rebuildRows(Renderer& renderer) {
             .fill = clearColorSpec(),
             .label = interactive ? enabledItemColor(destructive) : disabledItemColor(destructive),
         };
-        const ItemStateColors state = itemStateColors(false, focused, hovered, rest);
+        const ItemStateColors state = itemStateColors(false, hovered, rest);
         rowBgPtr->setFill(state.fill);
+        if (focused) {
+          rowBgPtr->setBorder(focusRingColorSpec(), Style::focusRingWidth);
+        } else {
+          rowBgPtr->clearBorder();
+        }
         // Destructive rows keep their error-colored content on every fill.
         const auto foreground = destructive ? rest.label : state.label;
         if (separator || header) {

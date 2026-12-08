@@ -85,8 +85,7 @@ public:
     auto* glyph = static_cast<Glyph*>(flex->userData());
 
     // A click picks the glyph and Apply acts on it, so the highlight is chosen; arrow keys move that choice.
-    const auto state =
-        itemStateColors(selected, false, hovered, {clearColorSpec(), colorSpecFromRole(ColorRole::OnSurface)});
+    const auto state = itemStateColors(selected, hovered, {clearColorSpec(), colorSpecFromRole(ColorRole::OnSurface)});
     flex->setFill(state.fill);
     if (glyph != nullptr) {
       glyph->setColor(state.label);

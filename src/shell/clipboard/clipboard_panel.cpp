@@ -463,14 +463,18 @@ namespace {
         return;
       }
 
-      // The selected entry is the keyboard cursor: Enter or a click on it pastes.
+      // The selected entry is the keyboard cursor (Enter or a click on it pastes), drawn as the focus ring.
       const ItemStateColors colors = itemStateColors(
-          false, m_selected, m_hovered,
-          {m_listItemBackground.value_or(clearColorSpec()), colorSpecFromRole(ColorRole::OnSurface)}
+          false, m_hovered, {m_listItemBackground.value_or(clearColorSpec()), colorSpecFromRole(ColorRole::OnSurface)}
       );
       m_background->setFill(colors.fill);
+      if (m_selected) {
+        m_background->setBorder(focusRingColorSpec(), Style::focusRingWidth);
+      } else {
+        m_background->clearBorder();
+      }
 
-      const bool active = m_selected || m_hovered;
+      const bool active = m_hovered;
       m_glyph->setColor(
           active ? colors.label : colorSpecFromRole(m_isImage ? ColorRole::Tertiary : ColorRole::Primary)
       );

@@ -82,11 +82,10 @@ namespace settings {
     m_categoryLabel->setParticipatesInLayout(hasCategory);
     m_readmeButton->setVisible(hasReadme);
     m_readmeButton->setParticipatesInLayout(hasReadme);
-    // A click toggles the template, so the grid selection marks where Enter acts: focus. Enabled is chosen.
-    const bool resting = !enabled && !selected && !hovered;
+    // A click toggles the template, so the grid selection marks where Enter acts: the focus ring. Enabled is chosen.
+    const bool resting = !enabled && !hovered;
     const auto state = itemStateColors(
-        enabled, selected, hovered,
-        {colorSpecFromRole(ColorRole::SurfaceContainerLow), colorSpecFromRole(ColorRole::OnSurface)}
+        enabled, hovered, {colorSpecFromRole(ColorRole::SurfaceContainerLow), colorSpecFromRole(ColorRole::OnSurface)}
     );
     auto readmePalette = Button::defaultPalette(ButtonVariant::Ghost);
     readmePalette.normal.label = state.label;
@@ -108,10 +107,14 @@ namespace settings {
     }
 
     setFill(state.fill);
-    setBorder(
-        resting ? colorSpecFromRole(ColorRole::OutlineVariant, Style::disabledOutlineAlpha) : state.fill,
-        Style::borderWidth * m_scale
-    );
+    if (selected) {
+      setBorder(focusRingColorSpec(), Style::focusRingWidth * m_scale);
+    } else {
+      setBorder(
+          resting ? colorSpecFromRole(ColorRole::OutlineVariant, Style::disabledOutlineAlpha) : state.fill,
+          Style::borderWidth * m_scale
+      );
+    }
     m_nameLabel->setColor(state.label);
     m_categoryLabel->setColor(resting ? colorSpecFromRole(ColorRole::OnSurfaceVariant) : state.label);
   }

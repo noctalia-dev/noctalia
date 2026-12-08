@@ -117,7 +117,6 @@ int main() {
     colors.onSurfaceVariant = rgba(0.5F, 0.5F, 0.5F);
     colors.hover = rgba(0.1F, 0.7F, 0.3F);
     colors.onHover = rgba(0.05F, 0.08F, 0.1F);
-    colors.onSecondary = rgba(0.2F, 0.1F, 0.6F);
     colors.error = rgba(0.9F, 0.2F, 0.3F);
     setPalette(colors);
     const std::string literal = "<b>café & 文件</b>";
@@ -144,8 +143,8 @@ int main() {
     TEST_CHECK(literalLabels.front()->text() == literal);
     const auto& node = dynamic_cast<const TextNode&>(*literalLabels.front()->children().front());
     TEST_CHECK(!node.useMarkup());
-    // A keyboard highlight shows focus; a pointer highlight shows hover.
-    TEST_CHECK(labels(menu, 1).front()->color() == colors.onSecondary);
+    // A keyboard highlight is a ring that keeps the row's content colors; a pointer highlight fills with hover.
+    TEST_CHECK(labels(menu, 1).front()->color() == colors.onSurface);
     menu.setHighlightedIndex(1, true);
     TEST_CHECK(labels(menu, 1).front()->color() == colors.onHover);
     TEST_CHECK(labels(menu, 5).front()->color() == colors.error);

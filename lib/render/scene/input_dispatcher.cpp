@@ -461,7 +461,7 @@ void InputDispatcher::setKeyboardModality(bool keyboard) {
     return;
   }
   s_keyboardModality = keyboard;
-  // Index loop, not range-for: a refresh callback may create or destroy a dispatcher.
+  // Index loop, not range-for: a refresh callback may register a new dispatcher.
   for (std::size_t i = 0; i < s_instances.size(); ++i) { // NOLINT(modernize-loop-convert)
     InputDispatcher* dispatcher = s_instances[i];
     dispatcher->pruneDetachedAreas();

@@ -164,7 +164,7 @@ void FileEntryRow::setVisualState(bool selected, bool hovered, bool disabled) {
 void FileEntryRow::applyVisualState() {
   // A click picks the file and Open acts on it, so the highlight is chosen; arrow keys move that choice.
   const auto state =
-      itemStateColors(m_selected, false, m_hovered, {clearColorSpec(), colorSpecFromRole(ColorRole::OnSurface)});
+      itemStateColors(m_selected, m_hovered, {clearColorSpec(), colorSpecFromRole(ColorRole::OnSurface)});
   const Color fg = resolveColorSpec(state.label);
   const Color sub = m_selected || m_hovered ? fg : colorForRole(ColorRole::OnSurfaceVariant);
   const float alpha = m_disabled ? 0.55F : 1.0F;

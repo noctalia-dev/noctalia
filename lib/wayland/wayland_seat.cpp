@@ -885,6 +885,7 @@ void WaylandSeat::repeatTick() {
   if (now < m_repeatNextFire) {
     return;
   }
+  InputDispatcher::noteKeyPress(m_repeatKey.sym);
   bumpUserActivity();
   m_keyboardEventCallback(m_repeatKey);
   m_repeatInDelay = false;
