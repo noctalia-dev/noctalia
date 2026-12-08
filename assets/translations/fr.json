@@ -684,7 +684,6 @@
         "layout": "Disposition",
         "mirrored": "Miroir",
         "network-speed-compact": "Vitesse de connection compacte",
-        "network-speed-decimal-places": "",
         "network-speed-unit": "Limite de vitesse de connection",
         "network-speed-unit-auto": "Auto",
         "network-speed-unit-kilobytes": "kB/s",
@@ -849,7 +848,8 @@
         "objects": "Objets",
         "people": "Personnes",
         "symbols": "Symboles",
-        "travel": "Voyage"
+        "travel": "Voyage",
+        "unicode": "Unicode"
       },
       "recently-used": "Récemment utilisés"
     },
@@ -890,6 +890,7 @@
           "launcher": "Lanceur",
           "session": "Session",
           "test": "Panneau de test",
+          "tray-drawer": "Tiroir à plateaux",
           "wallpaper": "Fond d'écran"
         },
         "title": "Panneaux"
@@ -957,7 +958,10 @@
       "bluetooth-disconnected-title": "{device} déconnecté",
       "calendar": "Calendrier",
       "calendar-credential-locked-title": "Le trousseau de clés du calendrier est verrouillé ",
+      "calendar-digest-more": "+{count}  en plus",
+      "calendar-digest-title": "Toute la journée d'aujourd'hui",
       "calendar-google-connect-browser-failed": "Aucun navigateur n’a pu être lancé pour l’autorisation Google. Vérifiez le navigateur par défaut ou la configuration de xdg-open.",
+      "calendar-google-connect-credential-store-failed": "L'autorisation est terminée, mais le token de rafraîchissement n'a pas pu être sauvegardé. Déverrouillez ou démarrez Secret Service, ensuite connectez vous à nouveau. ",
       "calendar-google-connect-expired": "L’autorisation Google a expiré avant la fin de la connexion. Relancez la procédure.",
       "calendar-google-connect-failed-title": "Échec de la connexion à Google Agenda",
       "calendar-google-connect-missing-account": "Aucun compte Google Agenda configuré ne correspond à \"{account}\".",
@@ -966,11 +970,14 @@
       "calendar-google-connect-start-failed": "Impossible de démarrer l’autorisation Google. Vérifiez votre connexion réseau et réessayez.",
       "calendar-google-connect-start-http": "Impossible de démarrer l’autorisation Google. Le broker OAuth a renvoyé HTTP {status}.",
       "calendar-google-connect-timeout": "Délai d’attente de l’autorisation Google dépassé. Relancez la connexion lorsque vous êtes prêt à vous connecter.",
+      "calendar-reminder-catchup-body": "{count} évènements vont bientôt commencer",
+      "calendar-reminder-catchup-title": "Plus évènements à venir  ",
       "calendar-reminder-in": "Commence dans {minutes} min · {time}",
       "calendar-reminder-now": "Commence maintenant · {time}",
       "calendar-reminder-open": "Ouvrir",
       "calendar-reminder-untitled": "Événement sans nom",
       "calendar-reminder-with-location": "{when}\n{location}",
+      "config-migration-body": "Update {path} dans le fichier source. Noctalia applique ce remplacement de manière temporaire. Exécutez la commande noctalia config validate pour lister tous les changements nécessaires.  ",
       "config-migration-title": "Mise à jour de la configuration nécessaire",
       "dbus-disabled": "Notifications DBus désactivées",
       "desktop-widgets-editor": "Éditeur de widgets",
@@ -997,6 +1004,7 @@
       "network-connect-failed-auth": "Le mot de passe a été refusé ou n'a pas été donné.",
       "network-connect-failed-generic": "NetworkManager n'a pas pu terminer la connexion.",
       "network-connect-failed-ip": "Connecté au réseau mais impossible de récupérer une adresse IP.",
+      "network-connect-failed-no-reply": "Pas de réponses du gestionnaire de réseau. Une requête d'autorisation peut être en attente sans agent polkit pour y répondre.  ",
       "network-connect-failed-not-found": "Le réseau est hors de portée.",
       "network-connect-failed-timeout": "Le réseau n'a pas répondu dans les temps.",
       "network-connect-failed-title": "Impossible de se connecter à {ssid}",
@@ -1131,6 +1139,7 @@
       "color-label": "Couleur",
       "credential-source-file": "Fichier de mots de passe",
       "credential-source-keyring": "Keyring",
+      "credential-source-label": "Stockage d'identifiants ",
       "delete-error": "Impossible de supprimer le compte de calendrier.",
       "edit-title": "Modifier le compte de calendrier",
       "ics-url-label": "URL ICS",
@@ -1171,7 +1180,8 @@
         "unset-placeholder": "Cliquez pour associer…"
       },
       "list": {
-        "add-entry-placeholder": "Ajouter une entrée…"
+        "add-entry-placeholder": "Ajouter une entrée…",
+        "drag": "Réordonner "
       },
       "path-browse": {
         "file-title": "Choisir un fichier",
@@ -1207,10 +1217,12 @@
         "delete": "Supprimer",
         "delete-confirm-desc": "Cet écran créé via l’interface sera supprimé de settings.toml.",
         "delete-confirm-title": "Supprimer \"{name}\" ?",
+        "exists": "Un recouvrement pour ce moniteur existe déjà. ",
         "label": "Écran : {name}",
         "management": "Remplacement d’écran",
         "match-placeholder": "Correspondance d’écran",
         "new": "Remplacement d’écran",
+        "new-title": "Nouveau Remplacement de moniteur ",
         "rename": "Renommer",
         "rename-save": "Sauvegarder"
       },
@@ -1225,17 +1237,24 @@
         },
         "group": {
           "accordion": "Accordéon",
+          "accordion-delay-description": "Nombre de milliseconde pour passer la souris dessus avant que le groupe commence à se déplier (0 réagit instantanément) ",
           "accordion-description": "Affiche seulement le premier widget ; survolez la capsule pour voir les autres",
           "accordion-direction": "Révéler la Direction",
           "accordion-direction-description": "Côté du premier widget où les widgets masqués se déploient",
+          "accordion-duration": "Temps de dépliement ",
+          "accordion-duration-description": "Nombre de millisecondes que prend le groupe pour déplier au moment où la souris passe dessus (0 est instantané)",
           "action": "Groupe",
           "border": "Contour",
           "border-description": "Rôle de couleur du contour de capsule ; laissez sur Défaut pour aucun contour",
           "border-width": "Largeur de bord",
+          "border-width-description": "Épaisseur des bordures de la capsule en pixels; seulement dessiné quand une couleur de bordure est mise ",
           "clear": "Effacer",
           "deselect": "Désélectionner",
           "drag": "Réorganiser",
+          "drawer-columns": "Colonnes de tiroir ",
+          "drawer-columns-description": "Nombre de widgets par rangée dans le panneau du tiroir",
           "drawer-detached": "Panel détaché",
+          "drawer-enabled": "Tiroir ",
           "drawer-glyph-closed": "Icon fermé",
           "drawer-glyph-opened": "Icon ouvert",
           "edit": "Modifier le style",
@@ -1293,7 +1312,6 @@
         },
         "picker": {
           "empty": "Pas de widget trouvé",
-          "instance-description": "Widget nommé de type \"{type}\"",
           "instance-toggle": "Widget nommé",
           "placeholder": "Rechercher des widgets…"
         },
@@ -1312,7 +1330,11 @@
             "size-text": "Taille et texte",
             "taskbar": {
               "grouping": "Grouper",
-              "windows": "Fenêtres"
+              "windows": "Fenêtres",
+              "workspace-labels": "Label d'espace de travail"
+            },
+            "tray": {
+              "drawer": "Tiroir"
             },
             "widget": "Widget",
             "workspaces": {
@@ -3606,6 +3628,9 @@
           "description": "Teinte l'image personnalisée avec le paramètre Icon Color du widget",
           "label": "Coloriser l'image personnalisée"
         },
+        "detached-panel": {
+          "description": "Ouvrir le tiroir comme un panneau flottant au lieu de l'encrer au bord de la bar"
+        },
         "display": {
           "description": "Mode d'affichage pour ce widget",
           "label": "Affichage"
@@ -3615,6 +3640,10 @@
         },
         "drawer": {
           "description": "Afficher un bouton tray dans la bar d'état et ouvrir les élément dans un panneau"
+        },
+        "drawer-background-opacity": {
+          "description": "Opacité du fond d'écran du panneau détaché du tiroir",
+          "label": "Opacité du fond d'Écran du Tiroir"
         },
         "font-family": {
           "description": "Police de caractères pour ce widget ; laisser vide pour hériter de la police de la barre",

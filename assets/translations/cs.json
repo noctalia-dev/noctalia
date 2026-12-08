@@ -946,7 +946,6 @@
         },
         "picker": {
           "empty": "Nebyly nalezeny žádné widgety",
-          "instance-description": "Pojmenovaný widget typu „{type}“",
           "instance-toggle": "Pojmenovaný widget",
           "placeholder": "Hledat widgety…"
         },
@@ -1018,7 +1017,6 @@
         "name-label": "Název",
         "name-placeholder": "chovani-necinnosti",
         "resume-command-label": "Příkaz při obnovení",
-        "resume-command-placeholder": "",
         "summary": "{name} · {seconds}s",
         "summary-disabled-timeout": "{name} · časový limit zakázán",
         "timeout-label": "Časový limit (sekundy)",

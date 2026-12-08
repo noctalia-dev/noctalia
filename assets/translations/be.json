@@ -1316,7 +1316,6 @@
         },
         "picker": {
           "empty": "Віджэтаў не знойдзена",
-          "instance-description": "Названы віджэт для тыпу «{type}»",
           "instance-toggle": "Названы віджэт",
           "placeholder": "Пошук віджэтаў…"
         },

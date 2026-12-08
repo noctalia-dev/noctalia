@@ -36,7 +36,7 @@
       "backdrop-padding": "Espaçamento Interno",
       "backdrop-radius": "Cantos",
       "backdrop-shadow": "Sombra",
-      "backdrop-shadow-blur": "Borrar",
+      "backdrop-shadow-blur": "Desfocar",
       "backdrop-shadow-offset-x": "Deslocamento X",
       "backdrop-shadow-offset-y": "Deslocamento Y",
       "backdrop-shadow-opacity": "Opacidade",
@@ -81,7 +81,7 @@
       "size-small": "Pequeno",
       "stroke": "Cor e espessura",
       "tool-arrow": "Seta (a) · segure Shift para ajustar o ângulo",
-      "tool-blur": "Borrar uma região (u)",
+      "tool-blur": "Desfocar uma região (u)",
       "tool-brush": "Pincel (b)",
       "tool-circle": "Elipse (o) · segure Shift para um círculo",
       "tool-crop": "Cortar a exportação (c)",
@@ -384,7 +384,7 @@
       "active-player": "Player ativo",
       "nothing-playing": "Nada Reproduzindo",
       "now-playing": "Reproduzindo agora",
-      "start-playback": "Iniciar reprodução em um aplicativo MPRIS",
+      "start-playback": "Iniciar reprodução em um app MPRIS",
       "toggle-visualizer": "Alternar Visualizador"
     },
     "network": {
@@ -484,8 +484,8 @@
     },
     "screen-time": {
       "back": "Voltar",
-      "disabled": "O monitoramento de tempo de tela está desligado. habilite-o nas Configurações para registrar o uso por aplicativo",
-      "empty": "Ainda não foi registado qualquer uso da aplicação. Selecione uma janela para iniciar a monitorização.",
+      "disabled": "O monitoramento de tempo de tela está desligado. Habilite-o nas Configurações para registrar o uso por app",
+      "empty": "Ainda não foi registado qualquer uso do app. Selecione uma janela para iniciar a monitorização.",
       "hour-0": "12 AM",
       "hour-12": "12 PM",
       "hour-18": "6 PM",
@@ -508,7 +508,7 @@
         "dark": "Modo Escuro",
         "light": "Modo Claro"
       },
-      "keyboard-layout": "Layout de Teclado",
+      "keyboard-layout": "Leiaute de Teclado",
       "media": "Mídia",
       "mic-mute": "Microfone",
       "nightlight": "Luz Noturna",
@@ -667,7 +667,7 @@
         "font-family-default": "Padrão do sistema",
         "forecast-days": "Dias de Previsão do Tempo",
         "format": "Formato",
-        "gauge-layout": "Layout do Medidor",
+        "gauge-layout": "Leiaute do Medidor",
         "glyph": "Símbolo",
         "hide-when-no-media": "Ocultar Quando Não Houver Mídia",
         "highlight-color": "Cor de Destaque",
@@ -681,7 +681,7 @@
         "interface": "Interface",
         "label": "Rótulo",
         "label-min-width": "Largura Mínima do Rótulo",
-        "layout": "Layout",
+        "layout": "Leiaute",
         "mirrored": "Espelhado",
         "network-speed-compact": "Velocidade de Rede Compacta",
         "network-speed-decimal-places": "Velocidade de Rede Casas Decimais",
@@ -704,7 +704,7 @@
         "show-events": "Exibir Eventos",
         "show-events-location": "Mostrar Local do Evento",
         "show-forecast": "Mostrar Previsão do Tempo",
-        "show-keyboard-layout": "Layout do Teclado",
+        "show-keyboard-layout": "Leiaute do Teclado",
         "show-label": "Exibir Rótulo",
         "show-login-button": "Botão de Login",
         "show-media": "Mídia",
@@ -1302,7 +1302,7 @@
           "title": "Grupo de cápsula",
           "ungroup": "Desagrupar",
           "widget-spacing": "Espaçamento",
-          "widget-spacing-description": "Espaço entre widgets neste grupo em pixels; Herda automaticamente o espaçamento de widget da barra"
+          "widget-spacing-description": "Lacuna entre widgets neste grupo em pixels; Herda automaticamente o espaçamento de widget da barra"
         },
         "inspector": {
           "add-instance-title": "Adicionar novo widget nomeado {widget} a {lane}",
@@ -1330,7 +1330,6 @@
         },
         "picker": {
           "empty": "Nenhum widget encontrado",
-          "instance-description": "Widget nomeado para o tipo \"{type}\"",
           "instance-toggle": "Widget Nomeado",
           "placeholder": "Procurar widgets..."
         },
@@ -1488,7 +1487,7 @@
         "keyboard-layout": "Layout de Teclado",
         "kinds": "Tipos",
         "launcher": "Launcher",
-        "layout": "Layout",
+        "layout": "Leiaute",
         "lifecycle": "Ciclo de Vida",
         "location": "Localização",
         "lock-screen": "Tela de Bloqueio",
@@ -1964,12 +1963,12 @@
           "label": "Animações"
         },
         "app-icon-color": {
-          "description": "Paleta de cores compartilhada para componentes com Colorir Ícones de Aplicativos habilitado",
-          "label": "Cor do Ícone de Aplicativo"
+          "description": "Paleta de cores compartilhada para componentes com Colorir Ícones de Apps habilitado",
+          "label": "Cor do Ícone de App"
         },
         "app-icon-colorize": {
           "description": "Recolorir os ícones dos aplicativos em toda a interface para combinar com a paleta ativa.",
-          "label": "Colorir Ícones dos Aplicativos"
+          "label": "Colorir Ícones dos Apps"
         },
         "builtin-palette": {
           "description": "Escolha uma paleta de cores do catálogo incluído.",
@@ -2051,7 +2050,7 @@
         },
         "show-close-buttons": {
           "description": "Mostrar botões de fechar em painéis, lâminas de notificações, popups, diálogos e na janela de configurações",
-          "label": "Mostrar botões de Fechar"
+          "label": "Mostrar Botões de Fechar"
         },
         "sync-color-scheme": {
           "description": "Definir a preferência de sistema para mode escuro/claro lido por navegadores e outros apps para seguir o Modo do Tema",
@@ -2096,7 +2095,7 @@
           "label": "Atraso de Auto-Ocultação"
         },
         "auto-hide-reserve-space": {
-          "description": "Com auto-ocultação ou auto-ocultação inteligente, reserve o layout somente enquanto a barra estiver visível, assim janelas ocultas usarão toda a tela",
+          "description": "Com auto-ocultação ou auto-ocultação inteligente, reserve o leiaute somente enquanto a barra estiver visível, assim janelas ocultas usarão toda a tela",
           "label": "Reservar Espaço Enquanto Visível"
         },
         "background-opacity": {
@@ -2147,8 +2146,8 @@
           "label": "Widgets Centrais"
         },
         "compositor-blur": {
-          "description": "Permitir que o compositor borre atrás desta barra quando o protocolo de efeito de plano de fundo estiver disponível",
-          "label": "Borragem de Compositor"
+          "description": "Permitir que o compositor desfoque atrás desta barra quando o protocolo de efeito de plano de fundo estiver disponível",
+          "label": "Desfoque do Compositor"
         },
         "concave-edge-corners": {
           "description": "Cria entalhes côncavos em dois dos cantos da barra (requer Margem da Borda em 0); Com Margem das Extremidades em 0, os entalhes aparecem na borda interna da barra; caso contrário, aparecem nos cantos que tocam a borda da tela",
@@ -2188,7 +2187,7 @@
           "label": "Clicar Através"
         },
         "edge-margin": {
-          "description": "Espaço entre a barra e a borda da tela em que ela está; defina como 0 px para alinhar exatamente com a borda"
+          "description": "Lacuna entre a barra e a borda da tela em que ela está; defina como 0 px para alinhar exatamente com a borda"
         },
         "enabled": {
           "description": "Exibir ou ocultar esta barra"
@@ -2399,7 +2398,7 @@
           "label": "Saturação de Ícone"
         },
         "icon-shadow": {
-          "description": "Projetar uma sombra suave seguindo a forma do ícone de cada aplicação",
+          "description": "Projetar uma sombra suave seguindo a forma do ícone de cada aplicativo",
           "label": "Sombra de Ícone"
         },
         "icon-size": {
@@ -2699,7 +2698,7 @@
           "label": "Urgências Permitidas"
         },
         "blacklist": {
-          "description": "Ocultar remetentes correspondentes (nome do aplicativo, entrada na área de trabalho ou categoria)",
+          "description": "Ocultar remetentes correspondentes (nome do app, entrada na área de trabalho ou categoria)",
           "label": "Lista Negra de Notificações"
         },
         "blacklist-allow-critical": {
@@ -2734,8 +2733,8 @@
           "label": "Seguir Saída focada"
         },
         "group-by-app": {
-          "description": "Agrupar notificações na aba de histórico por aplicação",
-          "label": "Agrupar por Aplicação"
+          "description": "Agrupar notificações na aba de histórico por aplicativo",
+          "label": "Agrupar por Aplicativo"
         },
         "history-retention-hours": {
           "description": "Automaticamente remover histórico de notificações se existir por mais que esta quantidade de horas (0 para manter para sempre)",
@@ -2838,7 +2837,7 @@
           "label": "Camada do Painel Flutuante"
         },
         "floating-offset": {
-          "description": "Espaço, em pixels, entre um painel flutuante ou desanexado e a extremidade da barra",
+          "description": "Lacuna, em pixels, entre um painel flutuante ou desanexado e a extremidade da barra",
           "label": "Deslocamento de Flutuação"
         },
         "home-avatar-border": {
@@ -2858,12 +2857,12 @@
           "label": "Mostra Rótulos de Atalhos"
         },
         "launcher-app-actions": {
-          "description": "Mostrar ações de aplicação junto com as aplicações",
-          "label": "Mostrar Ações de Aplicação"
+          "description": "Mostrar ações do aplicativo junto com os aplicativos",
+          "label": "Mostrar Ações de App"
         },
         "launcher-app-origin-indicator": {
-          "description": "Mostrar indicadores de origem do pacote nos resultados de aplicação",
-          "label": "Mostrar Indicadores de Origem da Aplicação"
+          "description": "Mostrar indicadores de origem do pacote nos resultados de aplicativos",
+          "label": "Mostrar Indicadores de Origem do App"
         },
         "launcher-auto-paste": {
           "description": "Após ativações de calculadora, emojis e outras funções de cópia, cole na janela em foco (os mesmos atalhos da colagem automática da área de transferência)",
@@ -2927,7 +2926,7 @@
         },
         "launcher-layout": {
           "description": "A versão “Completa” inclui abas de visualização e uma barra de ferramentas com seu perfil e atalhos; a versão “Simples” exibe um campo de pesquisa, pastilhas de categoria opcionais e resultados",
-          "label": "Layout"
+          "label": "Leiaute"
         },
         "launcher-pinned-apps": {
           "description": "IDs de entradas na área de trabalho mostrados em ordem manual na Visão Fixada",
@@ -3096,11 +3095,11 @@
           "label": "Entradas"
         },
         "session-grid": {
-          "description": "Exibe as ações do painel de sessão em um layout de grade",
-          "label": "Layout de Grade"
+          "description": "Exibe as ações do painel de sessão em um leiaute de grade",
+          "label": "Leiaute de Grade"
         },
         "session-grid-columns": {
-          "description": "Número de colunas para o layout em grade",
+          "description": "Número de colunas para o leiaute em grade",
           "label": "Colunas"
         },
         "session-show-shortcuts": {
@@ -3398,8 +3397,8 @@
           "label": "Opacidade do Plano de Fundo"
         },
         "colorize-icons": {
-          "description": "Colorir ícones de aplicações aqui utilizando a Cor do Ícone de Aplicativo em Aparência",
-          "label": "Colorir Ícones de Aplicativos"
+          "description": "Colorir ícones de aplicativos aqui utilizando a Cor do Ícone de Aplicativo em Aparência",
+          "label": "Colorir Ícones de Apps"
         },
         "contact-shadow": {
           "label": "Sombra de Contato"
@@ -3486,7 +3485,7 @@
         },
         "clipboard-keep-from-closed-apps": {
           "description": "Mantém o último item copiado para ser colado após o fechamento do aplicativo de onde foi copiado",
-          "label": "Manter Área de Transferência de Aplicativos Fechados"
+          "label": "Manter Área de Transferência de Apps Fechados"
         },
         "clipboard-storage": {
           "button": "Tentar Novamente",
@@ -3517,8 +3516,8 @@
           "label": "Comando Privilegiado de Sincronização de Greeter"
         },
         "keyboard-layout-custom-labels": {
-          "description": "Mapear nomes de layout de teclado usados pelo shell",
-          "label": "Rótulos de Layouts de Teclado"
+          "description": "Mapear nomes de leiaute de teclado usados pelo shell",
+          "label": "Rótulos de Leiautes de Teclado"
         },
         "launch-apps-as-systemd-services": {
           "description": "Executa aplicativos em serviços systemd separados para que não compartilhem o cgroup do Noctalia",
@@ -3531,7 +3530,7 @@
           "placeholder": "$CMD"
         },
         "niri-overview-close-on-launch": {
-          "description": "Fechar a overview quando uma aplicação for executada do launcher enquanto a overview do Niri estiver aberta",
+          "description": "Fechar a overview quando um app for executado do launcher enquanto a overview do Niri estiver aberta",
           "label": "Fechar para Executar"
         },
         "niri-overview-type-to-launch": {
@@ -3595,8 +3594,8 @@
           "label": "Iluminação do Teclado"
         },
         "osd-kinds-keyboard-layout": {
-          "description": "Exibir um OSD quando o layout do teclado é alterado",
-          "label": "Layout do Teclado"
+          "description": "Exibir um OSD quando o leiaute do teclado é alterado",
+          "label": "Leiaute do Teclado"
         },
         "osd-kinds-lock-keys": {
           "description": "Exibir um OSD para alterações nas teclas Caps Lock, Num Lock e Scroll Lock",
@@ -3651,7 +3650,7 @@
           "label": "Margem Vertical"
         },
         "osd-orientation": {
-          "description": "Direção do layout para os OSDs",
+          "description": "Direção do leiaute para os OSDs",
           "label": "Orientação"
         },
         "osd-position": {
@@ -3691,7 +3690,7 @@
           "label": "Atalhos Readline"
         },
         "screen-time-enabled": {
-          "description": "Monitora o uso por aplicativo e visualize-o na Central de Controle",
+          "description": "Monitora o uso por app e visualize-o na Central de Controle",
           "label": "Tempo de Tela"
         },
         "screen-time-reset": {
@@ -3814,7 +3813,7 @@
           "label": "Prover Áudio para Umbriel"
         },
         "umbriel-overview-close-on-launch": {
-          "description": "Fechar a overview quando uma aplicação executa do launcher enquanto a overview do Umbriel está aberta",
+          "description": "Fechar a overview quando um app for executado do launcher enquanto a overview do Umbriel está aberta",
           "label": "Fechar ao Executar"
         },
         "umbriel-overview-type-to-launch": {
@@ -3823,10 +3822,10 @@
         },
         "window-switcher-current-workspace-only": {
           "description": "Listar somente janelas no espaço de trabalho ativo; desligue para incluir janelas de todos espaços de trabalho",
-          "label": "Espaço de Trabalho Atual Somente"
+          "label": "Somente Espaço de Trabalho Atual"
         },
         "window-switcher-mru": {
-          "description": "Organizar janelas no alternador por mais recentemente usadas ao invés de espaço de trabalho e layout de tela",
+          "description": "Organizar janelas no alternador por mais recentemente usadas ao invés de espaço de trabalho e leiaute de tela",
           "label": "Ordem Mais Recentemente Usada"
         },
         "window-switcher-show-all-outputs": {
@@ -3834,8 +3833,8 @@
           "label": "Mostrar Todos Monitores"
         },
         "window-switcher-show-app-icon": {
-          "description": "Mostrar ícone de cada aplicação sobre sua janela de pré-visualização; ícones são sempre mostrados em Apenas Ícones",
-          "label": "Mostrar Ícone de Aplicação"
+          "description": "Mostrar ícone de cada aplicativo sobre sua janela de pré-visualização; ícones são sempre mostrados em Apenas Ícones",
+          "label": "Mostrar Ícone de Aplicativo"
         },
         "window-switcher-show-caption": {
           "description": "Mostrar títulos de pré-visualizações ou o título da janela selecionada abaixo do ícone da grade",
@@ -3862,7 +3861,7 @@
       },
       "templates": {
         "builtin-ids": {
-          "description": "Ativa a opção para exibir os modelos de aplicativos incluídos a cada alteração de tema.",
+          "description": "Ativa a opção para exibir os modelos de app incluídos a cada alteração de tema.",
           "empty": "Nenhum modelo integrado disponível.",
           "label": "Modelos Integrados"
         },
@@ -4028,7 +4027,7 @@
         "command-placeholder": "Comando do shell",
         "commands": {
           "annotate": {
-            "description": "Desenhar na tela sobre os aplicativos em execução; pressione Z ou o botão Congelar para capturar o fundo",
+            "description": "Desenhar na tela sobre os apps em execução; pressione Z ou o botão Congelar para capturar o fundo",
             "label": "Anotar tela"
           },
           "bar-auto-hide-set": {
@@ -4036,7 +4035,7 @@
             "label": "Definir auto-ocultar para a barra"
           },
           "bar-hide": {
-            "description": "Ocultar uma ou todas barras e liberas suas lacunas de layout",
+            "description": "Ocultar uma ou todas barras e liberas suas lacunas de leiaute",
             "label": "Ocultar barra"
           },
           "bar-layer-set": {
@@ -4127,9 +4126,17 @@
             "description": "Definir fonte da paleta e seleção em settings.toml (nome interno, gerador de esquema de papel de parede, id de comunidade ou nome da pasta de esquema personalizado)",
             "label": "Definir esquema de cores"
           },
+          "config-get": {
+            "description": "Obter um valor de configuração",
+            "label": "Obtém valor de configuração"
+          },
           "config-reload": {
             "description": "Recarregar arquivo de config.",
             "label": "Recarregar config."
+          },
+          "config-set": {
+            "description": "Definir um valor de configuração",
+            "label": "Define valor de configuração"
           },
           "desktop-widgets-edit": {
             "description": "Abrir o editor de widgets de área de trabalho",
@@ -4184,7 +4191,7 @@
             "label": "Definir perfil do EasyEffects"
           },
           "greeter-sync": {
-            "description": "Sincronizar papel de parede, cores e layout de monitor como Noctalia Greeter",
+            "description": "Sincronizar papel de parede, cores e leiaute de monitor como Noctalia Greeter",
             "label": "Sincronizar aparência do greeter"
           },
           "keyboard-backlight-down": {
@@ -4208,8 +4215,8 @@
             "label": "Aumentar retroiluminação de teclado"
           },
           "keyboard-layout-cycle": {
-            "description": "Mudar para o próximo layout de teclado",
-            "label": "Alternar layout de teclado"
+            "description": "Mudar para o próximo leiaute de teclado",
+            "label": "Alternar leiaute de teclado"
           },
           "lockscreen-widgets-edit": {
             "description": "Abrir editor de widgets de tela de bloqueio",
@@ -4535,7 +4542,7 @@
         "glyph-name": "Nome do símbolo",
         "key": "Chave",
         "label": "Rótulo",
-        "layout-name": "Nome do layout",
+        "layout-name": "Nome do leiaute",
         "value": "Valor"
       },
       "options": {
@@ -4706,8 +4713,8 @@
           "label": "Cor 2"
         },
         "colorize-icons": {
-          "description": "Colorir os ícones de aplicações deste widget utilizando a Cor do Ícone de Aplicativo em Aparência",
-          "label": "Colorir Ícones de Aplicativos"
+          "description": "Colorir os ícones de aplicações deste widget utilizando a Cor do Ícone de App em Aparência",
+          "label": "Colorir Ícones de Apps"
         },
         "custom-image": {
           "description": "Caminho para uma imagem personalizada; deixe em branco para usar o símbolo padrão",
@@ -4875,7 +4882,7 @@
           "label": "Ocultar Quando Ocioso"
         },
         "hide-when-inactive": {
-          "description": "Ocultar o widget de microfone enquanto não houver aplicação capturando áudio",
+          "description": "Ocultar o widget de microfone enquanto não houver aplicativo capturando áudio",
           "label": "Ocultar Quando Inativo"
         },
         "hide-when-no-connected-device": {
@@ -4899,8 +4906,8 @@
           "label": "Ocultar Quando Conectado"
         },
         "hide-when-single-layout": {
-          "description": "Ocultar o widget de layout do teclado, a menos que mais de um layout esteja configurado",
-          "label": "Ocultar Quando Houver Layout Único"
+          "description": "Ocultar o widget de leiaute do teclado, a menos que mais de um leiaute esteja configurado",
+          "label": "Ocultar Quando Houver Leiaute Único"
         },
         "highlight-color": {
           "description": "A cor atingiu ou ultrapassou o limiar crítico",
@@ -4989,7 +4996,7 @@
           "label": "Comprimento"
         },
         "match-adjacent-spacing": {
-          "description": "Aumentar o espaçamento entre os ícones da bandeja para alinhar com o espaçamento dos widgets adjacentes da barra (inclui o espaçamento interno da cápsula)",
+          "description": "Aumentar a lacuna entre os ícones da bandeja para alinhar com o espaçamento dos widgets adjacentes da barra (inclui o espaçamento interno da cápsula)",
           "label": "Combinar o Espaçamento Entre Widgets Adjacentes"
         },
         "max-label-chars": {
@@ -5279,7 +5286,7 @@
           "label": "Cápsula do grupo de Espaço de Trabalho"
         },
         "workspace-group-content": {
-          "description": "O que cada grupo de espaços de trabalho exibe: ícones de aplicativos, o número de janelas ou pontos (até cinco, e depois +N para o restante)",
+          "description": "O que cada grupo de espaços de trabalho exibe: ícones de apps, o número de janelas ou pontos (até cinco, e depois +N para o restante)",
           "label": "Agrupar Conteúdo"
         },
         "workspace-group-inactive-border-color": {
@@ -5308,7 +5315,7 @@
         "color-picker": "Seletor de Cor",
         "control-center": "Central de Controle",
         "custom-button": "Botão Personalizado",
-        "keyboard-layout": "Layout do Teclado",
+        "keyboard-layout": "Leiaute do Teclado",
         "launcher": "Launcher",
         "lock-keys": "Botões de Travar",
         "media": "Mídia",
@@ -5503,6 +5510,50 @@
       },
       "glyph-picker": {
         "all-categories": "Todos",
+        "categories": {
+          "animals": "Animais",
+          "arrows": "Setas",
+          "badges": "Distintivos",
+          "brand": "Marca",
+          "buildings": "Edifícios",
+          "charts": "Gráficos",
+          "communication": "Comunicação",
+          "computers": "Computadores",
+          "currencies": "Moedas",
+          "database": "Base de Dados",
+          "design": "Design",
+          "development": "Desenvolvimento",
+          "devices": "Dispositivos",
+          "document": "Documento",
+          "e-commerce": "Comércio Eletrônico",
+          "electrical": "Elétrico",
+          "extensions": "Extensões",
+          "food": "Comida",
+          "games": "Jogos",
+          "gender": "Gênero",
+          "gestures": "Gestos",
+          "health": "Saúde",
+          "laundry": "Lavanderia",
+          "letters": "Letras",
+          "logic": "Lógica",
+          "map": "Mapa",
+          "math": "Matemática",
+          "media": "Mídia",
+          "mood": "Ânimo",
+          "nature": "Natureza",
+          "numbers": "Números",
+          "photography": "Fotografia",
+          "shapes": "Formas",
+          "sport": "Esporte",
+          "symbols": "Símbolos",
+          "system": "Sistema",
+          "text": "Texto",
+          "uncategorized": "Não-Categorizado",
+          "vehicles": "Veículos",
+          "version-control": "Controle de versão",
+          "weather": "Clima",
+          "zodiac": "Zodíaco"
+        },
         "search-placeholder": "Busque símbolos...",
         "title": "Selecione um símbolo"
       }

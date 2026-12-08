@@ -106,7 +106,15 @@ namespace {
     return ThumbnailTarget{.width = width, .height = height};
   }
 
-  std::string resolveWindowIconPath(const std::string& appId, IconResolver& iconResolver, int iconSize) {
+  std::string resolveWindowIconPath(
+      const std::string& appId, const std::string& customIconName, IconResolver& iconResolver, int iconSize
+  ) {
+    if (!customIconName.empty()) {
+      if (const std::string resolved = iconResolver.resolve(customIconName, iconSize); !resolved.empty()) {
+        return resolved;
+      }
+    }
+
     if (appId.empty()) {
       return {};
     }
@@ -197,13 +205,9 @@ namespace {
 
   void activateWindowSwitcherEntry(CompositorPlatform& platform, const WindowSwitcherEntry& entry) {
     // Niri: foreign-toplevel activate does not reliably focus/scroll the column.
-    if (compositors::isNiri() && !entry.windowId.empty()) {
+    // Umbriel: its [input.cursor] follows_focus setting decides whether the pointer warps.
+    if ((compositors::isNiri() || compositors::isUmbriel()) && !entry.windowId.empty()) {
       platform.focusCompositorWindow(entry.windowId);
-      return;
-    }
-    // Umbriel's exact-id action preserves the switcher's pointer-warp intent without changing taskbar activation.
-    if (compositors::isUmbriel() && !entry.windowId.empty()) {
-      platform.focusCompositorWindow(entry.windowId, true);
       return;
     }
     // Prefer wlr-foreign-toplevel activate (same path as the taskbar). On Hyprland this
@@ -308,7 +312,8 @@ namespace {
     entry.appId = info.appId.empty() ? appId : info.appId;
     entry.appLabel = resolveWindowAppLabel(entry.appId);
     entry.title = info.title.empty() ? entry.appLabel : info.title;
-    entry.iconPath = resolveWindowIconPath(entry.appId, iconResolver, iconSize);
+    entry.iconPath = resolveWindowIconPath(entry.appId, info.iconName, iconResolver, iconSize);
+    entry.iconPixels = info.iconPixels;
     return entry;
   }
 
@@ -334,7 +339,8 @@ namespace {
     entry.minimizeState = assignment.minimizeState;
     entry.appLabel = resolveWindowAppLabel(entry.appId);
     entry.title = !assignment.title.empty() ? assignment.title : entry.appLabel;
-    entry.iconPath = resolveWindowIconPath(entry.appId, iconResolver, iconSize);
+    entry.iconPath = resolveWindowIconPath(entry.appId, assignment.iconName, iconResolver, iconSize);
+    entry.iconPixels = assignment.iconPixels;
     entry.closeHandle = resolveCloseHandle(platform, entry.windowId, entry.appId, entry.title);
     entry.captureHandle = resolveCaptureHandle(platform.foreignToplevels(), entry.appId, entry.title);
     return entry;
@@ -1916,10 +1922,10 @@ void WindowSwitcher::positionPanel(Instance& instance, float screenW, float scre
     float right = 0.0F;
     float bottom = 0.0F;
     Node::transformedBounds(instance.panelBackground, left, top, right, bottom);
-    const int blurX = static_cast<int>(std::floor(left));
-    const int blurY = static_cast<int>(std::floor(top));
-    const int blurW = std::max(1, static_cast<int>(std::ceil(right) - std::floor(left)));
-    const int blurH = std::max(1, static_cast<int>(std::ceil(bottom) - std::floor(top)));
+    const int blurX = static_cast<int>(std::lround(left));
+    const int blurY = static_cast<int>(std::lround(top));
+    const int blurW = std::max(1, static_cast<int>(std::lround(right)) - blurX);
+    const int blurH = std::max(1, static_cast<int>(std::lround(bottom)) - blurY);
     auto strips =
         Surface::tessellateRoundedRect(blurX, blurY, blurW, blurH, Style::scaledRadiusXl(instance.uiLayoutScale));
     blurRects.insert(blurRects.end(), strips.begin(), strips.end());
@@ -1933,10 +1939,10 @@ void WindowSwitcher::positionPanel(Instance& instance, float screenW, float scre
     float right = 0.0F;
     float bottom = 0.0F;
     Node::transformedBounds(tile, left, top, right, bottom);
-    const int blurX = static_cast<int>(std::floor(left));
-    const int blurY = static_cast<int>(std::floor(top));
-    const int blurW = std::max(1, static_cast<int>(std::ceil(right) - std::floor(left)));
-    const int blurH = std::max(1, static_cast<int>(std::ceil(bottom) - std::floor(top)));
+    const int blurX = static_cast<int>(std::lround(left));
+    const int blurY = static_cast<int>(std::lround(top));
+    const int blurW = std::max(1, static_cast<int>(std::lround(right)) - blurX);
+    const int blurH = std::max(1, static_cast<int>(std::lround(bottom)) - blurY);
     if (layout.grid
         && (blurX >= viewport.x + viewport.width
             || blurY >= viewport.y + viewport.height
@@ -1966,10 +1972,10 @@ void WindowSwitcher::positionPanel(Instance& instance, float screenW, float scre
     float right = 0.0F;
     float bottom = 0.0F;
     Node::transformedBounds(instance.countBackground, left, top, right, bottom);
-    const int blurX = static_cast<int>(std::floor(left));
-    const int blurY = static_cast<int>(std::floor(top));
-    const int blurW = std::max(1, static_cast<int>(std::ceil(right) - std::floor(left)));
-    const int blurH = std::max(1, static_cast<int>(std::ceil(bottom) - std::floor(top)));
+    const int blurX = static_cast<int>(std::lround(left));
+    const int blurY = static_cast<int>(std::lround(top));
+    const int blurW = std::max(1, static_cast<int>(std::lround(right)) - blurX);
+    const int blurH = std::max(1, static_cast<int>(std::lround(bottom)) - blurY);
     auto strips = Surface::tessellateRoundedRect(blurX, blurY, blurW, blurH, Style::scaledRadiusMd(scale));
     blurRects.insert(blurRects.end(), strips.begin(), strips.end());
   }

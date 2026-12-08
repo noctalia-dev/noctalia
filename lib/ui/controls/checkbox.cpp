@@ -2,6 +2,7 @@
 
 #include "core/input/keybind_matcher.h"
 #include "render/scene/input_area.h"
+#include "render/scene/input_dispatcher.h"
 #include "ui/controls/box.h"
 #include "ui/controls/glyph.h"
 #include "ui/palette.h"
@@ -26,6 +27,7 @@ Checkbox::Checkbox() {
   area->setOnPress([this](const InputArea::PointerData& /*data*/) { applyState(); });
   area->setOnFocusGain([this] { applyState(); });
   area->setOnFocusLoss([this] { applyState(); });
+  area->setOnKeyboardModalityChange([this] { applyState(); });
   area->setOnKeyDown([this](const InputArea::KeyData& key) {
     if (!key.pressed || !m_enabled) {
       return;
@@ -133,19 +135,18 @@ void Checkbox::applyState() {
   ColorSpec border = colorSpecFromRole(ColorRole::OutlineVariant);
   ColorSpec glyph = colorSpecFromRole(ColorRole::OnPrimary);
   float borderWidth = Style::borderWidth * m_scale;
-  const bool focused = (m_inputArea != nullptr && m_inputArea->focused());
-  if (m_checked) {
+  const bool focused = m_inputArea != nullptr && m_inputArea->focused() && InputDispatcher::keyboardModality();
+  if (m_checked && focused) {
+    fill = colorSpecFromRole(ColorRole::Secondary);
+    border = fill;
+    glyph = colorSpecFromRole(ColorRole::OnSecondary);
+  } else if (m_checked) {
     fill = m_checkedFill.value_or(colorSpecFromRole(ColorRole::Primary));
     border = m_checkedBorder.value_or(colorSpecFromRole(ColorRole::Primary));
     glyph = m_checkedGlyph.value_or(colorSpecFromRole(ColorRole::OnPrimary));
-    if (focused) {
-      border = colorSpecFromRole(ColorRole::Secondary);
-      borderWidth = Style::emphasizedBorderWidth * m_scale;
-    }
   } else if (focused) {
-    fill = colorSpecFromRole(ColorRole::SecondaryContainer);
-    border = colorSpecFromRole(ColorRole::Secondary);
-    borderWidth = Style::emphasizedBorderWidth * m_scale;
+    border = focusRingColorSpec();
+    borderWidth = Style::focusRingWidth * m_scale;
   } else if (hovered()) {
     border = colorSpecFromRole(ColorRole::Hover);
   }

@@ -1,0 +1,39 @@
+name: Check Commit Authorship
+
+on:
+  pull_request_target:
+    types:
+      - opened
+      - synchronize
+      - reopened
+
+concurrency:
+  group: check-commit-authorship-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    if: ${{ github.repository == 'noctalia-dev/noctalia' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      # pull_request_target: only run the trusted script from the default branch;
+      # never check out or run code from the pull request head.
+      - name: Check out trusted check
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Check commit messages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_COMMITS: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/commits
+        run: |
+          {
+            jq -nc --arg title "$PR_TITLE" '{sha: "PR title", message: $title, title: true}'
+            gh api --paginate "$PR_COMMITS" --jq '.[] | {sha, message: .commit.message}'
+          } | python3 .github/workflows/scripts/check-commit-authorship.py

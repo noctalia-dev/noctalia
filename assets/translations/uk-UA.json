@@ -901,7 +901,6 @@
       "calendar-reminder-now": "Починається зараз · {time}",
       "calendar-reminder-open": "Відкрити",
       "calendar-reminder-untitled": "Подія без назви",
-      "calendar-reminder-with-location": "",
       "config-migration-body": "Оновіть {path} у вихідному файлі. Noctalia застосовує цю заміну лише тимчасово. Виконайте команду \"noctalia config validate\", щоб переглянути всі необхідні зміни.",
       "config-migration-title": "Потрібно оновити конфігурацію",
       "dbus-disabled": "Сповіщення DBus вимкнено",
@@ -1246,7 +1245,6 @@
         },
         "picker": {
           "empty": "Віджетів не знайдено",
-          "instance-description": "Іменований віджет для типу \"{type}\"",
           "instance-toggle": "Іменований віджет",
           "placeholder": "Шукати віджети…"
         },
@@ -2850,7 +2848,6 @@
           "label": "Клавіші блокування"
         },
         "osd-kinds-nightlight": {
-          "description": "",
           "label": "Нічний режим"
         },
         "osd-kinds-power-profile": {

@@ -1328,7 +1328,6 @@
         },
         "picker": {
           "empty": "Không tìm thấy tiện ích nào",
-          "instance-description": "Widget được đặt tên cho kiểu \"{type}\"",
           "instance-toggle": "Tiện ích có tên",
           "placeholder": "Tìm kiếm tiện ích..."
         },

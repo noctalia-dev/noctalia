@@ -1617,6 +1617,7 @@ std::vector<WorkspaceWindowAssignment> CompositorPlatform::workspaceWindowAssign
   std::vector<WorkspaceWindowAssignment> result;
   result.reserve(windows.size());
   for (const auto& window : windows) {
+    auto [iconName, iconPixels] = m_toplevels.iconForIdentifier(window.windowId);
     result.push_back(
         WorkspaceWindowAssignment{
             .windowId = window.windowId,
@@ -1625,6 +1626,8 @@ std::vector<WorkspaceWindowAssignment> CompositorPlatform::workspaceWindowAssign
             .title = window.title,
             .x = window.x,
             .y = window.y,
+            .iconName = std::move(iconName),
+            .iconPixels = std::move(iconPixels),
             .minimizeState = window.minimizeState,
         }
     );
@@ -1818,7 +1821,10 @@ bool CompositorPlatform::requestSessionExit() const {
   }
   case compositors::CompositorKind::Sway: {
     const auto& command = m_runtimeRegistry->sway().msgCommand();
-    return !command.empty() && process::runAsync(std::vector<std::string>{command, "exit"});
+    if (!command.empty() && process::runAsync(std::vector<std::string>{command, "exit"})) {
+      return true;
+    }
+    break;
   }
   case compositors::CompositorKind::Niri:
     return m_runtimeRegistry->niri().requestAction(

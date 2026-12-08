@@ -1330,7 +1330,6 @@
         },
         "picker": {
           "empty": "Inga widgetar hittades",
-          "instance-description": "Namngiven widget för typ \"{type}\"",
           "instance-toggle": "Namngiven widget",
           "placeholder": "Sök widgetar…"
         },
@@ -4127,9 +4126,17 @@
             "description": "Ange palettkälla och val i settings.toml (inbyggt namn, genereringsschema för bakgrundsbild, ID från gemenskapen eller mappnamn för eget schema)",
             "label": "Ange färgschema"
           },
+          "config-get": {
+            "description": "Hämta ett konfigurationsvärde",
+            "label": "Hämta konfigurationsvärde"
+          },
           "config-reload": {
             "description": "Läs in konfigurationsfilen på nytt",
             "label": "Läs om konfiguration"
+          },
+          "config-set": {
+            "description": "Ange ett konfigurationsvärde",
+            "label": "Ange konfigurationsvärde"
           },
           "desktop-widgets-edit": {
             "description": "Öppna redigeraren för skrivbordswidgetar",
@@ -5503,6 +5510,50 @@
       },
       "glyph-picker": {
         "all-categories": "Alla",
+        "categories": {
+          "animals": "Djur",
+          "arrows": "Pilar",
+          "badges": "Märken",
+          "brand": "Varumärken",
+          "buildings": "Byggnader",
+          "charts": "Diagram",
+          "communication": "Kommunikation",
+          "computers": "Datorer",
+          "currencies": "Valutor",
+          "database": "Databaser",
+          "design": "Design",
+          "development": "Utveckling",
+          "devices": "Enheter",
+          "document": "Dokument",
+          "e-commerce": "E-Handel",
+          "electrical": "Elektrisk",
+          "extensions": "Tillägg",
+          "food": "Mat",
+          "games": "Spel",
+          "gender": "Kön",
+          "gestures": "Gester",
+          "health": "Hälsa",
+          "laundry": "Tvätt",
+          "letters": "Brev",
+          "logic": "Logik",
+          "map": "Karta",
+          "math": "Matematik",
+          "media": "Media",
+          "mood": "Sinnestämningar",
+          "nature": "Natur",
+          "numbers": "Siffror",
+          "photography": "Fotografi",
+          "shapes": "Former",
+          "sport": "Sport",
+          "symbols": "Symboler",
+          "system": "System",
+          "text": "Text",
+          "uncategorized": "Okategoriserad",
+          "vehicles": "Fordon",
+          "version-control": "Versionshantering",
+          "weather": "Väder",
+          "zodiac": "Stjärntecken"
+        },
         "search-placeholder": "Sök efter glyfer…",
         "title": "Välj en glyf"
       }

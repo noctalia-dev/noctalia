@@ -211,6 +211,7 @@ Segmented::makeSegmentButton(std::string_view label, std::string_view glyph, std
   btn->setOnClick([this, index] { setSelectedIndex(index); });
   btn->setTabStop(false);
   btn->setFlexGrow(m_equalSegmentWidths ? 1.0F : 0.0F);
+  btn->setVariant(ButtonVariant::Tab);
   btn->setContentAlign(ButtonContentAlign::Center);
   btn->setEnabled(m_enabled);
   return btn;
@@ -242,17 +243,21 @@ void Segmented::setEqualSegmentWidths(bool equalWidths) {
 
 void Segmented::refreshVariants() {
   const std::size_t n = m_buttons.size();
+  const bool mirrored = mirrorInRtl() && Style::rtl();
+  m_radiiMirrored = mirrored;
+  const std::size_t leftmost = mirrored ? n - 1 : 0;
+  const std::size_t rightmost = mirrored ? 0 : n - 1;
   for (std::size_t i = 0; i < n; ++i) {
     if (m_buttons[i] == nullptr) {
       continue;
     }
-    m_buttons[i]->setVariant(i == m_selected ? ButtonVariant::TabActive : ButtonVariant::Tab);
+    m_buttons[i]->setSelected(i == m_selected);
     Radii radii;
     if (n == 1) {
       radii = Radii{Style::radiusMd, Style::radiusMd, Style::radiusMd, Style::radiusMd};
-    } else if (i == 0) {
+    } else if (i == leftmost) {
       radii = Radii{Style::radiusMd, 0.0F, 0.0F, Style::radiusMd};
-    } else if (i == n - 1) {
+    } else if (i == rightmost) {
       radii = Radii{0.0F, Style::radiusMd, Style::radiusMd, 0.0F};
     } else {
       radii = Radii{0.0F};
@@ -269,6 +274,9 @@ void Segmented::applyOuterStyle() {
 }
 
 void Segmented::doLayout(Renderer& renderer) {
+  if (m_radiiMirrored != (mirrorInRtl() && Style::rtl())) {
+    refreshVariants();
+  }
   Flex::doLayout(renderer);
   m_rovingNav.layoutOverlay(width(), height());
 }

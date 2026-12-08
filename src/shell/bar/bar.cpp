@@ -1585,6 +1585,9 @@ void Bar::onSecondTick() {
 }
 
 void Bar::reload() {
+  if (m_config == nullptr) {
+    return;
+  }
   noctalia::profiling::ScopedTimer t(kLog, "bar: reload (all instances)");
   kLog.info("reloading config");
   const auto previousBars = m_lastBars;
@@ -3410,8 +3413,12 @@ void Bar::applyBarCompositorBlur(BarInstance& instance) const {
   if (instance.surface == nullptr) {
     return;
   }
-  if (!instance.barConfig.compositorBlur || !barContentVisuallyShown(instance)) {
-    instance.surface->clearBlurRegion();
+  if (!instance.barConfig.compositorBlur) {
+    instance.surface->releaseBlurEffect();
+    return;
+  }
+  if (!barContentVisuallyShown(instance)) {
+    instance.surface->setBlurRegion({});
     return;
   }
 
