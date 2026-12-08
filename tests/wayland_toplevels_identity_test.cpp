@@ -226,5 +226,19 @@ int main() {
   const std::vector<std::uint8_t> expectedXrgb = {0x11, 0x22, 0x33, 0xFF};
   TEST_CHECK(xrgbOut == expectedXrgb);
 
+  // Opaque corners: a 3x2 straight RGBA image is opaque at its corners until any one corner carries alpha.
+  std::vector<std::uint8_t> cornerRgba(3U * 2U * 4U, 0xFFU);
+  TEST_CHECK(toplevelIconHasOpaqueCorners(cornerRgba, 3, 2));
+  for (const std::size_t corner : {0U, 2U, 3U, 5U}) {
+    auto transparentCorner = cornerRgba;
+    transparentCorner[corner * 4U + 3U] = 0xFEU;
+    TEST_CHECK(!toplevelIconHasOpaqueCorners(transparentCorner, 3, 2));
+  }
+  auto transparentMiddle = cornerRgba;
+  transparentMiddle[1U * 4U + 3U] = 0U;
+  TEST_CHECK(toplevelIconHasOpaqueCorners(transparentMiddle, 3, 2));
+  TEST_CHECK(!toplevelIconHasOpaqueCorners(std::span(cornerRgba).first(20), 3, 2));
+  TEST_CHECK(!toplevelIconHasOpaqueCorners({}, 0, 0));
+
   return 0;
 }
