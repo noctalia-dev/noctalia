@@ -1,6 +1,7 @@
 #pragma once
 
 #include "config/config_types.h"
+#include "core/timer_manager.h"
 #include "shell/dock/dock_model.h"
 #include "system/desktop_entry.h"
 #include "system/icon_resolver.h"
@@ -8,6 +9,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
@@ -71,6 +73,11 @@ private:
   void tryFulfillPendingLaunchFocus();
   void openItemMenu(shell::dock::DockInstance& instance, const shell::dock::DockItemAction& action);
   void closeItemMenu();
+  void folderHoverEnter(shell::dock::DockInstance& instance, const shell::dock::DockItemAction& action);
+  void folderHoverLeave();
+  void openFolderMenu(shell::dock::DockInstance& instance, const shell::dock::DockItemAction& action);
+  void closeFolderMenu(bool restoreAutoHide = true);
+  void openPath(const std::filesystem::path& path);
   void beginDrag(shell::dock::DockInstance& instance, std::size_t index, float mainPos);
   void updateDrag(shell::dock::DockInstance& instance, float mainPos);
   void endDrag(shell::dock::DockInstance& instance, bool commit);
@@ -102,6 +109,10 @@ private:
   shell::dock::DockInstance* m_hoveredInstance = nullptr;
   shell::dock::DockInstance* m_popupOwnerInstance = nullptr; // instance that owns the current open popup
   std::unique_ptr<shell::dock::DockPopup> m_itemMenu;        // right-click context menu
+  std::unique_ptr<shell::dock::DockPopup> m_folderMenu;      // hover popup of a `folder:` item
+  std::string m_folderMenuPinId;                             // pin id of the folder shown in m_folderMenu
+  Timer m_folderOpenTimer;
+  Timer m_folderCloseTimer;
   Signal<>::ScopedConnection m_appIconColorizeConn;
   bool m_overlayDisplaySuppressed = false;
   bool m_hadInstancesBeforeOverlaySuppress = false;
