@@ -1316,7 +1316,9 @@ void SettingsWindow::refreshIdleLiveStatusText() {
     return;
   }
 
-  if (m_screenSaverService != nullptr && m_screenSaverService->inhibitLocks() > 0) {
+  const bool caffeine = m_idleInhibitor != nullptr && m_idleInhibitor->enabled();
+  const bool logind = m_screenSaverService != nullptr && m_screenSaverService->logindIdleInhibited();
+  if (caffeine || logind || (m_screenSaverService != nullptr && m_screenSaverService->inhibitLocks() > 0)) {
     std::string inhibitors;
     std::int64_t inhibitorCount = 0;
     const auto append = [&inhibitors, &inhibitorCount](std::string_view entry) {
@@ -1327,18 +1329,20 @@ void SettingsWindow::refreshIdleLiveStatusText() {
       ++inhibitorCount;
     };
 
-    if (m_idleInhibitor != nullptr && m_idleInhibitor->enabled()) {
+    if (caffeine) {
       append(i18n::tr("settings.idle.live-status.inhibit-reason-caffeine"));
     }
 
-    for (const auto& [app, reason] : m_screenSaverService->inhibitorList()) {
-      append(app);
-      if (!reason.empty()) {
-        inhibitors.append(" (").append(reason).append(")");
+    if (m_screenSaverService != nullptr) {
+      for (const auto& [app, reason] : m_screenSaverService->inhibitorList()) {
+        append(app);
+        if (!reason.empty()) {
+          inhibitors.append(" (").append(reason).append(")");
+        }
       }
     }
 
-    if (inhibitorCount < m_screenSaverService->inhibitLocks()) {
+    if (logind) {
       append(i18n::tr("settings.idle.live-status.inhibit-reason-external"));
     }
 

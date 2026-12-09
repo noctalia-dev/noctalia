@@ -226,6 +226,8 @@ private:
   void holdTemplatesForWallpaperChange();
   // Enables the lockscreen DND option when locking and restores the pre-lock state on unlock.
   void syncLockScreenDoNotDisturb();
+  // Feeds ScreenSaver cookies, Caffeine and other processes' logind idle locks into idle behaviors.
+  void syncIdleInhibits();
   void syncPolkitAgent();
   bool likelySupportsInSessionPolkit() const noexcept;
   void syncClipboardService();

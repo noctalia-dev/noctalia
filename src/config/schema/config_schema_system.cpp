@@ -322,6 +322,10 @@ namespace noctalia::config::schema {
                 }
               }
           ),
+          enumArrayField(
+              &IdleBehaviorConfig::ignoreInhibitors, "ignore_inhibitors", kIdleInhibitSources,
+              std::optional<IdleInhibitSource>{}
+          ),
           finalize<IdleBehaviorConfig>([](IdleBehaviorConfig& b, std::string_view, Diagnostics&) {
             normalizeIdleBehaviorAction(b);
           }),
