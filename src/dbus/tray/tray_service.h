@@ -83,7 +83,12 @@ public:
   std::vector<TrayMenuEntry> menuEntriesForParent(const std::string& itemId, std::int32_t parentId);
   // Returns true if the click event was dispatched to DBus successfully.
   // This does not imply the remote menu action completed successfully.
-  [[nodiscard]] bool activateMenuEntry(const std::string& itemId, std::int32_t entryId);
+  // When `activationSerial` is non-zero, mints an xdg-activation token and
+  // sends ProvideXdgActivationToken before Event("clicked"); callers invoked
+  // from Wayland input dispatch must defer the call so token minting does not
+  // re-enter dispatch.
+  [[nodiscard]] bool
+  activateMenuEntry(const std::string& itemId, std::int32_t entryId, std::uint32_t activationSerial = 0);
   // Notify the dbusmenu server that a (sub)menu is being opened/closed. `entryId`
   // is the menu item id: 0 for the root menu, or a submenu parent id otherwise.
   // Well-behaved dbusmenu servers (including Electron) rely on paired opened/closed
@@ -152,6 +157,7 @@ private:
   void requestMenuSubtree(const std::string& itemId, std::int32_t parentId, bool force = false);
   void requestMenuLayoutAfterAboutToShow(const std::string& itemId, std::int32_t parentId, std::uint64_t generation);
   void sendMenuEvent(const std::string& itemId, std::int32_t entryId, const std::string& eventName);
+  void provideActivationToken(const std::string& itemId, std::uint32_t activationSerial);
   [[nodiscard]] bool ensureItemProxy(const std::string& itemId);
   void removeItemsForBusName(const std::string& busName);
   void emitChanged();

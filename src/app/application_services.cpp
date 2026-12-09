@@ -1770,9 +1770,21 @@ void Application::initEarlySessionBusAndTray() {
     if (!m_compositorPlatform.hasXdgActivation()) {
       return std::string{};
     }
-    // The click landed on the bar's layer surface; pass it as the source
-    // surface so compositors that require one can verify the activation.
-    return m_compositorPlatform.requestActivationToken(m_compositorPlatform.lastPointerSurface(), serial);
+    wl_surface* sourceSurface = m_compositorPlatform.lastPointerSurface();
+    // Transient surfaces (tray menu popups, tray drawer) are destroyed right
+    // after dispatching the D-Bus event. On wlroots compositors, destroying a
+    // token's source surface clears `token->surface` before the app can
+    // redeem it, so prefer the surviving bar surface on that output.
+    if (sourceSurface == nullptr || !m_bar.popupParentContextForSurface(sourceSurface).has_value()) {
+      wl_output* output = m_trayMenu.output();
+      if (output == nullptr) {
+        output = m_compositorPlatform.wayland().lastPointerOutput();
+      }
+      if (auto bar = m_bar.preferredPopupParentContext(output); bar.has_value() && bar->surface != nullptr) {
+        sourceSurface = bar->surface;
+      }
+    }
+    return m_compositorPlatform.requestActivationToken(sourceSurface, serial);
   });
   startTrayService();
 }

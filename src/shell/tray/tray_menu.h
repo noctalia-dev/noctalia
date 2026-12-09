@@ -40,6 +40,7 @@ public:
   void requestLayout();
   void setClosedCallback(std::function<void()> callback);
   bool isOpen() const noexcept { return m_visible; }
+  wl_output* output() const noexcept { return m_instance != nullptr ? m_instance->output : nullptr; }
 
   bool onPointerEvent(const PointerEvent& event);
   // Consumes keys while the menu is open (modal grab); Cancel closes it.
@@ -77,6 +78,7 @@ private:
   void closeSubmenusFrom(std::size_t levelIndex);
   void prepareSubmenuFrame(std::size_t levelIndex, MenuInstance& inst, bool needsUpdate, bool needsLayout);
   void buildSubmenuScene(std::size_t levelIndex, MenuInstance& inst, uint32_t width, uint32_t height);
+  void activateEntryDeferred(std::int32_t entryId);
   std::optional<TrayItemInfo> activeTrayItem() const;
   bool activeItemPinned() const;
   bool toggleActiveItemPinned();
@@ -96,6 +98,7 @@ private:
   zwlr_layer_surface_v1* m_keyboardBarLayerSurface = nullptr;
   wl_surface* m_keyboardBarWlSurface = nullptr;
   bool m_visible = false;
+  std::uint32_t m_lastButtonSerial = 0;
   std::string m_lastClosedItemId;
   std::chrono::steady_clock::time_point m_lastCloseTime;
 

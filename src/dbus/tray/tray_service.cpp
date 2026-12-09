@@ -1422,8 +1422,44 @@ void TrayService::notifyMenuClosed(const std::string& itemId, std::int32_t entry
   sendMenuEvent(itemId, entryId, "closed");
 }
 
-bool TrayService::activateMenuEntry(const std::string& itemId, std::int32_t entryId) {
-  auto it = m_menuCache.find(itemId);
+void TrayService::provideActivationToken(const std::string& itemId, std::uint32_t activationSerial) {
+  if (activationSerial == 0 || !m_activationTokenProvider || !ensureItemProxy(itemId)) {
+    return;
+  }
+  const std::string token = m_activationTokenProvider(activationSerial);
+  if (token.empty()) {
+    return;
+  }
+  const auto it = m_itemProxies.find(itemId);
+  if (it == m_itemProxies.end() || it->second == nullptr) {
+    return;
+  }
+  try {
+    it->second->callMethodAsync("ProvideXdgActivationToken")
+        .onInterface(kItemInterface)
+        .withTimeout(std::chrono::milliseconds(1000))
+        .withArguments(token)
+        .uponReplyInvoke([itemId](std::optional<sdbus::Error> error) {
+          if (error.has_value()) {
+            kLog.debug("provide activation token failed id={} err={}", itemId, error->what());
+          }
+        });
+  } catch (const sdbus::Error& e) {
+    kLog.debug("provide activation token dispatch failed id={} err={}", itemId, e.what());
+  }
+}
+
+bool TrayService::activateMenuEntry(const std::string& itemId, std::int32_t entryId, std::uint32_t activationSerial) {
+  if (const auto it = m_menuCache.find(itemId); it == m_menuCache.end() || it->second.proxy == nullptr) {
+    return false;
+  }
+
+  // Forward a fresh activation token on org.kde.StatusNotifierItem before
+  // dispatching com.canonical.dbusmenu.Event("clicked") on the same D-Bus
+  // connection so strict compositors honour focus requests from menu actions.
+  provideActivationToken(itemId, activationSerial);
+
+  const auto it = m_menuCache.find(itemId);
   if (it == m_menuCache.end() || it->second.proxy == nullptr) {
     return false;
   }
@@ -1473,27 +1509,14 @@ bool TrayService::activateItem(
   // happen inside the pointer-frame dispatch that called us. Defer the whole
   // activation so the token can be bound to the click serial safely.
   DeferredCall::callLater([this, itemId, x, y, activationSerial, onReply = std::move(onReply)] mutable {
+    provideActivationToken(itemId, activationSerial);
+
     const auto it = m_itemProxies.find(itemId);
-    if (it == m_itemProxies.end()) {
+    if (it == m_itemProxies.end() || it->second == nullptr) {
       return;
     }
 
     try {
-      if (activationSerial != 0 && m_activationTokenProvider) {
-        const std::string token = m_activationTokenProvider(activationSerial);
-        if (!token.empty()) {
-          it->second->callMethodAsync("ProvideXdgActivationToken")
-              .onInterface(kItemInterface)
-              .withTimeout(std::chrono::milliseconds(1000))
-              .withArguments(token)
-              .uponReplyInvoke([itemId](std::optional<sdbus::Error> error) {
-                if (error.has_value()) {
-                  kLog.debug("provide activation token failed id={} err={}", itemId, error->what());
-                }
-              });
-        }
-      }
-
       it->second->callMethodAsync("Activate")
           .onInterface(kItemInterface)
           .withTimeout(std::chrono::milliseconds(1000))
