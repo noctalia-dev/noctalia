@@ -238,6 +238,7 @@ namespace noctalia::config::schema {
           field(&ShellConfig::ScreenshotConfig::confirmRegion, "confirm_region"),
           field(&ShellConfig::ScreenshotConfig::rememberLastRegion, "remember_last_region"),
           enumField(&ShellConfig::ScreenshotConfig::regionModifier, "region_modifier", kScreenshotRegionModifiers),
+          enumField(&ShellConfig::ScreenshotConfig::pickMode, "pick_mode", kScreenshotPickModes),
           field(
               &ShellConfig::ScreenshotConfig::regionBorderWidth, "region_border_width",
               kScreenshotRegionBorderWidthRange

@@ -32,6 +32,8 @@ public:
   void setOnChange(std::function<void(std::size_t)> callback);
 
   void setOptionTooltip(std::size_t index, std::string_view text);
+  // A disabled option is dimmed and cannot be selected; the rest of the control stays usable.
+  void setOptionEnabled(std::size_t index, bool enabled);
   void setCompact(bool compact);
   void clearOptions();
 
@@ -57,6 +59,8 @@ private:
   makeSegmentButton(std::string_view label, std::string_view glyph, std::size_t index);
   void applyButtonMetrics(Button& button) const;
   void refreshVariants();
+  [[nodiscard]] bool optionEnabled(std::size_t index) const noexcept;
+  void applyOptionState(std::size_t index);
   void applyOuterStyle();
   void setSelectedIndexInternal(std::size_t index, bool notify);
   float effectiveFontSize() const noexcept;
@@ -75,5 +79,6 @@ private:
   float m_surfaceOpacity = 1.0F;
   ColorRole m_surfaceRole = ColorRole::SurfaceContainer;
   bool m_enabled = true;
+  std::vector<bool> m_disabledOptions;
   bool m_radiiMirrored = false;
 };

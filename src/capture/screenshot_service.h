@@ -6,6 +6,7 @@
 #include "capture/screenshot_capture.h"
 #include "capture/screenshot_region_overlay.h"
 #include "capture/toplevel_thumbnail_capture.h"
+#include "compositors/workspace_backend.h"
 #include "config/config_types.h"
 
 #include <cstdint>
@@ -67,7 +68,11 @@ public:
 
   void captureFullscreen(const OutputOptions& options, wl_output* output = nullptr);
   void captureFullscreenInteractive(RenderContext& renderContext, const OutputOptions& options);
-  void beginRegionCapture(RenderContext& renderContext, const OutputOptions& options, bool rememberTarget = true);
+  // A pick mode opens the picker (mode bar, click-to-pick window or output) instead of the plain region overlay.
+  void beginRegionCapture(
+      RenderContext& renderContext, const OutputOptions& options, bool rememberTarget = true,
+      std::optional<capture::PickMode> pickMode = std::nullopt
+  );
   void beginFullscreenCapture(RenderContext& renderContext, const OutputOptions& options);
   // freezeFirst selects the frozen annotator (screenshot-annotate); otherwise the overlay
   // starts transparent over the running desktop (annotate).
@@ -229,6 +234,14 @@ private:
   OutputOptions m_regionOutputOptions{};
   RenderContext* m_regionRenderContext = nullptr;
   bool m_regionFullscreenPick = false;
+  // Picker session state for the region overlay; nullopt for plain region and display captures.
+  std::optional<capture::PickMode> m_regionPickMode;
+  bool m_pickWindowPicking = false;
+  // Why the Window mode is unavailable (tooltip); empty while window picking works.
+  std::string m_pickWindowUnavailableReason;
+  std::vector<capture::PickWindow> m_pickWindows;
+  std::vector<WindowGeometry> m_pickWindowGeometries;
+  wl_output* m_pickModeBarOutput = nullptr;
   std::vector<capture::FrozenScreenshot> m_frozenScreenshots;
   std::unique_ptr<capture::AnnotationOverlay> m_annotationOverlay;
   std::unique_ptr<capture::ColorPickerOverlay> m_colorPickerOverlay;

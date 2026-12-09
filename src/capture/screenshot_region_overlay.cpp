@@ -18,6 +18,7 @@
 #include "render/scene/input_area.h"
 #include "render/scene/input_dispatcher.h"
 #include "render/scene/node.h"
+#include "shell/tooltip/tooltip_manager.h"
 #include "shell/wayland/layer_surface.h"
 #include "ui/builders.h"
 #include "ui/controls/box.h"
@@ -25,6 +26,7 @@
 #include "ui/controls/flex.h"
 #include "ui/controls/image.h"
 #include "ui/controls/label.h"
+#include "ui/controls/segmented.h"
 #include "ui/palette.h"
 #include "ui/style.h"
 #include "wayland/wayland_connection.h"
@@ -188,6 +190,41 @@ namespace capture {
       );
     }
 
+    std::string pickModeLabel(PickMode mode) {
+      switch (mode) {
+      case PickMode::Auto:
+        return i18n::tr("bar.screenshot.mode-auto");
+      case PickMode::Screen:
+        return i18n::tr("bar.screenshot.mode-screen");
+      case PickMode::Window:
+        return i18n::tr("bar.screenshot.mode-window");
+      case PickMode::Region:
+        return i18n::tr("bar.screenshot.mode-region");
+      }
+      return {};
+    }
+
+    std::string_view pickModeGlyph(PickMode mode) {
+      switch (mode) {
+      case PickMode::Auto:
+        return "wand";
+      case PickMode::Screen:
+        return "device-desktop";
+      case PickMode::Window:
+        return "app-window";
+      case PickMode::Region:
+        return "crop";
+      }
+      return {};
+    }
+
+    bool rectContains(const LogicalRect& rect, double x, double y) {
+      return x >= static_cast<double>(rect.x)
+          && x < static_cast<double>(rect.x + rect.width)
+          && y >= static_cast<double>(rect.y)
+          && y < static_cast<double>(rect.y + rect.height);
+    }
+
   } // namespace
 
   struct ScreenshotRegionOverlay::Instance {
@@ -205,6 +242,8 @@ namespace capture {
     Label* dimensionsLabel = nullptr;
     Flex* confirmHint = nullptr;
     Label* confirmHintLabel = nullptr;
+    Flex* modeBarHost = nullptr;
+    Segmented* modeBar = nullptr;
     AnimationManager animations;
     InputDispatcher inputDispatcher;
     bool pointerInside = false;
@@ -222,6 +261,138 @@ namespace capture {
   void ScreenshotRegionOverlay::setCompleteCallback(CompleteCallback callback) { m_onComplete = std::move(callback); }
 
   void ScreenshotRegionOverlay::setFailureCallback(FailureCallback callback) { m_onFailure = std::move(callback); }
+
+  void ScreenshotRegionOverlay::setWindowPickCallback(WindowPickCallback callback) {
+    m_onWindowPick = std::move(callback);
+  }
+
+  void ScreenshotRegionOverlay::setPickMode(
+      std::optional<PickMode> mode, bool windowPicking, std::vector<PickWindow> windows
+  ) {
+    m_windowPicking = windowPicking;
+    m_pickWindows = windowPicking ? std::move(windows) : std::vector<PickWindow>{};
+    if (mode == PickMode::Window && !windowPicking) {
+      mode = PickMode::Auto;
+    }
+    m_pickMode = mode;
+    m_hoverRect.reset();
+  }
+
+  void ScreenshotRegionOverlay::setModeBarPlacements(std::vector<ModeBarPlacement> placements) {
+    m_modeBarPlacements = std::move(placements);
+  }
+
+  void ScreenshotRegionOverlay::setModeBarOutput(wl_output* output) { m_modeBarOutput = output; }
+
+  std::vector<PickMode> ScreenshotRegionOverlay::availablePickModes() const {
+    // Window stays listed without window picking, shown disabled, so the bar looks the same everywhere.
+    return {PickMode::Auto, PickMode::Screen, PickMode::Window, PickMode::Region};
+  }
+
+  void ScreenshotRegionOverlay::redrawAll() {
+    for (auto& instance : m_instances) {
+      if (instance->surface != nullptr) {
+        instance->surface->requestRedraw();
+      }
+    }
+  }
+
+  bool ScreenshotRegionOverlay::dragIsClick() const {
+    return std::abs(m_currentGlobalX - m_startGlobalX) < kPickClickThreshold
+        || std::abs(m_currentGlobalY - m_startGlobalY) < kPickClickThreshold;
+  }
+
+  std::optional<ScreenshotRegionOverlay::PickTarget>
+  ScreenshotRegionOverlay::pickTargetAt(double globalX, double globalY) const {
+    if (!m_pickMode.has_value() || m_wayland == nullptr || *m_pickMode == PickMode::Region) {
+      return std::nullopt;
+    }
+    if (*m_pickMode == PickMode::Auto || *m_pickMode == PickMode::Window) {
+      for (const auto& window : m_pickWindows) {
+        if (rectContains(window.rect, globalX, globalY)) {
+          return PickTarget{.rect = window.rect, .windowId = window.id};
+        }
+      }
+      if (*m_pickMode == PickMode::Window) {
+        return std::nullopt;
+      }
+    }
+    wl_output* output = outputAtGlobalPoint(*m_wayland, globalX, globalY);
+    const auto* out = output != nullptr ? m_wayland->findOutputByWl(output) : nullptr;
+    if (out == nullptr) {
+      return std::nullopt;
+    }
+    return PickTarget{
+        .rect =
+            LogicalRect{
+                .x = out->logicalX, .y = out->logicalY, .width = out->logicalWidth, .height = out->logicalHeight
+            },
+        .output = output,
+    };
+  }
+
+  void ScreenshotRegionOverlay::updateHover(double globalX, double globalY) {
+    std::optional<LogicalRect> rect;
+    if (const auto target = pickTargetAt(globalX, globalY); target.has_value()) {
+      rect = target->rect;
+    }
+    const bool changed = rect.has_value() != m_hoverRect.has_value()
+        || (rect.has_value()
+            && (rect->x != m_hoverRect->x
+                || rect->y != m_hoverRect->y
+                || rect->width != m_hoverRect->width
+                || rect->height != m_hoverRect->height));
+    if (!changed) {
+      return;
+    }
+    m_hoverRect = rect;
+    updateSelectionVisuals();
+    redrawAll();
+  }
+
+  void ScreenshotRegionOverlay::completePickAt(double globalX, double globalY) {
+    if (!m_active) {
+      return;
+    }
+    const auto target = pickTargetAt(globalX, globalY);
+    if (!target.has_value()) {
+      return;
+    }
+    if (!target->windowId.empty()) {
+      m_active = false;
+      destroySurfaces();
+      if (m_onWindowPick) {
+        m_onWindowPick(target->windowId);
+      }
+      return;
+    }
+    completeFullscreenPick(target->output);
+  }
+
+  void ScreenshotRegionOverlay::changePickMode(PickMode mode) {
+    if (!m_pickMode.has_value() || *m_pickMode == mode || (mode == PickMode::Window && !m_windowPicking)) {
+      return;
+    }
+    m_pickMode = mode;
+    const auto modes = availablePickModes();
+    const auto it = std::ranges::find(modes, mode);
+    const auto index = static_cast<std::size_t>(std::distance(modes.begin(), it));
+    for (auto& instance : m_instances) {
+      if (instance->modeBar != nullptr) {
+        instance->modeBar->setSelectedIndexSilently(index);
+      }
+      if (instance->input != nullptr) {
+        instance->input->setCursorShape(
+            mode == PickMode::Window || mode == PickMode::Screen ? WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER
+                                                                 : WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_CROSSHAIR
+        );
+      }
+    }
+    m_hoverRect.reset();
+    updateHover(m_cursorGlobalX, m_cursorGlobalY);
+    updateSelectionVisuals();
+    redrawAll();
+  }
 
   void ScreenshotRegionOverlay::setConfirmKeybindLabels(
       std::string copyLabel, std::string saveLabel, std::string cancelLabel
@@ -308,6 +479,7 @@ namespace capture {
     }
     destroySurfaces();
     m_abandonedRegion.reset();
+    m_hoverRect.reset();
     m_freezeScreen = freezeScreen;
     m_fullscreenPick = fullscreenPick;
     m_confirmRegion = confirmRegion && !fullscreenPick;
@@ -457,6 +629,9 @@ namespace capture {
   }
 
   void ScreenshotRegionOverlay::destroySurfaces() {
+    if (!m_instances.empty()) {
+      TooltipManager::instance().forceDestroy();
+    }
     for (auto& inst : m_instances) {
       if (inst != nullptr) {
         if (inst->backdrop != nullptr && inst->surface != nullptr && m_renderContext != nullptr) {
@@ -509,10 +684,12 @@ namespace capture {
         .height = h,
     });
 
+    const bool pointerCursor = m_pickMode == PickMode::Window || m_pickMode == PickMode::Screen;
     auto input = ui::inputArea({
         .acceptedButtons =
             modifierMode() ? InputArea::buttonMask({BTN_LEFT, BTN_RIGHT}) : InputArea::buttonMask(BTN_LEFT),
-        .cursorShape = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_CROSSHAIR,
+        .cursorShape =
+            pointerCursor ? WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER : WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_CROSSHAIR,
         .focusable = true,
     });
 
@@ -536,6 +713,17 @@ namespace capture {
     } else {
       input->setOnPress([this, output = inst.output](const InputArea::PointerData& data) {
         if (data.button != BTN_LEFT && data.button != BTN_RIGHT) {
+          return;
+        }
+
+        if (m_pickMode == PickMode::Window || m_pickMode == PickMode::Screen) {
+          const auto* pickOut = m_wayland->findOutputByWl(output);
+          if (!data.pressed && data.button == BTN_LEFT && pickOut != nullptr) {
+            const double pickX = static_cast<double>(pickOut->logicalX) + static_cast<double>(data.localX);
+            const double pickY = static_cast<double>(pickOut->logicalY) + static_cast<double>(data.localY);
+            // completePickAt() tears down surfaces; defer past InputDispatcher::pointerButton.
+            DeferredCall::callLater([this, pickX, pickY] { completePickAt(pickX, pickY); });
+          }
           return;
         }
 
@@ -654,6 +842,17 @@ namespace capture {
         }
       });
 
+      // The pointer already rests somewhere when the picker opens: highlight its target on enter,
+      // not only after the first motion.
+      input->setOnEnter([this, output = inst.output](const InputArea::PointerData& data) {
+        const auto* out = m_wayland->findOutputByWl(output);
+        if (out == nullptr || !m_pickMode.has_value() || m_dragging) {
+          return;
+        }
+        m_cursorGlobalX = static_cast<double>(out->logicalX) + static_cast<double>(data.localX);
+        m_cursorGlobalY = static_cast<double>(out->logicalY) + static_cast<double>(data.localY);
+        updateHover(m_cursorGlobalX, m_cursorGlobalY);
+      });
       input->setOnMotion([this, output = inst.output, inputPtr = input.get()](const InputArea::PointerData& data) {
         const auto* out = m_wayland->findOutputByWl(output);
         if (out == nullptr) {
@@ -662,6 +861,13 @@ namespace capture {
 
         const double globalX = static_cast<double>(out->logicalX) + static_cast<double>(data.localX);
         const double globalY = static_cast<double>(out->logicalY) + static_cast<double>(data.localY);
+
+        if (m_pickMode.has_value() && !m_dragging) {
+          m_cursorGlobalX = globalX;
+          m_cursorGlobalY = globalY;
+          updateHover(globalX, globalY);
+          return;
+        }
 
         if (!m_dragging) {
           if (m_confirming) {
@@ -834,8 +1040,70 @@ namespace capture {
       inst.sceneRoot->addChild(std::move(hintBar));
     }
 
+    if (m_pickMode.has_value() && (m_modeBarOutput == nullptr || inst.output == m_modeBarOutput)) {
+      const auto modes = availablePickModes();
+      std::vector<ui::SegmentedOption> options;
+      options.reserve(modes.size());
+      std::size_t selected = 0;
+      for (std::size_t i = 0; i < modes.size(); ++i) {
+        options.push_back(
+            {.label = pickModeLabel(modes[i]), .glyph = std::string(pickModeGlyph(modes[i])), .tooltip = {}}
+        );
+        if (modes[i] == *m_pickMode) {
+          selected = i;
+        }
+      }
+      auto host = ui::row(
+          {
+              .align = FlexAlign::Center,
+              .justify = FlexJustify::Center,
+              .padding = Style::spaceXs,
+              .configure = [](Flex& control) { control.setCardStyle(1.0F, 0.94F, true); },
+          },
+          ui::segmented({
+              .out = &inst.modeBar,
+              .options = std::move(options),
+              .selectedIndex = selected,
+              .onChange = [this, modes](std::size_t index) {
+                if (index < modes.size()) {
+                  const PickMode mode = modes[index];
+                  DeferredCall::callLater([this, mode] { changePickMode(mode); });
+                }
+              },
+          })
+      );
+      if (!m_windowPicking && inst.modeBar != nullptr) {
+        const auto windowIndex =
+            static_cast<std::size_t>(std::distance(modes.begin(), std::ranges::find(modes, PickMode::Window)));
+        inst.modeBar->setOptionEnabled(windowIndex, false);
+        inst.modeBar->setOptionTooltip(windowIndex, m_windowPickUnavailableReason);
+      }
+      inst.modeBarHost = host.get();
+      inst.sceneRoot->addChild(std::move(host));
+      inst.modeBarHost->layout(renderer);
+      const auto placement = std::ranges::find(m_modeBarPlacements, inst.output, &ModeBarPlacement::output);
+      const bool atTop = placement != m_modeBarPlacements.end() && placement->top;
+      const float inset = (placement != m_modeBarPlacements.end() ? placement->edgeInset : 0.0F) + Style::spaceLg;
+      inst.modeBarHost->setPosition(
+          std::round((w - inst.modeBarHost->width()) * 0.5F),
+          atTop ? std::round(inset) : std::round(h - inst.modeBarHost->height() - inset)
+      );
+    }
+
     inst.surface->setSceneRoot(inst.sceneRoot.get());
     inst.inputDispatcher.setSceneRoot(inst.sceneRoot.get());
+    // Mode bar tooltips are xdg_popups parented to this layer surface; destroySurfaces() force-destroys
+    // them before the surface goes.
+    inst.inputDispatcher.setHoverChangeCallback([instPtr = &inst](InputArea* /*old*/, InputArea* next) {
+      if (instPtr->surface == nullptr) {
+        return;
+      }
+      if (next != nullptr && instPtr->modeBarHost != nullptr) {
+        const bool barInTopHalf = instPtr->modeBarHost->y() < static_cast<float>(instPtr->surface->height()) * 0.5F;
+        next->setTooltipPlacement(barInTopHalf ? TooltipPlacement::Below : TooltipPlacement::Above);
+      }
+      TooltipManager::instance().onHoverChange(next, instPtr->surface->layerSurface(), instPtr->output);
+    });
     inst.inputDispatcher.setCursorShapeCallback([this](std::uint32_t serial, std::uint32_t shape) {
       if (m_wayland != nullptr) {
         m_wayland->setCursorShape(serial, shape);
@@ -1017,7 +1285,26 @@ namespace capture {
       }
     };
 
-    if (!m_dragging && !m_confirming) {
+    // While the picker shows a target (no drag, or one still too small for a region), the hover
+    // highlight takes the selection's place.
+    const bool showHover = m_pickMode.has_value()
+        && m_hoverRect.has_value()
+        && (!m_dragging || (*m_pickMode == PickMode::Auto && dragIsClick()));
+    if (!showHover && m_pickMode.has_value() && m_dragging && dragIsClick()) {
+      for (auto& inst : m_instances) {
+        if (inst->surface != nullptr) {
+          layoutDimFrame(
+              *inst, static_cast<float>(inst->surface->width()), static_cast<float>(inst->surface->height()), 0.0F,
+              0.0F, 0.0F, 0.0F
+          );
+        }
+        if (inst->selection != nullptr) {
+          inst->selection->setVisible(false);
+        }
+      }
+      return;
+    }
+    if (!showHover && !m_dragging && !m_confirming) {
       for (auto& inst : m_instances) {
         if (inst->surface != nullptr) {
           layoutDimFrame(
@@ -1038,10 +1325,14 @@ namespace capture {
       return;
     }
 
-    const int globalX0 = static_cast<int>(std::floor(std::min(m_startGlobalX, m_currentGlobalX)));
-    const int globalY0 = static_cast<int>(std::floor(std::min(m_startGlobalY, m_currentGlobalY)));
-    const int globalX1 = static_cast<int>(std::ceil(std::max(m_startGlobalX, m_currentGlobalX)));
-    const int globalY1 = static_cast<int>(std::ceil(std::max(m_startGlobalY, m_currentGlobalY)));
+    const int globalX0 =
+        showHover ? m_hoverRect->x : static_cast<int>(std::floor(std::min(m_startGlobalX, m_currentGlobalX)));
+    const int globalY0 =
+        showHover ? m_hoverRect->y : static_cast<int>(std::floor(std::min(m_startGlobalY, m_currentGlobalY)));
+    const int globalX1 = showHover ? m_hoverRect->x + m_hoverRect->width
+                                   : static_cast<int>(std::ceil(std::max(m_startGlobalX, m_currentGlobalX)));
+    const int globalY1 = showHover ? m_hoverRect->y + m_hoverRect->height
+                                   : static_cast<int>(std::ceil(std::max(m_startGlobalY, m_currentGlobalY)));
 
     // The badge reports the saved file's dimensions: one touched output's crop passes through,
     // several compose onto a uniform-density canvas. Decide over every output. Odd transforms
@@ -1131,14 +1422,17 @@ namespace capture {
 
       // The outline is inset, so expand it outward to keep the border out of the
       // captured (undimmed) region.
+      // At a surface edge the outline moves inside the hole, so a whole-output target stays outlined.
+      const float frameX0 = std::max(0.0F, holeX0 - m_selectionBorderWidth);
+      const float frameY0 = std::max(0.0F, holeY0 - m_selectionBorderWidth);
+      const float frameX1 = std::min(surfaceW, holeX1 + m_selectionBorderWidth);
+      const float frameY1 = std::min(surfaceH, holeY1 + m_selectionBorderWidth);
       inst->selection->setVisible(true);
-      inst->selection->setPosition(holeX0 - m_selectionBorderWidth, holeY0 - m_selectionBorderWidth);
-      inst->selection->setSize(
-          (holeX1 - holeX0) + (m_selectionBorderWidth * 2.0F), (holeY1 - holeY0) + (m_selectionBorderWidth * 2.0F)
-      );
+      inst->selection->setPosition(frameX0, frameY0);
+      inst->selection->setSize(frameX1 - frameX0, frameY1 - frameY0);
 
       if (inst->dimensionsBadge != nullptr && inst->dimensionsLabel != nullptr && m_renderContext != nullptr) {
-        const bool showBadge = m_dragging && m_dragMode != DragMode::Move;
+        const bool showBadge = m_dragging && !showHover && m_dragMode != DragMode::Move;
         const double targetX = m_cursorGlobalX;
         const double targetY = m_cursorGlobalY;
         const bool badgeOnOutput = targetX >= outLeft && targetX < outRight && targetY >= outTop && targetY < outBottom;
@@ -1195,6 +1489,18 @@ namespace capture {
 
   void ScreenshotRegionOverlay::completeSelection() {
     m_dragging = false;
+    if (m_pickMode.has_value() && dragIsClick()) {
+      if (m_pickMode == PickMode::Auto) {
+        completePickAt(m_startGlobalX, m_startGlobalY);
+        return;
+      }
+      // A click without a region keeps the picker open in Region mode.
+      m_startGlobalX = m_currentGlobalX;
+      m_startGlobalY = m_currentGlobalY;
+      updateSelectionVisuals();
+      redrawAll();
+      return;
+    }
     const int globalX0 = static_cast<int>(std::floor(std::min(m_startGlobalX, m_currentGlobalX)));
     const int globalY0 = static_cast<int>(std::floor(std::min(m_startGlobalY, m_currentGlobalY)));
     const int globalX1 = static_cast<int>(std::ceil(std::max(m_startGlobalX, m_currentGlobalX)));

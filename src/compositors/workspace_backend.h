@@ -38,6 +38,18 @@ struct WorkspaceWindow {
   std::optional<WindowMinimizeState> minimizeState;
 };
 
+// A window's on-screen rectangle in global logical coordinates.
+struct WindowGeometry {
+  std::string windowId;
+  std::int32_t x = 0;
+  std::int32_t y = 0;
+  std::int32_t width = 0;
+  std::int32_t height = 0;
+  // ext-foreign-toplevel identifier, when the compositor names it next to windowId. Window capture
+  // looks the window up by it; otherwise by windowId.
+  std::string extIdentifier;
+};
+
 struct ToplevelIconPixels;
 
 struct WorkspaceWindowAssignment {
@@ -86,6 +98,10 @@ public:
     return {};
   }
   virtual std::vector<WorkspaceWindow> workspaceWindows(wl_output* /*output*/) const { return {}; }
+  // Windows currently on screen, topmost first, in global logical coordinates. Empty when the
+  // compositor reports no window geometry.
+  virtual std::vector<WindowGeometry> visibleWindowGeometries() const { return {}; }
+  virtual bool providesWindowGeometry() const noexcept { return false; }
   // Workspace keys of the overlay workspaces currently open on `output` (nullptr = every
   // output), such as Hyprland special workspaces, which backends hide from all()/forOutput().
   // Non-empty means the overlay supersedes the reported active workspace. Keys use the
@@ -172,6 +188,9 @@ namespace compositors {
       return {};
     }
     virtual std::vector<WorkspaceWindow> workspaceWindows(const std::string& /*outputName*/ = {}) const { return {}; }
+    // Windows currently on screen, topmost first. Empty when the compositor reports no window geometry.
+    virtual std::vector<WindowGeometry> visibleWindowGeometries() const { return {}; }
+    virtual bool providesWindowGeometry() const noexcept { return false; }
     // True when ext-foreign-toplevel identifiers produced by this compositor
     // are exact compositor window IDs suitable for focus/close actions and
     // stable taskbar identity. Backends return true when they can join those

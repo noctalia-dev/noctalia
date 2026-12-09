@@ -1105,6 +1105,21 @@ constexpr EnumOption<ScreenshotRegionModifier> kScreenshotRegionModifiers[] = {
     {ScreenshotRegionModifier::Space, "space", "settings.options.screenshot.region-modifier.space"},
 };
 
+// Mode the screenshot picker (screenshot-pick) starts in.
+enum class ScreenshotPickMode : std::uint8_t {
+  Auto = 0,
+  Screen = 1,
+  Window = 2,
+  Region = 3,
+};
+
+constexpr EnumOption<ScreenshotPickMode> kScreenshotPickModes[] = {
+    {ScreenshotPickMode::Auto, "auto", "settings.options.screenshot.pick-mode.auto"},
+    {ScreenshotPickMode::Screen, "screen", "settings.options.screenshot.pick-mode.screen"},
+    {ScreenshotPickMode::Window, "window", "settings.options.screenshot.pick-mode.window"},
+    {ScreenshotPickMode::Region, "region", "settings.options.screenshot.pick-mode.region"},
+};
+
 // File format for saved screenshots; clipboard copies and pipe commands always receive PNG.
 enum class ScreenshotFormat : std::uint8_t {
   Png = 0,
@@ -1296,6 +1311,7 @@ struct ShellConfig {
     ScreenshotFormat format = ScreenshotFormat::Png;
     std::int32_t quality = 90; // 1..100; ignored for PNG, 100 = lossless WebP/JPEG XL
     ScreenshotRegionModifier regionModifier = ScreenshotRegionModifier::None;
+    ScreenshotPickMode pickMode = ScreenshotPickMode::Auto;
     float regionBorderWidth = 2.0F;
     float regionDimOpacity = 0.65F;
     bool showRegionHint = true;

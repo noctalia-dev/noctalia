@@ -60,7 +60,7 @@ void Segmented::setSelectedIndex(std::size_t index) { setSelectedIndexInternal(i
 void Segmented::setSelectedIndexSilently(std::size_t index) { setSelectedIndexInternal(index, false); }
 
 void Segmented::setSelectedIndexInternal(std::size_t index, bool notify) {
-  if (index >= m_buttons.size() || index == m_selected) {
+  if (index >= m_buttons.size() || index == m_selected || (notify && !optionEnabled(index))) {
     return;
   }
   m_selected = index;
@@ -150,6 +150,7 @@ void Segmented::clearOptions() {
   }
   m_buttons.clear();
   m_separators.clear();
+  m_disabledOptions.clear();
   m_rovingNav.clearItems();
   m_selected = 0;
   markLayoutDirty();
@@ -179,12 +180,41 @@ void Segmented::setEnabled(bool enabled) {
     return;
   }
   m_enabled = enabled;
-  for (Button* btn : m_buttons) {
-    if (btn != nullptr) {
-      btn->setEnabled(enabled);
-    }
+  for (std::size_t i = 0; i < m_buttons.size(); ++i) {
+    applyOptionState(i);
   }
   setOpacity(enabled ? 1.0F : 0.55F);
+}
+
+void Segmented::setOptionEnabled(std::size_t index, bool enabled) {
+  if (index >= m_buttons.size()) {
+    return;
+  }
+  if (m_disabledOptions.size() < m_buttons.size()) {
+    m_disabledOptions.resize(m_buttons.size(), false);
+  }
+  m_disabledOptions[index] = !enabled;
+  applyOptionState(index);
+}
+
+void Segmented::applyOptionState(std::size_t index) {
+  Button* btn = index < m_buttons.size() ? m_buttons[index] : nullptr;
+  if (btn == nullptr) {
+    return;
+  }
+  const bool enabled = optionEnabled(index);
+  btn->setEnabled(m_enabled && enabled);
+  btn->setOpacity(enabled ? 1.0F : 0.45F);
+  // A disabled option of an enabled control stays hoverable so its tooltip can say why; Button
+  // guards activation.
+  if (InputArea* area = btn->inputArea(); area != nullptr && m_enabled && !enabled) {
+    area->setEnabled(true);
+    area->setFocusable(false);
+  }
+}
+
+bool Segmented::optionEnabled(std::size_t index) const noexcept {
+  return index >= m_disabledOptions.size() || !m_disabledOptions[index];
 }
 
 std::unique_ptr<Separator> Segmented::makeSegmentSeparator() {

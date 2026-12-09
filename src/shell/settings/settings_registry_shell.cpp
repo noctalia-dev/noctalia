@@ -194,6 +194,12 @@ namespace settings::registry {
         "screenshot region modifier move resize drag selection captures"
     ));
     entries.push_back(makeEntry(
+        SettingsSection::Screenshot, "screenshot-capture", tr("settings.schema.shell.screenshot-pick-mode.label"),
+        tr("settings.schema.shell.screenshot-pick-mode.description"), {"shell", "screenshot", "pick_mode"},
+        enumSelect(kScreenshotPickModes, cfg.shell.screenshot.pickMode),
+        "screenshot picker pick mode auto screen window region selection"
+    ));
+    entries.push_back(makeEntry(
         SettingsSection::Screenshot, "screenshot-capture", tr("settings.schema.shell.screenshot-show-cursor.label"),
         tr("settings.schema.shell.screenshot-show-cursor.description"), {"shell", "screenshot", "show_cursor"},
         ToggleSetting{cfg.shell.screenshot.showCursor}, "screenshot capture show cursor pointer mouse"

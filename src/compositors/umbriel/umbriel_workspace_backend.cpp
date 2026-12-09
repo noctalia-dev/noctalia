@@ -19,6 +19,19 @@ namespace {
     return it->get<std::string>();
   }
 
+  std::int32_t jsonInt(const nlohmann::json& json, std::string_view key) {
+    const auto it = json.find(key);
+    if (it == json.end() || !it->is_number_integer()) {
+      return 0;
+    }
+    return it->get<std::int32_t>();
+  }
+
+  bool jsonBool(const nlohmann::json& json, std::string_view key) {
+    const auto it = json.find(key);
+    return it != json.end() && it->is_boolean() && it->get<bool>();
+  }
+
   std::optional<WindowMinimizeState> parseMinimizeState(const nlohmann::json& entry) {
     const auto minimized = entry.find("minimized");
     const auto minimizable = entry.find("minimizable");
@@ -186,6 +199,42 @@ std::vector<WorkspaceWindow> UmbrielWorkspaceBackend::workspaceWindows(const std
   return result;
 }
 
+std::vector<WindowGeometry> UmbrielWorkspaceBackend::visibleWindowGeometries() const {
+  // The snapshot carries no stacking order: fullscreen windows cover floating ones, which cover tiles,
+  // and the focused window leads its layer.
+  const auto layer = [](const Window& window) { return window.fullscreen ? 0 : (window.floating ? 1 : 2); };
+  std::vector<const std::pair<std::string, Window>*> visible;
+  for (const auto& entry : m_windows) {
+    const Window& window = entry.second;
+    const bool minimized = window.minimizeState.has_value() && window.minimizeState->minimized;
+    if (window.visible && !minimized && window.width > 0 && window.height > 0) {
+      visible.push_back(&entry);
+    }
+  }
+  std::ranges::stable_sort(visible, [&layer](const auto* a, const auto* b) {
+    const int layerA = layer(a->second);
+    const int layerB = layer(b->second);
+    if (layerA != layerB) {
+      return layerA < layerB;
+    }
+    return a->second.active && !b->second.active;
+  });
+  std::vector<WindowGeometry> result;
+  result.reserve(visible.size());
+  for (const auto* entry : visible) {
+    result.push_back(
+        WindowGeometry{
+            .windowId = entry->first,
+            .x = entry->second.x,
+            .y = entry->second.y,
+            .width = entry->second.width,
+            .height = entry->second.height,
+        }
+    );
+  }
+  return result;
+}
+
 bool UmbrielWorkspaceBackend::focusWindowById(const std::string& windowId, bool warpPointer) {
   return m_runtime.requestAction(warpPointer ? "window-focus-warp" : "window-focus", {{"window", windowId}});
 }
@@ -290,6 +339,10 @@ void UmbrielWorkspaceBackend::handleEvent(std::string_view event, const nlohmann
       window.active = entry.value("active", false);
       window.x = entry.value("x", 0);
       window.y = entry.value("y", 0);
+      window.width = jsonInt(entry, "w");
+      window.height = jsonInt(entry, "h");
+      window.floating = jsonBool(entry, "floating");
+      window.fullscreen = jsonBool(entry, "fullscreen");
       window.minimizeState = parseMinimizeState(entry);
       if (window.active && !focused.has_value()) {
         focused = id;

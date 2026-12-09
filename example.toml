@@ -48,6 +48,7 @@ circular_avatar       = true         # launcher and Control Center avatars; fals
 
 [shell.screenshot]
 skip_annotate_on_copy_save = false  # Ctrl+C / Ctrl+S in the region overlay skip the annotation editor
+pick_mode                  = "auto" # screenshot-pick starts in auto, screen, window or region
 
 [shell.privacy]
 mic_filter_regex = ""                # microphone app names to ignore in privacy indicators and OSD

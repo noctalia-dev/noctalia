@@ -437,6 +437,145 @@ void SwayWorkspaceBackend::handleDisconnect() {
   }
 }
 
+namespace {
+
+  struct SwayViewEntry {
+    WindowGeometry geometry;
+    std::string workspace;
+    int layer = 0;
+  };
+
+  // Walks a GET_TREE node. Floating containers are walked last to first, sway's top-to-bottom order.
+  void collectVisibleViews(
+      const nlohmann::json& node, const std::string& workspace, bool floating, std::vector<SwayViewEntry>& out
+  ) {
+    if (!node.is_object()) {
+      return;
+    }
+    std::string currentWorkspace = workspace;
+    if (jsonStringValue(node, "type") == "workspace") {
+      currentWorkspace = jsonStringValue(node, "name");
+    }
+    const auto visibleIt = node.find("visible");
+    if (visibleIt != node.end() && visibleIt->is_boolean()) {
+      // Only views carry "visible".
+      const std::string extIdentifier = jsonStringValue(node, "foreign_toplevel_identifier");
+      const auto rectIt = node.find("rect");
+      const auto windowRectIt = node.find("window_rect");
+      if (visibleIt->get<bool>()
+          && !extIdentifier.empty()
+          && rectIt != node.end()
+          && rectIt->is_object()
+          && windowRectIt != node.end()
+          && windowRectIt->is_object()) {
+        const auto value = [](const nlohmann::json& rect, const char* key) {
+          const auto it = rect.find(key);
+          return it != rect.end() && it->is_number() ? it->get<std::int32_t>() : 0;
+        };
+        const std::int32_t width = value(*windowRectIt, "width");
+        const std::int32_t height = value(*windowRectIt, "height");
+        const auto fsIt = node.find("fullscreen_mode");
+        const bool fullscreen = fsIt != node.end() && fsIt->is_number_integer() && fsIt->get<int>() != 0;
+        std::string windowId;
+        if (const auto idIt = node.find("id"); idIt != node.end() && idIt->is_number_integer()) {
+          windowId = std::to_string(idIt->get<std::int64_t>());
+        }
+        if (width > 0 && height > 0) {
+          out.push_back(
+              SwayViewEntry{
+                  .geometry =
+                      WindowGeometry{
+                          .windowId = std::move(windowId),
+                          .x = value(*rectIt, "x") + value(*windowRectIt, "x"),
+                          .y = value(*rectIt, "y") + value(*windowRectIt, "y"),
+                          .width = width,
+                          .height = height,
+                          .extIdentifier = extIdentifier,
+                      },
+                  .workspace = currentWorkspace,
+                  .layer = fullscreen ? 0 : (floating ? 1 : 2),
+              }
+          );
+        }
+      }
+    }
+    if (const auto nodesIt = node.find("nodes"); nodesIt != node.end() && nodesIt->is_array()) {
+      for (const auto& child : *nodesIt) {
+        collectVisibleViews(child, currentWorkspace, floating, out);
+      }
+    }
+    if (const auto floatingIt = node.find("floating_nodes"); floatingIt != node.end() && floatingIt->is_array()) {
+      for (auto it = floatingIt->rbegin(); it != floatingIt->rend(); ++it) {
+        collectVisibleViews(*it, currentWorkspace, true, out);
+      }
+    }
+  }
+
+} // namespace
+
+std::vector<WindowGeometry>
+SwayWorkspaceBackend::windowGeometriesFromTree(const nlohmann::json& tree, std::string_view skipWorkspace) {
+  std::vector<SwayViewEntry> entries;
+  collectVisibleViews(tree, {}, false, entries);
+  if (!skipWorkspace.empty()) {
+    std::erase_if(entries, [skipWorkspace](const SwayViewEntry& entry) { return entry.workspace == skipWorkspace; });
+  }
+  // Fullscreen covers floating, which covers tiles; tiles do not overlap.
+  std::ranges::stable_sort(entries, {}, &SwayViewEntry::layer);
+  std::vector<WindowGeometry> result;
+  result.reserve(entries.size());
+  for (auto& entry : entries) {
+    result.push_back(std::move(entry.geometry));
+  }
+  return result;
+}
+
+std::string SwayWorkspaceBackend::scaledScrollWorkspace() const {
+  // Scroll moves the views of a scaled workspace (or one in overview) in the tree but reports their
+  // unscaled size, so their rectangles would be wrong. It reports the scale for the focused workspace.
+  try {
+    if (!m_isScroll.has_value()) {
+      const auto version = m_runtime.request(ipc::kGetVersion, "");
+      if (!version.has_value()) {
+        return {};
+      }
+      m_isScroll = jsonStringValue(nlohmann::json::parse(*version), "variant") == "scroll";
+    }
+    if (!*m_isScroll) {
+      return {};
+    }
+    const auto reply = m_runtime.request(ipc::kGetScroller, "");
+    if (!reply.has_value()) {
+      return {};
+    }
+    const auto json = nlohmann::json::parse(*reply);
+    const auto scrollerIt = json.find("scroller");
+    if (scrollerIt == json.end() || !scrollerIt->is_object()) {
+      return {};
+    }
+    const bool overview = scrollerIt->value("overview", false);
+    const bool scaled = scrollerIt->value("scaled", false) && scrollerIt->value("scale", 1.0) != 1.0;
+    return overview || scaled ? jsonStringValue(*scrollerIt, "workspace") : std::string{};
+  } catch (const nlohmann::json::exception& e) {
+    kLog.warn("scroll: invalid IPC reply: {}", e.what());
+    return {};
+  }
+}
+
+std::vector<WindowGeometry> SwayWorkspaceBackend::visibleWindowGeometries() const {
+  // Read fresh: sway sends no event for a resize, so the cached tree can be stale.
+  const auto payload = m_runtime.request(ipc::kGetTree, "");
+  if (!payload.has_value()) {
+    return {};
+  }
+  try {
+    return windowGeometriesFromTree(nlohmann::json::parse(*payload), scaledScrollWorkspace());
+  } catch (const nlohmann::json::exception& e) {
+    kLog.warn("sway: invalid GET_TREE reply: {}", e.what());
+    return {};
+  }
+}
+
 void SwayWorkspaceBackend::requestSnapshot() {
   m_runtime.sendMessage(ipc::kGetWorkspaces, "");
   m_runtime.sendMessage(ipc::kGetTree, "");

@@ -61,6 +61,8 @@ public:
   // this is not the same namespace as focusedWindowId().
   std::optional<std::string> focusedExtToplevelIdentifier() const;
   bool publishesExtToplevelIdentity() const noexcept;
+  std::vector<WindowGeometry> visibleWindowGeometries() const;
+  bool providesWindowGeometry() const noexcept;
 
 private:
   void setActiveBackend(WorkspaceBackend* backend);
