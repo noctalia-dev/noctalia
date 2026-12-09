@@ -207,6 +207,24 @@ namespace settings::registry {
         tr("settings.schema.shell.osd-kinds-media.description"), {"osd", "kinds", "media"},
         ToggleSetting{cfg.osd.kinds.media}, "hud overlay mpris audio music"
     ));
+    {
+      const SettingVisibility mediaOn = [](const Config& c) { return c.osd.kinds.media; };
+      SettingEntry playersEntry = makeEntry(
+          SettingsSection::Osd, "kinds", tr("settings.schema.shell.osd-media-filter-players.label"),
+          tr("settings.schema.shell.osd-media-filter-players.description"), {"osd", "media_filter", "players"},
+          ListSetting{.items = cfg.osd.mediaFilter.players}, "now playing mpris media player filter suppress hide"
+      );
+      playersEntry.visibleWhen = mediaOn;
+      entries.push_back(std::move(playersEntry));
+      SettingEntry trackEntry = makeEntry(
+          SettingsSection::Osd, "kinds", tr("settings.schema.shell.osd-media-filter-track-regex.label"),
+          tr("settings.schema.shell.osd-media-filter-track-regex.description"), {"osd", "media_filter", "track_regex"},
+          TextSetting{.value = cfg.osd.mediaFilter.trackRegex, .placeholder = "", .browseFileExtensions = {}},
+          "now playing track title artist regex filter suppress hide"
+      );
+      trackEntry.visibleWhen = mediaOn;
+      entries.push_back(std::move(trackEntry));
+    }
     entries.push_back(makeEntry(
         SettingsSection::Osd, "kinds", tr("settings.schema.shell.osd-kinds-media-volume.label"),
         tr("settings.schema.shell.osd-kinds-media-volume.description"), {"osd", "kinds", "media_volume"},

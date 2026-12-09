@@ -59,3 +59,22 @@ Each kind can be turned off under `[osd.kinds]`. All default to `true`.
 | `privacy`            | Microphone, camera or screen share capture starting or stopping.                                      |
 | `keyboard_backlight` | Keyboard backlight level.                                                                             |
 | `custom`             | Custom popups sent by plugins or scripts.                                                             |
+
+## Now Playing filter
+
+`[osd.kinds].media` controls the popup itself. To keep a player in the bar and Control Center while hiding only its Now Playing popup, use `[osd.media_filter]` instead of the global [`[shell.mpris].blacklist`](/noctalia/configuration/general/#media-players).
+
+```toml
+[osd.media_filter]
+# Same matching as [shell.mpris].blacklist: bus name, identity, desktop entry, or bus-name substring.
+players     = ["firefox"]
+# Case-insensitive regex matched against "Title - Artist"; empty disables it.
+track_regex = ""
+```
+
+| Key           | Default | Description                                                                                                                                                                                                                  |
+| ------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `players`     | `[]`    | MPRIS players whose Now Playing popup is hidden. Matching is case-insensitive and covers bus name, identity, desktop entry, or a bus-name substring (`"spotify"`). The player stays available in the bar and Control Center. |
+| `track_regex` | `""`    | Case-insensitive regex matched against the popup text (`Title - Artist`). Matching tracks do not trigger the popup. An invalid expression logs a warning and disables the filter.                                            |
+
+- The filter only affects `media` (Now Playing); `media_volume` popups are unaffected.

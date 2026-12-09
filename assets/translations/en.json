@@ -3637,6 +3637,14 @@
           "description": "Show an OSD popup when Wi-Fi is toggled",
           "label": "Wi-Fi"
         },
+        "osd-media-filter-players": {
+          "description": "Players whose Now Playing popup is hidden; matches bus name, identity, desktop entry, or a bus-name substring",
+          "label": "Now Playing Player Filter"
+        },
+        "osd-media-filter-track-regex": {
+          "description": "Case-insensitive regex matched against the popup text (title - artist); matching tracks are not announced",
+          "label": "Now Playing Track Filter"
+        },
         "osd-monitors": {
           "description": "Choose which monitors show OSD popups; leave empty to show on all monitors",
           "label": "Monitors"

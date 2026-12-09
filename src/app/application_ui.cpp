@@ -914,6 +914,7 @@ void Application::initNotificationAndOsd() {
   m_keyboardLayoutOsd.bindOverlay(m_osdOverlay);
   m_keyboardLayoutOsd.prime(m_compositorPlatform);
   m_mediaOsd.bindOverlay(m_osdOverlay);
+  m_mediaOsd.bindConfig(m_configService);
   m_privacyOsd.bindOverlay(m_osdOverlay);
   m_privacyOsd.configure(m_configService.config());
   m_configService.addReloadCallback(
