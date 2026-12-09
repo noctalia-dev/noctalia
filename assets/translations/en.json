@@ -978,7 +978,7 @@
       "calendar-google-connect-timeout": "Google authorization timed out. Start the connection again when you are ready to sign in.",
       "calendar-reminder-catchup-body": "{count} more events are starting soon.",
       "calendar-reminder-catchup-title": "More upcoming events",
-      "calendar-reminder-in": "Starts in {minutes} min · {time}",
+      "calendar-reminder-in-duration": "Starts in {duration} · {time}",
       "calendar-reminder-now": "Starts now · {time}",
       "calendar-reminder-open": "Open",
       "calendar-reminder-untitled": "Untitled event",
