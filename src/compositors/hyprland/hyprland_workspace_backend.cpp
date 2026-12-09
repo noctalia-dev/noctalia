@@ -607,6 +607,115 @@ void HyprlandWorkspaceBackend::refreshClients() {
   m_focusedWindowId = std::move(nextFocusedWindowId);
 }
 
+std::vector<WindowGeometry> HyprlandWorkspaceBackend::visibleWindowGeometries() const {
+  if (m_ipcSchema == IpcSchema::Unknown) {
+    return {};
+  }
+  // Read fresh: j/clients geometry changes on resize and drag without an event.
+  const auto monitors = m_runtime.requestJson("j/monitors");
+  const auto clients = m_runtime.requestJson("j/clients");
+  if (!monitors || !monitors->is_array() || !clients || !clients->is_array()) {
+    return {};
+  }
+
+  // On screen: each monitor's active workspace, plus its special workspace while that is open.
+  std::unordered_set<std::string> shown;
+  std::unordered_set<std::string> special;
+  for (const auto& monitor : *monitors) {
+    if (!monitor.is_object()) {
+      continue;
+    }
+    if (const auto it = monitor.find("activeWorkspace"); it != monitor.end()) {
+      if (const auto identity = parseJsonWorkspaceIdentity(*it, m_ipcSchema); identity.has_value()) {
+        shown.insert(identity->key);
+      }
+    }
+    if (const auto it = monitor.find("specialWorkspace"); it != monitor.end()) {
+      if (const auto identity = parseJsonWorkspaceIdentity(*it, m_ipcSchema);
+          identity.has_value() && identity->kind == WorkspaceKind::Special) {
+        shown.insert(identity->key);
+        special.insert(identity->key);
+      }
+    }
+  }
+
+  struct Entry {
+    WindowGeometry geometry;
+    int layer = 0;
+  };
+  std::vector<Entry> entries;
+  // Hyprland lists windows bottom to top, so walk the list backwards for topmost first.
+  for (auto client = clients->rbegin(); client != clients->rend(); ++client) {
+    const auto& item = *client;
+    const auto flag = [&item](const char* key, bool fallback) {
+      const auto it = item.find(key);
+      return it != item.end() && it->is_boolean() ? it->get<bool>() : fallback;
+    };
+    if (!item.is_object() || !flag("mapped", false) || flag("hidden", false) || !flag("visible", true)) {
+      continue;
+    }
+    const auto wsIt = item.find("workspace");
+    if (wsIt == item.end()) {
+      continue;
+    }
+    const auto identity = parseJsonWorkspaceIdentity(*wsIt, m_ipcSchema);
+    if (!identity.has_value() || !shown.contains(identity->key)) {
+      continue;
+    }
+    const auto pair = [&item](const char* key) -> std::optional<std::pair<std::int32_t, std::int32_t>> {
+      const auto it = item.find(key);
+      if (it == item.end() || !it->is_array() || it->size() < 2 || !(*it)[0].is_number() || !(*it)[1].is_number()) {
+        return std::nullopt;
+      }
+      return std::pair{(*it)[0].get<std::int32_t>(), (*it)[1].get<std::int32_t>()};
+    };
+    const auto at = pair("at");
+    const auto size = pair("size");
+    if (!at.has_value() || !size.has_value() || size->first <= 0 || size->second <= 0) {
+      continue;
+    }
+    std::string addressStr;
+    if (const auto addrIt = item.find("address"); addrIt != item.end() && addrIt->is_string()) {
+      addressStr = addrIt->get<std::string>();
+    }
+    const auto address = parseHexAddress(addressStr);
+    if (!address.has_value()) {
+      continue;
+    }
+    // Fullscreen mode 2 (older releases: true); 1 is maximized, which stays in the tiled layer.
+    bool fullscreen = false;
+    if (const auto fsIt = item.find("fullscreen"); fsIt != item.end()) {
+      fullscreen = fsIt->is_boolean() ? fsIt->get<bool>() : (fsIt->is_number_integer() && fsIt->get<int>() == 2);
+    }
+    const bool floating = flag("floating", false);
+    // A special workspace covers the regular one; within a workspace fullscreen covers floating,
+    // which covers tiles.
+    const int stateLayer = fullscreen ? 0 : (floating ? 1 : 2);
+    entries.push_back(
+        Entry{
+            .geometry =
+                WindowGeometry{
+                    .windowId = compositors::hyprland::formatWindowAddress(*address),
+                    .x = at->first,
+                    .y = at->second,
+                    .width = size->first,
+                    .height = size->second,
+                    .extIdentifier = {},
+                },
+            .layer = (special.contains(identity->key) ? 0 : 3) + stateLayer,
+        }
+    );
+  }
+  std::ranges::stable_sort(entries, {}, &Entry::layer);
+
+  std::vector<WindowGeometry> result;
+  result.reserve(entries.size());
+  for (auto& entry : entries) {
+    result.push_back(std::move(entry.geometry));
+  }
+  return result;
+}
+
 void HyprlandWorkspaceBackend::recomputeWorkspaceFlags() {
   std::unordered_map<std::string, std::size_t> occupiedCounts;
   std::unordered_set<std::string> urgentByWorkspace;

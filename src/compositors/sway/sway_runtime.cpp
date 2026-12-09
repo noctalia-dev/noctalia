@@ -102,6 +102,55 @@ namespace compositors::sway {
     }
   }
 
+  std::optional<std::string> SwayRuntime::request(std::uint32_t type, std::string_view payload) const {
+    const std::string& path = socketPath();
+    if (path.empty()) {
+      return std::nullopt;
+    }
+    const int fd = connectUnixSocket(path, 0, kIpcRequestTimeout);
+    if (fd < 0) {
+      return std::nullopt;
+    }
+    const auto payloadLength = static_cast<std::uint32_t>(payload.size());
+    std::string message;
+    message.reserve(kIpcHeaderSize + payload.size());
+    message.append(kIpcMagic);
+    message.append(reinterpret_cast<const char*>(&payloadLength), sizeof(payloadLength));
+    message.append(reinterpret_cast<const char*>(&type), sizeof(type));
+    message.append(payload);
+    if (!sendAll(fd, message)) {
+      ::close(fd);
+      return std::nullopt;
+    }
+
+    std::string reply;
+    char buffer[8192];
+    std::optional<std::size_t> expected;
+    while (!expected.has_value() || reply.size() < *expected) {
+      const ssize_t count = ::read(fd, buffer, sizeof(buffer));
+      if (count > 0) {
+        reply.append(buffer, static_cast<std::size_t>(count));
+      } else if (count < 0 && errno == EINTR) {
+        continue;
+      } else {
+        break;
+      }
+      if (!expected.has_value() && reply.size() >= kIpcHeaderSize) {
+        if (!reply.starts_with(kIpcMagic)) {
+          break;
+        }
+        std::uint32_t length = 0;
+        std::memcpy(&length, reply.data() + kIpcMagic.size(), sizeof(length));
+        expected = kIpcHeaderSize + length;
+      }
+    }
+    ::close(fd);
+    if (!expected.has_value() || reply.size() < *expected) {
+      return std::nullopt;
+    }
+    return reply.substr(kIpcHeaderSize, *expected - kIpcHeaderSize);
+  }
+
   void SwayRuntime::cleanup() {
     if (m_eventSocketFd >= 0) {
       ::close(m_eventSocketFd);

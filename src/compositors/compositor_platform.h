@@ -158,6 +158,8 @@ public:
   // Live ext handle for a compositor window id (Hyprland mapping, or the committed ext identifier
   // on compositors that publish one), nullptr when unknown.
   ext_foreign_toplevel_handle_v1* extHandleForCompositorWindowId(std::string_view windowId) const;
+  // Capture handle for a window from visibleWindowGeometries(): by its ext identifier when it has one.
+  ext_foreign_toplevel_handle_v1* extHandleForWindowGeometry(const WindowGeometry& window) const;
   // Focused window's ext-foreign-toplevel identifier. Separate from focusedCompositorWindowId(),
   // whose values drive focus/close actions and the taskbar's active-window match.
   std::optional<std::string> focusedExtToplevelIdentifier() const;
@@ -178,6 +180,9 @@ public:
   std::unordered_map<std::string, std::vector<std::string>> appIdsByWorkspace(wl_output* outputFilter = nullptr) const;
   std::vector<std::string> workspaceDisplayKeys(wl_output* outputFilter = nullptr) const;
   std::vector<WorkspaceWindowAssignment> workspaceWindowAssignments(wl_output* outputFilter = nullptr) const;
+  // Windows on screen, topmost first, in global logical coordinates; empty without compositor geometry.
+  std::vector<WindowGeometry> visibleWindowGeometries() const;
+  bool providesWindowGeometry() const noexcept;
   // Workspace keys of the overlay workspaces currently open on `outputFilter`
   // (nullptr = every output). Empty unless the active workspace backend tracks them.
   std::vector<std::string> openOverlayWorkspaceKeys(wl_output* outputFilter = nullptr) const;
