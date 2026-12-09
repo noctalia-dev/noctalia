@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <chrono>
 #include <map>
+#include <tuple>
+#include <unistd.h>
 #include <utility>
 #include <vector>
 
@@ -206,18 +208,46 @@ void ScreenSaverService::registerLogindIdleMonitor(SystemBus* systemBus) {
   }
 }
 
+void ScreenSaverService::refreshLogindIdleInhibited() {
+  if (m_logindProxy == nullptr) {
+    return;
+  }
+  try {
+    applyLogindBlockInhibited(
+        m_logindProxy->getProperty("BlockInhibited").onInterface(kLogindManagerInterface).get<std::string>()
+    );
+  } catch (const std::exception& e) {
+    kLog.warn("logind idle inhibit refresh failed: {}", e.what());
+  }
+}
+
+bool ScreenSaverService::hasForeignIdleInhibitor() const {
+  // shortcut: logind signals only when BlockInhibited changes, so while Caffeine holds its own idle lock
+  // another process's idle lock coming or going is seen on the next Caffeine toggle; poll ListInhibitors
+  // if that window matters.
+  std::vector<sdbus::Struct<std::string, std::string, std::string, std::string, std::uint32_t, std::uint32_t>>
+      inhibitors;
+  m_logindProxy->callMethod("ListInhibitors").onInterface(kLogindManagerInterface).storeResultsTo(inhibitors);
+  const auto self = static_cast<std::uint32_t>(::getpid());
+  return std::ranges::any_of(inhibitors, [self](const auto& inhibitor) {
+    const std::string what = ":" + std::get<0>(inhibitor) + ":";
+    return what.contains(":idle:") && std::get<3>(inhibitor) != "delay" && std::get<5>(inhibitor) != self;
+  });
+}
+
 void ScreenSaverService::applyLogindBlockInhibited(const std::string& inhibits) {
   const std::string tagged = ":" + inhibits + ":";
-  const bool idleBlocked = tagged.contains(":idle:");
-  if (idleBlocked && !m_logindIdleInhibited) {
-    m_logindIdleInhibited = true;
-    onInhibitDelta(1);
+  const bool idleBlocked = tagged.contains(":idle:") && hasForeignIdleInhibitor();
+  if (idleBlocked == m_logindIdleInhibited) {
+    return;
+  }
+  m_logindIdleInhibited = idleBlocked;
+  if (idleBlocked) {
     kLog.info("systemd idle inhibit active");
-  } else if (!idleBlocked && m_logindIdleInhibited) {
-    m_logindIdleInhibited = false;
-    onInhibitDelta(-1);
+  } else {
     kLog.info("systemd idle inhibit released");
   }
+  notifyChanged();
 }
 
 std::uint32_t ScreenSaverService::onInhibit(std::string app, std::string reason, const char* sender) {
@@ -256,8 +286,12 @@ void ScreenSaverService::onUninhibit(std::uint32_t cookie, const char* sender) {
 
 void ScreenSaverService::onInhibitDelta(std::int64_t delta) {
   m_inhibitLocks = std::max<std::int64_t>(0, m_inhibitLocks + delta);
+  notifyChanged();
+}
+
+void ScreenSaverService::notifyChanged() {
   if (m_changeCallback) {
-    m_changeCallback(m_inhibitLocks);
+    m_changeCallback();
   }
 }
 

@@ -21,32 +21,6 @@
 
 namespace settings {
 
-  namespace {
-
-    void addToggleRow(
-        Flex& parent, float scale, const std::string& label, bool checked, const std::function<void(bool)>& onChange
-    ) {
-      auto row = ui::row({
-          .align = FlexAlign::Center,
-          .justify = FlexJustify::SpaceBetween,
-          .gap = Style::spaceSm * scale,
-          .minHeight = Style::controlHeightSm * scale,
-      });
-      row->addChild(makeLabel(
-          std::move(label), Style::fontSizeBody * scale, colorSpecFromRole(ColorRole::OnSurface), FontWeight::Normal
-      ));
-      row->addChild(
-          ui::toggle({
-              .checked = checked,
-              .scale = scale,
-              .onChange = onChange,
-          })
-      );
-      parent.addChild(std::move(row));
-    }
-
-  } // namespace
-
   void buildNotificationFilterEntryDetailContent(
       Flex& parent, SettingsContentContext& ctx, NotificationFilterConfig& row, const std::function<void()>& persist
   ) {
