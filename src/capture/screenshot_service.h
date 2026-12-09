@@ -209,7 +209,15 @@ private:
   std::filesystem::path outputDirectory(const OutputOptions& options) const;
   std::filesystem::path
   makeScreenshotPath(const OutputOptions& options, const std::string& labelBase, int suffix = 0) const;
-  void notifySaved(const std::filesystem::path& path);
+  // clipboardPng: the bytes put on the clipboard with this capture, forgotten again by Delete.
+  void notifySaved(
+      const std::filesystem::path& path, int width, int height,
+      std::shared_ptr<const std::vector<std::uint8_t>> clipboardPng
+  );
+  void annotateSavedScreenshot(const std::filesystem::path& path);
+  void deleteSavedScreenshot(
+      const std::filesystem::path& path, const std::shared_ptr<const std::vector<std::uint8_t>>& clipboardPng
+  );
   void notifyError(const std::string& message);
   void rememberRegion(const LogicalRect& region);
   std::optional<LogicalRect> loadRememberedRegion() const;

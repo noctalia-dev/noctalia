@@ -942,6 +942,8 @@
   },
   "notifications": {
     "actions": {
+      "annotate": "Annotate",
+      "delete": "Delete",
       "fallback": "Action",
       "open": "Open",
       "show-in-folder": "Show in folder"
@@ -3721,6 +3723,10 @@
         "screenshot-copy-to-clipboard": {
           "description": "Place the captured PNG on the clipboard selection",
           "label": "Copy to Clipboard"
+        },
+        "screenshot-delete-clears-clipboard": {
+          "description": "Delete in the screenshot notification also removes the capture from the clipboard and its history",
+          "label": "Delete Clears Clipboard"
         },
         "screenshot-directory": {
           "description": "Folder for saved screenshot files; leave empty to use the standard XDG Pictures directory",

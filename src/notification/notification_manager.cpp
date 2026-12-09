@@ -282,6 +282,10 @@ uint32_t NotificationManager::addOrReplace(NotificationRequest request) {
   auto& actions = request.actions;
   auto& icon = request.icon;
   auto& imageData = request.imageData;
+  if (request.origin != NotificationOrigin::Internal) {
+    request.actionIcons = false;
+    request.preview.reset();
+  }
   auto& category = request.category;
   auto& desktopEntry = request.desktopEntry;
   const auto& forcedId = request.forcedId;
@@ -364,6 +368,8 @@ uint32_t NotificationManager::addOrReplace(NotificationRequest request) {
            || n.icon != icon
            || n.iconIsAppIcon != request.iconIsAppIcon
            || n.imageData != imageData
+           || n.actionIcons != request.actionIcons
+           || n.preview != request.preview
            || n.category != category
            || n.desktopEntry != desktopEntry);
 
@@ -383,6 +389,8 @@ uint32_t NotificationManager::addOrReplace(NotificationRequest request) {
       n.icon = std::move(icon);
       n.iconIsAppIcon = request.iconIsAppIcon;
       n.imageData = std::move(imageData);
+      n.actionIcons = request.actionIcons;
+      n.preview = std::move(request.preview);
       n.category = std::move(category);
       n.desktopEntry = std::move(desktopEntry);
       n.receivedTime = now;
@@ -457,6 +465,8 @@ uint32_t NotificationManager::addOrReplace(NotificationRequest request) {
           .icon = std::move(icon),
           .iconIsAppIcon = request.iconIsAppIcon,
           .imageData = std::move(imageData),
+          .actionIcons = request.actionIcons,
+          .preview = std::move(request.preview),
           .category = std::move(category),
           .desktopEntry = std::move(desktopEntry),
           .receivedTime = now,

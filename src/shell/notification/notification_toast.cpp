@@ -18,6 +18,7 @@
 #include "render/scene/input_area.h"
 #include "shell/app_icon_colorization_settings.h"
 #include "shell/surface/edge_inset.h"
+#include "shell/tooltip/tooltip_manager.h"
 #include "shell/wayland/layer_surface.h"
 #include "ui/builders.h"
 #include "ui/controls/image.h"
@@ -57,6 +58,7 @@ namespace {
   constexpr float kNotificationIconGlyphSize = 24.0F;
   constexpr float kNotificationIconGlyphSizeCompact = 20.0F;
   constexpr float kNotificationIconReferenceSize = 36.0F;
+  constexpr float kPreviewMaxHeight = 140.0F;
   constexpr float kTopProgressInset = Style::spaceMd;
   constexpr auto kExitFallbackGrace = std::chrono::milliseconds(50);
 
@@ -332,12 +334,64 @@ namespace {
 
   bool shouldShowCloseButton() { return Style::closeButtonsEnabled(); }
 
-  std::unique_ptr<Button> makeNotificationActionButton(std::string_view label, float scale) {
+  std::unique_ptr<Button>
+  makeNotificationActionButton(std::string_view actionKey, std::string_view label, bool icon, float scale) {
+    if (icon) {
+      auto button = ui::button({
+          .glyph = std::string(actionKey),
+          .glyphSize = Style::fontSizeBody * scale,
+          .variant = ButtonVariant::Default,
+          .padding = Style::spaceXs * scale,
+          .styleRadius = Style::radiusMd,
+          .styleRadiusScale = scale,
+      });
+      button->setTooltip(label);
+      return button;
+    }
     return ui::button({
         .text = std::string(label),
         .fontSize = Style::fontSizeCaption * scale,
         .variant = ButtonVariant::Default,
     });
+  }
+
+  // Preview size inside the text column: full width at the image's aspect, capped in height.
+  std::pair<float, float> previewSize(const NotificationPreview& preview, float maxWidth, float scale) {
+    if (preview.width <= 0 || preview.height <= 0 || maxWidth <= 0.0F) {
+      return {0.0F, 0.0F};
+    }
+    const float aspect = static_cast<float>(preview.width) / static_cast<float>(preview.height);
+    float height = maxWidth / aspect;
+    float width = maxWidth;
+    const float maxHeight = kPreviewMaxHeight * scale;
+    if (height > maxHeight) {
+      height = maxHeight;
+      width = height * aspect;
+    }
+    return {std::round(width), std::round(height)};
+  }
+
+  std::unique_ptr<Flex>
+  makePreviewRow(Renderer& renderer, const NotificationPreview& preview, float maxWidth, float scale, bool load) {
+    const auto [width, height] = previewSize(preview, maxWidth, scale);
+    auto row = ui::row({
+        .align = FlexAlign::Start,
+        .paddingV = Style::spaceXs * scale,
+        .width = maxWidth,
+    });
+    auto image = ui::image({
+        .fit = ImageFit::Cover,
+        .radius = Style::scaledRadius(Style::radiusMd, scale),
+        .width = width,
+        .height = height,
+    });
+    if (load) {
+      image->setSourceFile(
+          renderer, preview.path, {.targetSize = static_cast<int>(std::ceil(std::max(width, height)))}
+      );
+    }
+    row->addChild(std::move(image));
+    return row;
   }
 
   ColorSpec toastProgressFillColor(Urgency urgency) {
@@ -360,7 +414,7 @@ namespace {
   }
 
   std::vector<std::unique_ptr<Button>>
-  collectNotificationActionButtons(const std::vector<std::string>& actions, float scale) {
+  collectNotificationActionButtons(const std::vector<std::string>& actions, bool actionIcons, float scale) {
     std::vector<std::unique_ptr<Button>> buttons;
     const std::size_t limit = std::min(actions.size(), kMaxNotificationActions * 2);
     for (std::size_t i = 0; i + 1 < limit; i += 2) {
@@ -372,7 +426,7 @@ namespace {
       if (StringUtils::isBlank(actionLabel)) {
         actionLabel = fallbackActionLabel();
       }
-      buttons.push_back(makeNotificationActionButton(actionLabel, scale));
+      buttons.push_back(makeNotificationActionButton(actionKey, actionLabel, actionIcons, scale));
     }
     return buttons;
   }
@@ -397,8 +451,9 @@ namespace {
 
   float measureToastCardHeight(
       Renderer& renderer, const ConfigService* config, std::string_view appName, std::string_view summary,
-      std::string_view body, const std::vector<std::string>& actions, Urgency urgency, int displayDurationMs,
-      int summaryLines, int bodyLines, float scale
+      std::string_view body, const std::vector<std::string>& actions, bool actionIcons,
+      const std::optional<NotificationPreview>& preview, Urgency urgency, int displayDurationMs, int summaryLines,
+      int bodyLines, float scale
   ) {
     const float width = notificationWidth(config);
     const float cardW = cardWidth(scale, width);
@@ -466,7 +521,11 @@ namespace {
       );
     }
 
-    auto buttons = shouldShowNotificationActions(config) ? collectNotificationActionButtons(actions, scale)
+    if (preview.has_value()) {
+      textColumn->addChild(makePreviewRow(renderer, *preview, textMaxWidth, scale, false));
+    }
+
+    auto buttons = shouldShowNotificationActions(config) ? collectNotificationActionButtons(actions, actionIcons, scale)
                                                          : std::vector<std::unique_ptr<Button>>{};
     if (!buttons.empty()) {
       auto actionsRow = ui::column({
@@ -711,7 +770,9 @@ void NotificationToast::onNotificationEvent(const Notification& n, NotificationE
         const bool contentChanged =
             m_entries[i].appName != n.appName || m_entries[i].summary != n.summary || m_entries[i].body != n.body;
         const bool actionSetChanged = (m_entries[i].actions != n.actions) || (m_entries[i].icon != n.icon);
-        const bool imageDataChanged = (m_entries[i].imageData != n.imageData);
+        const bool imageDataChanged = (m_entries[i].imageData != n.imageData)
+            || (m_entries[i].preview != n.preview)
+            || (m_entries[i].actionIcons != n.actionIcons);
         const float previousHeight = m_entries[i].height;
         const int prevToastBodyLines = m_entries[i].toastBodyLines;
         const bool previouslyPlaced = hasPlacement(m_entries[i]);
@@ -724,6 +785,8 @@ void NotificationToast::onNotificationEvent(const Notification& n, NotificationE
         m_entries[i].icon = n.icon;
         m_entries[i].iconIsAppIcon = n.iconIsAppIcon;
         m_entries[i].imageData = n.imageData;
+        m_entries[i].actionIcons = n.actionIcons;
+        m_entries[i].preview = n.preview;
         m_entries[i].urgency = n.urgency;
         m_entries[i].dndPolicy = n.dndPolicy;
         const int newDuration = resolveDisplayDuration(n.timeout);
@@ -954,6 +1017,8 @@ void NotificationToast::addPopup(const Notification& n) {
   entry.icon = n.icon;
   entry.iconIsAppIcon = n.iconIsAppIcon;
   entry.imageData = n.imageData;
+  entry.actionIcons = n.actionIcons;
+  entry.preview = n.preview;
   entry.urgency = n.urgency;
   entry.dndPolicy = n.dndPolicy;
   entry.displayDurationMs = resolveDisplayDuration(n.timeout);
@@ -1828,8 +1893,8 @@ void NotificationToast::refreshEntryGeometry(PopupEntry& entry) const {
   entry.height = std::min(
       maxToastCardHeight(scale),
       measureToastCardHeight(
-          measureRenderer, m_config, entry.appName, entry.summary, entry.body, entry.actions, entry.urgency,
-          entry.displayDurationMs, kMaxSummaryLines, entry.toastBodyLines, scale
+          measureRenderer, m_config, entry.appName, entry.summary, entry.body, entry.actions, entry.actionIcons,
+          entry.preview, entry.urgency, entry.displayDurationMs, kMaxSummaryLines, entry.toastBodyLines, scale
       )
   );
 }
@@ -2292,6 +2357,7 @@ void NotificationToast::ensureSurfaces() {
   const ToastSurfaceMargins margins = toastSurfaceMargins(position, offX, offY, scale);
   if (!m_instances.empty()
       && (position != m_lastPosition || layer != m_lastLayer || selectedMonitors != m_lastMonitorSelectors)) {
+    TooltipManager::instance().forceDestroy();
     for (auto& inst : m_instances) {
       inst->animations.cancelAll();
       inst->inputDispatcher.setSceneRoot(nullptr);
@@ -2312,7 +2378,7 @@ void NotificationToast::ensureSurfaces() {
            return o.done && o.output != nullptr && o.hasUsableGeometry() && shouldRenderOnOutput(o);
          });
 
-  std::erase_if(m_instances, [this, anyConfiguredPresent](const auto& inst) {
+  const auto staleInstance = [this, anyConfiguredPresent](const auto& inst) {
     if (inst == nullptr || inst->output == nullptr) {
       return true;
     }
@@ -2321,7 +2387,12 @@ void NotificationToast::ensureSurfaces() {
       return true;
     }
     return anyConfiguredPresent && !shouldRenderOnOutput(*output);
-  });
+  };
+  if (std::ranges::any_of(m_instances, staleInstance)) {
+    // A tooltip popup must go before its parent layer surface.
+    TooltipManager::instance().forceDestroy();
+    std::erase_if(m_instances, staleInstance);
+  }
 
   for (const auto& output : m_wayland->outputs()) {
     if (!output.done || output.output == nullptr || !output.hasUsableGeometry()) {
@@ -2403,6 +2474,7 @@ void NotificationToast::ensureSurfaces() {
 }
 
 void NotificationToast::destroySurfaces() {
+  TooltipManager::instance().forceDestroy();
   for (auto& inst : m_instances) {
     inst->animations.cancelAll();
     inst->inputDispatcher.setSceneRoot(nullptr);
@@ -2476,6 +2548,9 @@ void NotificationToast::buildScene(Instance& inst, uint32_t width, uint32_t heig
   inst.sceneRoot = std::move(sceneRoot);
   inst.inputDispatcher.setCursorShapeCallback([this](uint32_t serial, uint32_t shape) {
     m_wayland->setCursorShape(serial, shape);
+  });
+  inst.inputDispatcher.setHoverChangeCallback([raw = &inst](InputArea* /*old*/, InputArea* next) {
+    TooltipManager::instance().onHoverChange(next, raw->surface->layerSurface(), raw->output);
   });
 
   inst.surface->setSceneRoot(inst.sceneRoot.get());
@@ -2804,7 +2879,7 @@ InputArea* NotificationToast::buildCard(
           actionLabel = fallbackActionLabel();
         }
 
-        auto actionButton = makeNotificationActionButton(actionLabel, scale);
+        auto actionButton = makeNotificationActionButton(actionKey, actionLabel, entry.actionIcons, scale);
         actionButton->setCursorShape(WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER);
         actionButton->setOnEnter([this, notificationId] { beginPopupHover(notificationId); });
         actionButton->setOnLeave([this, notificationId, totalDuration] {
@@ -2932,6 +3007,10 @@ InputArea* NotificationToast::buildCard(
       .participatesInLayout = entry.toastBodyLines > 0 && !StringUtils::isBlank(displayBody),
   });
   textColumn->addChild(std::move(body));
+
+  if (entry.preview.has_value()) {
+    textColumn->addChild(makePreviewRow(renderer, *entry.preview, textMaxWidth, scale, true));
+  }
 
   if (actionsRow != nullptr) {
     *outActionsRow = actionsRow.get();
