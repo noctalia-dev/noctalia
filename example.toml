@@ -27,6 +27,7 @@ settings_show_advanced = true        # show advanced settings by default in Sett
 settings_expand_all_groups = false   # expand every group on Settings pages by default
 # settings_window_translucent = false  # translucent settings window background
 show_location         = true         # hide weather location text in shell UI when false
+app_icon_source       = "desktop"    # desktop | window; dock, taskbar and window switcher
 # app_icon_color      = "on_surface" # shared ColorSpec tint; enable colorize_icons per component
 clipboard_enabled     = true         # false disables clipboard panel, history, and compositor clipboard hooks
 clipboard_history_max_entries = 100 # unpinned history cap (10–10000); pinned entries are extra

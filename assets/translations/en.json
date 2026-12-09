@@ -1717,6 +1717,10 @@
         }
       },
       "shell": {
+        "app-icon-source": {
+          "desktop": "Desktop Entry",
+          "window": "Window"
+        },
         "launcher-default-view": {
           "all": "All",
           "categories": "Categories",
@@ -1969,6 +1973,10 @@
         "app-icon-colorize": {
           "description": "Recolor application icons across the shell to match the active palette",
           "label": "Colorize App Icons"
+        },
+        "app-icon-source": {
+          "description": "Prefer window-provided artwork or the desktop entry's themed icon in the dock, taskbar, and window switcher",
+          "label": "App Icon Source"
         },
         "builtin-palette": {
           "description": "Choose a palette from the bundled catalog",

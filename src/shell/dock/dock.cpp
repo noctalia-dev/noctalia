@@ -245,6 +245,11 @@ bool Dock::initialize(CompositorPlatform& platform, ConfigService* config, Rende
   m_config->addReloadCallback(
       [this] {
         const auto& newCfg = m_config->config().dock;
+        const auto newIconSource = m_config->config().shell.appIconSource;
+        if (newIconSource != m_lastAppIconSource) {
+          m_lastAppIconSource = newIconSource;
+          onIconThemeChanged();
+        }
         const auto& newShadow = m_config->config().shell.shadow;
         const auto newBarLayerStack = barLayerStackSignature(m_config->config());
         if (newCfg == m_lastDockConfig && newShadow == m_lastShadow && newBarLayerStack == m_lastBarLayerStack) {
@@ -271,6 +276,7 @@ bool Dock::initialize(CompositorPlatform& platform, ConfigService* config, Rende
   });
 
   m_lastDockConfig = cfg;
+  m_lastAppIconSource = m_config->config().shell.appIconSource;
   m_lastShadow = m_config->config().shell.shadow;
   m_lastBarLayerStack = barLayerStackSignature(m_config->config());
 
