@@ -94,10 +94,10 @@ Choose which artwork the dock, taskbar, and window switcher prefer when a runnin
 
 ```toml
 [shell]
-app_icon_source = "desktop"
+app_icon_source = "window"
 ```
 
-The default, `"window"`, prefers window-provided artwork when supported by the compositor. With `"desktop"`, the matching desktop entry's `Icon=` is resolved using the selected system icon theme first. Window-provided icons remain available when there is no matching desktop entry or its icon cannot be resolved, including for games and other applications without desktop entries.
+The default, `"desktop"`, resolves the matching desktop entry's `Icon=` using the selected system icon theme first. Window-provided icons remain available when there is no matching desktop entry or its icon cannot be resolved, including for games and other applications without desktop entries. Use `"window"` to prefer window-provided artwork when supported by the compositor.
 
 Change this preference in Settings → Appearance → Interface → App Icon Source. It applies to running applications immediately.
 

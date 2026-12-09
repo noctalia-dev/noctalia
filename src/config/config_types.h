@@ -1375,7 +1375,7 @@ struct ShellConfig {
   bool settingsExpandAllGroups = false;
   bool settingsWindowTranslucent = false;
   bool showLocation = true;
-  AppIconSource appIconSource = AppIconSource::WINDOW;
+  AppIconSource appIconSource = AppIconSource::DESKTOP;
   std::optional<ColorSpec> appIconColor;
   bool launchAppsAsSystemdServices = false;
   std::string launchAppsCustomCommand;

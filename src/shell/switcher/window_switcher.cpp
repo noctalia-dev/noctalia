@@ -954,7 +954,7 @@ void WindowSwitcher::refreshWindows() {
   buildWindowEntries(
       *m_platform, *m_wayland, m_iconResolver, iconSize, allOutputs ? nullptr : m_output, m_windows,
       currentFocusedWindowKey(*m_platform), mruEnabled() ? &m_mruKeys : nullptr, currentWorkspaceOnly,
-      m_config != nullptr ? m_config->config().shell.appIconSource : AppIconSource::WINDOW
+      m_config != nullptr ? m_config->config().shell.appIconSource : AppIconSource::DESKTOP
   );
 
   for (auto& entry : m_windows) {
