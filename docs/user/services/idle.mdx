@@ -56,6 +56,7 @@ resume_command = "notify-send 'Idle' 'Back from idle'"
 | `command`             | string | `""`        | Only for `action = "command"`: a shell command to run when idle                                                                                |
 | `resume_command`      | string | `""`        | Optional shell command to run when activity resumes                                                                                            |
 | `lock_before_suspend` | bool   | `true`      | For `action = "suspend"`, lock the session first (equivalent to `action = "lock_and_suspend"`). Set `false` to suspend without locking.        |
+| `ignore_inhibitors`   | array  | `[]`        | Inhibit sources that do not hold this behavior back: `screensaver`, `logind`, `caffeine`. See below.                                           |
 
 `action = "screen_off"` turns the monitors off on idle and **back on automatically** when you return. If `resume_command` is set, Noctalia restores monitor power first and then runs the command. The command still runs if monitor power restoration reports a failure.
 
@@ -76,6 +77,32 @@ resume_command = "noctalia msg dpms-on && some_shell_command"
 Idle behavior uses the Wayland `ext_idle_notifier_v1` protocol and respects active idle inhibitors.
 
 Applications can also inhibit idle over D-Bus (`org.freedesktop.ScreenSaver`), as browsers do during video playback. While such an inhibit is held, idle behaviors do not fire and a pre-action fade already underway is cancelled. When the inhibit is released for more than a second, waiting behaviors restart their countdowns from that moment; brief renewals during playback do not reset them.
+
+Every inhibit source holds a behavior back unless the behavior lists the source in `ignore_inhibitors`:
+
+- `screensaver`: D-Bus `org.freedesktop.ScreenSaver` inhibits, such as browser video playback.
+- `logind`: logind `idle` locks held by other processes, such as `systemd-inhibit --what=idle` around a long-running job.
+- `caffeine`: Noctalia's Caffeine toggle.
+
+When a source is released, waiting behaviors it held back restart their countdowns. A fade already underway continues for the behaviors that ignore a newly started inhibit. Wayland idle inhibitors are applied by the compositor before Noctalia sees idle time, so they cannot be ignored.
+
+For example, to let a job keep the machine awake while the session still locks and the monitors still turn off:
+
+```toml
+[idle.behavior.lock]
+timeout = 600
+action = "lock"
+ignore_inhibitors = ["logind"]
+
+[idle.behavior.screen-off]
+timeout = 660
+action = "screen_off"
+ignore_inhibitors = ["logind"]
+
+[idle.behavior.suspend]
+timeout = 900
+action = "lock_and_suspend" # held back by every source, so the job prevents suspend
+```
 
 ## Related IPC
 
