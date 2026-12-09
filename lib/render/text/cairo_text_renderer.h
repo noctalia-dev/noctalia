@@ -36,10 +36,10 @@ public:
     float width = 0.0F;
     float left = 0.0F;
     float right = 0.0F;
-    float top = 0.0F;       // negative — above baseline
-    float bottom = 0.0F;    // positive — below baseline
-    float inkTop = 0.0F;    // negative — visible ink above baseline
-    float inkBottom = 0.0F; // positive — visible ink below baseline
+    float top = 0.0F;       // negative: above baseline
+    float bottom = 0.0F;    // positive: below baseline
+    float inkTop = 0.0F;    // negative: visible ink above baseline
+    float inkBottom = 0.0F; // positive: visible ink below baseline
     float inkLeft = 0.0F;   // visible ink left edge relative to layout origin
     float inkRight = 0.0F;  // visible ink right edge relative to layout origin
     float capHeight = 0.0F; // measured baseline-to-cap-top of 'H' (0 if unavailable)
@@ -82,6 +82,10 @@ public:
   void measureCursorStopsWrapped(
       float contentScale, std::string_view text, float fontSize, const std::vector<std::size_t>& byteOffsets,
       float maxWidth, std::vector<TextCursorStop>& outStops, const TextFont& font = {}
+  );
+  std::unique_ptr<TextSelectionLayout> makeTextSelectionLayout(
+      float scale, std::string_view text, float fontSize, const TextFont& font, float maxWidth, int maxLines,
+      TextAlign align, TextEllipsize ellipsize, bool markup
   );
   void measureCharSpans(
       float contentScale, std::string_view text, float fontSize, const std::vector<std::size_t>& byteOffsets,
@@ -152,7 +156,7 @@ private:
     std::size_t operator()(const FontMetricsKey& k) const noexcept;
   };
 
-  // LruList is a list of pointers into map keys — we break the otherwise
+  // LruList is a list of pointers into map keys; we break the otherwise
   // circular type dependency (CacheEntry ↔ CacheMap) this way. CacheKey* is
   // stable because unordered_map never moves key-value nodes under insert
   // (we also reserve bucket capacity upfront to avoid rehashing).
@@ -195,8 +199,8 @@ private:
   // Render a layout into a new GL texture; fills out fields of `entry`.
   // When `tinted` is true, rasterizes as CAIRO_FORMAT_A8 and uploads alpha
   // coverage so the color is applied via u_tint at draw time. When false,
-  // rasterizes as CAIRO_FORMAT_ARGB32 with `color` baked in (for COLR emoji
-  // content).
+  // rasterizes as CAIRO_FORMAT_ARGB32 with `color` as the default ink for
+  // color markup and COLR emoji content.
   void rasterizeLayout(float contentScale, PangoLayout* layout, const Color& color, bool tinted, CacheEntry& entry);
   // Extract logical metrics from a laid-out PangoLayout, dividing by PANGO_SCALE and by scale.
   TextMetrics metricsFromLayout(float contentScale, PangoLayout* layout) const;

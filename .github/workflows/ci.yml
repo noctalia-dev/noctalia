@@ -11,6 +11,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  release-policy:
+    name: Maintainer public key checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Check maintainer public keys
+        run: python3 .github/workflows/scripts/verify_release_tag.py check-policy --policy .
+
   format:
     name: clang-format
     runs-on: ubuntu-latest
@@ -67,7 +80,7 @@ jobs:
             libqalculate libxml2 \
             md4c tomlplusplus libical \
             nlohmann-json stb \
-            jemalloc just clang
+            jemalloc just clang mold
 
       - uses: actions/checkout@v6
 
@@ -76,8 +89,14 @@ jobs:
       - &ccache-env
         name: Configure ccache
         run: |
-          echo "CCACHE_DIR=$GITHUB_WORKSPACE/.ccache" >> "$GITHUB_ENV"
-          echo "CCACHE_MAXSIZE=1G" >> "$GITHUB_ENV"
+          {
+            echo "CCACHE_DIR=$GITHUB_WORKSPACE/.ccache"
+            echo "CCACHE_MAXSIZE=400M"
+            echo "CFLAGS=-g0"
+            echo "CXXFLAGS=-g0"
+            echo "CC_LD=mold"
+            echo "CXX_LD=mold"
+          } >> "$GITHUB_ENV"
 
       - name: Restore ccache
         uses: actions/cache/restore@v4
@@ -91,6 +110,10 @@ jobs:
 
       - name: Test
         run: just test debug --print-errorlogs
+
+      - name: ccache stats
+        if: always()
+        run: ccache -s
 
       - name: Save ccache
         if: github.event_name == 'push'
@@ -107,18 +130,39 @@ jobs:
     steps:
       - *arch-deps
 
+      # Depth 2 keeps the PR merge commit's first parent: the base tip GitHub merged onto.
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
 
       - name: Check clang-tidy version
         run: |
           clang-tidy --version | grep -q 'version 23\.' || { clang-tidy --version; echo "error: expected clang-tidy 23" >&2; exit 1; }
 
       # Needs only a configured build dir and generated headers, not a build.
+      # A PR tidies the changed .cpp files and the sources that include changed headers;
+      # anything else, and every push to main, runs the full pass.
       - name: Lint
-        run: just lint
+        env:
+          EVENT: ${{ github.event_name }}
+        # pull_request.base.sha goes stale when the base branch advances; HEAD^1 does not.
+        run: |
+          files=()
+          if [[ "$EVENT" == pull_request ]]; then
+            git config --global --add safe.directory "$GITHUB_WORKSPACE"
+            mapfile -t files < <(git diff --name-only --diff-filter=d HEAD^1 HEAD | python3 .github/workflows/scripts/tidy-targets.py src lib tests)
+            if [[ "${files[0]-}" == ALL ]]; then
+              files=()
+            elif (( ${#files[@]} == 0 )); then
+              echo "No C++ sources changed."; exit 0
+            fi
+          fi
+          just lint "${files[@]}"
 
   build-fedora:
     name: Build (Fedora 44)
+    # Off the PR path: compatibility check on main only.
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     # Pinned: Fedora 44 ships sdbus-c++ 2.2.1, which catches code that only compiles against newer releases.
     container:
@@ -139,7 +183,7 @@ jobs:
             libqalculate-devel libxml2-devel \
             md4c-devel tomlplusplus-devel libical-devel \
             json-devel stb_image_resize2-devel stb_image_write-devel \
-            jemalloc-devel
+            jemalloc-devel mold
 
       - uses: actions/checkout@v6
 
@@ -154,6 +198,10 @@ jobs:
 
       - name: Build
         run: just build
+
+      - name: ccache stats
+        if: always()
+        run: ccache -s
 
       - name: Save ccache
         if: github.event_name == 'push'

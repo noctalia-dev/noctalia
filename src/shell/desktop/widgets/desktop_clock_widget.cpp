@@ -278,6 +278,10 @@ void DesktopClockWidget::create() {
   syncSecondHandVisibility();
   applyShadow();
   syncAnalogColors();
+  m_paletteConn = paletteChanged().connect([this] {
+    syncAnalogColors();
+    requestRedraw();
+  });
   updateAnalogHands();
 }
 
@@ -348,6 +352,12 @@ void DesktopClockWidget::syncAnalogColors() {
   applyHandColor(m_hourPivot, handColor);
   applyHandColor(m_minutePivot, handColor);
   applyHandColor(m_secondPivot, secondColor);
+
+  if (m_hub != nullptr) {
+    RoundedRectStyle hubStyle = m_hub->style();
+    hubStyle.fill = handColor;
+    m_hub->setStyle(hubStyle);
+  }
 
   if (m_ticksRoot != nullptr && m_showCircle) {
     layoutAnalogTicks(*m_ticksRoot, metrics, handColor);
@@ -625,7 +635,7 @@ void DesktopClockWidget::updateStableDigitalWidth(Renderer& renderer, const std:
     // Re-arm layout only when the change surfaces outside layout (a non-digit field like the
     // date/AM-PM rolling over on the Update tick). During layout() the new width already
     // apply in this same pass, and its two box-fit passes (base then fitted scale) each measure a
-    // different width — re-arming here would loop forever. The nested update() inside doLayout opens
+    // different width; re-arming here would loop forever. The nested update() inside doLayout opens
     // an Update phase scope, so guard on isLayingOut() rather than the phase.
     if (!isLayingOut()) {
       requestLayout();

@@ -423,11 +423,17 @@ bool DesktopWidgetsController::onPointerEvent(const PointerEvent& event) {
   return false;
 }
 
-void DesktopWidgetsController::onKeyboardEvent(const KeyboardEvent& event) {
-  if (!isEditing() || m_editor == nullptr) {
-    return;
+void DesktopWidgetsController::onKeyboardModifiers(std::uint32_t modifiers) {
+  if (isEditing() && m_editor != nullptr) {
+    m_editor->onKeyboardModifiers(modifiers);
   }
-  m_editor->onKeyboardEvent(event);
+}
+
+bool DesktopWidgetsController::onKeyboardEvent(const KeyboardEvent& event) {
+  if (!isEditing() || m_editor == nullptr) {
+    return false;
+  }
+  return m_editor->onKeyboardEvent(event);
 }
 
 void DesktopWidgetsController::loadSnapshotFromConfig() {

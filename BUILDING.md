@@ -94,7 +94,7 @@ sudo xbps-install meson ninja pkg-config git \
 
 ### aerynOS
 
-The command below uses the new moss CLI available in Volatile. On Unstable, use `sudo moss install` with the same package list until the CLI update reaches that repository.
+Install the build dependencies with `sudo moss pkg add`:
 
 ```sh
 sudo moss pkg add meson gcc clang just \

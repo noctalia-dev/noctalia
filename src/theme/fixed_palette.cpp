@@ -680,8 +680,8 @@ namespace noctalia::theme {
 
   void setGeneratedHoverTokens(GeneratedPalette& palette) {
     for (TokenMap* tokens : {&palette.dark, &palette.light}) {
-      (*tokens)["hover"] = tokens->at("tertiary");
-      (*tokens)["on_hover"] = tokens->at("on_tertiary");
+      (*tokens)["hover"] = tokens->at("tertiary_container");
+      (*tokens)["on_hover"] = tokens->at("on_tertiary_container");
     }
   }
 

@@ -749,9 +749,6 @@ namespace {
           "--skip-annotate-on-copy-save", "--no-skip-annotate-on-copy-save",
           &ScreenshotService::OutputOptions::skipAnnotateOnCopySave
       },
-      ScreenshotBoolFlag{"--close-on-copy", "--no-close-on-copy", &ScreenshotService::OutputOptions::closeOnCopy},
-      ScreenshotBoolFlag{"--close-on-save", "--no-close-on-save", &ScreenshotService::OutputOptions::closeOnSave},
-      ScreenshotBoolFlag{"--copy-on-close", "--no-copy-on-close", &ScreenshotService::OutputOptions::copyOnClose},
       ScreenshotBoolFlag{
           "--append-mode-suffix", "--no-append-mode-suffix", &ScreenshotService::OutputOptions::appendModeSuffix
       },
@@ -936,9 +933,6 @@ ScreenshotService::OutputOptions ScreenshotService::outputOptionsFromConfig(cons
   options.showCursor = screenshot.showCursor;
   options.annotate = screenshot.annotate;
   options.skipAnnotateOnCopySave = screenshot.skipAnnotateOnCopySave;
-  options.closeOnCopy = screenshot.closeOnCopy;
-  options.closeOnSave = screenshot.closeOnSave;
-  options.copyOnClose = screenshot.copyOnClose;
   options.pipeCommand = screenshot.pipeCommand;
   options.directory = screenshot.directory;
   options.filenamePattern = screenshot.filenamePattern;
@@ -1722,32 +1716,38 @@ void ScreenshotService::ensureAnnotationOverlay() {
     m_annotationOverlay->cancel();
     captureWindow(target, options);
   });
+  // Done applies the policy captured before the editor opened; Copy and Save apply it too, adding their own
+  // output. Without one (frozen annotator) Copy and Save deliver only their own output.
   m_annotationOverlay->setExportCallback([this](ScreencopyImage image, capture::AnnotationExport action) {
+    OutputOptions options;
+    std::optional<std::filesystem::path> destPath;
+    if (m_pendingDelivery.has_value()) {
+      options = m_pendingDelivery->options;
+      destPath = m_pendingDelivery->destPath;
+    } else if (action == capture::AnnotationExport::Done) {
+      return;
+    } else {
+      options = m_regionOutputOptions;
+      options.saveToFile = false;
+      options.copyToClipboard = false;
+      options.pipeToCommand = false;
+    }
+    options.annotate = false;
+    options.copyToClipboard = options.copyToClipboard || action == capture::AnnotationExport::Copy;
+    options.saveToFile = options.saveToFile || action == capture::AnnotationExport::Save;
+    if (options.saveToFile && !destPath.has_value()) {
+      destPath = makeScreenshotPath(options, "annotated");
+    }
+    applyEditorBackdrop(options);
     if (action == capture::AnnotationExport::Done) {
-      if (!m_pendingDelivery.has_value()) {
-        return;
-      }
-      OutputOptions options = m_pendingDelivery->options;
-      options.annotate = false;
-      applyEditorBackdrop(options);
-      const auto destPath = m_pendingDelivery->destPath;
+      // The editor closes itself on Done; drop the policy now so a repeated Enter cannot deliver twice.
       m_pendingDelivery.reset();
       finishDelivery(std::move(image), options, destPath);
       return;
     }
-
-    OutputOptions options = m_pendingDelivery.has_value() ? m_pendingDelivery->options : m_regionOutputOptions;
-    options.copyToClipboard = action == capture::AnnotationExport::Copy;
-    options.saveToFile = action == capture::AnnotationExport::Save;
-    options.pipeToCommand = false;
-    options.annotate = false;
-    applyEditorBackdrop(options);
-    const std::optional<std::filesystem::path> destPath =
-        options.saveToFile ? std::optional(makeScreenshotPath(options, "annotated")) : std::nullopt;
-    const bool delivered = finishDelivery(std::move(image), options, destPath);
-    if (delivered
-        && ((action == capture::AnnotationExport::Copy && options.closeOnCopy)
-            || (action == capture::AnnotationExport::Save && options.closeOnSave))) {
+    // Failures keep the editor open so the edit is not lost.
+    if (finishDelivery(std::move(image), options, destPath)) {
+      m_pendingDelivery.reset();
       DeferredCall::callLater([this] { m_annotationOverlay->cancel(); });
     }
   });
@@ -1767,7 +1767,6 @@ void ScreenshotService::beginAnnotation(RenderContext& renderContext, const Outp
   rememberAnnotationCaptureTarget();
   m_annotationOverlay->setToolState(loadAnnotationToolState());
   m_annotationOverlay->setCursorVisible(options.showCursor);
-  m_annotationOverlay->setCopyOnClose(options.copyOnClose);
 
   if (freezeFirst) {
     m_freezeTarget = FreezeTarget::Annotation;
@@ -1871,7 +1870,6 @@ void ScreenshotService::beginImageAnnotation(
   m_pendingDelivery = PendingDelivery{.options = options, .destPath = std::move(destPath)};
   m_annotationOverlay->setToolState(loadAnnotationToolState());
   m_annotationOverlay->setCursorVisible(options.showCursor);
-  m_annotationOverlay->setCopyOnClose(options.copyOnClose);
   m_annotationOverlay->setScreenshotBackdrop(loadScreenshotBackdrop());
   m_annotationOverlay->beginImage(std::move(image), preferredCaptureOutput());
 }

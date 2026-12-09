@@ -5,6 +5,7 @@
 #include "core/log.h"
 #include "scripting/plugin_api.h"
 #include "scripting/plugin_id.h"
+#include "scripting/plugin_manifest_table.h"
 #include "scripting/plugin_panel_shell.h"
 
 #include <algorithm>
@@ -68,67 +69,74 @@ namespace scripting {
         {PluginEntryKind::Layer, "layer"},
     }};
 
-    ManifestFieldType parseFieldType(std::string_view type) {
-      if (type == "bool" || type == "boolean") {
-        return ManifestFieldType::Bool;
-      }
-      if (type == "int" || type == "integer") {
-        return ManifestFieldType::Int;
-      }
-      if (type == "double" || type == "number" || type == "float") {
-        return ManifestFieldType::Double;
-      }
-      if (type == "string_list") {
-        return ManifestFieldType::StringList;
-      }
-      if (type == "string_map") {
-        return ManifestFieldType::StringMap;
-      }
-      if (type == "select" || type == "enum") {
-        return ManifestFieldType::Select;
-      }
-      if (type == "file") {
-        return ManifestFieldType::File;
-      }
-      if (type == "folder") {
-        return ManifestFieldType::Folder;
-      }
-      if (type == "glyph") {
-        return ManifestFieldType::Glyph;
-      }
-      if (type == "color") {
-        return ManifestFieldType::Color;
-      }
-      return ManifestFieldType::String;
-    }
+    // Setting type names. An alias row names its canonical spelling: it still loads, but lint
+    // reports it so manifests converge on one name.
+    struct FieldTypeName {
+      std::string_view name;
+      ManifestFieldType type;
+      std::string_view canonical;
+    };
 
-    std::string tableString(const toml::table& tbl, std::string_view key, std::string fallback = {}) {
-      if (auto value = tbl[key].value<std::string>()) {
+    constexpr std::array<FieldTypeName, 16> kFieldTypeNames{{
+        {"string", ManifestFieldType::String, {}},
+        {"string_list", ManifestFieldType::StringList, {}},
+        {"string_map", ManifestFieldType::StringMap, {}},
+        {"bool", ManifestFieldType::Bool, {}},
+        {"int", ManifestFieldType::Int, {}},
+        {"double", ManifestFieldType::Double, {}},
+        {"select", ManifestFieldType::Select, {}},
+        {"file", ManifestFieldType::File, {}},
+        {"folder", ManifestFieldType::Folder, {}},
+        {"glyph", ManifestFieldType::Glyph, {}},
+        {"color", ManifestFieldType::Color, {}},
+        {"boolean", ManifestFieldType::Bool, "bool"},
+        {"integer", ManifestFieldType::Int, "int"},
+        {"number", ManifestFieldType::Double, "double"},
+        {"float", ManifestFieldType::Double, "double"},
+        {"enum", ManifestFieldType::Select, "select"},
+    }};
+
+    std::string tableString(const ManifestTable& tbl, std::string_view key, std::string fallback = {}) {
+      const auto node = tbl[key];
+      if (auto value = node.value<std::string>()) {
         return *value;
+      }
+      if (node) {
+        tbl.problem("{} must be a string", key);
       }
       return fallback;
     }
 
-    bool tableBool(const toml::table& tbl, std::string_view key, bool fallback) {
-      return tbl[key].value<bool>().value_or(fallback);
+    bool tableBool(const ManifestTable& tbl, std::string_view key, bool fallback) {
+      const auto node = tbl[key];
+      if (node && !node.is_boolean()) {
+        tbl.problem("{} must be a bool", key);
+      }
+      return node.value<bool>().value_or(fallback);
     }
 
-    std::vector<std::string> tableStringArray(const toml::table& tbl, std::string_view key) {
+    std::vector<std::string> tableStringArray(const ManifestTable& tbl, std::string_view key) {
       std::vector<std::string> out;
-      const auto* values = tbl[key].as_array();
+      const auto node = tbl[key];
+      const auto* values = node.as_array();
       if (values == nullptr) {
+        if (node) {
+          tbl.problem("{} must be an array of strings", key);
+        }
         return out;
       }
-      for (const auto& node : *values) {
-        if (auto value = node.value<std::string>()) {
+      for (const auto& item : *values) {
+        if (auto value = item.value<std::string>()) {
           out.push_back(*value);
+        } else {
+          tbl.problem("{} must contain only strings", key);
         }
       }
       return out;
     }
 
     // A TOML number written as either an integer or a float.
-    std::optional<double> tableNumber(const toml::table& tbl, std::string_view key) {
+    std::optional<double> tableNumber(const ManifestTable& tbl, std::string_view key) {
       const auto node = tbl[key];
       if (auto i = node.value<std::int64_t>()) {
         return static_cast<double>(*i);
@@ -139,10 +147,30 @@ namespace scripting {
       return std::nullopt;
     }
 
-    bool parseFieldDefault(const toml::table& field, ManifestField& out, std::string& error) {
+    // An unknown type loads as a string setting.
+    ManifestFieldType parseFieldType(const ManifestTable& field) {
+      const std::string name = tableString(field, "type", "string");
+      const auto* const it = std::ranges::find(kFieldTypeNames, name, &FieldTypeName::name);
+      if (it == kFieldTypeNames.end()) {
+        field.problem("unknown type '{}'", name);
+        return ManifestFieldType::String;
+      }
+      if (!it->canonical.empty()) {
+        field.problem("type '{}' is an alias; use '{}'", name, it->canonical);
+      }
+      return it->type;
+    }
+
+    bool parseFieldDefault(const ManifestTable& field, ManifestField& out, std::string& error) {
       const auto node = field["default"];
+      if (!node && out.type != ManifestFieldType::File && out.type != ManifestFieldType::Folder) {
+        field.problem("default is required");
+      }
       switch (out.type) {
       case ManifestFieldType::Bool:
+        if (node && !node.is_boolean()) {
+          field.problem("default must be a bool");
+        }
         out.boolDefault = node.value<bool>().value_or(false);
         break;
       case ManifestFieldType::Int: {
@@ -171,8 +199,12 @@ namespace scripting {
           for (const auto& valueNode : *values) {
             if (auto value = valueNode.value<std::string>()) {
               out.stringListDefault.push_back(*value);
+            } else {
+              field.problem("default must contain only strings");
             }
           }
+        } else if (node) {
+          field.problem("default must be an array of strings");
         }
         break;
       case ManifestFieldType::StringMap:
@@ -191,13 +223,21 @@ namespace scripting {
         }
         break;
       default:
-        out.stringDefault = node.value<std::string>().value_or(std::string{});
+        if (auto value = node.value<std::string>()) {
+          out.stringDefault = std::move(*value);
+          if (out.stringDefault.empty()
+              && (out.type == ManifestFieldType::Glyph || out.type == ManifestFieldType::Color)) {
+            field.problem("default must not be empty");
+          }
+        } else if (node) {
+          field.problem("default must be a string");
+        }
         break;
       }
       return true;
     }
 
-    bool parseFieldNumberOptions(const toml::table& field, ManifestField& out, std::string& error) {
+    bool parseFieldNumberOptions(const ManifestTable& field, ManifestField& out, std::string& error) {
       const bool isInteger = out.type == ManifestFieldType::Int;
       const bool isDouble = out.type == ManifestFieldType::Double;
       const bool isNumeric = isInteger || isDouble;
@@ -264,24 +304,38 @@ namespace scripting {
       return true;
     }
 
-    bool parseFieldOptions(const toml::table& field, ManifestField& out, std::string& error) {
-      const auto* options = field["options"].as_array();
+    bool parseFieldOptions(const ManifestTable& field, ManifestField& out, std::string& error) {
+      const auto optionsNode = field["options"];
+      const auto* options = optionsNode.as_array();
       if (options == nullptr) {
+        if (optionsNode) {
+          field.problem("options must be an array of tables");
+        } else if (out.type == ManifestFieldType::Select) {
+          field.problem("select settings require options");
+        }
         return true;
       }
+      if (out.type != ManifestFieldType::Select) {
+        field.problem("options is only valid for select settings");
+      } else if (options->empty()) {
+        field.problem("select settings require options");
+      }
       for (const auto& node : *options) {
-        const auto* optTable = node.as_table();
-        if (optTable == nullptr) {
+        const auto* rawOption = node.as_table();
+        if (rawOption == nullptr) {
           error = "setting '" + out.key + "' option must be a table with value and label_key";
           return false;
         }
+        ManifestTable optTable(*rawOption, field.problems());
+        optTable.setContext("{} option #{}", field.context(), out.options.size() + 1);
         ManifestSelectOption opt;
-        opt.value = tableString(*optTable, "value");
+        opt.value = tableString(optTable, "value");
         if (opt.value.empty()) {
           error = "setting '" + out.key + "' option is missing 'value'";
           return false;
         }
-        if (optTable->contains("label")) {
+        optTable.setContext("{} option '{}'", field.context(), opt.value);
+        if (optTable.contains("label")) {
           error = "setting '"
               + out.key
               + "' option '"
@@ -289,57 +343,71 @@ namespace scripting {
               + "' uses 'label'; use 'label_key' that points to translation key instead";
           return false;
         }
-        opt.labelKey = tableString(*optTable, "label_key");
+        opt.labelKey = tableString(optTable, "label_key");
         if (opt.labelKey.empty()) {
           error = "setting '" + out.key + "' option '" + opt.value + "' is missing 'label_key'";
           return false;
         }
+        optTable.reportUnknownKeys();
         out.options.push_back(std::move(opt));
       }
       return true;
     }
 
-    void parseFieldExtensions(const toml::table& field, ManifestField& out) {
-      const auto* extensions = field["extensions"].as_array();
-      if (extensions == nullptr) {
-        return;
+    void parseFieldExtensions(const ManifestTable& field, ManifestField& out) {
+      if (out.type != ManifestFieldType::File && field["extensions"]) {
+        field.problem("extensions is only valid for file settings");
       }
-      for (const auto& node : *extensions) {
-        if (auto value = node.value<std::string>()) {
-          out.extensions.push_back(*value);
-        }
-      }
+      out.extensions = tableStringArray(field, "extensions");
     }
 
-    void parseFieldVisibility(const toml::table& field, ManifestField& out) {
-      const auto* visible = field["visible_when"].as_table();
-      if (visible == nullptr) {
+    void parseFieldVisibility(const ManifestTable& field, ManifestField& out) {
+      const auto visibleNode = field["visible_when"];
+      const auto* rawVisible = visibleNode.as_table();
+      if (rawVisible == nullptr) {
+        if (visibleNode) {
+          field.problem("visible_when must be a table");
+        }
         return;
       }
+      ManifestTable visible(*rawVisible, field.problems());
+      visible.setContext("{} visible_when", field.context());
       ManifestVisibility vis;
-      vis.key = tableString(*visible, "key");
-      if (const auto* values = (*visible)["values"].as_array()) {
+      vis.key = tableString(visible, "key");
+      if (vis.key.empty()) {
+        visible.problem("key must be a non-empty string");
+      }
+      if (const auto* values = visible["values"].as_array()) {
         for (const auto& node : *values) {
           if (auto value = node.value<std::string>()) {
             vis.values.push_back(*value);
           } else if (auto boolean = node.value<bool>()) {
             vis.values.emplace_back(*boolean ? "true" : "false");
+          } else {
+            visible.problem("values must contain only strings or bools");
           }
         }
       }
+      if (vis.values.empty()) {
+        visible.problem("values must be a non-empty array");
+      }
+      visible.reportUnknownKeys();
       if (!vis.key.empty() && !vis.values.empty()) {
         out.visibleWhen = std::move(vis);
       }
     }
 
+    // A setting without a key is skipped (returned with an empty key).
     std::optional<ManifestField>
-    parseField(const toml::table& field, std::uint32_t pluginApiVersion, std::string& error) {
+    parseField(ManifestTable& field, std::string_view owner, std::uint32_t pluginApiVersion, std::string& error) {
       ManifestField out;
       out.key = tableString(field, "key");
       if (out.key.empty()) {
+        field.problem("key must be a non-empty string");
         return out;
       }
-      out.type = parseFieldType(tableString(field, "type", "string"));
+      field.setContext("{}{}setting '{}'", owner, owner.empty() ? "" : " ", out.key);
+      out.type = parseFieldType(field);
       if (out.type == ManifestFieldType::StringMap && pluginApiVersion < kStringMapSettingPluginApiVersion) {
         error = "setting '"
             + out.key
@@ -390,9 +458,53 @@ namespace scripting {
       if (!parseFieldOptions(field, out, error)) {
         return std::nullopt;
       }
+      if (out.type == ManifestFieldType::Select
+          && !out.options.empty()
+          && field["default"].is_string()
+          && !std::ranges::contains(out.options, out.stringDefault, &ManifestSelectOption::value)) {
+        field.problem("default '{}' is not one of the option values", out.stringDefault);
+      }
       parseFieldExtensions(field, out);
       parseFieldVisibility(field, out);
+      field.reportUnknownKeys();
       return out;
+    }
+
+    // Parses the [[setting]] array of the manifest root or of an entry into `out`.
+    bool parseSettings(
+        const ManifestTable& owner, std::uint32_t pluginApiVersion, std::vector<ManifestField>& out, std::string& error
+    ) {
+      const auto settingsNode = owner["setting"];
+      const auto* settings = settingsNode.as_array();
+      if (settings == nullptr) {
+        if (settingsNode) {
+          owner.problem("setting must be an array of tables");
+        }
+        return true;
+      }
+      std::size_t index = 0;
+      for (const auto& node : *settings) {
+        ++index;
+        const auto* rawSetting = node.as_table();
+        if (rawSetting == nullptr) {
+          owner.problem("setting #{} must be a table", index);
+          continue;
+        }
+        ManifestTable settingTable(*rawSetting, owner.problems());
+        settingTable.setContext("{}{}setting #{}", owner.context(), owner.context().empty() ? "" : " ", index);
+        auto field = parseField(settingTable, owner.context(), pluginApiVersion, error);
+        if (!field.has_value()) {
+          return false;
+        }
+        if (field->key.empty()) {
+          continue;
+        }
+        if (std::ranges::contains(out, field->key, &ManifestField::key)) {
+          settingTable.problem("duplicate setting key");
+        }
+        out.push_back(std::move(*field));
+      }
+      return true;
     }
 
     // Entry-level [[<entry>.setting]] is only honored for kinds that have a
@@ -411,55 +523,59 @@ namespace scripting {
     }
 
     bool parseEntries(
-        const toml::table& root, PluginEntryKind kind, std::string_view tableName, PluginManifest& manifest,
+        const ManifestTable& root, PluginEntryKind kind, std::string_view tableName, PluginManifest& manifest,
         std::string& error
     ) {
-      const auto* entries = root[tableName].as_array();
+      const auto entriesNode = root[tableName];
+      const auto* entries = entriesNode.as_array();
       if (entries == nullptr) {
+        if (entriesNode) {
+          root.problem("{} must be an array of tables", tableName);
+        }
         return true;
       }
+      std::size_t index = 0;
       for (const auto& node : *entries) {
-        const auto* entryTable = node.as_table();
-        if (entryTable == nullptr) {
+        ++index;
+        const auto* rawEntry = node.as_table();
+        if (rawEntry == nullptr) {
+          root.problem("{} #{} must be a table", tableName, index);
           continue;
         }
+        ManifestTable entryTable(*rawEntry, root.problems());
+        entryTable.setContext("{} #{}", tableName, index);
         PluginEntry entry;
         entry.kind = kind;
-        entry.id = tableString(*entryTable, "id");
-        entry.entry = tableString(*entryTable, "entry");
+        entry.id = tableString(entryTable, "id");
+        entry.entry = tableString(entryTable, "entry");
         if (entry.id.empty()) {
+          entryTable.problem("id must be a non-empty string");
           continue;
         }
-        if (const auto* settings = (*entryTable)["setting"].as_array()) {
-          if (!entryKindSupportsSettings(kind)) {
-            error = "entry '"
-                + entry.id
-                + "' of kind '"
-                + std::string(tableName)
-                + "' declares [["
-                + std::string(tableName)
-                + ".setting]], but entry-level settings are only supported for widget, desktop_widget, and panel "
-                  "entries; move it to a plugin-level [[setting]]";
-            return false;
-          }
-          for (const auto& settingNode : *settings) {
-            if (const auto* settingTable = settingNode.as_table()) {
-              auto field = parseField(*settingTable, manifest.pluginApiVersion, error);
-              if (!field.has_value()) {
-                return false;
-              }
-              if (!field->key.empty()) {
-                entry.settings.push_back(std::move(*field));
-              }
-            }
-          }
+        entryTable.setContext("{} entry '{}'", tableName, entry.id);
+        if (entry.entry.empty()) {
+          entryTable.problem("entry must be a non-empty string");
+        }
+        if (entryTable["setting"].as_array() != nullptr && !entryKindSupportsSettings(kind)) {
+          error = "entry '"
+              + entry.id
+              + "' of kind '"
+              + std::string(tableName)
+              + "' declares [["
+              + std::string(tableName)
+              + ".setting]], but entry-level settings are only supported for widget, desktop_widget, and panel "
+                "entries; move it to a plugin-level [[setting]]";
+          return false;
+        }
+        if (!parseSettings(entryTable, manifest.pluginApiVersion, entry.settings, error)) {
+          return false;
         }
         if (kind == PluginEntryKind::Panel) {
           // width/height: absent = host default, positive number = logical px,
           // the literal string "fill" = span the output's available extent on
           // that axis. Anything else is a manifest error, never a default.
           const auto parsePanelExtent = [&](const char* key, double& outSize, bool& outFill) -> bool {
-            const auto extentNode = (*entryTable)[key];
+            const auto extentNode = entryTable[key];
             if (!extentNode) {
               return true;
             }
@@ -469,7 +585,7 @@ namespace scripting {
                 return true;
               }
             } else if (
-                const auto number = tableNumber(*entryTable, key);
+                const auto number = tableNumber(entryTable, key);
                 number.has_value() && std::isfinite(*number) && *number > 0.0
             ) {
               outSize = *number;
@@ -484,8 +600,7 @@ namespace scripting {
             return false;
           };
           // height = "content" fits the panel to its rendered tree, up to max_height.
-          if (const auto* height = (*entryTable)["height"].as_string();
-              height != nullptr && height->get() == "content") {
+          if (const auto* height = entryTable["height"].as_string(); height != nullptr && height->get() == "content") {
             if (manifest.pluginApiVersion < kPanelContentHeightPluginApiVersion) {
               error = "panel entry '"
                   + entry.id
@@ -500,8 +615,8 @@ namespace scripting {
           if (!parsePanelExtent("width", entry.panelWidth, entry.panelWidthFill)) {
             return false;
           }
-          if ((*entryTable)["max_height"]) {
-            const auto maxHeight = tableNumber(*entryTable, "max_height");
+          if (entryTable["max_height"]) {
+            const auto maxHeight = tableNumber(entryTable, "max_height");
             if (!entry.panelHeightContent) {
               error = "panel entry '" + entry.id + R"(': max_height requires height = "content")";
               return false;
@@ -516,20 +631,29 @@ namespace scripting {
             error = "panel entry '" + entry.id + R"(': height = "content" requires max_height)";
             return false;
           }
-          if (const std::string placement = tableString(*entryTable, "placement"); !placement.empty()) {
+          if (const std::string placement = tableString(entryTable, "placement"); !placement.empty()) {
+            if (!enumFromKey(kPanelPlacements, placement).has_value()) {
+              entryTable.problem(R"(placement must be "attached" or "floating")");
+            }
             entry.panelPlacementDefault = placement;
           }
           if ((entry.panelWidthFill || entry.panelHeightFill) && entry.panelPlacementDefault != "floating") {
             error = "panel entry '" + entry.id + R"(': width/height "fill" requires placement = "floating")";
             return false;
           }
-          if (const std::string position = tableString(*entryTable, "position"); !position.empty()) {
+          if (const std::string position = tableString(entryTable, "position"); !position.empty()) {
+            if (!isValidPanelPosition(position)) {
+              entryTable.problem("unknown position '{}'", position);
+            }
             entry.panelPositionDefault = position;
           }
-          if (const auto* openNearClick = (*entryTable)["open_near_click"].as_boolean()) {
-            entry.panelOpenNearClickDefault = openNearClick->get();
+          if (const auto openNearClick = entryTable["open_near_click"];
+              const auto* value = openNearClick.as_boolean()) {
+            entry.panelOpenNearClickDefault = value->get();
+          } else if (openNearClick) {
+            entryTable.problem("open_near_click must be a bool");
           }
-          if ((*entryTable)["layer"]) {
+          if (entryTable["layer"]) {
             if (manifest.pluginApiVersion < kPanelLayerPluginApiVersion) {
               error = "panel entry '"
                   + entry.id
@@ -537,7 +661,7 @@ namespace scripting {
                   + std::to_string(kPanelLayerPluginApiVersion);
               return false;
             }
-            const auto* layer = (*entryTable)["layer"].as_string();
+            const auto* layer = entryTable["layer"].as_string();
             if (layer == nullptr || !isValidPanelLayer(layer->get())) {
               error = "panel entry '" + entry.id + R"(': layer must be "follow", "top" or "overlay")";
               return false;
@@ -552,7 +676,7 @@ namespace scripting {
             }
             entry.panelLayerDefault = layer->get();
           }
-          if ((*entryTable)["dismiss_on_outside_click"]) {
+          if (entryTable["dismiss_on_outside_click"]) {
             if (manifest.pluginApiVersion < kPanelDismissOnOutsideClickPluginApiVersion) {
               error = "panel entry '"
                   + entry.id
@@ -560,14 +684,14 @@ namespace scripting {
                   + std::to_string(kPanelDismissOnOutsideClickPluginApiVersion);
               return false;
             }
-            if (const auto* dismissOutside = (*entryTable)["dismiss_on_outside_click"].as_boolean()) {
+            if (const auto* dismissOutside = entryTable["dismiss_on_outside_click"].as_boolean()) {
               entry.panelDismissOnOutsideClick = dismissOutside->get();
             } else {
               error = "panel entry '" + entry.id + "': dismiss_on_outside_click must be a bool";
               return false;
             }
           }
-          if ((*entryTable)["keyboard_focus"]) {
+          if (entryTable["keyboard_focus"]) {
             if (manifest.pluginApiVersion < kPanelKeyboardFocusPluginApiVersion) {
               error = "panel entry '"
                   + entry.id
@@ -575,7 +699,7 @@ namespace scripting {
                   + std::to_string(kPanelKeyboardFocusPluginApiVersion);
               return false;
             }
-            const auto* keyboardFocus = (*entryTable)["keyboard_focus"].as_string();
+            const auto* keyboardFocus = entryTable["keyboard_focus"].as_string();
             if (keyboardFocus == nullptr || !isValidPanelKeyboardFocus(keyboardFocus->get())) {
               error = "panel entry '" + entry.id + R"(': keyboard_focus must be "on_demand", "exclusive" or "none")";
               return false;
@@ -592,7 +716,7 @@ namespace scripting {
               return false;
             }
           }
-          if ((*entryTable)["persistent"]) {
+          if (entryTable["persistent"]) {
             if (manifest.pluginApiVersion < kPersistentPanelPluginApiVersion) {
               error = "panel entry '"
                   + entry.id
@@ -600,7 +724,7 @@ namespace scripting {
                   + std::to_string(kPersistentPanelPluginApiVersion);
               return false;
             }
-            const auto* persistent = (*entryTable)["persistent"].as_boolean();
+            const auto* persistent = entryTable["persistent"].as_boolean();
             if (persistent == nullptr) {
               error = "panel entry '" + entry.id + "': persistent must be a bool";
               return false;
@@ -632,7 +756,7 @@ namespace scripting {
               return false;
             }
           }
-          if ((*entryTable)["capture_keys"]) {
+          if (entryTable["capture_keys"]) {
             if (manifest.pluginApiVersion < kPanelCaptureKeysPluginApiVersion) {
               error = "panel entry '"
                   + entry.id
@@ -640,11 +764,11 @@ namespace scripting {
                   + std::to_string(kPanelCaptureKeysPluginApiVersion);
               return false;
             }
-            if ((*entryTable)["capture_keys"].as_array() == nullptr) {
+            if (entryTable["capture_keys"].as_array() == nullptr) {
               error = "panel entry '" + entry.id + "': capture_keys must be an array of key chord strings";
               return false;
             }
-            entry.panelCaptureKeys = tableStringArray(*entryTable, "capture_keys");
+            entry.panelCaptureKeys = tableStringArray(entryTable, "capture_keys");
             for (const std::string& spec : entry.panelCaptureKeys) {
               // parseKeyChordSpec throws on a Super-family modifier, which belongs to the
               // compositor rather than to a panel.
@@ -670,7 +794,7 @@ namespace scripting {
           injectStandardPanelShellSettings(entry);
         }
         if (kind == PluginEntryKind::Widget) {
-          if ((*entryTable)["actions"]) {
+          if (entryTable["actions"]) {
             if (manifest.pluginApiVersion < kWidgetGestureActionsPluginApiVersion) {
               error = "widget entry '"
                   + entry.id
@@ -678,12 +802,12 @@ namespace scripting {
                   + std::to_string(kWidgetGestureActionsPluginApiVersion);
               return false;
             }
-            if ((*entryTable)["actions"].as_table() == nullptr) {
+            if (entryTable["actions"].as_table() == nullptr) {
               error = "widget entry '" + entry.id + "': actions must be a table of gesture bindings";
               return false;
             }
           }
-          if (const auto* actionsTable = (*entryTable)["actions"].as_table()) {
+          if (const auto* actionsTable = entryTable["actions"].as_table()) {
             for (const auto& [gestureKey, actionNode] : *actionsTable) {
               const auto action = actionNode.value<std::string>();
               if (!action.has_value()) {
@@ -694,7 +818,7 @@ namespace scripting {
               entry.widgetActions.emplace_back(std::string(gestureKey.str()), *action);
             }
           }
-          if ((*entryTable)["hover_highlight"]) {
+          if (entryTable["hover_highlight"]) {
             if (manifest.pluginApiVersion < kWidgetHoverHighlightPluginApiVersion) {
               error = "widget entry '"
                   + entry.id
@@ -702,7 +826,7 @@ namespace scripting {
                   + std::to_string(kWidgetHoverHighlightPluginApiVersion);
               return false;
             }
-            const auto* hoverHighlight = (*entryTable)["hover_highlight"].as_boolean();
+            const auto* hoverHighlight = entryTable["hover_highlight"].as_boolean();
             if (hoverHighlight == nullptr) {
               error = "widget entry '" + entry.id + "': hover_highlight must be a bool";
               return false;
@@ -717,11 +841,11 @@ namespace scripting {
             return false;
           }
           std::string layerError;
-          if (!parsePluginLayerTable(*entryTable, entry.layerConfig, layerError)) {
+          if (!parsePluginLayerTable(entryTable, entry.layerConfig, layerError)) {
             error = "layer entry '" + entry.id + "': " + layerError;
             return false;
           }
-          if (const auto visible = (*entryTable)["visible"]) {
+          if (const auto visible = entryTable["visible"]) {
             if (visible.as_boolean() == nullptr) {
               error = "layer entry '" + entry.id + "': visible must be a bool";
               return false;
@@ -730,24 +854,42 @@ namespace scripting {
           }
         }
         if (kind == PluginEntryKind::LauncherProvider) {
-          entry.launcherPrefix = tableString(*entryTable, "prefix");
-          entry.launcherGlyph = tableString(*entryTable, "glyph");
-          entry.launcherGlobalSearch = tableBool(*entryTable, "include_in_global_search", false);
+          entry.launcherPrefix = tableString(entryTable, "prefix");
+          entry.launcherGlyph = tableString(entryTable, "glyph");
+          entry.launcherGlobalSearch = tableBool(entryTable, "include_in_global_search", false);
           entry.launcherDebounceMs =
-              std::max(0, static_cast<int>(tableNumber(*entryTable, "debounce_ms").value_or(0.0)));
-          if (const auto* cats = (*entryTable)["category"].as_array()) {
+              std::max(0, static_cast<int>(tableNumber(entryTable, "debounce_ms").value_or(0.0)));
+          if (const auto debounce = entryTable["debounce_ms"];
+              debounce && (!debounce.is_integer() || debounce.as_integer()->get() < 0)) {
+            entryTable.problem("debounce_ms must be a non-negative integer");
+          }
+          const auto categoriesNode = entryTable["category"];
+          if (const auto* cats = categoriesNode.as_array()) {
+            std::size_t categoryIndex = 0;
             for (const auto& catNode : *cats) {
-              if (const auto* catTable = catNode.as_table()) {
-                ManifestLauncherCategory cat;
-                cat.label = tableString(*catTable, "label");
-                cat.glyph = tableString(*catTable, "glyph");
-                if (!cat.label.empty()) {
-                  entry.launcherCategories.push_back(std::move(cat));
-                }
+              ++categoryIndex;
+              const auto* rawCategory = catNode.as_table();
+              if (rawCategory == nullptr) {
+                entryTable.problem("category #{} must be a table", categoryIndex);
+                continue;
               }
+              ManifestTable catTable(*rawCategory, entryTable.problems());
+              catTable.setContext("{} category #{}", entryTable.context(), categoryIndex);
+              ManifestLauncherCategory cat;
+              cat.label = tableString(catTable, "label");
+              cat.glyph = tableString(catTable, "glyph");
+              catTable.reportUnknownKeys();
+              if (cat.label.empty()) {
+                catTable.problem("label must be a non-empty string");
+                continue;
+              }
+              entry.launcherCategories.push_back(std::move(cat));
             }
+          } else if (categoriesNode) {
+            entryTable.problem("category must be an array of tables");
           }
         }
+        entryTable.reportUnknownKeys();
         manifest.entries.push_back(std::move(entry));
       }
       return true;
@@ -818,7 +960,8 @@ namespace scripting {
 
     // `text` holds the file contents; std::nullopt parses from disk to keep toml++'s open-error text.
     std::optional<PluginManifest> parseManifest(
-        const std::filesystem::path& manifestPath, const std::optional<std::string>& text, std::string* error
+        const std::filesystem::path& manifestPath, const std::optional<std::string>& text, std::string* error,
+        std::vector<std::string>* problems
     ) {
       const auto fail = [error](std::string message) -> std::optional<PluginManifest> {
         if (error != nullptr) {
@@ -827,12 +970,14 @@ namespace scripting {
         return std::nullopt;
       };
 
-      toml::table root;
+      toml::table rootTable;
       try {
-        root = text.has_value() ? toml::parse(*text, manifestPath.string()) : toml::parse_file(manifestPath.string());
+        rootTable =
+            text.has_value() ? toml::parse(*text, manifestPath.string()) : toml::parse_file(manifestPath.string());
       } catch (const toml::parse_error& e) {
         return fail(std::string("parse error: ") + e.description().data());
       }
+      const ManifestTable root(rootTable, problems);
 
       PluginManifest manifest;
       manifest.id = tableString(root, "id");
@@ -879,19 +1024,10 @@ namespace scripting {
         }
       }
 
-      if (const auto* settings = root["setting"].as_array()) {
-        for (const auto& node : *settings) {
-          if (const auto* settingTable = node.as_table()) {
-            auto field = parseField(*settingTable, manifest.pluginApiVersion, manifestError);
-            if (!field.has_value()) {
-              return fail(manifestError);
-            }
-            if (!field->key.empty()) {
-              manifest.settings.push_back(std::move(*field));
-            }
-          }
-        }
+      if (!parseSettings(root, manifest.pluginApiVersion, manifest.settings, manifestError)) {
+        return fail(manifestError);
       }
+      root.reportUnknownKeys();
 
       std::unordered_set<std::string> seenEntryIds;
       for (const auto& entry : manifest.entries) {
@@ -939,10 +1075,12 @@ namespace scripting {
 
   } // namespace
 
-  std::optional<PluginManifest> parsePluginManifest(const std::filesystem::path& manifestPath, std::string* error) {
+  std::optional<PluginManifest> parsePluginManifest(
+      const std::filesystem::path& manifestPath, std::string* error, std::vector<std::string>* problems
+  ) {
     std::ifstream file(manifestPath, std::ios::binary);
-    if (!file) {
-      return parseManifest(manifestPath, std::nullopt, error);
+    if (!file || problems != nullptr) {
+      return parseManifest(manifestPath, std::nullopt, error, problems);
     }
     std::string contents{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
 
@@ -958,7 +1096,7 @@ namespace scripting {
     }
 
     std::string parseError;
-    auto manifest = parseManifest(manifestPath, contents, &parseError);
+    auto manifest = parseManifest(manifestPath, contents, &parseError, nullptr);
     {
       std::scoped_lock lock(manifestCacheMutex());
       manifestCache().insert_or_assign(

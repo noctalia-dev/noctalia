@@ -20,6 +20,7 @@
     "polkit": {
       "authenticate": "Sanna",
       "authenticating": "Sannar ...",
+      "authentication-failed": "Sanning gjekk gale",
       "default-message": "Sanning krevst",
       "invalid-password": "Ugildt lykelord",
       "password-placeholder": "Lykelord",
@@ -28,30 +29,85 @@
   },
   "bar": {
     "annotate": {
-      "capture-new-region": "Fang nytt område (forkastar nåverande endringar)",
-      "close": "Lukk uten å sende (Esc)",
-      "color-black": "Svart",
-      "color-blue": "Blå",
-      "color-green": "Grønn",
-      "color-orange": "Oransje",
-      "color-purple": "Lilla",
-      "color-red": "Raud",
-      "color-white": "Kvit",
-      "color-yellow": "Gul",
+      "backdrop": "Bakgrunn",
+      "backdrop-angle": "Vinkel",
+      "backdrop-enabled": "Bakgrunn",
+      "backdrop-gradient": "Gradient",
+      "backdrop-padding": "Utfylling",
+      "backdrop-radius": "Hyrno",
+      "backdrop-shadow": "Skugge",
+      "backdrop-shadow-blur": "Visking",
+      "backdrop-shadow-offset-x": "Avvik X",
+      "backdrop-shadow-offset-y": "Avvik Y",
+      "backdrop-shadow-opacity": "Uklårleik",
+      "capture": "Tak opp att",
+      "capture-new-region": "Tak opp nytt område  (Ctrl+R) · vandar dei nye brigda dine",
+      "capture-window": "Tak opp ruta med åtgaum når brigdaren vart opna (Ctrl+W) · vandar dei nye brigda dine",
+      "close": "Lat att brigdaren",
+      "color-black": "Svart (8)",
+      "color-blue": "Blå (4)",
+      "color-green": "Grøn (3)",
+      "color-orange": "Branngul (5)",
+      "color-purple": "Lilla (6)",
+      "color-red": "Raud (1)",
+      "color-white": "Kvit (7)",
+      "color-yellow": "Gul (2)",
       "copy": "Kopier biletet med merknad (Ctrl+C)",
       "cursor": "Vis peikaren fanga med skjermen",
-      "fill-off": "Formfyll: av",
+      "cursor-capture-failed": "Kan ikkje slå av/på peikaren; kompositoren kunne ikkje gjeva eit åtskilt peikarbilete",
+      "cursor-live": "Frys skjermen fyrst for å brigda på den opptekne peikaren (Z)",
+      "cursor-not-captured": "Kan ikkje slå av/på peikaren; denne kompositoren tillèt ikkje åtskilt peikaropptak",
+      "done": "Bruk desse skjermbileteinnstillingane (Retur)",
+      "fill-off": "Formfyll: av (f)",
+      "fill-opaque": "Formfyll: uklår (f)",
+      "fill-semi": "Formfyll: halvklår (f)",
+      "freeze": "Frys skjermen under blekket (z)",
+      "gradient-graphite": "Grafitt",
+      "gradient-mint": "Mynte",
+      "gradient-paper": "Papir",
+      "gradient-sky": "Himmel",
+      "gradient-sunset": "Soleglad",
+      "gradient-theme": "Ham",
+      "gradient-theme-accent": "Ham \"let\"",
+      "gradient-theme-soft": "Ham \"mjuk\"",
+      "gradient-theme-subtle": "Ham \"subtil\"",
+      "move-toolbar": "Drag for å røra på verktøylina",
+      "redo": "Gjer å nyo (Ctrl+Shift+Z)",
+      "save": "Lagra biletet du teikna på (Ctrl+S)",
       "size-decrease": "Tynnare ([)",
       "size-increase": "Tjukkare (])",
       "size-large": "Stor",
       "size-medium": "MIddels",
       "size-small": "Liten",
-      "tool-arrow": "Pil (a) · hold Shift for å klikke til vinkel",
-      "tool-brush": "Børste (b)"
+      "stroke": "Let og tjukn",
+      "tool-arrow": "Pil (a) · haldt Shift for å vyrda vinklar",
+      "tool-blur": "Viska ei område (u)",
+      "tool-brush": "Børste (b)",
+      "tool-circle": "Ellipse (o) · haldt Shift for ein ring",
+      "tool-crop": "Skjer av utbiletet (c)",
+      "tool-eraser": "Viskelêr (e)",
+      "tool-highlighter": "Uthevingstusj (h)",
+      "tool-line": "Line (l) · haldt Shift for å vyrda vinklar",
+      "tool-move": "Rør noko du har teikna (m)",
+      "tool-numbering": "Merke med tal (n)",
+      "tool-rectangle": "Firkant (s) · haldt skift for kvadrat",
+      "tool-text": "Tekst (t)",
+      "undo": "Gjer om (Ctrl+Z)",
+      "zoom": "Zoom · Ctrl+bladhjul for å zooma, Ctrl+drag for å venda biletet",
+      "zoom-in": "Zooma inn (Ctrl++)",
+      "zoom-out": "Zooma ut (Ctrl+-)",
+      "zoom-reset": "Tilmåta til skjermsyna (Ctrl+0)"
+    },
+    "color-picker": {
+      "copied": "Let avrita",
+      "copy-failed": "Kunne ikkje rita av leten",
+      "hint": "Trykk, {pick} eller Mellomrom for å avrita ·  Blad for å zooma · {move} rør med éin piksel (Shift:10) · {cancel} for å bryta av"
     },
     "screenshot": {
+      "annotate-export-failed": "Kunne ikkje byggja det påteikna biletet",
       "choose-display": "Vel skjerm",
       "confirm-region": "{copy} for å avrita · {save} for å lagra · Retur eller Mellomrom for standardval · {cancel} for å bryta av · Drag for å velja å nyo",
+      "confirm-region-space": "{copy} for å avrita · {save} for å lagra · Retur for standardval · {cancel} for å bryta av · Drag for å velja å nyo · Haldt Mellomrom for å flytta",
       "fullscreen": "Fullskjerm",
       "overlay-alloc-failed": "Kunne ikkje syna skjermbileteoverlaget (Skjermkort tomt for videominne?)",
       "region": "Vel område"
@@ -65,7 +121,8 @@
       },
       "brightness": {
         "brightness": "Ljosstyrke",
-        "display": "Skjerm"
+        "display": "Skjerm",
+        "unavailable": "Ljosstyrkestyring er utilgjengeleg"
       },
       "lock-keys": {
         "caps": "Stor",
@@ -99,6 +156,7 @@
         "operator": "Operator",
         "scanning": "Søkjer",
         "signal": "Dekning",
+        "technology": "Teknologi",
         "upload": "Opplasting",
         "vpn": "VPN",
         "wan-ip": "WAN IP",
@@ -146,6 +204,7 @@
         "off": "Vêr avslege",
         "tooltip": {
           "condition": "Stode",
+          "feels-like": "Kjennest som",
           "high": "Høg",
           "humidity": "Råme",
           "low": "Låg",
@@ -156,6 +215,30 @@
           "wind": "Vind"
         }
       }
+    }
+  },
+  "calendar": {
+    "sync": {
+      "connecting": "Synkroniserer: koplar til ...",
+      "downloading": "Synkroniserer: lastar ned arrangement ...",
+      "failed": "Synkro gjekk gale: {reason}",
+      "failure": {
+        "access-denied": "Tenaren gav ikkje tilgang til ressursen.",
+        "authentication": "Tenaren godtok ikkje brukarnamn eller passord.",
+        "client-certificate": "Client-sertifikatet eller lykelfil kunne ikkje lesast.",
+        "configuration": "Kontoinnstillingane er ikkje fullstendige.",
+        "credentials": "Inkje passord er lagra til denne kontoen, eller det kunne ikkje lesast.",
+        "credentials-locked": "Lykelringen som held innskrivingsdataet er låst; lås han opp og prøv å nyo.",
+        "google-authorization": "Google-sanning vantar eller vart teke bort; kopla til kontoen atter.",
+        "invalid-response": "Kunne ikkje lesa svaret frå tenaren.",
+        "network": "Kunne ikkje nå tenaren.",
+        "no-calendars": "Ingen kalendrar med arrangement vart funne.",
+        "not-found": "Ingen kalendrar vart funne på den tilmåta tilskrifta.",
+        "server": "Tenaren kom med feilsvar.",
+        "timeout": "Tenaren tok for lang tid til å svara."
+      },
+      "not-synced": "Ikkje synkronisert enno",
+      "synced": "Sist synkronisert {when}"
     }
   },
   "clipboard": {
@@ -197,17 +280,24 @@
       "apply": "Bruk",
       "cancel": "Avbryt"
     },
+    "minimize": "Minka",
+    "minimized": "Minka",
+    "minimized-count": "{count} minka",
+    "restore": "Skipa opp att",
     "states": {
       "auto": "Automatisk",
       "custom": "Sjølvvald",
       "inherit": "Erva",
-      "off": "Avslegen"
+      "inherit-value": "Erva ({value})",
+      "off": "Avslegen",
+      "on": "Påslegen"
     }
   },
   "control-center": {
     "audio": {
       "application-volumes": "Ljodstyrke på applikasjonar",
       "choose-effects-profile": "Vel profil",
+      "default-device": "Standardeining",
       "effects-profile": "Verknader",
       "input-device-prefix": "Innljod",
       "no-application-audio": "Applikasjonen har ikkje ljod",
@@ -247,6 +337,7 @@
         "connected": "Kopla til",
         "paired": "Para"
       },
+      "trust-and-allow": "Lita på og tillat",
       "unavailable": "Bluetooth-teneste utilgjengeleg",
       "unknown-device": "Ukjend eining",
       "visible": "Finnande av nære einingar"
@@ -254,13 +345,18 @@
     "calendar": {
       "all-day": "Hiele døgeret",
       "events": "Arrangement",
+      "hide-past-events": "Gøym {count} arrangement i fortida",
+      "hide-past-events-plural": "Gøym {count} arrangement i fortida",
       "no-events": "Ingen arrangement",
+      "show-past-events": "Vis {count} arrangement i fortida",
+      "show-past-events-plural": "Vis {count} arrangement i fortida",
       "today": "I dag",
       "toggle-events-card": "Slå av / på arrangementkort"
     },
     "display": {
       "disabled": "Avslegen",
       "no-displays": "Ingen skjermar tilgjengelege",
+      "rescan": "Røkta DDC/CI-skjermar å nyo",
       "unknown-resolution": "Ukjend oppløysing"
     },
     "home": {
@@ -288,18 +384,45 @@
       "active-player": "Aktiv avspelar",
       "nothing-playing": "Inkje spelar av",
       "now-playing": "Spelar no",
-      "start-playback": "Byrja avspeling i ein MPRIS-app"
+      "start-playback": "Byrja avspeling i ein MPRIS-app",
+      "toggle-visualizer": "Slå av/på framsyninga"
     },
     "network": {
+      "anonymous-identity": "Anonym identitet (valfritt)",
       "available": "Tilgjengeleg",
+      "ca-certificate": "CA-sertifikatbane (valfritt)",
+      "cellular": "Mobilnett",
+      "cellular-connected": "Kopla til",
+      "cellular-connecting": "Koplar til ...",
+      "cellular-connection": "Mobilnett-tilkopling",
+      "cellular-enabling": "Slår på ...",
+      "cellular-failed": "Noko gjekk gale",
+      "cellular-locked": "SIM låst",
+      "cellular-no-service": "Inga dekning",
+      "cellular-off": "Av",
+      "cellular-registered": "Registrert",
+      "cellular-searching": "Leitar ...",
       "connect": "Kopla til",
       "current-connection": "Koplinga no",
+      "domain-suffix-match": "Tenardomeneetterfeste",
+      "eap-method": "EAP-måte",
+      "enterprise-prompt-for": "Skriv inn til {ssid}",
+      "error-ca-not-absolute": "Sertifikatbana må vera absolutt, og byrja med /.",
+      "error-certificate-required": "Dette nettverket krev sertifikatsanning (EAP-TLS) som er ikkje støtt enno",
+      "error-enterprise-unsupported": "Den aktive nettverkbakenden kan ikkje måta til 802.1X-nettverk",
+      "error-missing-identity": "Skriv inn identiteten verksemda di gav deg.",
+      "error-missing-password": "Skriv inn lykelordet ditt.",
+      "error-unsupported-phase2": "PEAP krev MSCHAPv2 indre sanning.",
       "external-ip": "WAN {ip}",
+      "hotspot-active": "Wi-Fi delar internett; slår av Wi-Fi for å stogga dette",
+      "identity": "Identitet",
       "no-networks": "Inkje nettverk som er nære nok",
       "not-connected": "Ikkje tilkopla",
       "password": "Lykelord",
       "password-prompt": "Skriv inn lykelord",
       "password-prompt-for": "Skriv inn lykelord for {ssid}",
+      "phase2-auth": "Indre sanning",
+      "priority": "Prioritet",
       "saved": "Lagra",
       "unavailable-detail": "Installer og slå på NetworkManager, wpa_supplicant eller iwd for å handsama nettverk herfrå.",
       "unavailable-title": "Nettverktenesta utilgjengeleg",
@@ -312,10 +435,16 @@
     },
     "notifications": {
       "clear-all": "Sletta alle varsel",
+      "collapse": "Fella",
+      "collapse-group": "Fella gruppa",
+      "dismiss": "Avvis",
+      "dismiss-group": "Avvis gruppa",
       "dnd-off": "Slå av Ikkje uroa",
       "dnd-on": "Slå på Ikkje uroa",
       "empty-body": "Nylege varsel viser seg her.",
       "empty-title": "Ingen varsel",
+      "expand": "Skrøyv",
+      "expand-group": "Skrøyv gruppa",
       "filter": {
         "all": "Alle",
         "older": "Eldre",
@@ -328,6 +457,22 @@
     },
     "power": {
       "battery": "Batteri",
+      "charging": {
+        "configured": "Tilmåta: {limits}",
+        "display-only": "Berre skjerm",
+        "error-denied": "Sanning neitta. Straumtresklane vart ikkje brigda.",
+        "error-failed": "Straumtresklane kunne ikkje brigdast.",
+        "externally-managed": "Stilt inn av eit anna verktøy. Måta til UPower for å brigda straumtresklar.",
+        "firmware-managed": "Lading er styrt av systemfastvare",
+        "full-charge": "Kan lada opp til 100 %",
+        "starts": "Byrjar under {start} %",
+        "starts-stops": "Byrjar under {start} % · Stoggar på {end} %",
+        "stops": "Stoggar på {end} %",
+        "title": "Batteri ladar",
+        "unreadable": "Utilgjengeleg",
+        "unsupported": "Straumtresklar er ikkje støtte",
+        "use-thresholds": "Bruk straumtresklar"
+      },
       "design-capacity": "att av opphavleg kapasitet",
       "health": "Batterihelse",
       "performance-inhibited": "Yting ikkje tilgjengeleg",
@@ -429,6 +574,7 @@
       "data-unavailable": "Vêrdata utilgjengeleg",
       "details": {
         "elevation": "Høgd",
+        "feels-like": "Kjennest som",
         "sunrise": "Solrenning",
         "sunset": "Soleglad",
         "temp-max": "Høgste temperatur",
@@ -483,7 +629,10 @@
         "select-sticker-image": "Vel merkebilete"
       },
       "settings": {
+        "album-art-background": "Platekunstbakgrunn",
+        "album-art-blur": "Platekunstvisking",
         "aspect-ratio": "Sidetilhøve",
+        "audio-visualizer": "Ljodframsyning",
         "background": "Bakgrunn",
         "background-color": "Let",
         "background-opacity": "Uklårleik",
@@ -535,6 +684,7 @@
         "layout": "Oppsett",
         "mirrored": "Spegla",
         "network-speed-compact": "Tett nettverkssnøggleik",
+        "network-speed-decimal-places": "Nettverkssnøggleik-desimalar",
         "network-speed-unit": "Eining for nettverkssnøggleik",
         "network-speed-unit-auto": "Auto",
         "network-speed-unit-kilobytes": "kB/s",
@@ -552,15 +702,20 @@
         "show-caps-lock": "Storlåsåtvaring",
         "show-device": "Vis eining",
         "show-events": "Vis arrangement",
+        "show-events-location": "Vis stad for arrangement",
         "show-forecast": "Vis varsel",
         "show-keyboard-layout": "Knappefjøloppsett",
         "show-label": "Vis namn",
         "show-login-button": "Innskrivingsknapp",
         "show-media": "Media",
+        "show-media-controls": "Mediastyring",
         "show-password-hint": "Lykelordhjelp",
+        "show-password-reveal": "Vis lykelord",
+        "show-seconds": "Vis sekund på klokka",
         "show-session-buttons": "Øykteknappar",
         "show-unlock-hint": "Lås opp hjelp",
         "show-vpn-label": "Vis VPN-merkelapp",
+        "show-wave": "Vis bylgje",
         "show-weather": "Vêr",
         "show-week-numbers": "Vis veketal",
         "show-when-idle": "Vis når inaktiv",
@@ -571,6 +726,7 @@
         "stat-gpu-temp": "Skjermkorttemp",
         "stat-gpu-usage": "Skjermkortbruk",
         "stat-gpu-vram": "Skjermkort-VRAM",
+        "stat-gpu-vram-used": "Skjermkort-VRAM bruka",
         "stat-net-rx": "Netto Rx",
         "stat-net-tx": "Netto Tx",
         "stat-none": "Ingen",
@@ -601,6 +757,7 @@
         "grid": "Rutenett"
       },
       "title": "Skrivebordsnøytlar",
+      "title-lockscreen": "Låseskjermnøytlar",
       "types": {
         "audio-visualizer": "Ljodframsyning",
         "button": "Knapp",
@@ -644,6 +801,34 @@
     }
   },
   "launcher": {
+    "browser": {
+      "actions": {
+        "power": "Straum",
+        "settings": "Innstillingar"
+      },
+      "navigation": {
+        "all": "Alle",
+        "all-apps": "Alle appar",
+        "categories": "Klasser",
+        "pinned": "Feste",
+        "providers": "Tenestegjevarar",
+        "recent": "Nylege"
+      },
+      "options": {
+        "show-grid": "Vis rutenett",
+        "show-list": "Vis liste",
+        "sort-by-frequency": "Set ofte bruka fyrst",
+        "use-default-order": "Bruk vanleg rekkjefylgje"
+      },
+      "sections": {
+        "all-apps": "Alle appar",
+        "other-apps": "Andre appar",
+        "pinned": "Feste",
+        "providers": "Tenestegjevarar",
+        "recent": "Nylege",
+        "search-results": "Søkjeutfall"
+      }
+    },
     "categories": {
       "all": "Alle",
       "applications": {
@@ -666,7 +851,8 @@
         "objects": "Ting",
         "people": "Folk",
         "symbols": "Teikn",
-        "travel": "Reise"
+        "travel": "Reise",
+        "unicode": "Unicode"
       },
       "recently-used": "Nyleg bruka"
     },
@@ -678,6 +864,7 @@
       "unpin-from-dock": "Fest frå Festepunktet"
     },
     "empty": {
+      "loading": "Lastar inn utfall ...",
       "no-results": "Ingen oppslag",
       "type-to-search": "Skriv for å leita ..."
     },
@@ -698,6 +885,20 @@
       },
       "emoji": {
         "title": "Emoji"
+      },
+      "panel": {
+        "builtin": {
+          "clipboard": "Utklippstavle",
+          "control-center": "Styrerom",
+          "launcher": "Veljar",
+          "polkit": "Sanningsleietekst",
+          "session": "Øykt",
+          "setup-wizard": "Oppsettrettleiar",
+          "test": "Prøvefjøl",
+          "tray-drawer": "Korgeilåt",
+          "wallpaper": "Bakgrunnsbilete"
+        },
+        "title": "Fjøler"
       },
       "session": {
         "action-subtitle": "Køyr øyktsgjerd",
@@ -742,7 +943,8 @@
   "notifications": {
     "actions": {
       "fallback": "Gjerd",
-      "open": "Opna"
+      "open": "Opna",
+      "show-in-folder": "Vis i mappa"
     },
     "inline-reply": {
       "button": "Svar",
@@ -750,14 +952,20 @@
     },
     "internal": {
       "battery": "Batteri",
-      "battery-critical-body": "{device}: {percent} % - datamaskina di slår seg av snart",
+      "battery-critical-body": "{device}: {percent} %; datamaskina di slår seg av snart",
       "battery-critical-title": "Batteri svært lågt",
       "battery-device": "Batterieining",
       "battery-low-body": "{device}: {percent} % att",
       "battery-low-title": "Lågt batteri",
+      "bluetooth": "Bluetooth",
+      "bluetooth-connect-failed-title": "Kunne ikkje kopla til {device}",
+      "bluetooth-connected-title": "{device} kopla til",
+      "bluetooth-disconnected-title": "{device} kopla frå",
       "calendar": "Kalender",
       "calendar-credential-locked-body": "Lås opp lykelringen bruka av Løyndomstenesta, og prøv att i Innstillingar. Med GNOME Keyring må du gjera ein lykelring som låser seg opp automatisk til standardvalet, til dømes Login.",
       "calendar-credential-locked-title": "Kalenderlykelringen er låst",
+      "calendar-digest-more": "+{count} til",
+      "calendar-digest-title": "Heile dagen i dag",
       "calendar-google-connect-browser-failed": "Ingen nettlesaropnar kunne opna for å køyra Google-sanning. Sjå etter standardlesaren eller oppsettet for xdg-open.",
       "calendar-google-connect-credential-store-failed": "Sanning ferdig, men oppattnyingsteiknet kunne ikkje lagrast. Lås opp eller byrja Løyndomstenesta, og kopla til att.",
       "calendar-google-connect-expired": "Google-sanning gjekk ut før innskrivinga var ferdig. Du må byrja koplinga å nyo.",
@@ -768,18 +976,28 @@
       "calendar-google-connect-start-failed": "Kunne ikkje byrja Google-sanninga. Sjå etter nettverktilkoplinga og prøv å nyo.",
       "calendar-google-connect-start-http": "Kunne ikkje byrja Google-sanninga. OAuth-handsamaren svara med HTTP {status}.",
       "calendar-google-connect-timeout": "Google-sanning gjekk ut. Byrja koplinga å nyo når du vil skriva deg inn.",
+      "calendar-reminder-catchup-body": "{count} til arrangement byrjar snart.",
+      "calendar-reminder-catchup-title": "Fleire arrangement snart",
+      "calendar-reminder-in": "Byrjar om {minutes} min · {time}",
+      "calendar-reminder-now": "Byrjar no · {time}",
+      "calendar-reminder-open": "Opna",
+      "calendar-reminder-untitled": "Arrangement utan namn",
+      "calendar-reminder-with-location": "{when}",
       "config-migration-body": "Oppdater {path} i brunnfila. Noctalia legg til dette utbytet berre mellombels. Køyr noctalia config validate for å sjå alle dei naudsynlege brigda.",
       "config-migration-title": "Tilmåtinga krev oppdatering",
       "dbus-disabled": "DBus-varsel avslegne",
       "desktop-widgets-editor": "Nøytelbrigdar",
       "desktop-widgets-editor-enabled": "Skrivebordsnøytelbrigdaren er på. Gå til eit tomt arbeidsrom slik at opne ruter ikkje ligg over brigdaren.",
       "greeter-sync": "Noctaliahelsar",
-      "greeter-sync-pending": "Ventar på stjornargodkjenning for å skriva til helsaren.",
-      "greeter-sync-pending-console": "Ventar på stjornargodkjenning. Godkjenn polkit-meldinga i Noctalia, i ein TTY eller konsoll, eller køyr pkexec sjølv.",
-      "greeter-sync-pending-manual": "Filene ventar. Køyr i terminal: pkexec noctalia-greeter-apply-appearance \"$XDG_RUNTIME_DIR/noctalia-greeter-sync\". Eller set shell.greeter_sync.privilege_command (til dømes ghostty -e pkexec) og synkroniser å nyo.",
+      "greeter-sync-pending": "Synkroniserer utsjånad til helsaren. Dersom stjornargodkjenning syner seg må du godkjenna; sanning utan passord fylgjer systemreglane.",
+      "greeter-sync-pending-console": "Synkroniserer utsjånad til helsaren. Dersom stjornargodkjenning krevst må du godkjenna polkit-meldinga i Noctalia, i ein TTY eller i konsoll.",
+      "greeter-sync-pending-legacy": "Synkroniserer med den godkjende utdaterte hjelparen. Stjornargodkjenning krevst.",
+      "greeter-sync-pending-manual": "Filene ventar for sanna utdatert synkronisering. Køyr stadbunden stadfestinghjelparen i terminal, og haldt NOCTALIA_GREETER_STATE_DIR slikt det er dersom du brukar sjølvvald bane, eller måta til shell.greeter_sync.privilege_command og synkroniser å nyo.",
+      "greeter-sync-pending-manual-pkexec": "Synkroniserer utsjånad til helsaren. Dersom dette krev stjornargodkjenning men leieteksten ikkje kjem opp, må du køyra dette i konsoll: pkexec noctalia-greeter-apply-appearance --sync \"/run/user/$(id -u)/noctalia-greeter-sync\".",
       "greeter-sync-success": "Utsjånad synkronisert. Brigde viser neste gong du skriv deg inn.",
-      "greeter-sync-timeout": "Helsarsynkroniseringa ventar enno på stjornargodkjenning. Sjå i ein TTY eller konsoll for polkit-leietekst, slå på polkitagenten i Tryggleiksinnstillingane, eller køyr pkexec sjølv.",
-      "greeter-sync-timeout-manual": "Helsarsynkroniseringa tarv enno stjornargodkjenning. Køyr i terminal: pkexec noctalia-greeter-apply-appearance \"$XDG_RUNTIME_DIR/noctalia-greeter-sync\"",
+      "greeter-sync-timeout": "Helsarsynkroniseringa ventar enno på godkjenning. Sjå i ein TTY eller konsoll for polkit-leietekst, slå på polkitagenten i Tryggleiksinnstillingane, eller køyr pkexec sjølv.",
+      "greeter-sync-timeout-manual": "Den utdaterte helsarsynkroniseringa tarv enno stjornargodkjenning. Køyr stadbunden stadfestinghjelparen i terminal, og haldt NOCTALIA_GREETER_STATE_DIR slikt det er dersom du brukar sjølvvald bane.",
+      "greeter-sync-timeout-manual-pkexec": "Helsarsynkronisering krev enno godkjenning. Køyr dette i konsoll: pkexec noctalia-greeter-apply-appearance --sync \"/run/user/$(id -u)/noctalia-greeter-sync\"",
       "keybind-app": "Noctalia",
       "keybind-invalid-modifier": "Snarvegen godtek éin knapp utan hjelpeknappar.",
       "keybind-invalid-printable": "Skrivande knappar (bokstavar, tal, teikn) krev ein hjelpeknapp som Ctrl eller Alt.",
@@ -791,6 +1009,15 @@
       "lockscreen-widgets-editor-blocked-locked": "Lås opp øykta før du brigdar på låseskjermnøytlar.",
       "lockscreen-widgets-editor-enabled": "Låseskjermnøytelbrigdaren er på. Gå til eit tomt arbeidsrom slik at opne ruter ikkje ligg over brigdaren.",
       "mpris-disabled": "MPRIS avslege",
+      "network": "Nettverk",
+      "network-connect-failed-auth": "Passordet var ikkje godteke eller var ikkje gjeve",
+      "network-connect-failed-generic": "NetworkManager kunne ikkje fullføra tilkoplinga",
+      "network-connect-failed-ip": "Kopla til nettverket men kunne ikkje henta IP-tilskrift",
+      "network-connect-failed-no-reply": "NetworkManager svara ikkje. Det kan henda at ei sanningsførespurnad ventar utan ein polkitagent for å svara.",
+      "network-connect-failed-not-found": "Nettverket er ikkje nært nok lenger.",
+      "network-connect-failed-permission": "Ikkje godkjent for å kunna brigda på nettverktilkoplingar. Slå på polkitagenten i Tryggleiksinnstillingane, eller tillat NetworkManager-gjerningar i ein polkitregel.",
+      "network-connect-failed-timeout": "Nettverket svara ikkje i tide.",
+      "network-connect-failed-title": "Kunne ikkje kopla til {ssid}",
       "polkit-agent": "Polkit-agent",
       "polkit-no-session": "Polkit-agenten krev logind, elogind eller XDG_SESSION_ID. På oppsett med berre seatd kan han ikkje senda grafisk leietekst. Bruk pkexec i terminal for helsarsynkro, eller installer elogind for sanning i øykta.",
       "screen-time-reset": "Skjermtid",
@@ -891,6 +1118,7 @@
       "lock-and-suspend": "Lås og set i dvale",
       "logout": "Skriv ut",
       "reboot": "Start å nyo",
+      "reboot-uefi": "Start å nyo til UEFI",
       "shutdown": "Slå av",
       "suspend": "Set i dvale"
     },
@@ -916,6 +1144,8 @@
     "calendar-accounts": {
       "add-title": "Legg til kalenderkonto",
       "calendars-label": "Kalendrar",
+      "client-cert-label": "Clientsertifikat (PEM)",
+      "client-key-label": "Clientlykel (PEM)",
       "color-label": "Let",
       "credential-source-file": "Lykelordsfil",
       "credential-source-keyring": "Lykelring",
@@ -937,7 +1167,8 @@
         "custom": "CalDAV",
         "google": "Google",
         "icloud": "iCloud",
-        "ics": "ICS-URL"
+        "ics": "ICS-URL",
+        "vdir": "Lokalt (vdir)"
       },
       "provider-label": "Leverandør",
       "save": "Lagra",
@@ -950,7 +1181,8 @@
       "secret-service-unavailable": "Inga løyndomstenesta er tilgjengeleg. Start opp ein semjande løyndomstenestegjevar og prøv att.",
       "server-url-label": "Tenar URL",
       "username-label": "Brukarnamn",
-      "username-placeholder": "namn@doeme.no"
+      "username-placeholder": "namn@doeme.no",
+      "vdir-path-label": "Filbane"
     },
     "controls": {
       "keybind": {
@@ -959,7 +1191,9 @@
         "unset-placeholder": "Trykk for å binda ..."
       },
       "list": {
-        "add-entry-placeholder": "Legg til ..."
+        "add-entry": "Legg til",
+        "add-entry-placeholder": "Legg til ...",
+        "drag": "Ny rekkjefylgje"
       },
       "path-browse": {
         "file-title": "Vel fil",
@@ -991,13 +1225,16 @@
       },
       "monitor-override": {
         "create": "Skapa",
+        "custom": "Sjølvvald",
         "delete": "Sletta",
         "delete-confirm-desc": "Denne skjermoverstyringa, som var laga med grensesnittet, vert sletta frå settings.toml.",
         "delete-confirm-title": "Sletta \"{name}\"?",
+        "exists": "Det alt finst ei overstyring for denne skjermen.",
         "label": "Skjerm: {name}",
         "management": "Skjermoverstyring",
         "match-placeholder": "Skjermsamsvar",
         "new": "Skjermoverstyring",
+        "new-title": "Ny skjermoverstyring",
         "rename": "Nytt namn",
         "rename-save": "Lagra"
       },
@@ -1012,12 +1249,17 @@
         },
         "group": {
           "accordion": "Trekkspel",
+          "accordion-delay": "Tid før utbretting",
+          "accordion-delay-description": "Millisekund å sviva over før gruppa byrjar å bretta ut (0 svarar med det same)",
           "accordion-description": "Vis berre fyrste nøytelen; sviv over pilla for å sjå resten",
           "accordion-direction": "Retning for avduking",
           "accordion-direction-description": "Sida på fyrste nøytelen som dei andre nøytlane fell ut frå",
+          "accordion-duration-description": "Kor mange millisekund det tek for gruppa å bretta seg ut ved sviv (0 er utan animasjon)",
           "action": "Gruppe",
           "border": "Rand",
           "border-description": "Leten for pilleomritet; lat vera på Vanleg for inkje omrit",
+          "border-width": "Omritbreidde",
+          "border-width-description": "Tjukn på pilleomrit i piksel; teiknar berre når grenseleten er sett opp",
           "clear": "Rydd",
           "deselect": "Avvel",
           "drag": "Ny rekkjefylgje",
@@ -1087,7 +1329,6 @@
         },
         "picker": {
           "empty": "Fann ingen nøytlar",
-          "instance-description": "Nøytel med namn for sort \"{type}\"",
           "instance-toggle": "Nøytel med namn",
           "placeholder": "Leita i nøytlar ..."
         },
@@ -1101,10 +1342,18 @@
           "groups": {
             "actions": "Gjerningar",
             "behavior": "Åtburd",
+            "capsule": "Pille",
+            "colors": "Leter",
+            "content": "Innhald",
+            "size-text": "Storleik og Tekst",
             "taskbar": {
               "grouping": "Gruppering",
               "windows": "Ruter",
               "workspace-labels": "Arbeidsromnamn"
+            },
+            "tray": {
+              "drawer": "Korg",
+              "icon-overrides": "Merkeoverstyringar"
             },
             "widget": "Nøytel",
             "workspaces": {
@@ -1139,14 +1388,22 @@
       "reset-page": "Kunne ikkje nullstille sume innstillingar.",
       "support-report": "Kunne ikkje lagra støtterapport.",
       "sync-greeter": "Kunne ikkje synkronisera utsjånad med Noctaliahelsaren.",
-      "sync-greeter-timeout": "Helsarsynkroniseringa ventar enno på stjornargodkjenning. Sjå i ein TTY eller konsoll for polkit-leietekst, slå på polkitagenten i Tryggleiksinnstillingane, eller køyr pkexec sjølv.",
-      "sync-greeter-timeout-manual": "Helsarsynkroniseringa tarv enno stjornargodkjenning. Køyr i terminal: pkexec noctalia-greeter-apply-appearance \"$XDG_RUNTIME_DIR/noctalia-greeter-sync\"",
+      "sync-greeter-timeout": "Helsarsynkroniseringa ventar enno på godkjenning. Sjå i ein TTY eller konsoll for polkit-leietekst, slå på polkitagenten i Tryggleiksinnstillingane, eller køyr pkexec sjølv.",
+      "sync-greeter-timeout-manual": "Den utdaterte helsarsynkroniseringa tarv enno stjornargodkjenning. Køyr stadbunden stadfestinghjelparen i terminal, og haldt NOCTALIA_GREETER_STATE_DIR slikt det er dersom du brukar sjølvvald bane",
+      "sync-greeter-timeout-manual-pkexec": "Helsarsynkronisering krev enno godkjenning. Køyr dette i konsoll: pkexec noctalia-greeter-apply-appearance --sync \"/run/user/$(id -u)/noctalia-greeter-sync\"",
       "widget": {
         "rename": "Kunne ikkje gjeva eit nytt namn til nøytelen."
       },
       "write": "Kunne ikkje lagra innstillingar."
     },
     "export-config": {
+      "credentials-blank": "Tom",
+      "credentials-blank-description": "Held sanningslyklar med tome verd, slik at du kan sjå kva du må fylla inn etter innførsle.",
+      "credentials-keep": "Haldt",
+      "credentials-keep-description": "Fører ut sanningsdata som tilmåta. Haldt fila privat.",
+      "credentials-omit": "Lat ut",
+      "credentials-omit-description": "Held sanningsdata utanfor fila.",
+      "credentials-title": "Sanningsdata",
       "export": "Før ut",
       "full-effective-description": "Fører ut alle aktive innstillingar, medrekna innebygde standardinnstillingar. Nyttig for å sjå over eller dela eit utklipp, men eksplisitt fester standardane som er på no.",
       "full-effective-save-title": "Lagra full effektiv tilmåting",
@@ -1154,6 +1411,8 @@
       "merged-user-description": "Blandar tilmåtingsfler og grensesnittoverstyringar i éi TOML-fil. Innebygde standardinnstillingar held seg som implisitte.",
       "merged-user-save-title": "Lagra blanda brukartilmåting",
       "merged-user-title": "Blanda brukartilmåting (tilrådd)",
+      "privacy-warning-description": "Sanningsdata er kalendertenar-URLar, git-brunn-URLar, og utvidinginnstillingar som utvidinga merkjer som løynde. Alt anna du skreiv i tilmåtinga, til dømes teikn i kommandoar, alltid vert ført ut. Sjå over fila før du deler henne.",
+      "privacy-warning-title": "Utførsler kan innehalda løyndomer",
       "title": "Før ut tilmåting"
     },
     "idle": {
@@ -1182,7 +1441,10 @@
       "live-status": {
         "active": "Aktiv",
         "idle-for-one": "Inaktiv i 1 sekund",
-        "idle-for-seconds": "Inaktiv i {seconds} sekund"
+        "idle-for-seconds": "Inaktiv i {seconds} sekund",
+        "inhibit-reason-caffeine": "Koffein",
+        "inhibit-reason-external": "brunn utantil",
+        "inhibited": "hindra: {inhibitors}"
       }
     },
     "navigation": {
@@ -1195,9 +1457,12 @@
         "background": "Bakgrunn",
         "battery": "Batteri",
         "behavior": "Åtburd",
+        "bluetooth": "Bluetooth",
         "borders": "Omrit",
         "brightness": "Ljosstyrke",
         "built-in": "Innebygd",
+        "calendar-accounts": "Kontoar",
+        "calendar-reminders": "Påminningar",
         "capsules": "Piller",
         "clipboard": "Utklippstavle",
         "community": "Samfunn",
@@ -1246,6 +1511,9 @@
         "screen-corners": "Skjermhyrno",
         "screen-time": "Skjermtid",
         "screenshot": "Skjermbilete",
+        "screenshot-annotation": "Teikning",
+        "screenshot-capture": "Opptak",
+        "screenshot-output": "Utdata",
         "security": "Tryggleik",
         "session-panel": "Øyktefjøl",
         "shape": "Form",
@@ -1257,13 +1525,15 @@
         "wallpaper": "Bakgrunnsbilete",
         "weather": "Vêr",
         "widget-list": "Nøytelliste",
-        "widgets": "Nøytlar"
+        "widgets": "Nøytlar",
+        "window-switcher": "Ruteveljar"
       },
       "sections": {
         "accessibility": "Tilgjenge",
         "appearance": "Utsjånad",
         "backdrop": "Bakgrunn",
         "bar": "Stong",
+        "calendar": "Kalender",
         "control-center": "Styrerom",
         "desktop": "Skrivebord",
         "dock": "Festepunkt",
@@ -1271,6 +1541,7 @@
         "keybinds": "Snarvegar",
         "launcher": "Programveljar",
         "location": "Stad",
+        "lock-screen": "Låseskjerm",
         "niri": "Niri",
         "notifications": "Varsel",
         "osd": "Skjermvising",
@@ -1278,11 +1549,13 @@
         "plugins": "Utvidingar",
         "popups": "Sprettoppar",
         "power": "Straum",
-        "security": "Tryggleik",
+        "screenshot": "Skjermbilete",
+        "security": "Personvern & Tryggleik",
         "services": "Tenester",
         "shell": "Skal",
         "system": "System",
         "templates": "Malar",
+        "umbriel": "Umbriel",
         "wallpaper": "Bakgrunnsbilete"
       }
     },
@@ -1292,7 +1565,9 @@
         "add-title": "Legg til Varselvilkår",
         "allow-permanent": "Tillat varig",
         "allowed-urgencies-label": "Tillatne naudnivå",
+        "bypass-dnd": "Sjå over Ikkje uro",
         "flag": {
+          "dnd-bypass": "Sjå over Ikkje uro",
           "history": "historikk",
           "permanent": "varig",
           "sound": "ljod",
@@ -1373,8 +1648,26 @@
         "window-switcher": "Ruteveljar"
       },
       "layer": {
+        "auto": "Auto",
+        "follow": "Fylg",
         "overlay": "Overlag",
         "top": "Topp"
+      },
+      "lockscreen": {
+        "transition": {
+          "crt": "CRT",
+          "diamond": "Diamant",
+          "disc": "Disk",
+          "fade": "Folna",
+          "golden": "Gyllen",
+          "honeycomb": "Biekube",
+          "melt": "Tina",
+          "pixel": "Piksel",
+          "stripes": "Render",
+          "vortex": "Kvervel",
+          "wipe": "Sveip",
+          "zoom": "Zoom"
+        }
       },
       "notification-urgency": {
         "critical": "Kritisk",
@@ -1388,6 +1681,13 @@
       "panel-position": {
         "auto": "Fylg stonga"
       },
+      "plugins": {
+        "auto-update": {
+          "all": "Alle",
+          "none": "Ingen",
+          "official": "Offisielle"
+        }
+      },
       "screen-position": {
         "bottom-center": "Botn i midten",
         "bottom-left": "Botn venstre",
@@ -1399,7 +1699,37 @@
         "top-left": "Topp venstre",
         "top-right": "Topp høgre"
       },
+      "screenshot": {
+        "format": {
+          "jpeg": "JPEG",
+          "jxl": "JPEG XL",
+          "png": "PNG",
+          "webp": "WebP"
+        },
+        "region-modifier": {
+          "alt": "Alt",
+          "ctrl": "Ctrl",
+          "none": "Ingen",
+          "shift": "Shift",
+          "space": "Mellomrom",
+          "super": "Super"
+        }
+      },
       "shell": {
+        "launcher-default-view": {
+          "all": "Alle",
+          "categories": "Klasser",
+          "pinned": "Feste",
+          "recent": "Nylege"
+        },
+        "launcher-layout": {
+          "full": "Full",
+          "simple": "Einfelt"
+        },
+        "launcher-search-position": {
+          "bottom": "Botn",
+          "top": "Topp"
+        },
         "panel-placement": {
           "attached": "Bunden",
           "floating": "Svivande"
@@ -1423,6 +1753,12 @@
           "up": "Opp",
           "up-left": "Opp venstre",
           "up-right": "Opp høgre"
+        },
+        "window-switcher-style": {
+          "carousel": "Karusell",
+          "compact": "Tett",
+          "grid": "Rutenett",
+          "icons": "Berre merke"
         }
       },
       "theme": {
@@ -1430,11 +1766,18 @@
           "dark": "Mørk",
           "light": "Ljos"
         },
+        "shell-mode": {
+          "follow": "Fylg"
+        },
         "source": {
           "built-in": "Innebygd",
           "community": "Samfunn",
           "custom": "Sjølvvald",
           "wallpaper": "Bakgrunnsbilete"
+        },
+        "terminal-colors": {
+          "palette": "Palett",
+          "standard": "Standard"
         }
       },
       "theme-role": {
@@ -1455,10 +1798,16 @@
           "random": "Vilkårleg"
         },
         "transition": {
+          "crt": "CRT",
+          "diamond": "Diamant",
           "disc": "Skive",
           "fade": "Folna",
+          "golden": "Fyllen",
           "honeycomb": "Biekube",
+          "melt": "Tina",
+          "pixel": "Piksel",
           "stripes": "Render",
+          "vortex": "Kvervel",
           "wipe": "Sveip",
           "zoom": "Zoom"
         }
@@ -1470,19 +1819,38 @@
         }
       }
     },
+    "palette-inspector": {
+      "copied": "Avrita {value}",
+      "copy-failed": "Kunne ikkje avrita leten til utklippstavla.",
+      "copy-hex": "Avrita hex-verd",
+      "copy-name": "Avrita letnamn",
+      "description": "Malleter i {mode}-modus",
+      "empty": "Inkje letsamsvar",
+      "filter-all": "Alle leter",
+      "filter-palette": "Palett",
+      "filter-terminal": "Konsoll",
+      "missing": "Utilgjengeleg",
+      "search-placeholder": "Leita etter letnamn eller hex-verd",
+      "terminal-number": "{number} · ANSI {index}",
+      "title": "Palettrøktar"
+    },
     "plugins": {
       "browse-store": "Leita i Utvidingar",
       "panels": {
+        "layer": {
+          "description": "Lag-skal lag som er bruka når fjøla flyt; Fylg brukar det flytande fjøllaget til skalet",
+          "label": "Lag"
+        },
         "open-near-click": {
-          "description": "Der fjøla er når du opnar henne med eit trykk på stongnøytelen",
-          "label": "Langs med stonga"
+          "description": "Når du opnar henne ved å trykkja på stongnøytelen, opna fjøla attmed nøytelen heller enn der ho elles hadde opna",
+          "label": "Opna Nær Nøytel"
         },
         "placement": {
           "description": "Bind fjøla til stonga eller flyt henne nær stongranda",
           "label": "Stadsetjing"
         },
         "position": {
-          "description": "Stad på skjermen når fjøla flyt",
+          "description": "Flytande: der fjøla flyt på skjermen; Fylg stonga held henne nær stonga. Bunden: ein stad langsmed stongranda held henne på den enden av stonga",
           "label": "Stad"
         }
       },
@@ -1498,6 +1866,8 @@
         "incompatible-plugin-api": "usemjande utvidings-API",
         "remove": "Sletta utviding",
         "requires": "Krev: {dependencies}",
+        "search-empty": "Ingen utvidingar svarar til \"{query}\"",
+        "search-placeholder": "Leita etter installerte utvidingar",
         "title": "Utvidingar",
         "update-all": "Oppdater alle ({count})",
         "update-available": "ny utgåve tilgjengeleg",
@@ -1545,16 +1915,30 @@
         "held-back-hint": "Installerer v{version} for utvidings-API {resolved}. Den nyaste v{latest} krev utvidings-API {latestRequired}; denne Noctalia stør opp til {current}.",
         "incompatible": "Usemjande",
         "incompatible-hint": "Krev utvidings-API {required}; denne Noctalia stør {oldest} – {current}.",
+        "installed": "Installerte",
         "loading": "Lastar inn katalog ...",
         "no-readme": "Ingen skildring tilgjengeleg.",
+        "not-listed": "Ikkje i lista",
         "open-page": "Opna utvidingssida på noctalia.dev",
         "open-source": "Opna kodelageret for utvidinga",
+        "recommend": "Tilrådde",
+        "recommendation-error": "Brigdet var ikkje stadfest. Det førre rådet er ubrigda. Prøv same brigdet att for å få det til å semja.",
+        "recommendation-not-recommendable": "Denne utvidinga kan ikkje godtaka dette rådet.",
+        "recommendation-pending": "Sender råd ...",
+        "recommendation-protocol-error": "Tenesta kom med eit uventa svar. Det førre rådet ditt er ubrigda.",
+        "recommendation-rate-limited": "For mange førespurnader. Vent for du prøver dette brigdet att.",
+        "recommendation-retry": "Prøv rådbrigdet att",
+        "recommendation-state-error": "Rådstatus kunne ikkje lesast eller lagrast. Sjå på state.toml før du prøver att.",
+        "recommendation-unavailable": "Råd er utilgjengeleg nett no. Det førre rådet ditt er ubrigda. Du kan prøva att om litt.",
+        "remove-recommendation": "Sletta råd",
         "results-count": "{count} utvidingar",
         "search-placeholder": "Leita i utvidingar ...",
         "sort-added-at-asc": "Sorter med dato lagt til (eldst fyrst)",
         "sort-added-at-desc": "Sorter med dato lagt til (nyast fyrst)",
+        "sort-most-recommended": "Mest tilrådde",
         "sort-name-asc": "Sorter med namn (A-Å)",
         "sort-name-desc": "Sorter med namn (Å-A)",
+        "sort-trending": "Populære",
         "sort-updated-at-asc": "Sorter med dato oppdatert (eldst fyrst)",
         "sort-updated-at-desc": "Sorter med dato oppdatert (nyast fyrst)",
         "source-all": "Alle brunnar",
@@ -1578,7 +1962,7 @@
           "label": "Animasjonar"
         },
         "app-icon-color": {
-          "description": "Palettlet bruka for å leta appmerke",
+          "description": "Palettlet bruka for å leta ting som har \"Leta appmerke\" påslege",
           "label": "Appmerkelet"
         },
         "app-icon-colorize": {
@@ -1651,7 +2035,7 @@
           "label": "Heilsvart"
         },
         "theme-mode": {
-          "description": "Vel Mørk, Ljos eller Automatisk alt etter tida",
+          "description": "Vel Mørk, Ljos eller Automatisk alt etter tida om døgere; gjeld for appar gjennom malar au",
           "label": "Hammodus"
         },
         "ui-scale": {
@@ -1767,7 +2151,7 @@
           "label": "Endenøytlar"
         },
         "ends-margin": {
-          "description": "Styttar stonga frå kvar ende; set til 0 px for full-breidde eller full-høgd"
+          "description": "Styttar stonga frå kvar ende, i piksel eller som prosentdel av skjermen; set til 0 px for full-breidde eller full-høgd"
         },
         "font-family": {
           "description": "Skrifttype for nøytlane på denne stonga; haldt dette tomt for å erva standardskrifttypen (skriftætt per-nøytel overstyrer dette)",
@@ -1782,7 +2166,7 @@
           "label": "Framheving ved sviv"
         },
         "layer": {
-          "description": "Bruk Overlag for å visa stonga over appar i fullskjerm; bundne fjøler fylgjer stonga.",
+          "description": "Topp held seg under appar i fullskjerm, Overlag held seg over dei, og Auto flytter seg over dei berre når ei bunden fjøl er open.",
           "label": "Wayland-lag"
         },
         "opposite-edge-margin": {
@@ -2184,7 +2568,7 @@
           "label": "Skjermar"
         },
         "tint-intensity": {
-          "description": "Flateleting på låseskjermsbakgrunnen",
+          "description": "Letingsstyrken på låseskjermsbakgrunnen",
           "label": "Letingsstyrke"
         },
         "wallpaper": {
@@ -2321,7 +2705,7 @@
           "label": "Auto-lim"
         },
         "launcher-categories": {
-          "description": "Vis klassevilkår i programveljaren; openberr med F6, og vel neste eller førre med F6 og Shift+F6",
+          "description": "Vis Alle, Nylege og klasser under søkjefeltet",
           "label": "Vis klasse"
         },
         "launcher-compact": {
@@ -2353,11 +2737,11 @@
           "label": "Ruter i allsøk"
         },
         "launcher-grid": {
-          "description": "Vis ei rutenett med appmerke med namn under når søket gjev berre appar",
-          "label": "Apprutenett"
+          "description": "Syn utfall frå tenestegjevaren og tenestegjevaroversyna som merkerutenett heller enn rader",
+          "label": "Rutenett"
         },
         "launcher-pinned-apps": {
-          "description": "Skriverbords-IDar til appane feste til veljaren; desse viser seg fyrst når veljaren opnar",
+          "description": "Skrivebords-IDar som vert viste i sjølvvald rekkjefylgje i Feste-visinga",
           "label": "Feste appar"
         },
         "launcher-prefix-calculator": {
@@ -2386,7 +2770,7 @@
         },
         "launcher-reset-usage": {
           "button": "Nullstill",
-          "description": "Nullstill brukstal og nyleg historikk bruka til veljarsortering",
+          "description": "Nullstill veljarhistorikk som vert bruka av Nylege og sortering etter bruk",
           "label": "Nullstill bruksdata"
         },
         "launcher-session-search": {
@@ -2398,7 +2782,7 @@
           "label": "Vis appmerke"
         },
         "launcher-sort-by-usage": {
-          "description": "Før nylege appar oppetter i lista og vis eit klassevilkår med namn \"Nyleg bruka\"",
+          "description": "Før ofte bruka appar oppetter i lista med vanleg blading og søk",
           "label": "Sorter med bruk"
         },
         "list-item-background": {
@@ -2406,24 +2790,24 @@
           "label": "Bakgrunn fo listeoppslag"
         },
         "open-near-click-clipboard": {
-          "description": "Der tavlefjøla er når du opnar henne med eit trykk på stongnøytelen",
-          "label": "Langs med stonga"
+          "description": "Når du opnar henne ved å trykkja på stongnøytelen, opna tavlefjøla attmed nøytelen heller enn der ho elles hadde opna ",
+          "label": "Opna Nær Nøytel"
         },
         "open-near-click-control-center": {
-          "description": "Der Styreromsfjøla er når du opnar henne med eit trykk på stongnøytelen",
-          "label": "Langs med stonga"
+          "description": "Når du opnar henne ved å trykkja på stongnøytelen, opna Styreromsfjøla attmed nøytelen heller enn der ho elles hadde opna",
+          "label": "Opna Nær Nøytel"
         },
         "open-near-click-launcher": {
-          "description": "Der veljarfjøla er når du opnar henne med eit trykk på stongnøytelen",
-          "label": "Langs med stonga"
+          "description": "Når du opnar henne ved å trykkja på stongnøytelen, opna veljarfjøla attmed nøytelen heller enn der ho elles hadde opna",
+          "label": "Opna Nær Nøytel"
         },
         "open-near-click-session": {
-          "description": "Der øyktefjøla er når du opnar henne med eit trykk på stongnøytelen",
-          "label": "Langs med stonga"
+          "description": "Når du opnar henne ved å trykkja på stongnøytelen, opna øyktefjøla attmed nøytelen heller enn der ho elles hadde opna",
+          "label": "Opna Nær Nøytel"
         },
         "open-near-click-wallpaper": {
-          "description": "Der fjøla for bakgrunnsbileteval er når du opnar henne med eit trykk på stongnøytelen",
-          "label": "Langs med stonga"
+          "description": "Når du opnar henne ved å trykkja på stongnøytelen, opna fjøla for bakgrunnsbileteval attmed nøytelen heller enn der ho elles hadde opna",
+          "label": "Opna Nær Nøytel"
         },
         "panel-anchor-bar": {
           "description": "Stongfjøler bind seg til dette når dei er opna; haldt dette tomt for å fylgja nøytelen, snarvegen eller festepunktet som opna dei",
@@ -2454,27 +2838,27 @@
           "label": "Stad"
         },
         "position-clipboard": {
-          "description": "Det utklippstavla flyt på skjermen; Fylg stonga held henne nær stonga",
+          "description": "Flytande: der utklippstavla flyt på skjermen; Fylg stonga held henne nær stonga. Bunden: ein stad langsmed stongranda held henne på den enden av stonga",
           "label": "Stad"
         },
         "position-control-center": {
-          "description": "Der Styreromet flyt på skjermen; Fylg stonga held det nært stonga",
+          "description": "Flytande: der Styreromet flyt på skjermen; Fylg stonga held det nær stonga. Bunden: ein stad langsmed stongranda held det på den enden av stonga",
           "label": "Stad"
         },
         "position-launcher": {
-          "description": "Der programveljaren flyt på skjermen; Fylg stonga held han nær stonga",
+          "description": "Flytande: der programveljaren flyt på skjermen; Fylg stonga held han nær stonga. Bunden: ein stad langsmed stongranda held han på den enden av stonga",
           "label": "Stad"
         },
         "position-polkit": {
-          "description": "Der polkitleietekst flyt på skjermen; Fylg stonga held han nær stonga",
+          "description": "Flytande: der polkitleietekst flyt på skjermen; Fylg stonga held han nær stonga. Bunden: ein stad langsmed stongranda held han på den enden av stonga",
           "label": "Stad"
         },
         "position-session": {
-          "description": "Der øyktefjøla flyt på skjermen; Fylg stonga held henne nær stonga",
+          "description": "Flytande: der øyktefjøla flyt på skjermen; Fylg stonga held henne nær stonga. Bunden: ein stad langsmed stongranda held henne på den enden av stonga",
           "label": "Stad"
         },
         "position-wallpaper": {
-          "description": "Der veljaren for bakgrunnsbilete flyt på skjermen; Fylg stonga held han nær stonga",
+          "description": "Flytande: der fjøla for bakgrunnsbileteval flyt på skjermen; Fylg stonga held henne nær stonga. Bunden: ein stad langsmed stongranda held henne på den enden av stonga",
           "label": "Stad"
         },
         "shadow": {
@@ -2533,11 +2917,11 @@
           "button-retry": "Prøv att"
         },
         "calendar-event-date-format": {
-          "description": "Datoformatet vist på arrangementskortet på dagen du vel",
+          "description": "Datoformatet vist over arrangementlista i kalendervisingar",
           "label": "Datoformat for arrangement"
         },
         "calendar-event-time-format": {
-          "description": "Tidsformatet vist for kalenderarrangement",
+          "description": "Tidsformatet vist for kalenderarrangement i kalendervisingar",
           "label": "Tidsformat for arrangement"
         },
         "calendar-refresh-interval": {
@@ -2617,7 +3001,7 @@
           "placeholder": "/bane/til/ljod.wav"
         },
         "shell-sounds": {
-          "description": "Spel av ljodverknader med skalhende",
+          "description": "Hovudbrytar for av ljodverknader med skalhende",
           "label": "Skalljod"
         },
         "sound-volume": {
@@ -2814,11 +3198,11 @@
           "label": "Vis WAN IP"
         },
         "greeter-sync-auto": {
-          "description": "Synkorniser helsaren automatisk når bakgrunn, leter eller ham vert brigda",
+          "description": "Synkroniser helsaren automatisk når bakgrunn, leter, ham eller skalskrift vert brigda. Godkjenninga fylgjer enno systemreglane; denne innstillinga slår ikkje på synkronisering utan passord.",
           "label": "Synkroniser Helsaren automatisk"
         },
         "greeter-sync-privilege-command": {
-          "description": "Byt ut pkexec/run0 med Synkro no i helsaren; banen for godkjenningshjelparen og ventemappa vert lagt til automatisk. (døme: ghostty -e pkexec)",
+          "description": "Overstyr prioritetsstart for helsar Synkro No. Utdatert modus (gamal hjelpar eller sjølvvald helsarsynkromappe) godtek fleire stjornarsendingar. Vilkårsynkro legg til --sync og krev førefestet for å kunna starta pkexec (døme: ghostty -e pkexec)",
           "label": "Helsarsynkro rettskommando"
         },
         "keyboard-layout-custom-labels": {
@@ -2981,12 +3365,12 @@
           "label": "Rita av til utklippstavla"
         },
         "screenshot-directory": {
-          "description": "Mappe for lagra PNG-filer; haldt dette tomt for ~/Bilete",
+          "description": "Mappe for lagra skjermbiletefiler; haldt dette tomt for å bruka den vanlege XDG-Biletemappa ",
           "label": "Utdatamappe",
-          "placeholder": "~/Bilete"
+          "placeholder": "XDG-Biletemappa"
         },
         "screenshot-filename-pattern": {
-          "description": "strftime-mønster utan filtype (.png er lagt til); bruk %s for unix-epok",
+          "description": "strftime-mønster utan filtype (formatutvidinga er lagt til); bruk %s for unix-epok",
           "label": "Mønster for filnamn"
         },
         "screenshot-freeze-screen": {
@@ -3007,7 +3391,7 @@
           "label": "Hugsa førre område"
         },
         "screenshot-save-to-file": {
-          "description": "Skriv skjermbilete som PNG-filer til utdatamappa",
+          "description": "Skriv skjermbilete til utdatamappa som den valde filtypen.",
           "label": "Lagra til fil"
         },
         "screenshot-show-cursor": {
@@ -3024,7 +3408,7 @@
         },
         "sync-greeter": {
           "button": "Synkroniser no",
-          "description": "Rita av bakgrunnsbiletet og leter til Noctaliahelsar (krev stjornargodkjenning)",
+          "description": "Rita av utsjånad og skjermoppsett til Noctaliahelsar. Dette bed om stjornargodkjenning minder systemreglane sannar synkronisering utan passord for brukaren din",
           "label": "Noctaliahelsar"
         },
         "telemetry": {
@@ -3085,7 +3469,7 @@
           "label": "Tak med undermapper"
         },
         "directory": {
-          "description": "Mappa med bakgrunnsbilete",
+          "description": "Mappa med bakgrunnsbilete i; haldt dette tomt for å bruka den ålmenne XDG-Biletemappa",
           "label": "Bakgrunnsbiletemappe"
         },
         "directory-dark": {
@@ -3174,7 +3558,7 @@
     "storage-recovery": {
       "button": "Nullstill privat lagring",
       "button-confirm": "Stadfest nullstilling",
-      "description": "Sletta lagra tavlehistorikk og kalenderarrangement i all æve, og opna privat lagring å nyo (ei tilmåta lykelfil vert aldri brigda)",
+      "description": "Sletta lagra tavlehistorikk og varselhistorikk, varselbilete og mellomlageret for kalenderarrangement i all æve, og opna privat lagring å nyo (ei tilmåta lykelfil vert aldri brigda)",
       "error-delete": "Nokre filer i privat lagring kunne ikkje slettast. Lagringslykene var berga.",
       "error-key": "Filer i privat lagring var sletta, men Noctalia kunne ikkje opna trygg lagring å nyo. Ordna tilgang og prøv att.",
       "label": "Berga privat lagring",
@@ -3317,7 +3701,7 @@
           "workspaces-description": "Minste tillaten arbeidsrompillelengd lagns med stonga, som multiplikator av pilletjukn; merkelappar kan gå utover dette"
         },
         "album-art-only": {
-          "description": "Vis berre den runde albumkunsten utan spornamn",
+          "description": "Vis berre platekunsten utan spornamn",
           "label": "Berre albumkunst"
         },
         "anchor": {
@@ -3447,7 +3831,7 @@
         "focused-output-only": {
           "description": "Framheva einast arbeidsromet med åtgaum på skjermen med åtgaum",
           "label": "Framheva einast skjermen med åtgaum",
-          "taskbar-description": "Bruk åtgaumsleten einast for arbeidsromet med åtgaum på skjermen med mus- eller knappefjølsåtgaum; andre skjermar brukar innhaldsleten",
+          "taskbar-description": "Bruk åtgaumsleten einast for arbeidsromet med åtgaum på skjermen med mus- eller knappefjølsåtgaum; arbeidsrom med åtgaum på andre skjermar brukar innhaldsleten og Inaktiv-pillestilen",
           "workspaces-description": "Framheva arbeidsromet med åtgaum einast på skjermen med mus- eller knappefjølsåtgaum; andre skjermar viser arbeidsroma sine med innhald"
         },
         "font-family": {
@@ -3469,7 +3853,7 @@
           "volume-description": "Sjølvvalt merkesymbol. Haldt dette tomt for å bruka dei innebygde dynamiske merka."
         },
         "glyph-position": {
-          "description": "Rekkefylgja for symbol i høve til tekst / graf / målar",
+          "description": "Set symbolet før eller etter verdet; når Kik er på, syner verdet seg på hi sida",
           "label": "Symbolstad"
         },
         "group-by-workspace": {
@@ -3575,7 +3959,7 @@
           "label": "Interaktiv"
         },
         "interface": {
-          "description": "Nettverkgrensesnitt til skjerm; haldt dette tomt for å bruka summen over alle grensesnitt",
+          "description": "Nettverkgrensesnitt for å røkta; haldt dette tomt for å bruka summen over alle grensesnitta",
           "label": "Grensesnitt"
         },
         "label": {
@@ -4088,7 +4472,7 @@
   },
   "window-switcher": {
     "empty": "Ingen opne ruter",
-    "hint": "Tab · Shift+Tab · Piler · Lyft frå Alt for å skifta · Esc for å bryta av",
+    "hint": "Tab · Shift+Tab · Piler · Lyft frå snarvegbrigdaren for å skifta · Esc for å bryta av",
     "title": "Ruter"
   }
 }

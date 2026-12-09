@@ -82,10 +82,17 @@ namespace settings {
     m_categoryLabel->setParticipatesInLayout(hasCategory);
     m_readmeButton->setVisible(hasReadme);
     m_readmeButton->setParticipatesInLayout(hasReadme);
+    // A click toggles the template, so the grid selection marks where Enter acts: the focus ring, with the
+    // highlight fill unless the template is enabled (chosen).
+    const bool resting = !enabled && !selected && !hovered;
+    const auto state = selected && !enabled
+        ? highlightedItemColors()
+        : itemStateColors(
+              enabled, hovered,
+              {colorSpecFromRole(ColorRole::SurfaceContainerLow), colorSpecFromRole(ColorRole::OnSurface)}
+          );
     auto readmePalette = Button::defaultPalette(ButtonVariant::Ghost);
-    readmePalette.normal.label = colorSpecFromRole(
-        enabled ? ColorRole::OnPrimary : (hovered || selected ? ColorRole::OnHover : ColorRole::OnSurface)
-    );
+    readmePalette.normal.label = state.label;
     readmePalette.hover.bg = colorSpecFromRole(ColorRole::Surface);
     readmePalette.hover.label = colorSpecFromRole(ColorRole::OnSurface);
     m_readmeButton->setCustomPalette(readmePalette);
@@ -94,8 +101,7 @@ namespace settings {
       m_checkbox->setOnChange(nullptr);
       m_checkbox->setChecked(enabled);
       m_checkbox->setCheckedColors(
-          colorSpecFromRole(ColorRole::Surface), colorSpecFromRole(ColorRole::OnPrimary),
-          colorSpecFromRole(ColorRole::Primary)
+          colorSpecFromRole(ColorRole::Surface), state.label, colorSpecFromRole(ColorRole::Primary)
       );
       m_checkbox->setOnChange([onToggle = std::move(onToggle)](bool next) {
         if (onToggle) {
@@ -104,24 +110,17 @@ namespace settings {
       });
     }
 
-    // Same palette as built-in template Button::ButtonPalette (normal / hover).
-    const float borderWidth = Style::borderWidth * m_scale;
-    if (enabled) {
-      setFill(colorSpecFromRole(ColorRole::Primary));
-      setBorder(colorSpecFromRole(ColorRole::Primary, 0.9F), borderWidth);
-      m_nameLabel->setColor(colorSpecFromRole(ColorRole::OnPrimary));
-      m_categoryLabel->setColor(colorSpecFromRole(ColorRole::OnPrimary, 0.75F));
-    } else if (hovered || selected) {
-      setFill(colorSpecFromRole(ColorRole::Hover));
-      setBorder(colorSpecFromRole(ColorRole::Hover), borderWidth);
-      m_nameLabel->setColor(colorSpecFromRole(ColorRole::OnHover));
-      m_categoryLabel->setColor(colorSpecFromRole(ColorRole::OnHover, 0.75F));
+    setFill(state.fill);
+    if (selected) {
+      setBorder(focusRingColorSpec(), Style::focusRingWidth * m_scale);
     } else {
-      setFill(colorSpecFromRole(ColorRole::SurfaceContainerLow));
-      setBorder(colorSpecFromRole(ColorRole::OutlineVariant, Style::disabledOutlineAlpha), borderWidth);
-      m_nameLabel->setColor(colorSpecFromRole(ColorRole::OnSurface));
-      m_categoryLabel->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
+      setBorder(
+          resting ? colorSpecFromRole(ColorRole::OutlineVariant, Style::disabledOutlineAlpha) : state.fill,
+          Style::borderWidth * m_scale
+      );
     }
+    m_nameLabel->setColor(state.label);
+    m_categoryLabel->setColor(resting ? colorSpecFromRole(ColorRole::OnSurfaceVariant) : state.label);
   }
 
   void TemplateStoreTile::setReadmeHovered(bool hovered) { m_readmeButton->setHoveredVisual(hovered); }

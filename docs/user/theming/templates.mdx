@@ -22,6 +22,14 @@ This document describes the supported template syntax and data model.
 
 It is not responsible for image loading or palette extraction.
 
+## Writing output files
+
+Template outputs are written to a temporary file next to the destination, synced, and atomically replaced. Existing file permissions and symbolic links are preserved. Rendering or storage errors are reported as failures; a failed atomic write leaves the previous output intact.
+
+Some existing writable files cannot be replaced: their directory may deny creating or replacing files, or the destination may be a file mount point. In these cases only, template rendering writes the existing regular file in place and checks writing, syncing, and closing for errors. This preserves compatibility with protected policy directories and file mounts across Linux distributions. In-place writes cannot protect the previous contents from a crash or failed write. Files must already exist and be writable; this does not make read-only files or Nix store targets writable.
+
+Configuration, state, and community template cache files always require atomic replacement. Storage errors such as a full disk do not trigger an in-place retry.
+
 ## Syntax
 
 ### Expressions
@@ -111,7 +119,7 @@ The built-in Material color tokens are:
 | Background          | `background`, `on_background`                                                                                                                                                                                                      |
 | Hover               | `hover`, `on_hover`                                                                                                                                                                                                                |
 
-This list covers the 48 Material color tokens plus the two hover roles exposed through `colors`. `hover` and `on_hover` carry the palette's [`mHover` and `mOnHover`](/noctalia/theming/palette/#color-roles); wallpaper-generated palettes set them to `tertiary` and `on_tertiary`. Terminal tokens are listed in [Terminal Tokens](#terminal-tokens). Custom colors add their generated token names at render time; see [Custom Colors](#custom-colors).
+This list covers the 48 Material color tokens plus the two hover roles exposed through `colors`. `hover` and `on_hover` carry the palette's [`mHover` and `mOnHover`](/noctalia/theming/palette/#color-roles); wallpaper-generated palettes set them to `tertiary_container` and `on_tertiary_container`. Terminal tokens are listed in [Terminal Tokens](#terminal-tokens). Custom colors add their generated token names at render time; see [Custom Colors](#custom-colors).
 
 ### Modes
 
@@ -520,6 +528,8 @@ A leading `$XDG_CONFIG_HOME`, `$XDG_DATA_HOME`, `$XDG_STATE_HOME`, or `$XDG_CACH
 
 `index` controls processing order and defaults to `0`. Entries are processed in ascending index order.
 
+`post_hook` and `post_action` run only when at least one of the entry's outputs changed on disk, or when the entry has no outputs. Re-applying an unchanged palette, for example at every shell start, leaves them alone. They still run for every entry right after a template is enabled, and on the `templates-apply` IPC command.
+
 `hook_async` controls how this entry's `post_hook` runs and defaults to `true`. A background hook lets the remaining templates render without waiting for it, which is what makes a slow hook (a browser or player patcher, a full application restart) stop holding up everything behind it.
 
 Set `hook_async = false` when the hook must not overlap with another one. Such a hook runs inline, after every background hook started earlier in the same run has finished, and nothing else starts until it returns. Use it when two entries drive the same script or touch the same files, or when a later template depends on the hook's result.
@@ -567,6 +577,8 @@ Failed hooks whose stderr begins with `Warning:` show their diagnostic in Settin
 By default `post_hook` commands from different entries run in the background: they can overlap and finish in any order, and at most four run at a time. Set `hook_async = false` on an entry whose hook must not overlap with another one, for example when two entries restart or reconfigure the same application.
 
 A theme change always waits for the hooks it started before reporting the theme as applied, and hooks left over from a superseded theme change are dropped or awaited before the next one is applied.
+
+When the wallpaper changes, templates are applied after the wallpaper transition finishes, so app and compositor reloads triggered by hooks do not interrupt the animation.
 
 When Noctalia exits, hooks that are still running get 5 seconds to finish. After that their process group is terminated, so a hook that never exits cannot keep Noctalia from quitting. `output_path_dynamic` commands follow the same rule. A hook that rewrites a file should write a temporary file and move it into place, so an interrupted run leaves the previous file intact.
 
