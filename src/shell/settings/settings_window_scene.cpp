@@ -188,6 +188,17 @@ namespace {
       return false;
     }
 
+    if (auto* idle = std::get_if<settings::IdleBehaviorsSetting>(&entry.control); idle != nullptr
+        && entry.path == std::vector<std::string>{"idle", "behavior"}
+        && path == std::vector<std::string>{"idle", "battery_behavior"}) {
+      const auto* items = std::get_if<std::vector<IdleBehaviorConfig>>(&value);
+      if (items == nullptr) {
+        return false;
+      }
+      idle->batteryItems = *items;
+      return true;
+    }
+
     if (entry.path != path) {
       return false;
     }
@@ -380,7 +391,10 @@ namespace {
     for (auto& entry : registry) {
       const bool pathMatches = entry.path == path
           || (std::holds_alternative<settings::RangeSliderSetting>(entry.control)
-              && std::get<settings::RangeSliderSetting>(entry.control).highPath == path);
+              && std::get<settings::RangeSliderSetting>(entry.control).highPath == path)
+          || (std::holds_alternative<settings::IdleBehaviorsSetting>(entry.control)
+              && entry.path == std::vector<std::string>{"idle", "behavior"}
+              && path == std::vector<std::string>{"idle", "battery_behavior"});
       if (!pathMatches) {
         continue;
       }
@@ -937,6 +951,7 @@ settings::SettingsContentContext SettingsWindow::makeContentContext(
       .availableOutputs = availableOutputs(),
       .editingWidgetName = m_editingWidgetName,
       .editingCapsuleGroupId = m_editingCapsuleGroupId,
+      .idleProfile = m_idleProfile,
       .selectedLaneWidgets = m_selectedLaneWidgets,
       .pendingDeleteWidgetName = m_pendingDeleteWidgetName,
       .pendingDeleteWidgetSettingPath = m_pendingDeleteWidgetSettingPath,
@@ -977,8 +992,10 @@ settings::SettingsContentContext SettingsWindow::makeContentContext(
           },
       .renameWidgetInstance = renameWidget,
       .openSessionActionEntryEditor = [this](std::size_t entryIndex) { openSessionActionEntryEditor(entryIndex); },
-      .openIdleBehaviorEntryEditor = [this](std::size_t entryIndex) { openIdleBehaviorEntryEditor(entryIndex); },
-      .openIdleBehaviorCreateEditor = [this] { openIdleBehaviorCreateEditor(); },
+      .openIdleBehaviorEntryEditor = [this](
+                                         std::size_t entryIndex, bool batteryProfile
+                                     ) { openIdleBehaviorEntryEditor(entryIndex, batteryProfile); },
+      .openIdleBehaviorCreateEditor = [this](bool batteryProfile) { openIdleBehaviorCreateEditor(batteryProfile); },
       .openNotificationFilterEntryEditor =
           [this](std::size_t entryIndex) { openNotificationFilterEntryEditor(entryIndex); },
       .openNotificationFilterCreateEditor = [this] { openNotificationFilterCreateEditor(); },
@@ -2130,6 +2147,9 @@ std::vector<std::vector<std::string>> SettingsWindow::currentPageResetPaths() co
     }
     if (const auto* select = std::get_if<settings::SelectSetting>(&entry.control)) {
       appendIfOverridden(select->linkedPath);
+    }
+    if (std::holds_alternative<settings::IdleBehaviorsSetting>(entry.control)) {
+      appendIfOverridden({"idle", "battery_behavior"});
     }
   }
   return resetPagePaths;

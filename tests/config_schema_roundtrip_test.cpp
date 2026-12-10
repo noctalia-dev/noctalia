@@ -497,6 +497,10 @@ location = "https://example.invalid/bad"
         {"dim", true, 60, "lock", "", "", true},
         {"off", false, 300, "screen_off", "", "", true, 30},
     };
+    c.idle.batteryBehaviors = {
+        {"battery-dim", true, 180, "command", "notify-send bat", "notify-send bat-resume", true},
+        {"battery-off", false, 300, "screen_off", "", "", true, 30},
+    };
     c.wallpaper.enabled = false;
     c.wallpaper.fillColor = colorSpecFromConfigString("#ff8800");
     c.wallpaper.transitions = {WallpaperTransition::Wipe, WallpaperTransition::Zoom};

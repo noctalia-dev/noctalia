@@ -1391,11 +1391,23 @@ void Application::initSystemBusServices() {
     try {
       m_upowerService = std::make_unique<UPowerService>(*m_systemBus);
       const auto& initialPower = m_upowerService->state();
+      const auto syncIdlePowerSource = [this] {
+        if (m_upowerService == nullptr) {
+          return;
+        }
+        // Only a system battery's discharge state switches to the battery profile; desktops,
+        // peripheral-only setups, and unknown states stay on the default profile.
+        const auto plugged = m_upowerService->externalPowerConnected();
+        const bool onBattery = m_upowerService->statePeripheralPath().empty() && plugged.has_value() && !*plugged;
+        m_idleManager.setOnBattery(onBattery);
+      };
+      syncIdlePowerSource();
       m_batteryHookState.reset(initialPower);
       m_prevBatteryPluggedForEvents = m_upowerService->externalPowerConnected();
       m_prevBatteryPeripheralPathForEvents = m_upowerService->statePeripheralPath();
       m_batteryWarningMonitor.evaluate(m_configService.config().battery, *m_upowerService, m_notificationManager);
-      m_upowerService->setChangeCallback([this, shouldRefreshControlCenter](const UPowerChange& change) {
+      m_upowerService->setChangeCallback([this, shouldRefreshControlCenter,
+                                          syncIdlePowerSource](const UPowerChange& change) {
         if (change.origin != UPowerService::ChangeOrigin::DeviceState) {
           if (shouldRefreshControlCenter()) {
             m_panelManager.refresh();
@@ -1403,6 +1415,7 @@ void Application::initSystemBusServices() {
           return;
         }
         onUpowerStateChangedForHooks();
+        syncIdlePowerSource();
         m_batteryWarningMonitor.evaluate(m_configService.config().battery, *m_upowerService, m_notificationManager);
         if (m_bluetoothService != nullptr) {
           m_bluetoothService->refreshBatteryFromUPower();

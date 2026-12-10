@@ -201,6 +201,9 @@ namespace settings {
     if (const auto* select = std::get_if<SelectSetting>(&entry.control)) {
       return !select->linkedPath.empty() && configService.hasEffectiveOverride(select->linkedPath);
     }
+    if (std::holds_alternative<IdleBehaviorsSetting>(entry.control)) {
+      return configService.hasEffectiveOverride({"idle", "battery_behavior"});
+    }
     return false;
   }
 
