@@ -396,6 +396,9 @@ namespace {
       }
       float topInset = 0.0F;
       float bottomInset = 0.0F;
+      // Space a bar reserves on its edge; layer-shell places a dock on the same edge beyond it.
+      float topReserved = 0.0F;
+      float bottomReserved = 0.0F;
       bool topBar = false;
       bool bottomBar = false;
       for (const auto& base : config.bars) {
@@ -404,12 +407,15 @@ namespace {
           continue;
         }
         const auto distance = static_cast<float>(reservedBarEdgeDistance(bar, config.shell.shadow));
+        const float reserved = bar.reserveSpace ? distance : 0.0F;
         if (bar.position == "top") {
           topBar = true;
           topInset = std::max(topInset, distance);
+          topReserved = std::max(topReserved, reserved);
         } else {
           bottomBar = true;
           bottomInset = std::max(bottomInset, distance);
+          bottomReserved = std::max(bottomReserved, reserved);
         }
       }
       bool topDock = false;
@@ -419,9 +425,9 @@ namespace {
             static_cast<float>(shell::dock::dockThickness(dock) + std::max<std::int32_t>(0, dock.marginEdge));
         if (dock.position == DockEdge::Top) {
           topDock = true;
-          topInset = std::max(topInset, distance);
+          topInset = std::max(topInset, topReserved + distance);
         } else {
-          bottomInset = std::max(bottomInset, distance);
+          bottomInset = std::max(bottomInset, bottomReserved + distance);
         }
       }
       const bool top = (topBar && !bottomBar) || (!topBar && !bottomBar && topDock);
