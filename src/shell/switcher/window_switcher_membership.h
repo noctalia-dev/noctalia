@@ -115,4 +115,13 @@ namespace switcher_membership {
     return matched;
   }
 
+  inline bool hasExcludedTag(const std::vector<std::string>& windowTags, const std::vector<std::string>& excludedTags) {
+    if (windowTags.empty() || excludedTags.empty()) {
+      return false;
+    }
+    return std::ranges::any_of(excludedTags, [&](const std::string& excluded) {
+      return !excluded.empty() && std::ranges::find(windowTags, excluded) != windowTags.end();
+    });
+  }
+
 } // namespace switcher_membership

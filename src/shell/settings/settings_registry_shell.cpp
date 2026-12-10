@@ -380,6 +380,12 @@ namespace settings::registry {
         ToggleSetting{cfg.shell.windowSwitcher.currentWorkspaceOnly},
         "window switcher alt tab workspace current only filter"
     ));
+    entries.push_back(makeEntry(
+        SettingsSection::Shell, "window-switcher", tr("settings.schema.shell.window-switcher-exclude-tags.label"),
+        tr("settings.schema.shell.window-switcher-exclude-tags.description"),
+        {"shell", "window_switcher", "exclude_tags"}, ListSetting{.items = cfg.shell.windowSwitcher.excludeTags},
+        "window switcher alt tab exclude ignore hide tags filter hyprland"
+    ));
   }
 
 } // namespace settings::registry
