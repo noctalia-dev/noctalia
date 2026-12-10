@@ -17,6 +17,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 class ConfigService;
@@ -34,7 +35,8 @@ public:
   void initialize(WaylandConnection& wayland, ConfigService* config, TrayService* tray, RenderContext* renderContext);
   void onTrayChanged();
 
-  void toggleForItem(const std::string& itemId);
+  // widgetName is the config name of the tray widget that asked; its settings style the menu.
+  void toggleForItem(const std::string& itemId, std::string_view widgetName);
   void close();
   void onFontChanged();
   void onThemeChanged();
@@ -61,6 +63,11 @@ private:
     ScrollViewState scrollState;
   };
 
+  struct CardStyle {
+    float backgroundOpacity = 1.0F;
+    bool compositorBlur = false;
+  };
+
   void refreshEntries();
   void scheduleEntryRetry(int attempt);
   uint32_t surfaceHeightPx() const;
@@ -68,7 +75,10 @@ private:
   bool ownsSurface(wl_surface* surface) const;
   float contentScale() const noexcept;
   float menuWidth() const noexcept;
+  CardStyle cardStyle() const;
   void addCardChrome(MenuInstance& inst);
+  // Publishes inst.chrome's card as the blur region of a translucent menu, or drops the blur.
+  void updateBlurRegion(MenuInstance& inst, const CardStyle& style);
   void ensureSurface();
   void resizeMainSurfaceToEntries();
   void destroySurface();
@@ -91,6 +101,8 @@ private:
   RenderContext* m_renderContext = nullptr;
 
   std::string m_activeItemId;
+  // Config name of the tray widget that opened the menu.
+  std::string m_activeWidgetName;
   std::vector<TrayMenuEntry> m_entries;
   std::unique_ptr<MenuInstance> m_instance;
 

@@ -49,7 +49,7 @@ public:
     std::vector<std::string> iconOverrideBlacklist;
     TrayIconType iconType = TrayIconType::Default;
     double drawerBackgroundOpacity = 1.0;
-    // Read by TrayMenu from `[widget.tray]`, the same widget its Pin/Unpin entry writes.
+    // Read by TrayMenu, not by TrayWidget, for the tray widget that opened the menu.
     double menuBackgroundOpacity = 1.0;
     bool menuCompositorBlur = true;
   };

@@ -800,9 +800,10 @@ void TrayWidget::rebuild(Renderer& renderer) {
         // offer a menu, so open it. Close the drawer only after the reply, because the menu
         // anchors to the surface under the pointer.
         if (m_tray->itemUsesDBusMenu(itemId)) {
-          auto onReply = [tray = m_tray, itemId, itemActivated = m_itemActivated](bool unknownMethod) {
+          auto onReply = [tray = m_tray, itemId, widgetName = std::string(configName()),
+                          itemActivated = m_itemActivated](bool unknownMethod) {
             if (unknownMethod) {
-              tray->requestMenuToggle(itemId);
+              tray->requestMenuToggle(itemId, widgetName);
             } else if (itemActivated) {
               itemActivated();
             }
@@ -818,7 +819,7 @@ void TrayWidget::rebuild(Renderer& renderer) {
         }
       } else if (data.button == BTN_RIGHT) {
         if (m_tray->itemUsesDBusMenu(itemId)) {
-          m_tray->requestMenuToggle(itemId);
+          m_tray->requestMenuToggle(itemId, configName());
         } else {
           (void)m_tray->openContextMenu(itemId, x, y);
         }

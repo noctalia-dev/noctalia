@@ -137,6 +137,9 @@ public:
   RenderTarget& renderTarget() noexcept { return m_renderTarget; }
   wl_surface* wlSurface() const noexcept { return m_surface; }
   const std::string& debugName() const noexcept { return m_debugName; }
+  // Debug traces enabled by <envPrefix>_BLUR_TRACE, for events of derived surfaces and of objects attached to one.
+  void traceEvent(std::string_view event) const;
+  void traceRegionEvent(std::string_view event, const std::vector<InputRect>& rects) const;
   std::uint32_t width() const noexcept { return m_width; }
   std::uint32_t height() const noexcept { return m_height; }
   std::int32_t bufferScale() const noexcept { return m_bufferScale; }
@@ -160,9 +163,6 @@ protected:
   virtual void render();
   virtual void onFrameCallbackDone();
   virtual void onScaleChanged();
-  // Debug traces enabled by <envPrefix>_BLUR_TRACE, for role-specific events of derived surfaces.
-  void traceEvent(std::string_view event) const;
-  void traceRegionEvent(std::string_view event, const std::vector<InputRect>& rects) const;
   void initializeSurfaceScaleProtocol();
   void applySurfaceScaleState();
   // Sets the viewport source crop for the buffer the next swap attaches; call right before that swap.
