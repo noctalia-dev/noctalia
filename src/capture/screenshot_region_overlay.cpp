@@ -4,6 +4,7 @@
 #include "capture/screenshot_region_badge.h"
 #include "config/config_types.h"
 #include "core/deferred_call.h"
+#include "core/input/key_modifiers.h"
 #include "core/input/key_symbols.h"
 #include "core/input/keybind_matcher.h"
 #include "core/log.h"
@@ -39,6 +40,7 @@
 #include <linux/input-event-codes.h>
 #include <memory>
 #include <utility>
+#include <xkbcommon/xkbcommon-keysyms.h>
 
 namespace capture {
   namespace {
@@ -1225,9 +1227,53 @@ namespace capture {
         return;
       }
     }
+    if (!m_confirming && !m_dragging && handlePickModeKey(event)) {
+      return;
+    }
     if (KeybindMatcher::matches(KeybindAction::SelectAll, event.sym, event.modifiers)) {
       selectEntireDesktop();
     }
+  }
+
+  bool ScreenshotRegionOverlay::handlePickModeKey(const KeyboardEvent& event) {
+    if (!m_pickMode.has_value()) {
+      return false;
+    }
+    const auto modes = availablePickModes();
+    const auto selectable = [this](PickMode mode) { return mode != PickMode::Window || m_windowPicking; };
+    // Digits pick a mode by its place in the mode bar.
+    if (event.sym >= XKB_KEY_1
+        && event.sym < XKB_KEY_1 + modes.size()
+        && (event.modifiers & (KeyMod::Ctrl | KeyMod::Alt | KeyMod::Super)) == 0) {
+      changePickMode(modes[event.sym - XKB_KEY_1]);
+      return true;
+    }
+    // The configurable focus and navigation keys step through the modes, skipping a disabled one.
+    const bool back = KeybindMatcher::matches(KeybindAction::TabPrevious, event.sym, event.modifiers)
+        || KeybindMatcher::matches(KeybindAction::Left, event.sym, event.modifiers);
+    const bool forward = !back
+        && (KeybindMatcher::matches(KeybindAction::TabNext, event.sym, event.modifiers)
+            || KeybindMatcher::matches(KeybindAction::Right, event.sym, event.modifiers));
+    if (back || forward) {
+      const auto current =
+          static_cast<std::ptrdiff_t>(std::distance(modes.begin(), std::ranges::find(modes, *m_pickMode)));
+      const auto count = static_cast<std::ptrdiff_t>(modes.size());
+      for (std::ptrdiff_t step = 1; step < count; ++step) {
+        const auto index = ((current + (back ? -step : step)) % count + count) % count;
+        if (selectable(modes[static_cast<std::size_t>(index)])) {
+          changePickMode(modes[static_cast<std::size_t>(index)]);
+          break;
+        }
+      }
+      return true;
+    }
+    // Validate (Enter or Space by default) takes what the highlight shows, as a click there would.
+    if (KeybindMatcher::matches(KeybindAction::Validate, event.sym, event.modifiers)
+        && *m_pickMode != PickMode::Region) {
+      completePickAt(m_cursorGlobalX, m_cursorGlobalY);
+      return true;
+    }
+    return false;
   }
 
   bool ScreenshotRegionOverlay::onKeyRelease(const KeyboardEvent& event) {

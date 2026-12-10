@@ -95,6 +95,10 @@ namespace capture {
   private:
     struct Instance;
 
+    // Keys of the mode bar: digits, and the Focus Next/Previous, Navigate Left/Right and Validate
+    // keybinds. True when handled.
+    bool handlePickModeKey(const KeyboardEvent& event);
+
     DragMode m_dragMode = DragMode::None;
     double m_moveOffsetX = 0.0;
     double m_moveOffsetY = 0.0;
