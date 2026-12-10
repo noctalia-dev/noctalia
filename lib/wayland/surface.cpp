@@ -826,7 +826,7 @@ std::vector<InputRect> Surface::tessellateRoundedRect(
 
 std::vector<InputRect> Surface::tessellateShape(
     int x, int y, int w, int h, const CornerShapes& corners, const RectInsets& logicalInset, const Radii& radii,
-    int stripPx
+    int stripPx, float rasterScale
 ) {
   std::vector<InputRect> out;
   if (w <= 0 || h <= 0) {
@@ -841,7 +841,9 @@ std::vector<InputRect> Surface::tessellateShape(
       || corners.tr == CornerShape::Concave
       || corners.br == CornerShape::Concave
       || corners.bl == CornerShape::Concave;
-  if (!anyConcave
+  const bool fractionalRaster = rasterScale != std::floor(rasterScale);
+  if (!fractionalRaster
+      && !anyConcave
       && logicalInset.left <= 0.0F
       && logicalInset.top <= 0.0F
       && logicalInset.right <= 0.0F
@@ -856,17 +858,24 @@ std::vector<InputRect> Surface::tessellateShape(
   const float insetT = std::max(0.0F, logicalInset.top);
   const float insetR = std::max(0.0F, logicalInset.right);
   const float insetB = std::max(0.0F, logicalInset.bottom);
-  const int visualX = x - static_cast<int>(std::lround(insetL));
-  const int visualY = y - static_cast<int>(std::lround(insetT));
-  const int visualW = w + static_cast<int>(std::lround(insetL)) + static_cast<int>(std::lround(insetR));
-  const int visualH = h + static_cast<int>(std::lround(insetT)) + static_cast<int>(std::lround(insetB));
-
-  const auto W = static_cast<float>(visualW);
-  const auto H = static_cast<float>(visualH);
-  const float bodyMinX = std::clamp(insetL, 0.0F, W);
-  const float bodyMaxX = std::clamp(W - insetR, bodyMinX, W);
-  const float bodyMinY = std::clamp(insetT, 0.0F, H);
-  const float bodyMaxY = std::clamp(H - insetB, bodyMinY, H);
+  const auto rasterEdge = [rasterScale](int coordinate) {
+    return std::round(static_cast<float>(coordinate) * rasterScale);
+  };
+  const auto bodyEdge = [rasterScale, rasterEdge](int coordinate, int origin) {
+    return rasterEdge(coordinate) / rasterScale - static_cast<float>(origin);
+  };
+  const int originX = fractionalRaster ? x : x - static_cast<int>(std::lround(insetL));
+  const int originY = fractionalRaster ? y : y - static_cast<int>(std::lround(insetT));
+  const auto visualW = static_cast<float>(x + w + static_cast<int>(std::lround(insetR)) - originX);
+  const auto visualH = static_cast<float>(y + h + static_cast<int>(std::lround(insetB)) - originY);
+  const float bodyMinX = fractionalRaster ? bodyEdge(x, x) : std::clamp(insetL, 0.0F, visualW);
+  const float bodyMaxX = fractionalRaster ? bodyEdge(x + w, x) : std::clamp(visualW - insetR, bodyMinX, visualW);
+  const float bodyMinY = fractionalRaster ? bodyEdge(y, y) : std::clamp(insetT, 0.0F, visualH);
+  const float bodyMaxY = fractionalRaster ? bodyEdge(y + h, y) : std::clamp(visualH - insetB, bodyMinY, visualH);
+  const float visualLeft = fractionalRaster ? bodyMinX - insetL : 0.0F;
+  const float visualRight = fractionalRaster ? bodyMaxX + insetR : visualW;
+  const float visualTop = fractionalRaster ? bodyMinY - insetT : 0.0F;
+  const float visualBottom = fractionalRaster ? bodyMaxY + insetB : visualH;
   const float bodyW = bodyMaxX - bodyMinX;
   const float bodyH = bodyMaxY - bodyMinY;
   const float maxR = std::max(0.0F, std::min(bodyW, bodyH) * 0.5F);
@@ -892,9 +901,12 @@ std::vector<InputRect> Surface::tessellateShape(
   // middle — so this returns a list, not a single span.
   const auto rowSegments = [&](float yf) -> std::vector<std::pair<float, float>> {
     std::vector<std::pair<float, float>> segs;
+    if (yf < visualTop || yf > visualBottom) {
+      return segs;
+    }
     const auto pushSeg = [&](float l, float r) {
-      l = std::clamp(l, 0.0F, W);
-      r = std::clamp(r, l, W);
+      l = std::clamp(l, visualLeft, visualRight);
+      r = std::clamp(r, l, visualRight);
       if (r > l) {
         segs.emplace_back(l, r);
       }
@@ -969,26 +981,70 @@ std::vector<InputRect> Surface::tessellateShape(
     return segs;
   };
 
-  out.reserve(static_cast<std::size_t>(visualH / stripPx + 2));
+  const int firstRow = static_cast<int>(fractionalRaster ? std::floor(visualTop) : std::ceil(visualTop));
+  const int endRow = static_cast<int>(fractionalRaster ? std::ceil(visualBottom) : std::floor(visualBottom));
+  if (endRow <= firstRow) {
+    return out;
+  }
+  out.reserve(static_cast<std::size_t>((endRow - firstRow) / stripPx + 2));
 
-  for (int row = 0; row < visualH; row += stripPx) {
-    const int rowH = std::min(stripPx, visualH - row);
-    // Conservative inside coverage = intersection of the segment sets at the
-    // strip's top and bottom edges, so the polygon stays inside the actual shape
-    // regardless of corner kind. Each set has at most two segments.
-    const auto segsTop = rowSegments(static_cast<float>(row));
-    const auto segsBot = rowSegments(static_cast<float>(row + rowH));
+  for (int row = firstRow; row < endRow; row += stripPx) {
+    const int rowH = std::min(stripPx, endRow - row);
+    // A logical strip can cover multiple texel rows. Test its first and last
+    // physical centers against the same curved outline the buffer draws.
+    const float top =
+        fractionalRaster ? (rasterEdge(y + row) + 0.5F) / rasterScale - static_cast<float>(y) : static_cast<float>(row);
+    const float bottom = fractionalRaster ? (rasterEdge(y + row + rowH) - 0.5F) / rasterScale - static_cast<float>(y)
+                                          : static_cast<float>(row + rowH);
+    const auto segsTop = rowSegments(top);
+    const auto segsBot = rowSegments(bottom);
     for (const auto& a : segsTop) {
       for (const auto& b : segsBot) {
         const float left = std::max(a.first, b.first);
         const float right = std::min(a.second, b.second);
-        const int rx = visualX + static_cast<int>(std::ceil(left));
-        const int rRight = visualX + static_cast<int>(std::floor(right));
+        if (right <= left) {
+          continue;
+        }
+        int rx = originX + static_cast<int>(fractionalRaster ? std::floor(left) : std::ceil(left));
+        int rRight = originX + static_cast<int>(fractionalRaster ? std::ceil(right) : std::floor(right));
+        if (fractionalRaster) {
+          // Keep a column only if its physical center is inside the span.
+          rx += rasterEdge(rx) + 0.5F < (static_cast<float>(x) + left) * rasterScale;
+          rRight -= rasterEdge(rRight) - 0.5F > (static_cast<float>(x) + right) * rasterScale;
+
+          // A lower corner can lose a logical column containing both interior
+          // and antialiased texels. Recover it only when its outermost texel
+          // has substantial coverage and its first row is further inside.
+          constexpr float kMinInteriorDistancePx = 0.25F;
+          constexpr float kMaxExteriorDistancePx = 0.125F;
+          const auto recoverCorner = [&](float edge, float centerX, float radius) {
+            const float centerY = bodyMaxY - radius;
+            const float dx = edge / rasterScale - static_cast<float>(x) - centerX;
+            const float nearDistance = std::hypot(dx, std::max(0.0F, top - centerY)) - radius;
+            const float farDistance = std::hypot(dx, bottom - centerY) - radius;
+            return nearDistance <= -kMinInteriorDistancePx / rasterScale
+                && farDistance <= kMaxExteriorDistancePx / rasterScale;
+          };
+          if (top < bottom
+              && corners.bl == CornerShape::Convex
+              && b.first > a.first
+              && bottom > bodyMaxY - rBl
+              && recoverCorner(rasterEdge(rx - 1) + 0.5F, bodyMinX + rBl, rBl)) {
+            --rx;
+          }
+          if (top < bottom
+              && corners.br == CornerShape::Convex
+              && b.second < a.second
+              && bottom > bodyMaxY - rBr
+              && recoverCorner(rasterEdge(rRight + 1) - 0.5F, bodyMaxX - rBr, rBr)) {
+            ++rRight;
+          }
+        }
         const int rw = rRight - rx;
         if (rw <= 0) {
           continue;
         }
-        const int ry = visualY + row;
+        const int ry = originY + row;
         // Vertically merge with a matching strip from the previous row. With two
         // spike columns the match may not be the very last rect, so scan back over
         // the few rects that end at this row.

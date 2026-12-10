@@ -9,6 +9,7 @@
 #include "core/ui_phase.h"
 #include "ipc/ipc_arg_parse.h"
 #include "ipc/ipc_service.h"
+#include "render/core/render_math.h"
 #include "render/render_context.h"
 #include "render/scene/input_area.h"
 #include "scripting/plugin_id.h"
@@ -1024,6 +1025,17 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
     surface.setPrepareFrameCallback([this](bool needsUpdate, bool needsLayout) {
       prepareFrame(needsUpdate, needsLayout);
     });
+    surface.setScaleChangedCallback([this](float) {
+      if (m_sceneRoot == nullptr) {
+        return;
+      }
+      placePanelChrome();
+      if (m_attachedToBar) {
+        applyAttachedReveal(m_attachedRevealProgress);
+      } else {
+        applyDetachedReveal(m_detachedRevealProgress);
+      }
+    });
     surface.setFrameTickCallback([this, &surface](float deltaMs) {
       startAttachedOpenAnimation();
       if (m_activePanel == nullptr || m_renderContext == nullptr) {
@@ -1671,6 +1683,7 @@ void PanelManager::closePanelForCapture(std::function<void()> afterClose) {
   m_keyboardRelaxTimer.stop();
   m_surface->setPrepareFrameCallback({});
   m_surface->setFrameTickCallback({});
+  m_surface->setScaleChangedCallback({});
   m_surface->setUpdateCallback({});
   m_surface->setSceneRoot(nullptr);
   m_layerSurface->setBlurRegion({});
@@ -2553,6 +2566,21 @@ void PanelManager::applyPanelCompositorBlur(
     return;
   }
 
+  const float renderScale = m_surface->effectiveBufferScale();
+  const bool fractionalScale = renderScale != std::floor(renderScale);
+  const float backgroundOpacity = m_attachedToBar ? m_attachedBackgroundOpacity : m_detachedBackgroundOpacity;
+  if (m_activePanel->hasDecoration()
+      && fractionalScale
+      && resolveColorSpec(colorSpecFromRole(ColorRole::Surface, backgroundOpacity)).a >= 1.0F) {
+    // The compositor rounds the logical blur region separately from the
+    // antialiased buffer. On an opaque panel this can expose blur as a fringe.
+    if (blurTraceEnabled()) {
+      kLog.debug("blur-trace panel-blur-clear reason=opaque-fractional scale={:.3F}", renderScale);
+    }
+    m_layerSurface->setBlurRegion({});
+    return;
+  }
+
   if (blurTraceEnabled()) {
     kLog.debug(
         "blur-trace panel-blur-input mode={} progress={:.3F} phase={} surface={}x{} body={}:{}+{}x{} "
@@ -2571,12 +2599,15 @@ void PanelManager::applyPanelCompositorBlur(
     return;
   }
 
-  const float radius = Style::scaledRadiusXl(m_activePanel->contentScale());
+  const float radius = m_attachedToBar ? Style::scaledRadiusXl(m_activePanel->contentScale()) : Style::scaledRadiusXl();
   const CornerShapes corners = m_attachedToBar ? attached_panel::cornerShapes(m_attachedBarPosition) : CornerShapes{};
   const RectInsets logicalInset =
       m_attachedToBar ? attached_panel::logicalInset(m_attachedBarPosition, radius) : RectInsets{};
   const Radii radii = Radii{radius, radius, radius, radius};
-  auto strips = Surface::tessellateShape(bodyX, bodyY, bodyW, bodyH, corners, logicalInset, radii);
+  const float revealProgress = m_attachedToBar ? m_attachedRevealProgress : m_detachedRevealProgress;
+  auto strips = Surface::tessellateShape(
+      bodyX, bodyY, bodyW, bodyH, corners, logicalInset, radii, 1, revealProgress == 1.0F ? renderScale : 1.0F
+  );
   if (strips.empty()) {
     if (blurTraceEnabled()) {
       kLog.debug("blur-trace panel-blur-clear reason=empty-shape");
@@ -2704,8 +2735,9 @@ void PanelManager::onConfigReloaded() {
   if (m_attachedToBar) {
     applyAttachedReveal(m_attachedRevealProgress);
   } else {
-    applyDetachedReveal(m_detachedRevealProgress);
     m_detachedBackgroundOpacity = activeDetachedBackgroundOpacity();
+    placePanelChrome();
+    applyDetachedReveal(m_detachedRevealProgress);
   }
   const float panelBackgroundOpacity = m_attachedToBar ? m_attachedBackgroundOpacity : m_detachedBackgroundOpacity;
   m_activePanel->setPanelCardOpacity(shell::panel_surface::cardOpacity(m_config, panelBackgroundOpacity));
@@ -2720,19 +2752,10 @@ void PanelManager::onConfigReloaded() {
       );
     }
   }
-  if (m_panelShadowNode != nullptr) {
+  if (m_attachedToBar && m_panelShadowNode != nullptr) {
     const auto& shadowConfig = m_config->config().shell.shadow;
     const bool panelShadow = m_config->config().shell.panel.shadow && surface_shadow::enabled(true, shadowConfig);
     m_panelShadowNode->setVisible(panelShadow);
-    if (!m_attachedToBar && panelShadow) {
-      const float shadowRadius = Style::scaledRadiusXl(m_activePanel->contentScale());
-      m_panelShadowNode->setStyle(
-          surface_shadow::style(
-              shadowConfig, panelBackgroundOpacity,
-              surface_shadow::Shape{.radius = Radii{shadowRadius, shadowRadius, shadowRadius, shadowRadius}}
-          )
-      );
-    }
   }
   if (m_surface != nullptr) {
     m_surface->requestUpdate();
@@ -2772,7 +2795,8 @@ void PanelManager::onConfigReloaded() {
     return;
   }
 
-  applyAttachedDecorationStyle();
+  placePanelChrome();
+  applyAttachedReveal(m_attachedRevealProgress);
   if (m_surface != nullptr) {
     m_surface->requestRedraw();
   }
@@ -2966,7 +2990,7 @@ void PanelManager::buildScene(std::uint32_t width, std::uint32_t height) {
 }
 
 void PanelManager::placePanelChrome() {
-  if (m_activePanel == nullptr || m_sceneRoot == nullptr) {
+  if (m_activePanel == nullptr || m_sceneRoot == nullptr || m_surface == nullptr) {
     return;
   }
   const float w = m_sceneRoot->width();
@@ -2975,13 +2999,27 @@ void PanelManager::placePanelChrome() {
   const auto panelY = static_cast<float>(m_panelInsetY);
   const float panelW = m_panelVisualWidth > 0 ? static_cast<float>(m_panelVisualWidth) : w;
   const float panelH = m_panelVisualHeight > 0 ? static_cast<float>(m_panelVisualHeight) : h;
+  const float renderScale = m_surface->effectiveBufferScale();
+  const float opacity = m_attachedToBar ? m_attachedBackgroundOpacity : m_detachedBackgroundOpacity;
+  const bool snapChrome = renderScale != std::floor(renderScale)
+      && resolveColorSpec(colorSpecFromRole(ColorRole::Surface, opacity)).a < 1.0F;
+  // Match the nearest-texel edges of the surface-local blur region. At a
+  // half-texel boundary the blur can cover a full pixel while the fill only
+  // covers half of it. Snap both endpoints so the shadow cutout follows too.
+  const auto chromeEdge = [snapChrome, renderScale](float coordinate) {
+    return snapChrome ? snapToBufferPixel(coordinate, renderScale) : coordinate;
+  };
+  const float chromeX = chromeEdge(panelX);
+  const float chromeY = chromeEdge(panelY);
+  const float chromeW = chromeEdge(panelX + panelW) - chromeX;
+  const float chromeH = chromeEdge(panelY + panelH) - chromeY;
   const float attachedRadius = m_attachedToBar ? Style::scaledRadiusXl(m_activePanel->contentScale()) : 0.0F;
   const bool barIsVertical = m_attachedToBar && (m_attachedBarPosition == "left" || m_attachedBarPosition == "right");
   // The bg extends past the body along the bar cross axis for concave-corner notches.
-  const float bgX = barIsVertical ? panelX : panelX - attachedRadius;
-  const float bgY = barIsVertical ? panelY - attachedRadius : panelY;
-  const float bgW = barIsVertical ? panelW : panelW + attachedRadius * 2.0F;
-  const float bgH = barIsVertical ? panelH + attachedRadius * 2.0F : panelH;
+  const float bgX = barIsVertical ? chromeX : chromeX - attachedRadius;
+  const float bgY = barIsVertical ? chromeY - attachedRadius : chromeY;
+  const float bgW = barIsVertical ? chromeW : chromeW + attachedRadius * 2.0F;
+  const float bgH = barIsVertical ? chromeH + attachedRadius * 2.0F : chromeH;
 
   if (m_panelShadowNode != nullptr && m_config != nullptr) {
     const auto& shadowConfig = m_config->config().shell.shadow;
