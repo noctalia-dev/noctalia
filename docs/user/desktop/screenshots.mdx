@@ -27,21 +27,23 @@ append_mode_suffix = true
 format             = "png"
 quality            = 90
 copy_to_clipboard  = true
+delete_clears_clipboard = true
 pipe_to_command    = false
 pipe_command       = ""     # e.g. "swappy -f -"
 ```
 
-| Key                  | Default | Description                                                                                                             |
-| -------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `save_to_file`       | `true`  | Write captures to `directory`.                                                                                          |
-| `directory`          | `""`    | Output folder. Empty uses `XDG_PICTURES_DIR` (or `user-dirs.dirs`), then `~/Pictures`. Accepts `~`.                     |
-| `filename_pattern`   | `""`    | [strftime](/noctalia/configuration/date-format-tokens/) pattern without extension. Empty is `screenshot_%Y%m%d_%H%M%S`. |
-| `append_mode_suffix` | `true`  | Append `-region`, `-annotated`, `-window` or `-desktop` to the name.                                                    |
-| `format`             | `"png"` | Saved file format: `png`, `jpeg`, `webp` or `jxl`, with the matching extension.                                         |
-| `quality`            | `90`    | `1` to `100` for JPEG, WebP and JPEG XL; ignored for PNG. `100` is lossless for WebP and JPEG XL; JPEG is always lossy. |
-| `copy_to_clipboard`  | `true`  | Also put the PNG on the clipboard. Needs `clipboard_enabled = true`.                                                    |
-| `pipe_to_command`    | `false` | Pipe the PNG to `pipe_command` on stdin.                                                                                |
-| `pipe_command`       | `""`    | Command run with `/bin/sh -lc`, for annotators or uploaders (`swappy -f -`, `satty -f -`).                              |
+| Key                       | Default | Description                                                                                                             |
+| ------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `save_to_file`            | `true`  | Write captures to `directory`.                                                                                          |
+| `directory`               | `""`    | Output folder. Empty uses `XDG_PICTURES_DIR` (or `user-dirs.dirs`), then `~/Pictures`. Accepts `~`.                     |
+| `filename_pattern`        | `""`    | [strftime](/noctalia/configuration/date-format-tokens/) pattern without extension. Empty is `screenshot_%Y%m%d_%H%M%S`. |
+| `append_mode_suffix`      | `true`  | Append `-region`, `-annotated`, `-window` or `-desktop` to the name.                                                    |
+| `format`                  | `"png"` | Saved file format: `png`, `jpeg`, `webp` or `jxl`, with the matching extension.                                         |
+| `quality`                 | `90`    | `1` to `100` for JPEG, WebP and JPEG XL; ignored for PNG. `100` is lossless for WebP and JPEG XL; JPEG is always lossy. |
+| `copy_to_clipboard`       | `true`  | Also put the PNG on the clipboard. Needs `clipboard_enabled = true`.                                                    |
+| `delete_clears_clipboard` | `true`  | **Delete** in the saved notification also removes the capture from the clipboard and its history.                       |
+| `pipe_to_command`         | `false` | Pipe the PNG to `pipe_command` on stdin.                                                                                |
+| `pipe_command`            | `""`    | Command run with `/bin/sh -lc`, for annotators or uploaders (`swappy -f -`, `satty -f -`).                              |
 
 - At least one of `save_to_file`, `copy_to_clipboard` or `pipe_to_command` must be on, or the capture reports "No screenshot output enabled". Captures going through the annotation editor may start without one.
 - An existing file gets a numeric suffix (`-1`, `-2`, …) before any mode suffix.
@@ -49,6 +51,10 @@ pipe_command       = ""     # e.g. "swappy -f -"
 - JPEG drops transparency. WebP is limited to 16383 pixels per side, which a capture of several large monitors can exceed.
 - While `pipe_command` runs, `NOCTALIA_SCREENSHOT_PATH` holds the generated file path. With `save_to_file = true` the file is written first; otherwise the path is still usable as a target, as in `satty -f - -o "$NOCTALIA_SCREENSHOT_PATH"`.
 - **Save Folder**, **Filename Pattern** and **File Format** also apply to the editor's **Save** button, even when automatic saving is off.
+
+## Saved notification
+
+A saved capture shows a notification with a preview of the image. Clicking it opens the file; its buttons open the file, show it in the file manager, open it in the annotation editor, or move it to the trash. Trashing does not work for folders on system mounts such as `/tmp`. Captures that are only copied or piped show no notification.
 
 ## Region selection
 

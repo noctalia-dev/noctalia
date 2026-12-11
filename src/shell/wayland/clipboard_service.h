@@ -144,6 +144,9 @@ public:
   bool promoteEntry(std::size_t index);
   bool setEntryPinned(std::size_t index, bool pinned);
   bool removeHistoryEntry(std::size_t index);
+  // Drops unpinned history entries holding exactly these bytes, and clears the selection when
+  // Noctalia still offers them. Returns true when anything was removed.
+  bool forgetData(const std::vector<std::uint8_t>& data);
   void clearUnpinnedHistory();
   void clearHistory();
   void setChangeCallback(ChangeCallback callback);

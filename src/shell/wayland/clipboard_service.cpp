@@ -1014,6 +1014,34 @@ bool ClipboardService::removeHistoryEntry(std::size_t index) {
   return true;
 }
 
+bool ClipboardService::forgetData(const std::vector<std::uint8_t>& data) {
+  if (data.empty()) {
+    return false;
+  }
+  bool removed = false;
+  for (std::size_t i = m_history.size(); i-- > 0;) {
+    ClipboardEntry& entry = m_history[i];
+    if (entry.pinned || entry.byteSize != data.size() || !loadEntryPayload(entry) || entry.data != data) {
+      continue;
+    }
+    removed |= removeHistoryEntry(i);
+  }
+
+  if (m_selectionBackup.has_value() && m_selectionBackup->data != nullptr && *m_selectionBackup->data == data) {
+    m_selectionBackup.reset();
+    removed = true;
+  }
+
+  const bool offered = std::ranges::any_of(m_outgoingSources, [&data](const OutgoingSource& source) {
+    return source.data != nullptr && *source.data == data;
+  });
+  if (offered && m_device != nullptr && m_ops != nullptr) {
+    m_ops->deviceSetSelection(m_device, nullptr);
+    removed = true;
+  }
+  return removed;
+}
+
 void ClipboardService::clearUnpinnedHistory() {
   const std::size_t firstUnpinned = pinnedCount();
   if (firstUnpinned >= m_history.size()) {
