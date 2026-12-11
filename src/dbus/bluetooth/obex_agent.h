@@ -29,14 +29,14 @@ public:
   };
 
   explicit ObexAgent(
-      SessionBus& bus, NotificationManager& notificationManager, std::string rootPath, const Config& config
+      SessionBus& bus, NotificationManager& notificationManager, const std::string& rootPath, const Config& config
   );
   ~ObexAgent();
 
   ObexAgent(const ObexAgent&) = delete;
   ObexAgent& operator=(const ObexAgent&) = delete;
 
-  void setTransferCompleteCallback(TransferCompleteCallback callback);
+  void setTransferCompleteCallback(const TransferCompleteCallback& callback);
   // Applies new settings live (config hot reload) without dropping any
   // in-flight transfer or re-registering the agent with obexd.
   void setConfig(const Config& config);

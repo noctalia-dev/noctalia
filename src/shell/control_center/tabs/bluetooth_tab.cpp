@@ -315,7 +315,7 @@ private:
 BluetoothTab::BluetoothTab(BluetoothService* service, BluetoothAgent* agent, ObexAgent* obexAgent)
     : m_service(service), m_agent(agent), m_obexAgent(obexAgent) {
   if (m_obexAgent != nullptr) {
-    m_obexChangeToken = m_obexAgent->addChangeCallback([this] { PanelManager::instance().refresh(); });
+    m_obexChangeToken = m_obexAgent->addChangeCallback([] { PanelManager::instance().refresh(); });
   }
 }
 

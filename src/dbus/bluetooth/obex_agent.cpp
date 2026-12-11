@@ -94,9 +94,9 @@ struct ObexAgent::Impl {
     }
   }
 
-  explicit Impl(SessionBus& b, NotificationManager& nm, std::string rp, const ObexAgent::Config& cfg)
+  explicit Impl(SessionBus& b, NotificationManager& nm, const std::string& rp, ObexAgent::Config cfg)
       : bus(b), notificationManager(nm), rootPath(FileUtils::expandUserPath(FileUtils::expandEnvVars(rp)).string()),
-        config(cfg) {
+        config(std::move(cfg)) {
     // Closing the authorization prompt without choosing counts as a rejection,
     // so the pending reply never waits for obexd's authorization timeout.
     notificationEventToken =
@@ -469,10 +469,7 @@ struct ObexAgent::Impl {
   void updateProgressNotification(const sdbus::ObjectPath& path, TransferInfo& info) {
     int percent = -1;
     if (info.size > 0) {
-      percent = static_cast<int>(info.transferred * 100 / info.size);
-      if (percent > 100) {
-        percent = 100;
-      }
+      percent = static_cast<int>(std::min<std::uint64_t>(100, info.transferred * 100 / info.size));
     }
     if (percent == info.lastShownPercent) {
       return;
@@ -628,7 +625,7 @@ struct ObexAgent::Impl {
       }
       if (auto it = props.find("Session"); it != props.end()) {
         try {
-          sdbus::ObjectPath sessionPath = it->second.template get<sdbus::ObjectPath>();
+          const auto sessionPath = it->second.template get<sdbus::ObjectPath>();
           auto sessionProxy = sdbus::createProxy(bus.connection(), kObexBusName, sessionPath);
           sdbus::Variant destination;
           sessionProxy->callMethod("Get")
@@ -779,9 +776,9 @@ struct ObexAgent::Impl {
 };
 
 ObexAgent::ObexAgent(
-    SessionBus& bus, NotificationManager& notificationManager, std::string rootPath, const Config& config
+    SessionBus& bus, NotificationManager& notificationManager, const std::string& rootPath, const Config& config
 )
-    : m_impl(std::make_unique<Impl>(bus, notificationManager, std::move(rootPath), config)) {
+    : m_impl(std::make_unique<Impl>(bus, notificationManager, rootPath, config)) {
   auto& impl = *m_impl;
 
   impl.object = sdbus::createObject(bus.connection(), kAgentObjectPath);
@@ -829,7 +826,7 @@ ObexAgent::~ObexAgent() {
   }
 }
 
-void ObexAgent::setTransferCompleteCallback(TransferCompleteCallback /*callback*/) {}
+void ObexAgent::setTransferCompleteCallback(const TransferCompleteCallback& /*callback*/) {}
 
 void ObexAgent::setConfig(const Config& config) {
   if (m_impl == nullptr) {
