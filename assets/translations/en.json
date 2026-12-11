@@ -1421,6 +1421,12 @@
         "add": "Add Behavior",
         "command-label": "Idle command",
         "command-placeholder": "notify-send \"Idle\"",
+        "inhibitor": {
+          "caffeine": "Caffeine",
+          "logind": "Other apps' systemd idle locks",
+          "screensaver": "Apps over D-Bus, such as video playback"
+        },
+        "inhibitors-label": "Held back by",
         "kind": {
           "custom": "Custom",
           "lock": "Lock",

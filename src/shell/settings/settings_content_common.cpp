@@ -237,6 +237,28 @@ namespace settings {
     return bodyRaw;
   }
 
+  void addToggleRow(
+      Flex& parent, float scale, const std::string& label, bool checked, const std::function<void(bool)>& onChange
+  ) {
+    auto row = ui::row({
+        .align = FlexAlign::Center,
+        .justify = FlexJustify::SpaceBetween,
+        .gap = Style::spaceSm * scale,
+        .minHeight = Style::controlHeightSm * scale,
+    });
+    row->addChild(
+        makeLabel(label, Style::fontSizeBody * scale, colorSpecFromRole(ColorRole::OnSurface), FontWeight::Normal)
+    );
+    row->addChild(
+        ui::toggle({
+            .checked = checked,
+            .scale = scale,
+            .onChange = onChange,
+        })
+    );
+    parent.addChild(std::move(row));
+  }
+
   Flex* addSettingsGroupCard(SettingsGroupCardProps props) {
     auto card = ui::column({.align = FlexAlign::Stretch, .configure = [scale = props.scale](Flex& container) {
                               container.setPadding(Style::spaceSm * scale, Style::spaceMd * scale);

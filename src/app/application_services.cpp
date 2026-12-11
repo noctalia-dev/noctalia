@@ -167,6 +167,20 @@ void Application::holdTemplatesForWallpaperChange() {
   });
 }
 
+void Application::syncIdleInhibits() {
+  const bool caffeine = m_idleInhibitor.enabled();
+  std::int64_t screenSaverLocks = 0;
+  bool logind = false;
+  if (m_screenSaverService != nullptr) {
+    screenSaverLocks = m_screenSaverService->inhibitLocks();
+    logind = m_screenSaverService->logindIdleInhibited();
+  }
+  m_idleManager.setScreenSaverInhibitLocks(screenSaverLocks);
+  m_idleManager.setCaffeineActive(caffeine);
+  m_idleManager.setLogindIdleInhibited(logind);
+  m_pluginIdleWatches.setScreenSaverInhibited(caffeine || screenSaverLocks > 0 || logind);
+}
+
 void Application::syncLockScreenDoNotDisturb() {
   const bool shouldEnable = m_lockScreen.isActive() && m_configService.config().lockscreen.dnd;
   if (shouldEnable) {
@@ -1024,6 +1038,11 @@ void Application::initWaylandCallbacks() {
       m_osdOverlay.show(caffeineOsdContent(m_idleInhibitor.enabled()));
     }
     m_bar.refresh();
+    if (m_screenSaverService != nullptr) {
+      // Caffeine's own logind lock can mask other processes' idle locks from the BlockInhibited signal.
+      m_screenSaverService->refreshLogindIdleInhibited();
+    }
+    syncIdleInhibits();
     if (shouldRefreshControlCenter()) {
       m_panelManager.refresh();
     }

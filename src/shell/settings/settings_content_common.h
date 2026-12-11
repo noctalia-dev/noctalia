@@ -56,6 +56,9 @@ namespace settings {
   // Same card as addSettingsGroupCard without the collapsible header, for transient groupings
   // (search results) that must never start hidden and hold no expanded state.
   Flex* addSettingsCard(Flex& parent, std::string_view title, float scale);
+  void addToggleRow(
+      Flex& parent, float scale, const std::string& label, bool checked, const std::function<void(bool)>& onChange
+  );
 
   std::optional<std::size_t> optionIndex(const std::vector<SelectOption>& options, std::string_view value);
   std::string optionLabel(const std::vector<SelectOption>& options, std::string_view value);
