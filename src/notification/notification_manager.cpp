@@ -278,6 +278,7 @@ uint32_t NotificationManager::addOrReplace(NotificationRequest request) {
   const NotificationOrigin origin = request.origin;
   NotificationDndPolicy dndPolicy = request.dndPolicy;
   const bool transient = request.transient;
+  const bool suppressSound = request.suppressSound;
   const bool persistInHistory = request.persistInHistory;
   auto& actions = request.actions;
   auto& icon = request.icon;
@@ -322,7 +323,7 @@ uint32_t NotificationManager::addOrReplace(NotificationRequest request) {
   };
 
   const ExternalNotificationDispatch dispatch = evaluateExternalDispatch(
-      origin, urgency, appName, category, desktopEntry, summary, body, transient, persistInHistory
+      origin, urgency, appName, category, desktopEntry, summary, body, transient, persistInHistory, suppressSound
   );
   if (dispatch.bypassDnd) {
     dndPolicy = NotificationDndPolicy::Bypass;
@@ -484,8 +485,8 @@ uint32_t NotificationManager::addOrReplace(NotificationRequest request) {
     }
   }
   const bool dndAllowsSound = !m_doNotDisturb || dndPolicy == NotificationDndPolicy::Bypass;
-  if (dndAllowsSound && m_soundPlayer != nullptr && dispatch.playSound) {
-    m_soundPlayer->play(SoundPlayer::kEventNotification);
+  if (dndAllowsSound && m_soundCallback && dispatch.playSound) {
+    m_soundCallback(SoundPlayer::kEventNotification);
   }
 
   return n.id;
@@ -848,7 +849,7 @@ const std::vector<NotificationFilterConfig>& NotificationManager::filters() cons
 NotificationManager::ExternalNotificationDispatch NotificationManager::evaluateExternalDispatch(
     NotificationOrigin origin, Urgency urgency, std::string_view appName, const std::optional<std::string>& category,
     const std::optional<std::string>& desktopEntry, std::string_view summary, std::string_view body, bool transient,
-    bool persistInHistory
+    bool persistInHistory, bool suppressSound
 ) const {
   ExternalNotificationDispatch dispatch;
   const auto resolved = resolveNotificationFilter(
@@ -875,7 +876,7 @@ NotificationManager::ExternalNotificationDispatch NotificationManager::evaluateE
   dispatch.saveHistory = (origin == NotificationOrigin::External || persistInHistory)
       && resolved.saveHistory
       && shouldTrackHistory(origin, urgency, transient, persistInHistory);
-  dispatch.playSound = resolved.playSound && dispatch.showToast;
+  dispatch.playSound = resolved.playSound && dispatch.showToast && !suppressSound;
   dispatch.bypassDnd = resolved.bypassDnd;
   dispatch.fullySuppress = !dispatch.showToast && !dispatch.saveHistory;
   dispatch.overrideDuration = resolved.overrideDuration;
@@ -914,7 +915,15 @@ bool NotificationManager::toggleDoNotDisturb() {
 
 void NotificationManager::setStateCallback(StateCallback callback) { m_stateCallback = std::move(callback); }
 
-void NotificationManager::setSoundPlayer(SoundPlayer* soundPlayer) { m_soundPlayer = soundPlayer; }
+void NotificationManager::setSoundPlayer(SoundPlayer* soundPlayer) {
+  if (soundPlayer == nullptr) {
+    m_soundCallback = nullptr;
+    return;
+  }
+  m_soundCallback = [soundPlayer](std::string_view event) { soundPlayer->play(event); };
+}
+
+void NotificationManager::setSoundCallback(SoundCallback callback) { m_soundCallback = std::move(callback); }
 
 bool NotificationManager::hasUnreadNotificationHistory() const noexcept {
   return computeHasUnreadNotificationHistory();

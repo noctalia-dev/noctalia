@@ -150,6 +150,7 @@ void KdeNotificationClient::onWatcherNotify(
           .urgency = notification_dbus::notifyUrgencyFromHints(hints),
           .timeout = normalizeNotifyExpireTimeout(timeout),
           .transient = notification_dbus::notifyTransientFromHints(hints),
+          .suppressSound = notification_dbus::notifySuppressSoundFromHints(hints),
           .actions = notification_dbus::sanitizeNotifyActions(actions),
           .icon = notification_dbus::notifyIcon(appName, appIcon, hints),
           .iconIsAppIcon = notification_dbus::notifyIconIsAppIcon(appIcon, hints),
