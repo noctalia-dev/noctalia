@@ -2054,7 +2054,7 @@ void WindowSwitcher::buildScene(Instance& instance, std::uint32_t width, std::ui
 
   input->addChild(
       ui::box({
-          .fill = colorSpecFromRole(ColorRole::Shadow),
+          .fill = colorSpecFromRole(ColorRole::Scrim),
           .width = w,
           .height = h,
           .opacity = Style::windowSwitcherDimOpacity,
