@@ -20,6 +20,7 @@
     "polkit": {
       "authenticate": "Authenticate",
       "authenticating": "Authenticating…",
+      "authentication-failed": "Authentication failed",
       "default-message": "Authentication required",
       "invalid-password": "Invalid password",
       "password-placeholder": "Password",
@@ -96,6 +97,11 @@
       "zoom-in": "Zoom in (Ctrl++)",
       "zoom-out": "Zoom out (Ctrl+-)",
       "zoom-reset": "Fit to view (Ctrl+0)"
+    },
+    "color-picker": {
+      "copied": "Color copied",
+      "copy-failed": "Could not copy color",
+      "hint": "Click, {pick} or Space to copy · Scroll to zoom · {move} move one pixel (Shift: 10) · {cancel} to cancel"
     },
     "screenshot": {
       "annotate-export-failed": "Failed to build the annotated image",
@@ -416,6 +422,7 @@
       "password-prompt": "Enter password",
       "password-prompt-for": "Enter password for {ssid}",
       "phase2-auth": "Inner authentication",
+      "priority": "Priority",
       "saved": "Saved",
       "unavailable-detail": "Install and enable NetworkManager, wpa_supplicant, or iwd to manage networks from here.",
       "unavailable-title": "Network service unavailable",
@@ -971,7 +978,7 @@
       "calendar-google-connect-timeout": "Google authorization timed out. Start the connection again when you are ready to sign in.",
       "calendar-reminder-catchup-body": "{count} more events are starting soon.",
       "calendar-reminder-catchup-title": "More upcoming events",
-      "calendar-reminder-in": "Starts in {minutes} min · {time}",
+      "calendar-reminder-in-duration": "Starts in {duration} · {time}",
       "calendar-reminder-now": "Starts now · {time}",
       "calendar-reminder-open": "Open",
       "calendar-reminder-untitled": "Untitled event",
@@ -1323,7 +1330,6 @@
         },
         "picker": {
           "empty": "No widgets found",
-          "instance-description": "Named widget for type \"{type}\"",
           "instance-toggle": "Named Widget",
           "placeholder": "Search widgets…"
         },
@@ -1711,6 +1717,10 @@
         }
       },
       "shell": {
+        "app-icon-source": {
+          "desktop": "Desktop Entry",
+          "window": "Window"
+        },
         "launcher-default-view": {
           "all": "All",
           "categories": "Categories",
@@ -1963,6 +1973,10 @@
         "app-icon-colorize": {
           "description": "Recolor application icons across the shell to match the active palette",
           "label": "Colorize App Icons"
+        },
+        "app-icon-source": {
+          "description": "Prefer window-provided artwork or the desktop entry's themed icon in the dock, taskbar, and window switcher",
+          "label": "App Icon Source"
         },
         "builtin-palette": {
           "description": "Choose a palette from the bundled catalog",
@@ -3700,21 +3714,9 @@
           "description": "Append a capture-mode suffix such as -region, -annotated, -window, or -desktop to saved filenames",
           "label": "Append Mode Suffix"
         },
-        "screenshot-close-on-copy": {
-          "description": "Close after a successful copy from the editor, including when opened directly",
-          "label": "Close Editor After Copying"
-        },
-        "screenshot-close-on-save": {
-          "description": "Close after a successful save from the editor, including when opened directly",
-          "label": "Close Editor After Saving"
-        },
         "screenshot-confirm-region": {
           "description": "After drawing a region, keep the overlay open until you confirm with Enter or Space",
           "label": "Confirm Region"
-        },
-        "screenshot-copy-on-close": {
-          "description": "Copy the annotated image to the clipboard when closing the editor with the cancel key or close button",
-          "label": "Copy on Close"
         },
         "screenshot-copy-to-clipboard": {
           "description": "Place the captured PNG on the clipboard selection",
@@ -4120,6 +4122,10 @@
             "description": "Print the most recent clipboard text (empty when the selection holds no text)",
             "label": "Print clipboard text"
           },
+          "color-pick": {
+            "description": "Pick a color from the screen and copy its hex value",
+            "label": "Pick color"
+          },
           "color-scheme-get": {
             "description": "Print active color scheme: <source> <name> (source is builtin, wallpaper, community, or custom)",
             "label": "Get color scheme"
@@ -4128,9 +4134,17 @@
             "description": "Set palette source and selection in settings.toml (builtin name, wallpaper generator scheme, community id, or custom scheme folder name)",
             "label": "Set color scheme"
           },
+          "config-get": {
+            "description": "Get a config value",
+            "label": "Get config value"
+          },
           "config-reload": {
             "description": "Reload the config file",
             "label": "Reload config"
+          },
+          "config-set": {
+            "description": "Set a config value",
+            "label": "Set config value"
           },
           "desktop-widgets-edit": {
             "description": "Open the desktop widgets editor",
@@ -4271,6 +4285,14 @@
           "nightlight-force-toggle": {
             "description": "Toggle forced night light mode",
             "label": "Toggle forced night light"
+          },
+          "nightlight-temperature-clear": {
+            "description": "Return night light to its scheduled or forced temperature",
+            "label": "Clear night light temperature"
+          },
+          "nightlight-temperature-set": {
+            "description": "Override the night light temperature (1000-10000 K)",
+            "label": "Set night light temperature"
           },
           "nightlight-toggle": {
             "description": "Toggle night light schedule",
@@ -5298,6 +5320,7 @@
         "caffeine": "Caffeine",
         "clipboard": "Clipboard",
         "clock": "Clock",
+        "color-picker": "Color Picker",
         "control-center": "Control Center",
         "custom-button": "Custom Button",
         "keyboard-layout": "Keyboard Layout",
@@ -5495,6 +5518,50 @@
       },
       "glyph-picker": {
         "all-categories": "All",
+        "categories": {
+          "animals": "Animals",
+          "arrows": "Arrows",
+          "badges": "Badges",
+          "brand": "Brand",
+          "buildings": "Buildings",
+          "charts": "Charts",
+          "communication": "Communication",
+          "computers": "Computers",
+          "currencies": "Currencies",
+          "database": "Database",
+          "design": "Design",
+          "development": "Development",
+          "devices": "Devices",
+          "document": "Document",
+          "e-commerce": "E-commerce",
+          "electrical": "Electrical",
+          "extensions": "Extensions",
+          "food": "Food",
+          "games": "Games",
+          "gender": "Gender",
+          "gestures": "Gestures",
+          "health": "Health",
+          "laundry": "Laundry",
+          "letters": "Letters",
+          "logic": "Logic",
+          "map": "Map",
+          "math": "Math",
+          "media": "Media",
+          "mood": "Mood",
+          "nature": "Nature",
+          "numbers": "Numbers",
+          "photography": "Photography",
+          "shapes": "Shapes",
+          "sport": "Sport",
+          "symbols": "Symbols",
+          "system": "System",
+          "text": "Text",
+          "uncategorized": "Uncategorized",
+          "vehicles": "Vehicles",
+          "version-control": "Version control",
+          "weather": "Weather",
+          "zodiac": "Zodiac"
+        },
         "search-placeholder": "Search glyphs…",
         "title": "Pick a Glyph"
       }

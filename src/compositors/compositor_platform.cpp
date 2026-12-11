@@ -26,6 +26,7 @@
 #include "compositors/umbriel/umbriel_workspace_backend.h"
 #include "compositors/wayland_workspaces.h"
 #include "compositors/workspace_alert_service.h"
+#include "core/deferred_call.h"
 #include "core/log.h"
 #include "shell/wayland/compositor_globals.h"
 #include "shell/wayland/foreign_toplevels.h"
@@ -1212,6 +1213,20 @@ void CompositorPlatform::syncHyprlandToplevelMappings() {
 }
 
 void CompositorPlatform::notifyToplevelsChanged() {
+  if (m_toplevelNotifyPending) {
+    return;
+  }
+  m_toplevelNotifyPending = true;
+  DeferredCall::callLater([this, alive = std::weak_ptr<int>(m_lifetime)] {
+    if (alive.expired()) {
+      return;
+    }
+    m_toplevelNotifyPending = false;
+    dispatchToplevelsChanged();
+  });
+}
+
+void CompositorPlatform::dispatchToplevelsChanged() {
   syncHyprlandToplevelMappings();
   if (syncLabwcMetadata() && m_workspaceChangeCallback) {
     // Window open/close/focus changes occupancy on labwc: re-evaluate
@@ -1602,6 +1617,7 @@ std::vector<WorkspaceWindowAssignment> CompositorPlatform::workspaceWindowAssign
   std::vector<WorkspaceWindowAssignment> result;
   result.reserve(windows.size());
   for (const auto& window : windows) {
+    auto [iconName, iconPixels] = m_toplevels.iconForIdentifier(window.windowId);
     result.push_back(
         WorkspaceWindowAssignment{
             .windowId = window.windowId,
@@ -1610,6 +1626,8 @@ std::vector<WorkspaceWindowAssignment> CompositorPlatform::workspaceWindowAssign
             .title = window.title,
             .x = window.x,
             .y = window.y,
+            .iconName = std::move(iconName),
+            .iconPixels = std::move(iconPixels),
             .minimizeState = window.minimizeState,
         }
     );
@@ -1655,10 +1673,6 @@ std::unordered_map<std::uintptr_t, WorkspaceWindow> CompositorPlatform::assignTa
 ) const {
   return m_workspaces != nullptr ? m_workspaces->assignTaskbarWindows(windows, outputFilter)
                                  : std::unordered_map<std::uintptr_t, WorkspaceWindow>{};
-}
-
-const char* CompositorPlatform::workspaceBackendName() const noexcept {
-  return m_workspaces != nullptr ? m_workspaces->backendName() : "none";
 }
 
 void CompositorPlatform::focusCompositorWindow(const std::string& windowId, bool warpPointer) const {
@@ -1807,7 +1821,10 @@ bool CompositorPlatform::requestSessionExit() const {
   }
   case compositors::CompositorKind::Sway: {
     const auto& command = m_runtimeRegistry->sway().msgCommand();
-    return !command.empty() && process::runAsync(std::vector<std::string>{command, "exit"});
+    if (!command.empty() && process::runAsync(std::vector<std::string>{command, "exit"})) {
+      return true;
+    }
+    break;
   }
   case compositors::CompositorKind::Niri:
     return m_runtimeRegistry->niri().requestAction(

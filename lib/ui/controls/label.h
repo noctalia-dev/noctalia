@@ -21,8 +21,8 @@ enum class LabelBaselineMode : std::uint8_t {
   InkCentered,
   // Cap-band centering like Text, but the box height comes from the primary
   // font's line extent (measureFont) instead of the per-string metrics. Prevents
-  // fallback fonts for unusual Unicode characters from inflating the label height
-  // — useful in lists with unpredictable content.
+  // fallback fonts for unusual Unicode characters from inflating the label height,
+  // which is useful in lists with unpredictable content.
   TextFixedHeight,
   // Centers a cap-height band anchored at the glyph's ink top instead of the
   // baseline. For pictographic script/icon fonts (e.g. bongocat poses) the ink top
@@ -61,7 +61,7 @@ public:
   void setShadow(const Color& color, float offsetX, float offsetY);
   void clearShadow();
   // Single-line horizontal marquee when the line is wider than the laid-out width.
-  // Constrain width with parent layout and/or setMaxWidth() — Flex ignores preset setSize().
+  // Constrain width with parent layout and/or setMaxWidth(); Flex ignores preset setSize().
   // Requires an AnimationManager on the scene (via setAnimationManager).
   void setAutoScroll(bool enabled);
   void setAutoScrollSpeed(float pixelsPerSecond);
@@ -81,6 +81,8 @@ public:
   LabelBaselineMode baselineMode() const noexcept { return m_baselineMode; }
   float baselineOffset() const noexcept { return m_baselineOffset; }
   float textOriginX() const noexcept { return m_textNode->x(); }
+  bool useMarkup() const noexcept { return m_textNode->useMarkup(); }
+  int textMaxLines() const noexcept { return m_textNode->maxLines(); }
   float textWrapWidth() const noexcept { return m_textNode->maxWidth(); }
 
   void measure(Renderer& renderer);
@@ -120,7 +122,7 @@ private:
   // User-visible text (wire text may duplicate for seamless marquee).
   std::string m_plainText;
 
-  // Memoized measure() inputs — lets repeated layout passes with identical
+  // Memoized measure() inputs: lets repeated layout passes with identical
   // text skip the Pango/fontconfig path entirely.
   std::string m_cachedText;
   float m_cachedFontSize = 0.0F;
@@ -160,7 +162,7 @@ private:
 
   // Last-applied marquee inputs. restartScrollIfNeeded() resets the scroll
   // offset to 0 and re-arms the animation, so we must avoid calling it on
-  // every measure pass — Flex layout calls Label::measureWithConstraints()
+  // every measure pass. Flex layout calls Label::measureWithConstraints()
   // multiple times per layout (measure → arrange → next pass) with slightly
   // different constraints, each of which is a measure-cache miss.
   bool m_marqueeStateValid = false;

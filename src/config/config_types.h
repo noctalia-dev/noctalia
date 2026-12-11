@@ -468,14 +468,10 @@ struct WidgetConfig {
 
   const WidgetSettingValue* findSetting(const std::string& key) const;
   std::string getString(const std::string& key, const std::string& fallback = {}) const;
-  std::vector<std::string> getStringList(const std::string& key, const std::vector<std::string>& fallback = {}) const;
-  std::int64_t getInt(const std::string& key, std::int64_t fallback = 0) const;
   double getDouble(const std::string& key, double fallback = 0.0) const;
   bool getBool(const std::string& key, bool fallback = false) const;
   ColorSpec getColorSpec(const std::string& key, const ColorSpec& fallback, std::string_view context = {}) const;
   std::optional<ColorSpec> getOptionalColorSpec(const std::string& key, std::string_view context = {}) const;
-  std::unordered_map<std::string, std::string>
-  getStringMap(const std::string& key, const std::unordered_map<std::string, std::string>& fallback = {}) const;
   bool hasSetting(const std::string& key) const;
 
   bool operator==(const WidgetConfig&) const = default;
@@ -1124,6 +1120,16 @@ constexpr EnumOption<ScreenshotFormat> kScreenshotFormats[] = {
     {ScreenshotFormat::Jxl, "jxl", "settings.options.screenshot.format.jxl"},
 };
 
+enum class AppIconSource : std::uint8_t {
+  WINDOW,
+  DESKTOP,
+};
+
+constexpr EnumOption<AppIconSource> kAppIconSources[] = {
+    {AppIconSource::WINDOW, "window", "settings.options.shell.app-icon-source.window"},
+    {AppIconSource::DESKTOP, "desktop", "settings.options.shell.app-icon-source.desktop"},
+};
+
 struct ShellConfig {
   struct AnimationConfig {
     bool enabled = true;
@@ -1282,9 +1288,6 @@ struct ShellConfig {
     bool showCursor = false;
     bool annotate = false;
     bool skipAnnotateOnCopySave = false;
-    bool closeOnCopy = true;
-    bool closeOnSave = true;
-    bool copyOnClose = false;
     bool pipeToCommand = false;
     std::string pipeCommand;
     std::string directory;       // empty = XDG Pictures directory
@@ -1372,6 +1375,7 @@ struct ShellConfig {
   bool settingsExpandAllGroups = false;
   bool settingsWindowTranslucent = false;
   bool showLocation = true;
+  AppIconSource appIconSource = AppIconSource::DESKTOP;
   std::optional<ColorSpec> appIconColor;
   bool launchAppsAsSystemdServices = false;
   std::string launchAppsCustomCommand;
@@ -1731,7 +1735,6 @@ struct HooksConfig {
   bool operator==(const HooksConfig&) const = default;
 };
 
-std::optional<HookKind> hookKindFromKey(std::string_view key);
 std::string_view hookKindKey(HookKind kind);
 
 enum class PaletteSource : std::uint8_t {

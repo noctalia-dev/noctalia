@@ -9,6 +9,7 @@
 #include "core/ui_phase.h"
 #include "ipc/ipc_arg_parse.h"
 #include "ipc/ipc_service.h"
+#include "render/animation/motion_service.h"
 #include "render/render_context.h"
 #include "render/scene/input_area.h"
 #include "scripting/plugin_id.h"
@@ -62,17 +63,20 @@ namespace {
   // compositor workarounds need: a focus grab maps Exclusive so the panel wins the
   // keyboard from the grab and hands it back once settled, and an attached panel
   // takes focus only after the bar-anchored map, which the reveal would otherwise
-  // race. `mode` therefore only selects between OnDemand and Exclusive on the
-  // detached path of a compositor without focus-grab support.
+  // race. On a focus-grab compositor an OnDemand panel relaxes even when no grab
+  // activates, since nothing else would release its Exclusive keyboard. Otherwise
+  // `mode` only selects between OnDemand and Exclusive on the detached path of a
+  // compositor without focus-grab support.
   PanelKeyboardPlan
   resolvePanelKeyboardPlan(LayerShellKeyboard mode, bool hasFocusGrab, bool grabWillActivate, bool attached) {
     if (mode == LayerShellKeyboard::None) {
       return {.initial = LayerShellKeyboard::None, .relaxed = std::nullopt};
     }
     if (hasFocusGrab) {
+      const bool relax = grabWillActivate || mode == LayerShellKeyboard::OnDemand;
       return {
           .initial = LayerShellKeyboard::Exclusive,
-          .relaxed = grabWillActivate ? std::optional{LayerShellKeyboard::OnDemand} : std::nullopt
+          .relaxed = relax ? std::optional{LayerShellKeyboard::OnDemand} : std::nullopt
       };
     }
     if (attached) {
@@ -1606,7 +1610,11 @@ void PanelManager::closePanel(bool animateClose) {
   m_closing = true;
   m_attachedOpenAnimationPending = false;
 
-  if (animateClose && m_sceneRoot != nullptr && m_activePanel != nullptr && m_activePanel->wantsCloseAnimation()) {
+  if (animateClose
+      && MotionService::instance().enabled()
+      && m_sceneRoot != nullptr
+      && m_activePanel != nullptr
+      && m_activePanel->wantsCloseAnimation()) {
     const std::uint64_t gen = ++m_destroyGeneration;
     if (m_attachedToBar && m_attachedRevealClipNode != nullptr) {
       m_animations.cancelForOwner(m_attachedRevealClipNode);
@@ -1670,7 +1678,7 @@ void PanelManager::closePanelForCapture(std::function<void()> afterClose) {
   m_surface->setFrameTickCallback({});
   m_surface->setUpdateCallback({});
   m_surface->setSceneRoot(nullptr);
-  m_layerSurface->clearBlurRegion();
+  m_layerSurface->setBlurRegion({});
   m_surface->setOpaque(false);
   m_surface->setInputRegion({});
   m_surface->discardPendingFrameCallback();
@@ -2333,7 +2341,7 @@ void PanelManager::applyAttachedReveal(float progress) {
   m_attachedRevealProgress = std::clamp(progress, 0.0F, 1.0F);
   if (!m_attachedToBar || m_attachedRevealClipNode == nullptr || m_sceneRoot == nullptr) {
     if (m_attachedToBar && m_surface != nullptr) {
-      m_layerSurface->clearBlurRegion();
+      m_layerSurface->setBlurRegion({});
     }
     return;
   }
@@ -2395,7 +2403,7 @@ void PanelManager::applyDetachedReveal(float progress) {
   m_detachedRevealProgress = std::clamp(progress, 0.0F, 1.0F);
   if (m_attachedToBar || m_sceneRoot == nullptr) {
     if (!m_attachedToBar && m_surface != nullptr) {
-      m_layerSurface->clearBlurRegion();
+      m_layerSurface->setBlurRegion({});
     }
     return;
   }
@@ -2564,7 +2572,7 @@ void PanelManager::applyPanelCompositorBlur(
     if (blurTraceEnabled()) {
       kLog.debug("blur-trace panel-blur-clear reason=empty-input");
     }
-    m_layerSurface->clearBlurRegion();
+    m_layerSurface->setBlurRegion({});
     return;
   }
 
@@ -2578,7 +2586,7 @@ void PanelManager::applyPanelCompositorBlur(
     if (blurTraceEnabled()) {
       kLog.debug("blur-trace panel-blur-clear reason=empty-shape");
     }
-    m_layerSurface->clearBlurRegion();
+    m_layerSurface->setBlurRegion({});
     return;
   }
 
@@ -2600,7 +2608,7 @@ void PanelManager::applyPanelCompositorBlur(
     if (blurTraceEnabled()) {
       kLog.debug("blur-trace panel-blur-clear reason=empty-clipped");
     }
-    m_layerSurface->clearBlurRegion();
+    m_layerSurface->setBlurRegion({});
     return;
   }
 

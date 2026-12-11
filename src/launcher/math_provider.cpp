@@ -57,15 +57,19 @@ std::string MathProvider::displayName() const { return i18n::tr("launcher.provid
 void MathProvider::initialize() {
   m_definitionsDir = std::filesystem::path(getLocalDataDir()) / "definitions";
   watchDefinitionsDir();
-  rebuildCalculator();
-  refreshExchangeRates();
 }
 
-void MathProvider::onLauncherOpened() {
+Calculator* MathProvider::calculator() const {
   if (!m_calc) {
-    return;
+    rebuildCalculator();
+    refreshExchangeRates();
   }
+  return m_calc.get();
+}
 
+void MathProvider::reset() { m_calc.reset(); }
+
+void MathProvider::onLauncherOpened() {
   bool changed = false;
   bool watchLost = false;
   m_inotify.drain([&changed, &watchLost](const inotify_event* event) {
@@ -83,7 +87,8 @@ void MathProvider::onLauncherOpened() {
   if (!m_definitionsWatcher.has_value() && watchDefinitionsDir()) {
     changed = true;
   }
-  if (!changed) {
+  // Without a calculator yet there is nothing to reload: the first build reads the current definitions.
+  if (!changed || !m_calc) {
     return;
   }
 
@@ -91,7 +96,7 @@ void MathProvider::onLauncherOpened() {
   rebuildCalculator();
 }
 
-void MathProvider::rebuildCalculator() {
+void MathProvider::rebuildCalculator() const {
   // Calculator::reset() leaves lazily cached items (e.g. the radian unit) dangling, full recreation instead.
   // Destroy the old instance first: ~Calculator clears the global CALCULATOR pointer the new one sets.
   m_calc.reset();
@@ -118,8 +123,8 @@ bool MathProvider::watchDefinitionsDir() {
   return m_definitionsWatcher.has_value();
 }
 
-void MathProvider::refreshExchangeRates() {
-  if (m_httpClient == nullptr || m_config == nullptr || !m_calc) {
+void MathProvider::refreshExchangeRates() const {
+  if (m_exchangeRatesRequested || m_httpClient == nullptr || m_config == nullptr || !m_calc) {
     return;
   }
   if (m_config->config().shell.offlineMode
@@ -127,6 +132,8 @@ void MathProvider::refreshExchangeRates() {
       || !m_calc->canFetch()) {
     return;
   }
+  // The calculator is rebuilt per launcher session; one download per process is enough.
+  m_exchangeRatesRequested = true;
 
   std::vector<std::pair<std::string, std::filesystem::path>> sources;
   for (int i = 1;; ++i) {
@@ -149,8 +156,8 @@ void MathProvider::refreshExchangeRates() {
     std::error_code ec;
     std::filesystem::create_directories(path.parent_path(), ec);
     m_httpClient->download(url, path, [this, remaining](bool) {
-      if (--(*remaining) == 0) {
-        // All sources settled; reload whatever landed on disc.
+      if (--(*remaining) == 0 && m_calc) {
+        // All sources settled; reload whatever landed on disc. Without a calculator the next build loads them.
         m_calc->loadExchangeRates();
       }
     });
@@ -168,7 +175,7 @@ std::vector<LauncherResult> MathProvider::queryPrefixed(std::string_view text) c
 
 std::vector<LauncherResult> MathProvider::evaluate(std::string_view text) const {
   const std::string localized = trimmed(text);
-  if (!m_calc || localized.empty()) {
+  if (localized.empty() || calculator() == nullptr) {
     return {};
   }
 

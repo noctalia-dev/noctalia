@@ -36,6 +36,7 @@
       "color-red": "Kırmızı",
       "color-white": "Beyaz",
       "color-yellow": "Sarı",
+      "gradient-theme": "Tema",
       "redo": "İleri al (Ctrl+Shift+Z)",
       "size-large": "Büyük",
       "size-medium": "Orta",
@@ -1084,7 +1085,6 @@
         },
         "picker": {
           "empty": "Araç bulunamadı",
-          "instance-description": "\"{type}\" tipi için isimlendirilmiş araç",
           "instance-toggle": "İsimlendirilmiş Araç",
           "placeholder": "Araçlarda ara..."
         },

@@ -14,6 +14,8 @@ Widget definitions are optional. When a name in a widget list matches a `[widget
 
 Middle-click a bar widget to open Settings directly to that widget's configuration.
 
+The Add Widget picker shows each widget's name and identifier in uniform two-line rows. Long names and identifiers are truncated with an ellipsis. Full plugin descriptions are available in the plugin browser.
+
 ```toml
 [widget.<name>]
 type = "<widget-type>"   # defaults to <name> when omitted
@@ -127,6 +129,8 @@ Peek is independent of the [capsule group](/noctalia/bar/#capsule-groups) accord
 
 <CardGrid>
   <LinkCard id="clipboard" title="<code>clipboard</code>" description="Opens the clipboard history panel from the bar." href="/noctalia/bar/widgets/clipboard/" />
+
+  <LinkCard id="color_picker" title="<code>color_picker</code>" description="Picks a color from the screen and copies its hex value." href="/noctalia/bar/widgets/color-picker/" />
 
   <LinkCard id="control-center" title="<code>control-center</code>" description="Opens the control center panel from the bar." href="/noctalia/bar/widgets/control-center/" />
 

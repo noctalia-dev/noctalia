@@ -375,6 +375,8 @@ foreach _p : [
     'protocols/hyprland-focus-grab-v1.xml'],
   ['hyprland-toplevel-mapping-v1',
     'protocols/hyprland-toplevel-mapping-v1.xml'],
+  ['umbriel-toplevel-icon-v1',
+    'protocols/umbriel-toplevel-icon-v1.xml'],
   ['wlr-gamma-control-unstable-v1',
     'protocols/wlr-gamma-control-unstable-v1.xml'],
   ['wlr-screencopy-unstable-v1',
@@ -544,6 +546,7 @@ _noctalia_sources = files(
   'src/notification/notification_filter.cpp',
   'src/notification/notification_display_name.cpp',
   'src/notification/notification_history_store.cpp',
+  'src/notification/notification_image.cpp',
   'src/pipewire/pipewire_service.cpp',
   'src/pipewire/pipewire_error.cpp',
   'src/pipewire/audio_glyphs.cpp',
@@ -709,7 +712,7 @@ _noctalia_sources = files(
   'src/shell/settings/plugin_store_content.cpp',
   'src/shell/settings/plugin_store_tile.cpp',
   'src/shell/settings/template_store_content.cpp',
-  'src/shell/settings/template_store_tile.cpp',
+  'src/shell/settings/template_tile.cpp',
   'src/shell/settings/settings_control_factory.cpp',
   'src/shell/settings/settings_content_idle_behavior.cpp',
   'src/shell/settings/settings_content_notification_filter.cpp',
@@ -805,6 +808,8 @@ _noctalia_sources = files(
   'src/shell/bar/widgets/clipboard_widget_definition.cpp',
   'src/shell/bar/widgets/clock_widget.cpp',
   'src/shell/bar/widgets/clock_widget_definition.cpp',
+  'src/shell/bar/widgets/color_picker_widget.cpp',
+  'src/shell/bar/widgets/color_picker_widget_definition.cpp',
   'src/shell/bar/widgets/debug_indicator_widget.cpp',
   'src/shell/bar/widgets/idle_inhibitor_widget.cpp',
   'src/shell/bar/widgets/caffeine_widget_definition.cpp',
@@ -888,6 +893,7 @@ _noctalia_sources = files(
   'src/capture/screenshot_service.cpp',
   'src/capture/screenshot_region_gesture.cpp',
   'src/capture/screenshot_region_overlay.cpp',
+  'src/capture/color_picker_overlay.cpp',
   'src/capture/screenshot_region_badge.cpp',
   'src/capture/annotation_document.cpp',
   'src/capture/annotation_raster.cpp',
@@ -908,6 +914,7 @@ _noctalia_sources = files(
   'src/scripting/ui/ui_tree_reconciler.cpp',
   'src/shell/palette_swatch_preview.cpp',
   'src/shell/wayland/clipboard_service.cpp',
+  'src/shell/wayland/clipboard_thumbnailer.cpp',
   'src/shell/wayland/virtual_keyboard_service.cpp',
   'src/compositors/compositor_platform.cpp',
   'src/compositors/workspace_alert_service.cpp',
@@ -1196,6 +1203,7 @@ if build_tests
   # Tests of lib/ code link only the UI library (and its codec pack).
   _ui_test_names = [
     'cairo_text_renderer',
+    'selectable_label',
     'context_menu_control',
     'stepper_input',
     'grid_item_cursor',
@@ -1310,6 +1318,7 @@ if build_tests
     'network_display',
     'network_manager_security',
     'network_secret_keyring',
+    'night_light_temperature_override',
     'niri_workspace_backend',
     'notification_dnd',
     'notification_filter',
@@ -1328,6 +1337,7 @@ if build_tests
     'plugin_app_icon_path',
     'plugin_bindings',
     'plugin_catalog',
+    'plugin_file_cache',
     'plugin_file_privacy',
     'plugin_git_export',
     'plugin_gpu_monitoring',
@@ -1360,6 +1370,7 @@ if build_tests
     'template_apply_shutdown',
     'template_hook_async',
     'template_hook_runner',
+    'template_output',
     'theme_shell_mode',
     'time_format',
     'toplevel_thumbnail_capture',
@@ -1381,6 +1392,7 @@ if build_tests
     'window_minimize_state',
     'window_switcher_membership',
     'window_switcher_shortcut_state',
+    'window_switcher_tile_icon',
     'workspace_alert_service',
     'workspaces_widget',
   ]
@@ -1477,6 +1489,35 @@ if build_tests
     override_options: ['b_ndebug=false'],
   )
   dbus_run_session = find_program('dbus-run-session', required: false)
+  polkit_agent_test_exe = executable('polkit_agent_test',
+    sources: files('tests/polkit_agent_test.cpp'),
+    objects: noctalia_core_lib.extract_objects(
+      'src/dbus/polkit/polkit_agent.cpp',
+      'src/dbus/polkit/polkit_session_support.cpp',
+      'src/dbus/system_bus.cpp',
+    ),
+    include_directories: _noctalia_inc,
+    dependencies: [_ui_test_dep, sdbus_cpp_dep, polkit_agent_dep, polkit_gobject_dep],
+    link_args: [
+      '-Wl,--wrap=polkit_agent_listener_register',
+      '-Wl,--wrap=polkit_agent_listener_unregister',
+      '-Wl,--wrap=polkit_agent_session_initiate',
+      '-Wl,--wrap=polkit_agent_session_response',
+      '-Wl,--wrap=polkit_agent_session_cancel',
+    ],
+    override_options: ['b_ndebug=false'],
+  )
+  if dbus_run_session.found()
+    test('polkit_agent', dbus_run_session,
+      args: [
+        '--', 'sh', '-c',
+        'export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"; exec "$@"',
+        'sh', polkit_agent_test_exe.full_path(),
+        meson.project_source_root() / 'assets', meson.project_source_root() / 'lib/assets',
+      ],
+      depends: polkit_agent_test_exe,
+    )
+  endif
   if dbus_run_session.found()
     url_open_test_exe = executable('url_open_test',
       sources: files('tests/url_open_test.cpp'),

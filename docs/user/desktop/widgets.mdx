@@ -65,6 +65,8 @@ Widget previews are non-interactive in edit mode. Clicking anywhere within a wid
 | Settings inspector → **Reset to Defaults** | Restore all settings for the selected widget to built-in defaults |
 | `Escape` / click `Done`                    | Exit edit mode                                                    |
 
+Modifier keys follow their current state when you switch between the editor, dialogs, and other applications: keys still held remain active, and keys released elsewhere stop affecting selection or dragging.
+
 When the snap grid is active, moving a widget snaps the nearest outer edge or center line to the grid, screen edges, and nearby widgets. Resizing keeps the opposite edge anchored and snaps the dragged edge to the same guides, with a horizontal bias for corner drags so matching widget widths is easier.
 
 Primary-colored center guides are always shown in edit mode. Dragging a widget snaps its center to the monitor center when nearby, even if the snap grid is hidden or temporarily disabled with `Shift`.
@@ -150,11 +152,11 @@ background_color = "surface"
 
 The `clock`, `weather`, `media_player`, `label`, and `sysmon` widget types additionally support text styling:
 
-| Setting       | Type   | Default          | Description                                                             |
-| ------------- | ------ | ---------------- | ----------------------------------------------------------------------- |
-| `color`       | string | *(type default)* | Text/glyph color role; fixed hex colors are also supported              |
-| `font_family` | string | `""`             | Typeface for this widget; empty inherits the global shell font          |
-| `shadow`      | bool   | `true`           | Draw a drop shadow behind text and glyphs for readability on wallpapers |
+| Setting       | Type   | Default          | Description                                                                                                     |
+| ------------- | ------ | ---------------- | --------------------------------------------------------------------------------------------------------------- |
+| `color`       | string | *(type default)* | Text/glyph color role; fixed hex colors are also supported                                                      |
+| `font_family` | string | `""`             | Typeface for this widget; empty inherits the global shell font                                                  |
+| `shadow`      | bool   | `true`           | Draw a drop shadow behind text and glyphs for readability on wallpapers; only applies with `background = false` |
 
 The `button` and `volume` types also accept `font_family`; their remaining visual settings are listed in their type-specific sections below.
 
@@ -464,7 +466,7 @@ background  = true
 | `description` | string | `""`           | Body text under the title (omitted from layout when empty)          |
 | `color`       | string | `"on_surface"` | Text color role for both lines; fixed hex colors are also supported |
 | `opacity`     | float  | `1.0`          | Text opacity from `0.0` to `1.0`                                    |
-| `shadow`      | bool   | `true`         | Drop shadow on the text                                             |
+| `shadow`      | bool   | `true`         | Drop shadow on the text; only applies with `background = false`     |
 
 ---
 
@@ -501,7 +503,7 @@ background   = true
 | `track_color` | string | `"on_surface_variant"` | Dim base glyph color (shown at reduced opacity)                                                             |
 | `show_device` | bool   | `true`                 | Show the default sink/source name under the status line                                                     |
 | `scroll_step` | int    | `5`                    | Percent change per scroll step                                                                              |
-| `shadow`      | bool   | `true`                 | Drop shadow on text and the track glyph                                                                     |
+| `shadow`      | bool   | `true`                 | Drop shadow on text and the track glyph; only applies with `background = false`                             |
 
 ---
 
