@@ -1632,6 +1632,17 @@ struct BluetoothConfig {
   // Show a notification when a Bluetooth device connects or disconnects.
   bool connectionNotifications = false;
 
+  struct ObexConfig {
+    // Path where received OBEX files are stored.
+    std::string downloadPath = "~/Downloads";
+    // Show transfer progress in the receiving notification.
+    bool showProgress = true;
+    // Automatically accept incoming OBEX file transfers without prompting.
+    bool autoAccept = false;
+
+    bool operator==(const ObexConfig&) const = default;
+  } obex;
+
   bool operator==(const BluetoothConfig&) const = default;
 };
 
