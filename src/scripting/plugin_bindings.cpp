@@ -225,6 +225,20 @@ namespace {
     return 0;
   }
 
+  int luau_setCapsuleFill(lua_State* L) {
+    const std::string_view color = optionalStringArg(L, 1);
+    if (auto* context = getContext(L)) {
+      context->patch.capsuleFill = std::string(color);
+    }
+    return 0;
+  }
+
+  int luau_hasCapsule(lua_State* L) {
+    auto* context = getContext(L);
+    lua_pushboolean(L, context != nullptr && context->snapshot.hasCapsule ? 1 : 0);
+    return 1;
+  }
+
   int luau_isVertical(lua_State* L) {
     auto* context = getContext(L);
     lua_pushboolean(L, context != nullptr && context->snapshot.isVertical ? 1 : 0);
@@ -262,6 +276,8 @@ namespace {
       {"setFont", luau_setFont},
       {"setColor", luau_setColor},
       {"setGlyphColor", luau_setGlyphColor},
+      {"setCapsuleFill", luau_setCapsuleFill},
+      {"hasCapsule", luau_hasCapsule},
       {"isVertical", luau_isVertical},
       {"outputName", luau_outputName},
       {"setVisible", luau_setVisible},
