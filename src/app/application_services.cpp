@@ -11,6 +11,7 @@
 #include "dbus/accounts/accounts_service.h"
 #include "dbus/bluetooth/bluetooth_agent.h"
 #include "dbus/bluetooth/bluetooth_service.h"
+#include "dbus/bluetooth/obex_agent.h"
 #include "dbus/idle/screensaver_service.h"
 #include "dbus/logind/logind_service.h"
 #include "dbus/modem/modem_manager_service.h"
@@ -1564,10 +1565,31 @@ void Application::initSystemBusServices() {
         m_bluetoothAgent.reset();
       }
     }
-    m_configService.addReloadCallback([this] {
+
+    auto makeObexConfig = [this] {
+      ObexAgent::Config obexConfig;
+      obexConfig.downloadPath = m_configService.config().bluetooth.obex.downloadPath;
+      obexConfig.showProgress = m_configService.config().bluetooth.obex.showProgress;
+      obexConfig.autoAccept = m_configService.config().bluetooth.obex.autoAccept;
+      return obexConfig;
+    };
+    if (m_bluetoothService != nullptr) {
+      try {
+        const ObexAgent::Config obexConfig = makeObexConfig();
+        m_obexAgent = std::make_unique<ObexAgent>(*m_bus, m_notificationManager, obexConfig.downloadPath, obexConfig);
+        kLog.info("obex agent active");
+      } catch (const std::exception& e) {
+        kLog.warn("obex agent disabled: {}", e.what());
+        m_obexAgent.reset();
+      }
+    }
+    m_configService.addReloadCallback([this, makeObexConfig] {
       if (m_bluetoothService != nullptr) {
         m_bluetoothService->setConnectWhenEnabled(m_configService.config().bluetooth.connectWhenEnabled);
         m_bluetoothService->setConnectionNotifications(m_configService.config().bluetooth.connectionNotifications);
+      }
+      if (m_obexAgent != nullptr) {
+        m_obexAgent->setConfig(makeObexConfig());
       }
     });
 
