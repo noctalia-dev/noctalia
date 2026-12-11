@@ -22,6 +22,7 @@ class ModemManagerService;
 class MprisService;
 class NetworkSecretAgent;
 class NotificationManager;
+class ObexAgent;
 class PipeWireService;
 class PipeWireSpectrum;
 class PowerProfilesService;
@@ -57,6 +58,7 @@ struct ControlCenterServices {
   ExternalIpService* externalIp = nullptr;
   BluetoothService* bluetooth = nullptr;
   BluetoothAgent* bluetoothAgent = nullptr;
+  ObexAgent* obexAgent = nullptr;
   BrightnessService* brightness = nullptr;
   SystemMonitorService* sysmon = nullptr;
   ScreenTimeService* screenTime = nullptr;
