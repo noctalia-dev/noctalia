@@ -1377,6 +1377,7 @@ if build_tests
     'tray_identifier',
     'tray_theme_path_index',
     'ui_tree_reconciler',
+    'upower_battery_state',
     'upower_charge_limit',
     'upower_device_catalog',
     'uri',
