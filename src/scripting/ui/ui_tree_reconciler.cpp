@@ -1490,10 +1490,9 @@ namespace ui {
     }
     if (shadow != nullptr && *shadow) {
       // Same text shadow as the built-in desktop widgets.
-      constexpr float kShadowAlpha = 0.6F;
-      constexpr float kShadowOffset = 1.5F;
+      constexpr float kShadowAlpha = 0.3F;
       label.setShadow(
-          colorSpecFromRole(ColorRole::Shadow, kShadowAlpha), kShadowOffset * m_scale, kShadowOffset * m_scale
+          colorSpecFromRole(ColorRole::Shadow, kShadowAlpha), Style::textShadowOffsetX, Style::textShadowOffsetY
       );
     } else {
       label.clearShadow();
