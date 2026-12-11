@@ -2,6 +2,7 @@
 #include "tests/test_check.h"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -10,7 +11,7 @@ namespace {
 
   using switcher_membership::OutputMembership;
 
-  Workspace workspace(std::string id, std::string name, std::uint32_t index, bool active) {
+  Workspace workspace(std::string id, std::string name, std::optional<std::uint32_t> index, bool active) {
     return Workspace{
         .id = std::move(id),
         .name = std::move(name),
@@ -41,19 +42,22 @@ namespace {
     TEST_CHECK(!switcher_membership::workspaceKeyMatchesAssignment("2", numbered));
     TEST_CHECK(!switcher_membership::workspaceKeyMatchesAssignment("", numbered));
 
-    const Workspace named = workspace("code", "code", 0, true);
+    const Workspace zero = workspace("0: foo", "0: foo", 0, true);
+    TEST_CHECK(switcher_membership::workspaceKeyMatchesAssignment("0", zero));
+
+    const Workspace named = workspace("code", "code", std::nullopt, true);
     TEST_CHECK(switcher_membership::workspaceKeyMatchesAssignment("code", named));
     TEST_CHECK(!switcher_membership::workspaceKeyMatchesAssignment("1", named));
   }
 
   // A named workspace must not be reached through the number of the numbered one beside it.
   void testHyprlandWorkspaceKeys() {
-    const Workspace named = workspace("name:alpha", "alpha", 0, true);
+    const Workspace named = workspace("name:alpha", "alpha", std::nullopt, true);
     TEST_CHECK(switcher_membership::workspaceKeyMatchesAssignment("name:alpha", named));
     TEST_CHECK(switcher_membership::workspaceKeyMatchesAssignment("alpha", named));
     TEST_CHECK(!switcher_membership::workspaceKeyMatchesAssignment("1", named));
 
-    const Workspace numbered = workspace("8", "8", 0, true);
+    const Workspace numbered = workspace("8", "8", std::nullopt, true);
     TEST_CHECK(switcher_membership::workspaceKeyMatchesAssignment("8", numbered));
     TEST_CHECK(!switcher_membership::workspaceKeyMatchesAssignment("name:8", numbered));
   }
@@ -61,9 +65,9 @@ namespace {
   void testKeepsOnlyTheActiveWorkspace() {
     OutputMembership membership;
     membership.workspaces = {
-        workspace("1", "1", 0, false),
-        workspace("2", "2", 0, true),
-        workspace("3", "3", 0, false),
+        workspace("1", "1", std::nullopt, false),
+        workspace("2", "2", std::nullopt, true),
+        workspace("3", "3", std::nullopt, false),
     };
     membership.assignments = {assignment("w1", "1"), assignment("w2", "2"), assignment("w3", "3")};
 
@@ -73,7 +77,7 @@ namespace {
   // The overlay covers the regular workspace, which Hyprland still reports as active.
   void testOverlayWorkspaceReplacesTheActiveWorkspace() {
     OutputMembership membership;
-    membership.workspaces = {workspace("8", "8", 0, true)};
+    membership.workspaces = {workspace("8", "8", std::nullopt, true)};
     membership.overlayKeys = {"special:magic"};
     membership.assignments = {assignment("behind", "8"), assignment("scratch", "special:magic")};
 
@@ -84,12 +88,12 @@ namespace {
 
   void testOverlayIsScopedToItsOutput() {
     OutputMembership left;
-    left.workspaces = {workspace("1", "1", 0, true)};
+    left.workspaces = {workspace("1", "1", std::nullopt, true)};
     left.overlayKeys = {"special:magic"};
     left.assignments = {assignment("left-regular", "1"), assignment("left-scratch", "special:magic")};
 
     OutputMembership right;
-    right.workspaces = {workspace("1", "1", 0, true)};
+    right.workspaces = {workspace("1", "1", std::nullopt, true)};
     right.assignments = {assignment("right-regular", "1")};
 
     TEST_CHECK(listsWindows({left, right}, {"left-scratch", "right-regular"}));
@@ -98,7 +102,7 @@ namespace {
   // A window tagged onto several workspaces stays listed as long as one of them shows.
   void testWindowOnSeveralWorkspaces() {
     OutputMembership membership;
-    membership.workspaces = {workspace("1", "1", 0, false), workspace("2", "2", 0, true)};
+    membership.workspaces = {workspace("1", "1", std::nullopt, false), workspace("2", "2", std::nullopt, true)};
     membership.assignments = {assignment("w1", "1"), assignment("w1", "2"), assignment("w2", "2")};
 
     TEST_CHECK(listsWindows({membership}, {"w1", "w2"}));
@@ -121,12 +125,12 @@ namespace {
   // Focus only decides when no workspace claims to be active.
   void testFocusIsOnlyAFallback() {
     OutputMembership membership;
-    membership.workspaces = {workspace("1", "1", 0, false), workspace("2", "2", 0, true)};
+    membership.workspaces = {workspace("1", "1", std::nullopt, false), workspace("2", "2", std::nullopt, true)};
     membership.focusedKey = "1";
     membership.assignments = {assignment("focused", "1"), assignment("active", "2")};
     TEST_CHECK(listsWindows({membership}, {"active"}));
 
-    membership.workspaces = {workspace("1", "1", 0, false), workspace("2", "2", 0, false)};
+    membership.workspaces = {workspace("1", "1", std::nullopt, false), workspace("2", "2", std::nullopt, false)};
     TEST_CHECK(listsWindows({membership}, {"focused"}));
 
     // An unknown focus leaves nothing to show rather than showing every workspace.
@@ -145,7 +149,7 @@ namespace {
 
   void testBackendsWithoutAssignmentsCannotBeFiltered() {
     OutputMembership withoutAssignments;
-    withoutAssignments.workspaces = {workspace("1", "1", 0, true)};
+    withoutAssignments.workspaces = {workspace("1", "1", std::nullopt, true)};
 
     TEST_CHECK(!switcher_membership::hasWorkspaceMembershipData({withoutAssignments}));
 
@@ -164,7 +168,7 @@ namespace {
 
   void testEntriesWithoutIdentityAreDropped() {
     OutputMembership membership;
-    membership.workspaces = {workspace("1", "1", 0, true)};
+    membership.workspaces = {workspace("1", "1", std::nullopt, true)};
     membership.assignments = {assignment("", "1"), assignment("w1", ""), assignment("w1", "1")};
 
     TEST_CHECK(listsWindows({membership}, {"w1"}));

@@ -59,7 +59,10 @@ namespace {
         if (!workspace.name.empty()) {
           return workspace.name;
         }
-        return std::to_string(workspace.index);
+        if (workspace.index.has_value()) {
+          return std::to_string(*workspace.index);
+        }
+        return {};
       }
     }
     return {};
