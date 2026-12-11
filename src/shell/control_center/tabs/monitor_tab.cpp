@@ -52,14 +52,11 @@ namespace {
       return resolutionText;
     }
 
-    // Rotated outputs swap the logical axes, so averaging the per-axis ratios reports a
-    // bogus scale: a 1920x1080 panel rotated to 1080x1920 averaged 117% at scale 1.0. Use
-    // the canonical transform-aware resolver, which also falls back to the integer
-    // wl_output scale when the reported geometry is unreliable.
+    // Transform-aware: rotated outputs report swapped logical axes.
     const auto detected =
         wayland::detectScaleFromDimensions(physicalWidth, physicalHeight, logicalWidth, logicalHeight);
     const std::int32_t numerator = wayland::resolveConfiguredScaleNumerator(0.0, detected.scale, display.scale);
-    const int scalePercent = static_cast<int>(std::lround(static_cast<double>(numerator) * 100.0 / 120.0));
+    const int scalePercent = static_cast<int>(std::lround(numerator * 100.0 / wayland::kScaleNumeratorBase));
     return resolutionText + " @ " + std::to_string(scalePercent) + "%";
   }
 
