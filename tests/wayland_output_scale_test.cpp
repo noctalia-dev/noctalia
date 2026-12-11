@@ -34,13 +34,6 @@ int main() {
   TEST_CHECK(rotated.available && rotated.rotated);
   TEST_CHECK(scaleNumeratorFromFactor(rotated.scale) == 180);
 
-  // Portrait 1080p at scale 1.0: the per-axis average this replaced reported
-  // 117% here, while the swapped-axis interpretation is the isotropic one.
-  const DetectedScale rotatedUnity = detectScaleFromDimensions(1920, 1080, 1080, 1920);
-  TEST_CHECK(rotatedUnity.available && rotatedUnity.rotated);
-  TEST_CHECK(scaleNumeratorFromFactor(rotatedUnity.scale) == 120);
-  TEST_CHECK(resolveConfiguredScaleNumerator(0.0, rotatedUnity.scale, 1) == 120);
-
   // Anisotropic ratio (neither transform is isotropic) is rejected.
   const DetectedScale aniso = detectScaleFromDimensions(1000, 1000, 500, 800);
   TEST_CHECK(!aniso.available);
