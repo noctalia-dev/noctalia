@@ -35,6 +35,7 @@ Notes:
 - `backend = "none"` hides brightness control for the matched monitor.
 - `backlight_device` pins a monitor to a specific sysfs backlight device when a connector exposes more than one - accepts a bare name (`intel_backlight`) or a full path; run `noctalia msg brightness-list-backlight-devices` to list the available device names.
 - `scheduled_day_brightness` and `scheduled_night_brightness` override the global scheduled brightness targets for the matched monitor only (see [Night Light](/noctalia/services/night-light/)); omit them to inherit the global values, they are ignored while `sync_all_monitors = true`. They are also editable per monitor in **Location → Monitors** with the advanced toggle enabled.
+- On KDE Plasma, brightness goes through Plasma's `org.kde.ScreenBrightness` D-Bus service (powerdevil), which already owns DDC/CI and backlight for every monitor. Displays are matched to outputs by label, no `ddcutil` setup is needed, and changes made by Plasma's own brightness keys are followed.
 - `ddcutil` is treated as best-effort - repeated DDC failures cool down that monitor to avoid hammering the bus.
 
 DDC/CI discovery runs in the background. If a monitor is not ready when Noctalia starts or outputs change, Noctalia retries discovery up to three times, waiting one, two, and four seconds after each completed attempt. Working brightness controls remain available while other monitors are being discovered. Command timeouts can extend the total recovery time.
