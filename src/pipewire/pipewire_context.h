@@ -8,4 +8,8 @@ namespace noctalia::pipewire {
   inline constexpr const char* kContextRtModuleKey = "module.rt";
   inline constexpr const char* kContextRtModuleDisabled = "false";
 
+  // Node name used by SoundPlayer's internal UI feedback streams so PipeWireService can exclude
+  // them from the user-facing Application Volume list.
+  inline constexpr const char* kSoundStreamName = "noctalia-sound";
+
 } // namespace noctalia::pipewire

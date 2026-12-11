@@ -10,7 +10,6 @@
 #include <utility>
 
 namespace {
-  constexpr auto kVolumeSoundCooldown = std::chrono::milliseconds(70);
   constexpr auto kSuppressInputOsdAfterOutput = std::chrono::milliseconds(500);
   constexpr float kVolumeChangeEpsilon = 0.003F;
   constexpr auto kConnectSettle = std::chrono::milliseconds(2000);
@@ -64,10 +63,42 @@ namespace {
 } // namespace
 
 void AudioOsd::bindOverlay(OsdOverlay& overlay) { m_overlay = &overlay; }
-void AudioOsd::setSoundPlayer(SoundPlayer* soundPlayer) { m_soundPlayer = soundPlayer; }
+void AudioOsd::setSoundPlayer(SoundPlayer* soundPlayer) {
+  m_soundPlayer = soundPlayer;
+  if (m_soundPlayer == nullptr && !m_volumeFeedbackCallbackForTest) {
+    m_volumeSoundDebounceTimer.stop();
+  }
+}
+
+void AudioOsd::setVolumeFeedbackCallbackForTest(std::function<void()> callback) {
+  m_volumeFeedbackCallbackForTest = std::move(callback);
+  if (m_soundPlayer == nullptr && !m_volumeFeedbackCallbackForTest) {
+    m_volumeSoundDebounceTimer.stop();
+  }
+}
 
 void AudioOsd::suppressFor(std::chrono::milliseconds duration) {
   m_suppressUntil = std::chrono::steady_clock::now() + duration;
+}
+
+void AudioOsd::scheduleVolumeFeedback() {
+  if (m_soundPlayer == nullptr && !m_volumeFeedbackCallbackForTest) {
+    return;
+  }
+  // Debounce feedback until rapid knob detents or slider drags settle so sink volume does not
+  // step mid-waveform while the tone is playing (which produces an audible gain-step click).
+  m_volumeSoundDebounceTimer.start(kVolumeSoundDebounce, [this] {
+    if (m_lastSinkMuted) {
+      return;
+    }
+    if (m_volumeFeedbackCallbackForTest) {
+      m_volumeFeedbackCallbackForTest();
+      return;
+    }
+    if (m_soundPlayer != nullptr) {
+      m_soundPlayer->play(SoundPlayer::kEventVolumeChange);
+    }
+  });
 }
 
 void AudioOsd::showOutput(std::uint32_t sinkId, float volume, bool muted, bool playFeedback) {
@@ -80,14 +111,15 @@ void AudioOsd::showOutput(std::uint32_t sinkId, float volume, bool muted, bool p
     m_overlay->show(makeOutputContent(volume, muted));
     m_currentKind = OsdKind::Volume;
   }
-  if (playFeedback && m_soundPlayer != nullptr && now - m_lastSoundAt >= kVolumeSoundCooldown) {
-    m_soundPlayer->play(SoundPlayer::kEventVolumeChange);
-    m_lastSoundAt = now;
-  }
   m_lastSinkId = sinkId;
   m_lastSinkVolume = volume;
   m_lastSinkPercent = static_cast<int>(std::round(std::max(0.0F, volume) * 100.0F));
   m_lastSinkMuted = muted;
+  if (muted) {
+    m_volumeSoundDebounceTimer.stop();
+  } else if (playFeedback) {
+    scheduleVolumeFeedback();
+  }
 }
 
 void AudioOsd::showOutputName(std::string name, bool muted) {

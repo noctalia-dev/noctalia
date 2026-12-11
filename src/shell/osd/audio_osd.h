@@ -1,16 +1,21 @@
 #pragma once
 
+#include "core/timer_manager.h"
 #include "shell/osd/osd_overlay.h"
 
 #include <chrono>
 #include <cstdint>
+#include <functional>
 
 class PipeWireService;
 
 class AudioOsd {
 public:
+  static constexpr auto kVolumeSoundDebounce = std::chrono::milliseconds(120);
+
   void bindOverlay(OsdOverlay& overlay);
   void setSoundPlayer(class SoundPlayer* soundPlayer);
+  void setVolumeFeedbackCallbackForTest(std::function<void()> callback);
 
   void showOutput(std::uint32_t sinkId, float volume, bool muted, bool playFeedback = true);
   void showOutputName(std::string name, bool muted);
@@ -27,6 +32,7 @@ public:
 
 private:
   void suppressFor(std::chrono::milliseconds duration);
+  void scheduleVolumeFeedback();
 
   OsdOverlay* m_overlay = nullptr;
   OsdKind m_currentKind = OsdKind::Volume; // what the visible OSD is showing, for live mute correction
@@ -41,6 +47,7 @@ private:
   bool m_hasConnected = false;
   std::chrono::steady_clock::time_point m_suppressUntil;
   std::chrono::steady_clock::time_point m_suppressAutoInputOsdUntil;
-  std::chrono::steady_clock::time_point m_lastSoundAt;
+  Timer m_volumeSoundDebounceTimer;
+  std::function<void()> m_volumeFeedbackCallbackForTest;
   class SoundPlayer* m_soundPlayer = nullptr;
 };
