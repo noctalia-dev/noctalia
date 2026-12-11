@@ -33,7 +33,7 @@ namespace mpris {
       std::function<void()> onReady, std::weak_ptr<void> lifetime
   );
   std::string normalizeArtPath(std::string_view artUrl);
-  std::filesystem::path artCachePath(std::string_view artUrl);
+  std::optional<std::filesystem::path> artCachePath(std::string_view artUrl);
   std::string joinArtists(const std::vector<std::string>& artists);
 
 } // namespace mpris

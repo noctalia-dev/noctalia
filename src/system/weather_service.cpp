@@ -1,5 +1,6 @@
 #include "system/weather_service.h"
 
+#include "app/xdg_paths.h"
 #include "config/config_service.h"
 #include "core/log.h"
 #include "i18n/i18n.h"
@@ -503,9 +504,14 @@ void WeatherService::notifyChanged() {
 }
 
 void WeatherService::startWeatherFetch() {
+  auto cache_dir = xdg_paths::cacheDir();
+  if (!cache_dir) {
+    return;
+  }
+
   std::error_code ec;
-  std::filesystem::create_directories(transportCacheDir(), ec);
-  const auto path = transportCacheDir() / "forecast.json";
+  std::filesystem::create_directories(*cache_dir, ec);
+  const auto path = *cache_dir / "forecast.json";
   const std::string url = std::format(
       "https://api.open-meteo.com/v1/forecast?latitude={}&longitude={}"
       "&current=temperature_2m,apparent_temperature,wind_speed_10m,wind_direction_10m,weather_code,is_day,uv_index,"
@@ -690,23 +696,20 @@ bool WeatherService::coordinatesValid() const noexcept {
       && m_resolvedLongitude <= 180.0;
 }
 
-std::filesystem::path WeatherService::transportCacheDir() { return std::filesystem::path("/tmp") / "noctalia-weather"; }
-
-std::filesystem::path WeatherService::stateCacheFilePath() {
-  if (const char* xdg = std::getenv("XDG_CACHE_HOME"); xdg != nullptr && xdg[0] != '\0') {
-    return std::filesystem::path(xdg) / "noctalia" / "weather.json";
-  }
-  if (const char* home = std::getenv("HOME"); home != nullptr && home[0] != '\0') {
-    return std::filesystem::path(home) / ".cache" / "noctalia" / "weather.json";
-  }
-  return std::filesystem::path("/tmp") / "noctalia-weather-cache.json";
+std::optional<std::filesystem::path> WeatherService::stateCacheFilePath() {
+  return xdg_paths::cacheDir().transform([](const auto& path) { return path / "weather.json"; });
 }
 
 std::string WeatherService::formatCoordinate(double value) { return std::format("{:.4F}", value); }
 
 void WeatherService::loadCache() {
   clearState();
-  const auto path = stateCacheFilePath();
+  const auto opath = stateCacheFilePath();
+  if (!opath) {
+    return;
+  }
+
+  const auto& path = *opath;
   std::error_code ec;
   if (!std::filesystem::exists(path, ec)) {
     return;
@@ -811,7 +814,13 @@ void WeatherService::saveCache() const {
     return;
   }
 
-  const auto path = stateCacheFilePath();
+  const auto opath = stateCacheFilePath();
+  if (!opath) {
+    return;
+  }
+
+  const auto& path = *opath;
+
   std::error_code ec;
   std::filesystem::create_directories(path.parent_path(), ec);
 
