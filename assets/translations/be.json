@@ -966,7 +966,6 @@
       "calendar-google-connect-timeout": "Скончыўся час чакання аўтарызацыі Google. Пачніце падлучэнне яшчэ раз, калі будзеце гатовыя ўвайсці.",
       "calendar-reminder-catchup-body": "Хутка пачнуцца яшчэ {count} з падзей.",
       "calendar-reminder-catchup-title": "Яшчэ некалькі блізкіх падзей",
-      "calendar-reminder-in": "Пачатак праз {minutes} хв. · {time}",
       "calendar-reminder-now": "Пачатак зараз · {time}",
       "calendar-reminder-open": "Адкрыць",
       "calendar-reminder-untitled": "Падзея без назвы",

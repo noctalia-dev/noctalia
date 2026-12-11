@@ -1272,7 +1272,7 @@
         "plugins": "Plugins",
         "popups": "Popups",
         "power": "Energie",
-        "security": "Sicherheit",
+        "security": "Privatsphäre & Sicherheit",
         "services": "Dienste",
         "shell": "Shell",
         "system": "System",
@@ -1478,7 +1478,7 @@
       "panels": {
         "open-near-click": {
           "description": "Wo das Panel platziert wird, wenn es durch Klicken auf das Leisten-Widget geöffnet wird",
-          "label": "An der Leiste"
+          "label": "Das angeklickte Widget öffnen"
         },
         "placement": {
           "description": "Hefte das Panel an die Leiste an oder lasse es in der Nähe des Leistenrands schweben",
@@ -2422,23 +2422,23 @@
         },
         "open-near-click-clipboard": {
           "description": "Wo die Zwischenablage platziert wird, wenn sie durch Klicken auf das Leisten-Widget geöffnet wird",
-          "label": "An der Leiste"
+          "label": "Das angeklickte Widget öffnen"
         },
         "open-near-click-control-center": {
           "description": "Wo das Kontrollzentrum platziert wird, wenn es durch Klicken auf das Leisten-Widget geöffnet wird",
-          "label": "An der Leiste"
+          "label": "Das angeklickte Widget öffnen"
         },
         "open-near-click-launcher": {
           "description": "Wo der Launcher platziert wird, wenn er durch Klicken auf das Leisten-Widget geöffnet wird",
-          "label": "An der Leiste"
+          "label": "Das angeklickte Widget öffnen"
         },
         "open-near-click-session": {
           "description": "Wo das Sitzungsmenü platziert wird, wenn es durch Klicken auf das Leisten-Widget geöffnet wird",
-          "label": "An der Leiste"
+          "label": "Das angeklickte Widget öffnen"
         },
         "open-near-click-wallpaper": {
           "description": "Wo die Hintergrundbild-Auswahl platziert wird, wenn sie durch Klicken auf das Leisten-Widget geöffnet wird",
-          "label": "An der Leiste"
+          "label": "Das angeklickte Widget öffnen"
         },
         "panel-anchor-bar": {
           "description": "Leiste, an der Panels angeheftet werden, wenn sie geöffnet werden; leer lassen, um dem Widget, Tastenkürzel oder Dock zu folgen, das sie geöffnet hat",

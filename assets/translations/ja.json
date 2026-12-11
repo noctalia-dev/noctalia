@@ -970,7 +970,6 @@
       "calendar-google-connect-timeout": "Googleの認証がタイムアウトしました。サインインする準備ができたら、もう一度接続を開始してください。",
       "calendar-reminder-catchup-body": "まもなく開始する予定が他に{count}件あります。",
       "calendar-reminder-catchup-title": "今後の予定をさらに表示",
-      "calendar-reminder-in": "{minutes}分後に開始・{time}",
       "calendar-reminder-now": "開始時刻です・{time}",
       "calendar-reminder-open": "開く",
       "calendar-reminder-untitled": "無題の予定",

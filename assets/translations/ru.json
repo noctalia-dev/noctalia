@@ -978,7 +978,6 @@
       "calendar-google-connect-timeout": "Истекло время ожидания авторизации Google. Запустите подключение снова, когда будете готовы войти.",
       "calendar-reminder-catchup-body": "Скоро начнётся ещё {count} событий.",
       "calendar-reminder-catchup-title": "Ещё предстоящие события",
-      "calendar-reminder-in": "Начнётся через {minutes} мин · {time}",
       "calendar-reminder-now": "Начинается сейчас · {time}",
       "calendar-reminder-open": "Открыть",
       "calendar-reminder-untitled": "Событие без названия",

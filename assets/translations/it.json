@@ -978,7 +978,6 @@
       "calendar-google-connect-timeout": "Autorizzazione Google scaduta. Avvia di nuovo la connessione quando sei pronto ad accedere.",
       "calendar-reminder-catchup-body": "{count} altri eventi inizieranno presto.",
       "calendar-reminder-catchup-title": "Altri eventi in programma",
-      "calendar-reminder-in": "Inizia tra {minutes} min · {time}",
       "calendar-reminder-now": "Inizia ora · {time}",
       "calendar-reminder-open": "Apri",
       "calendar-reminder-untitled": "Evento senza titolo",
