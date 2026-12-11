@@ -4,6 +4,7 @@
 #include "core/input/key_modifiers.h"
 #include "core/input/keybind_matcher.h"
 #include "core/log.h"
+#include "launcher/fuzzy_match.h"
 #include "render/core/color.h"
 #include "render/core/renderer.h"
 #include "render/scene/input_area.h"
@@ -222,8 +223,8 @@ namespace ui {
       return std::nullopt;
     }
 
-    std::optional<FontWeight> parseFontWeight(const UiTreeNode& node) {
-      const std::string* token = strProp(node, "fontWeight");
+    std::optional<FontWeight> parseFontWeight(const UiTreeNode& node, const char* key = "fontWeight") {
+      const std::string* token = strProp(node, key);
       if (token == nullptr) {
         return std::nullopt;
       }
@@ -248,7 +249,7 @@ namespace ui {
       if (*token == "heavy") {
         return FontWeight::Heavy;
       }
-      kLog.warn("ui node '{}': unknown fontWeight '{}'", node.type, *token);
+      kLog.warn("ui node '{}': unknown {} '{}'", node.type, key, *token);
       return std::nullopt;
     }
 
@@ -559,10 +560,11 @@ namespace ui {
       static const std::unordered_set<std::string> kBox = {"width",   "height",  "flexGrow", "opacity",     "visible",
                                                            "fill",    "radius",  "border",   "borderWidth", "softness",
                                                            "onClick", "onHover", "tooltip"};
-      static const std::unordered_set<std::string> kLabel = {"width",      "height",   "flexGrow", "opacity",
-                                                             "visible",    "text",     "fontSize", "color",
-                                                             "fontWeight", "maxWidth", "maxLines", "textAlign",
-                                                             "fontFamily", "baseline", "shadow"};
+      static const std::unordered_set<std::string> kLabel = {
+          "width",      "height",   "flexGrow",   "opacity",   "visible",        "text",
+          "fontSize",   "color",    "fontWeight", "maxWidth",  "maxLines",       "textAlign",
+          "fontFamily", "baseline", "shadow",     "highlight", "highlightColor", "highlightWeight"
+      };
       static const std::unordered_set<std::string> kFillLabel = {"width",       "height",   "flexGrow",  "opacity",
                                                                  "visible",     "text",     "fontSize",  "color",
                                                                  "fontWeight",  "maxWidth", "textAlign", "fontFamily",
@@ -722,9 +724,13 @@ namespace ui {
     std::string pointerStreamKey; // coalescing stream shared by this graph's or pixel stream's pointer callbacks
     // Last-wired ui.pixelStream callback targets, indexed by PixelStreamCallback.
     std::array<std::string, StreamCallbackCount> pixelStreamCallbackNames;
-    std::string imagePath;              // last-applied resolved image source
-    std::string colorValue;             // last-applied colorPicker value prop
-    std::string lastText;               // markdown source cache - setMarkdown re-parses, only call on change
+    std::string imagePath;        // last-applied resolved image source
+    std::string colorValue;       // last-applied colorPicker value prop
+    std::string lastText;         // markdown source cache - setMarkdown re-parses, only call on change
+    std::string highlightText;    // last text the highlight pattern was matched against
+    std::string highlightPattern; // last highlight prop
+    std::vector<FuzzyMatch::MatchRange> highlightRanges;
+    bool highlightRangesValid = false;
     std::string revealKey;              // last-applied scroll revealKey, empty while no child carries it
     float lastMarkdownScale = 0.0F;     // content scale baked into the parsed markdown
     float lastMarkdownFontScale = 0.0F; // text-only multiplier baked into the parsed markdown
@@ -1446,7 +1452,7 @@ namespace ui {
     return std::ranges::any_of(slot.children, [&](const Slot& child) { return subtreeOwnsPointer(child); });
   }
 
-  void UiTreeReconciler::applyLabelProps(Label& label, const UiTreeNode& desired) {
+  ColorSpec UiTreeReconciler::applyLabelProps(Label& label, const UiTreeNode& desired) {
     if (const std::string* fontFamily = strProp(desired, "fontFamily")) {
       label.setFontFamily(*fontFamily);
     } else {
@@ -1469,11 +1475,8 @@ namespace ui {
     } else {
       label.setFontSize(Style::fontSizeBody * m_scale * m_fontScale);
     }
-    if (auto color = parseColor(desired, "color")) {
-      label.setColor(*color);
-    } else {
-      label.setColor(m_defaultLabelColor);
-    }
+    const ColorSpec labelColor = parseColor(desired, "color").value_or(m_defaultLabelColor);
+    label.setColor(labelColor);
     if (auto weight = parseFontWeight(desired)) {
       label.setFontWeight(*weight);
     } else {
@@ -1498,6 +1501,53 @@ namespace ui {
     } else {
       label.clearShadow();
     }
+    return labelColor;
+  }
+
+  void UiTreeReconciler::applyLabelHighlight(
+      Slot& slot, Label& label, const UiTreeNode& desired, const ColorSpec& labelColor
+  ) {
+    const std::string* highlight = strProp(desired, "highlight");
+    if (highlight == nullptr || highlight->empty()) {
+      if (highlight == nullptr) {
+        warnMistypedOptionalProp(desired, "highlight", "a string");
+      }
+      if (!slot.highlightRangesValid) {
+        return; // never highlighted: keep the plain text path untouched
+      }
+      label.setTextRuns({});
+      slot.highlightText.clear();
+      slot.highlightPattern.clear();
+      slot.highlightRanges.clear();
+      slot.highlightRangesValid = false;
+      return;
+    }
+
+    const std::string* text = strProp(desired, "text");
+    const std::string content = text != nullptr ? *text : label.text();
+    if (!slot.highlightRangesValid || slot.highlightPattern != *highlight || slot.highlightText != content) {
+      slot.highlightRanges = FuzzyMatch::matchRanges(*highlight, content);
+      slot.highlightPattern = *highlight;
+      slot.highlightText = content;
+      slot.highlightRangesValid = true;
+    }
+    if (slot.highlightRanges.empty()) {
+      label.setTextRuns({});
+      return;
+    }
+
+    const ColorSpec highlightColor = parseColor(desired, "highlightColor").value_or(labelColor);
+    const FontWeight highlightWeight = parseFontWeight(desired, "highlightWeight").value_or(FontWeight::Bold);
+    std::vector<LabelTextRun> runs;
+    runs.reserve(slot.highlightRanges.size());
+    for (const auto& range : slot.highlightRanges) {
+      runs.push_back(
+          LabelTextRun{
+              .startByte = range.startByte, .endByte = range.endByte, .color = highlightColor, .weight = highlightWeight
+          }
+      );
+    }
+    label.setTextRuns(std::move(runs));
   }
 
   void UiTreeReconciler::applyProps(Slot& slot, const UiTreeNode& desired, Renderer& renderer) {
@@ -1855,16 +1905,17 @@ namespace ui {
 
     if (desired.type == "label") {
       auto* label = static_cast<Label*>(node);
-      applyLabelProps(*label, desired);
+      const ColorSpec labelColor = applyLabelProps(*label, desired);
       if (const double* maxLines = numProp(desired, "maxLines")) {
         label->setMaxLines(static_cast<int>(*maxLines));
       }
+      applyLabelHighlight(slot, *label, desired, labelColor);
       return;
     }
 
     if (desired.type == "fill_label") {
       auto* fill = static_cast<FillLabel*>(node);
-      applyLabelProps(fill->label(), desired);
+      (void)applyLabelProps(fill->label(), desired);
       if (auto color = parseColor(desired, "fillColor")) {
         fill->setFillColor(*color);
       } else {
