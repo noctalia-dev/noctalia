@@ -10,6 +10,7 @@
 #include <deque>
 #include <functional>
 #include <optional>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -62,6 +63,7 @@ struct NotificationRequest {
   NotificationOrigin origin = NotificationOrigin::External;
   NotificationDndPolicy dndPolicy = NotificationDndPolicy::Respect;
   bool transient = false;
+  bool suppressSound = false;
   // Internal notifications are toast-only by default; set this for one-shot alerts (calendar
   // reminders) whose whole value is lost if the toast is missed.
   bool persistInHistory = false;
@@ -87,6 +89,7 @@ public:
   using StateCallback = std::function<void()>;
   using ReplyCallback =
       std::function<void(uint32_t, const std::string&, const std::string&, const std::string& sender)>;
+  using SoundCallback = std::function<void(std::string_view)>;
 
   // Register a callback for notification events. Returns a token for removal.
   int addEventCallback(EventCallback callback);
@@ -164,6 +167,7 @@ public:
   bool toggleDoNotDisturb();
   void setStateCallback(StateCallback callback);
   void setSoundPlayer(class SoundPlayer* soundPlayer);
+  void setSoundCallback(SoundCallback callback);
 
   // Bar indicator: true when at least one notification was added since the user last
   // viewed the notification history (control center notifications tab).
@@ -206,7 +210,7 @@ private:
   ExternalNotificationDispatch evaluateExternalDispatch(
       NotificationOrigin origin, Urgency urgency, std::string_view appName, const std::optional<std::string>& category,
       const std::optional<std::string>& desktopEntry, std::string_view summary, std::string_view body, bool transient,
-      bool persistInHistory
+      bool persistInHistory, bool suppressSound
   ) const;
   uint32_t suppressExternal(std::string_view appName, Urgency urgency);
 
@@ -241,5 +245,5 @@ private:
   uint32_t m_nextId{1};
   std::uint64_t m_changeSerial{0};
   bool m_doNotDisturb = false;
-  class SoundPlayer* m_soundPlayer = nullptr;
+  SoundCallback m_soundCallback;
 };
