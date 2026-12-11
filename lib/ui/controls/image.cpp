@@ -248,6 +248,16 @@ void Image::reloadSourceFile(Renderer& renderer) {
   syncFileRequest();
 }
 
+void Image::setSymbolicColor(std::optional<Color> color) {
+  m_fileOptions.symbolicColor = color;
+  if (!m_filePath.empty()) {
+    // No invalidatePath: the tint is part of the decode request, so a changed
+    // color is a new cache key and other consumers of the file are untouched;
+    // syncFileRequest is a no-op while the request (color included) is unchanged.
+    syncFileRequest();
+  }
+}
+
 bool Image::setSourceRaw(
     Renderer& renderer, const std::uint8_t* data, std::size_t size, int width, int height, int stride,
     PixmapFormat format, bool mipmap

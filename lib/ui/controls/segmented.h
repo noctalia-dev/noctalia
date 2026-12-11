@@ -48,6 +48,12 @@ public:
   void setEqualSegmentWidths(bool equalWidths);
 
   InputArea* focusArea() const noexcept { return m_focusArea; }
+  // The segment button at `index`, for a host that needs to configure the glyph
+  // slot beyond the string form (a rotated glyph or an image glyph, which need
+  // a Renderer the control does not hold).
+  Button* segmentButton(std::size_t index) const noexcept;
+  // The glyph size a string-form option gets, so an object-form option can default to it.
+  float glyphSize() const noexcept { return effectiveFontSize(); }
 
   void doLayout(Renderer& renderer) override;
 
