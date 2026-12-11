@@ -48,6 +48,7 @@
 #include "shell/launcher/launcher_panel.h"
 #include "shell/panel/plugin_panel.h"
 #include "shell/polkit/polkit_panel.h"
+#include "shell/profile/avatar_path.h"
 #include "shell/session/session_ipc.h"
 #include "shell/session/session_panel.h"
 #include "shell/setup_wizard/setup_wizard_panel.h"
@@ -221,6 +222,18 @@ void Application::run(const std::function<void()>& startupReadyCallback) {
   runStartupPhase("startup hooks", [this] {
     m_hookManager.reload(m_configService.config().hooks);
     m_hookManager.fire(HookKind::Started);
+  });
+  runStartupPhase("avatar sync", [this] {
+    // An avatar_path that comes from a config file reaches AccountsService, and so greeters, only here.
+    shell::syncConfiguredAvatarToAccounts(m_accountsService.get(), &m_configService);
+    m_configService.addReloadCallback(
+        [this] {
+          if (m_configService.lastChange().shell) {
+            shell::syncConfiguredAvatarToAccounts(m_accountsService.get(), &m_configService);
+          }
+        },
+        "avatar-sync"
+    );
   });
   runStartupPhase("telemetry enqueue", [this] {
     m_telemetryService.maybeSend(m_configService, m_httpClient, m_wayland);
