@@ -74,6 +74,8 @@ namespace {
   constexpr int kMaxGlobalAsyncCommands = 32;
   constexpr std::size_t kMaxAsyncFileReadsPerHost = 4;
   constexpr std::size_t kMaxAsyncFileBytes = 4 * 1024 * 1024;
+  // First read of readFileAsync; only files that fill it get a kMaxAsyncFileBytes buffer.
+  constexpr std::size_t kAsyncFileFirstReadBytes = 64 * 1024;
   constexpr std::size_t kMaxAsyncProcessMatchesPerHost = 16;
   constexpr int kMaxGlobalAsyncProcessMatches = 64;
   // Identical call failures inside this window collapse into one logged line.
@@ -2914,18 +2916,23 @@ bool LuauHost::startAsyncFileRead(std::filesystem::path path, int callbackRef) {
       return;
     }
 
-    std::string contents(kMaxAsyncFileBytes + 1, '\0');
+    std::string contents(kAsyncFileFirstReadBytes, '\0');
     file.read(contents.data(), static_cast<std::streamsize>(contents.size()));
-    const auto read = file.gcount();
+    auto read = static_cast<std::size_t>(file.gcount());
+    if (file) {
+      contents.resize(kMaxAsyncFileBytes + 1);
+      file.read(contents.data() + read, static_cast<std::streamsize>(contents.size() - read));
+      read += static_cast<std::size_t>(file.gcount());
+    }
     if (file.bad()) {
       handler(hostId, callbackRef, false, {}, "cannot read file");
       return;
     }
-    if (read > static_cast<std::streamsize>(kMaxAsyncFileBytes)) {
+    if (read > kMaxAsyncFileBytes) {
       handler(hostId, callbackRef, false, {}, "file too large");
       return;
     }
-    contents.resize(static_cast<std::size_t>(read));
+    contents.resize(read);
     handler(hostId, callbackRef, true, std::move(contents), {});
   });
   if (!queued) {
@@ -3617,7 +3624,16 @@ void LuauHost::interruptIfBudgetExceeded(lua_State* L) {
   if (!m_budgetActive) {
     return;
   }
-  if (threadCpuTime() <= m_callCpuDeadline) {
+  // Thread CPU time advances no faster than the wall clock, so the deadline cannot pass
+  // before m_budgetCpuCheckAt. The monotonic clock is a vDSO read; the thread CPU clock
+  // is a syscall, and this hook runs on every call, return, loop iteration and pattern step.
+  const auto now = std::chrono::steady_clock::now();
+  if (now < m_budgetCpuCheckAt) {
+    return;
+  }
+  const auto cpuNow = threadCpuTime();
+  if (cpuNow <= m_callCpuDeadline) {
+    m_budgetCpuCheckAt = now + (m_callCpuDeadline - cpuNow);
     return;
   }
   m_lastCallTimedOut = true;
@@ -4006,7 +4022,9 @@ std::optional<std::string> LuauHost::scriptFocusedOutputName() const {
 
 void LuauHost::beginBudget(std::string_view name, std::chrono::milliseconds budget) {
   m_currentCallName = std::string(name);
-  m_callCpuDeadline = threadCpuTime() + std::max(budget, std::chrono::milliseconds(1));
+  const auto clampedBudget = std::max(budget, std::chrono::milliseconds(1));
+  m_budgetCpuCheckAt = std::chrono::steady_clock::now() + clampedBudget;
+  m_callCpuDeadline = threadCpuTime() + clampedBudget;
   m_lastCallTimedOut = false;
   m_budgetCrossedIn.clear();
   m_budgetActive = true;
