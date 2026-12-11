@@ -106,7 +106,15 @@ namespace {
     return ThumbnailTarget{.width = width, .height = height};
   }
 
-  std::string resolveWindowIconPath(const std::string& appId, IconResolver& iconResolver, int iconSize) {
+  std::string resolveWindowIconPath(
+      const std::string& appId, const std::string& customIconName, IconResolver& iconResolver, int iconSize
+  ) {
+    if (!customIconName.empty()) {
+      if (const std::string resolved = iconResolver.resolve(customIconName, iconSize); !resolved.empty()) {
+        return resolved;
+      }
+    }
+
     if (appId.empty()) {
       return {};
     }
@@ -128,6 +136,24 @@ namespace {
     }
 
     return iconResolver.resolve("application-x-executable", iconSize);
+  }
+
+  void resolveWindowIcon(
+      WindowSwitcherEntry& entry, const std::string& customIconName,
+      const std::shared_ptr<const ToplevelIconPixels>& customIconPixels, IconResolver& iconResolver, int iconSize,
+      AppIconSource iconSource
+  ) {
+    if (iconSource == AppIconSource::DESKTOP) {
+      if (const auto desktopEntry = app_identity::findDesktopEntry(entry.appId, desktopEntries())) {
+        if (const auto path = iconResolver.resolve(desktopEntry->icon, iconSize); !path.empty()) {
+          entry.iconPath = path;
+          entry.iconPixels.reset();
+          return;
+        }
+      }
+    }
+    entry.iconPath = resolveWindowIconPath(entry.appId, customIconName, iconResolver, iconSize);
+    entry.iconPixels = customIconPixels;
   }
 
   std::string resolveWindowAppLabel(const std::string& appId) {
@@ -197,13 +223,9 @@ namespace {
 
   void activateWindowSwitcherEntry(CompositorPlatform& platform, const WindowSwitcherEntry& entry) {
     // Niri: foreign-toplevel activate does not reliably focus/scroll the column.
-    if (compositors::isNiri() && !entry.windowId.empty()) {
+    // Umbriel: its [input.cursor] follows_focus setting decides whether the pointer warps.
+    if ((compositors::isNiri() || compositors::isUmbriel()) && !entry.windowId.empty()) {
       platform.focusCompositorWindow(entry.windowId);
-      return;
-    }
-    // Umbriel's exact-id action preserves the switcher's pointer-warp intent without changing taskbar activation.
-    if (compositors::isUmbriel() && !entry.windowId.empty()) {
-      platform.focusCompositorWindow(entry.windowId, true);
       return;
     }
     // Prefer wlr-foreign-toplevel activate (same path as the taskbar). On Hyprland this
@@ -296,7 +318,7 @@ namespace {
 
   WindowSwitcherEntry makeEntryFromToplevel(
       const CompositorPlatform& platform, IconResolver& iconResolver, int iconSize, const std::string& appId,
-      const ToplevelInfo& info
+      const ToplevelInfo& info, AppIconSource iconSource
   ) {
     WindowSwitcherEntry entry;
     if (const auto windowId = windowIdForToplevelInfo(platform, info); windowId.has_value()) {
@@ -308,7 +330,7 @@ namespace {
     entry.appId = info.appId.empty() ? appId : info.appId;
     entry.appLabel = resolveWindowAppLabel(entry.appId);
     entry.title = info.title.empty() ? entry.appLabel : info.title;
-    entry.iconPath = resolveWindowIconPath(entry.appId, iconResolver, iconSize);
+    resolveWindowIcon(entry, info.iconName, info.iconPixels, iconResolver, iconSize, iconSource);
     return entry;
   }
 
@@ -324,7 +346,7 @@ namespace {
 
   WindowSwitcherEntry makeEntryFromAssignment(
       const CompositorPlatform& platform, IconResolver& iconResolver, int iconSize,
-      const WorkspaceWindowAssignment& assignment
+      const WorkspaceWindowAssignment& assignment, AppIconSource iconSource
   ) {
     WindowSwitcherEntry entry;
     if (!toplevel_identity::isWlr(assignment.windowId)) {
@@ -334,7 +356,7 @@ namespace {
     entry.minimizeState = assignment.minimizeState;
     entry.appLabel = resolveWindowAppLabel(entry.appId);
     entry.title = !assignment.title.empty() ? assignment.title : entry.appLabel;
-    entry.iconPath = resolveWindowIconPath(entry.appId, iconResolver, iconSize);
+    resolveWindowIcon(entry, assignment.iconName, assignment.iconPixels, iconResolver, iconSize, iconSource);
     entry.closeHandle = resolveCloseHandle(platform, entry.windowId, entry.appId, entry.title);
     entry.captureHandle = resolveCaptureHandle(platform.foreignToplevels(), entry.appId, entry.title);
     return entry;
@@ -476,7 +498,7 @@ namespace {
   void buildWindowEntries(
       const CompositorPlatform& platform, const WaylandConnection& wayland, IconResolver& iconResolver, int iconSize,
       wl_output* outputFilter, std::vector<WindowSwitcherEntry>& out, const std::string& focusedKey,
-      const std::deque<std::string>* mruKeys, bool currentWorkspaceOnly
+      const std::deque<std::string>* mruKeys, bool currentWorkspaceOnly, AppIconSource iconSource
   ) {
     bool membershipFilterApplied = false;
     const std::vector<WorkspaceWindowAssignment> assignments =
@@ -522,7 +544,7 @@ namespace {
 
     for (const auto& [key, assignment] : assignmentByIdentity) {
       WindowSwitcherCandidate candidate;
-      candidate.entry = makeEntryFromAssignment(platform, iconResolver, iconSize, assignment);
+      candidate.entry = makeEntryFromAssignment(platform, iconResolver, iconSize, assignment, iconSource);
       candidate.workspaceKey = assignment.workspaceKey;
       candidate.sortX = assignment.x;
       candidate.sortY = assignment.y;
@@ -550,7 +572,7 @@ namespace {
         continue;
       }
       WindowSwitcherCandidate candidate;
-      candidate.entry = makeEntryFromToplevel(platform, iconResolver, iconSize, info.appId, info);
+      candidate.entry = makeEntryFromToplevel(platform, iconResolver, iconSize, info.appId, info, iconSource);
       // wlr toplevels carry no ext handle; only a unique exact app id + title match is trusted.
       if (candidate.entry.captureHandle == 0 && !info.title.empty()) {
         const std::string idLower = StringUtils::toLower(info.appId);
@@ -931,7 +953,8 @@ void WindowSwitcher::refreshWindows() {
   }
   buildWindowEntries(
       *m_platform, *m_wayland, m_iconResolver, iconSize, allOutputs ? nullptr : m_output, m_windows,
-      currentFocusedWindowKey(*m_platform), mruEnabled() ? &m_mruKeys : nullptr, currentWorkspaceOnly
+      currentFocusedWindowKey(*m_platform), mruEnabled() ? &m_mruKeys : nullptr, currentWorkspaceOnly,
+      m_config != nullptr ? m_config->config().shell.appIconSource : AppIconSource::DESKTOP
   );
 
   for (auto& entry : m_windows) {
@@ -2031,7 +2054,7 @@ void WindowSwitcher::buildScene(Instance& instance, std::uint32_t width, std::ui
 
   input->addChild(
       ui::box({
-          .fill = colorSpecFromRole(ColorRole::Shadow),
+          .fill = colorSpecFromRole(ColorRole::Scrim),
           .width = w,
           .height = h,
           .opacity = Style::windowSwitcherDimOpacity,

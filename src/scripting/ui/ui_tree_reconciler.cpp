@@ -371,7 +371,7 @@ namespace ui {
     // The Node that a control's children reconcile into. Flex containers host
     // their children directly; a wrapped Flex hosts them in its inner Flex; a
     // ScrollView hosts them in its inner content Flex. Any other control
-    // returns nullptr — it cannot have children.
+    // returns nullptr: it cannot have children.
     Node* childContainer(const std::string& type, Node* node) {
       if (node == nullptr) {
         return nullptr;
@@ -443,7 +443,7 @@ namespace ui {
 
     // A callback prop with an empty name counts as unset. Callback wiring is
     // change-detected against the slot's empty-string default, so an empty
-    // name would never wire a handler — but it WOULD create a wrapper that
+    // name would never wire a handler, but it WOULD create a wrapper that
     // swallows clicks/hover meant for ancestors and sits in tab order dead.
     const std::string* callbackProp(const UiTreeNode& node, const char* key) {
       const std::string* name = strProp(node, key);
@@ -524,7 +524,7 @@ namespace ui {
 
     // Wrapper input handlers deviate from the retain-absent-props default:
     // when onClick/onHover disappears while the other callback keeps the
-    // wrapper alive, the stale handler must go with it — a retained one would
+    // wrapper alive, the stale handler must go with it; a retained one would
     // leave an invisible node that swallows clicks and sits in tab order as a
     // keyboard-activatable ghost.
     void clearWrapperActivation(InputArea* inputArea) {
@@ -548,7 +548,7 @@ namespace ui {
     const std::unordered_set<std::string> kCompositingProps = {"translateX", "translateY", "scale",
                                                                "scaleX",     "scaleY",     "rotation"};
 
-    // Known prop keys per control type — an unknown prop is a loud skip, not a
+    // Known prop keys per control type: an unknown prop is a loud skip, not a
     // silent no-op, so typos in plugin code surface immediately.
     const std::unordered_set<std::string>& knownProps(const std::string& type) {
       static const std::unordered_set<std::string> kCommon = {"width", "height", "flexGrow", "opacity", "visible"};
@@ -572,9 +572,10 @@ namespace ui {
                                                                  "fillProgress"};
       static const std::unordered_set<std::string> kGlyph = {"width",   "height", "flexGrow", "opacity",
                                                              "visible", "name",   "size",     "color"};
-      static const std::unordered_set<std::string> kImage = {"width",   "height",  "flexGrow", "opacity", "visible",
-                                                             "path",    "radius",  "fit",      "border",  "borderWidth",
-                                                             "onClick", "onHover", "tooltip"};
+      static const std::unordered_set<std::string> kImage = {"width",   "height",      "flexGrow", "opacity",
+                                                             "visible", "path",        "radius",   "fit",
+                                                             "border",  "borderWidth", "colorize", "onClick",
+                                                             "onHover", "tooltip"};
       static const std::unordered_set<std::string> kPixelStream = {
           "width",        "height",        "flexGrow",      "opacity",       "visible",     "path",
           "radius",       "fit",           "onPointerMove", "onPointerDown", "onPointerUp", "onPointerCancel",
@@ -601,11 +602,11 @@ namespace ui {
           "width", "height", "flexGrow",  "opacity",     "visible",       "values",        "values2",
           "color", "color2", "lineWidth", "fillOpacity", "onPointerMove", "onPointerLeave"
       };
-      static const std::unordered_set<std::string> kInput = {"width",       "height",   "flexGrow",    "opacity",
-                                                             "visible",     "value",    "placeholder", "fontSize",
-                                                             "enabled",     "password", "multiline",   "focus",
-                                                             "onChange",    "onSubmit", "controlSize", "submitOnEnter",
-                                                             "frameVisible"};
+      static const std::unordered_set<std::string> kInput = {"width",        "height",   "flexGrow",    "opacity",
+                                                             "visible",      "value",    "placeholder", "fontSize",
+                                                             "enabled",      "password", "multiline",   "focus",
+                                                             "onChange",     "onSubmit", "controlSize", "submitOnEnter",
+                                                             "frameVisible", "selectAll"};
       static const std::unordered_set<std::string> kMarkdown = {"width",   "height",  "flexGrow",
                                                                 "opacity", "visible", "text"};
       static const std::unordered_set<std::string> kSelect = {"width",       "height",   "flexGrow",      "opacity",
@@ -798,7 +799,7 @@ namespace ui {
     // ui.* flex containers default to stretching children across the cross axis
     // (like CSS flexbox), so a column fills its width without every plugin having
     // to say so. Override per node with `align`. (Flex's own C++ default is
-    // Center, which the native shell relies on — only the ui.* layer changes.)
+    // Center, which the native shell relies on; only the ui.* layer changes.)
     if (desired.type == "column") {
       auto flex = std::make_unique<Flex>();
       flex->setDirection(FlexDirection::Vertical);
@@ -908,7 +909,7 @@ namespace ui {
   bool UiTreeReconciler::syncChildren(
       Node& parent, std::vector<Slot>& slots, const std::vector<UiTreeNode>& desired, Renderer& renderer
   ) {
-    // Fast path: the (type, key) sequence is unchanged — update props in place.
+    // Fast path: the (type, key) sequence is unchanged, so update props in place.
     bool sequenceMatches = slots.size() == desired.size();
     if (sequenceMatches) {
       for (std::size_t i = 0; i < slots.size(); ++i) {
@@ -1493,10 +1494,9 @@ namespace ui {
     }
     if (shadow != nullptr && *shadow) {
       // Same text shadow as the built-in desktop widgets.
-      constexpr float kShadowAlpha = 0.6F;
-      constexpr float kShadowOffset = 1.5F;
+      constexpr float kShadowAlpha = 0.3F;
       label.setShadow(
-          colorSpecFromRole(ColorRole::Shadow, kShadowAlpha), kShadowOffset * m_scale, kShadowOffset * m_scale
+          colorSpecFromRole(ColorRole::Shadow, kShadowAlpha), Style::textShadowOffsetX, Style::textShadowOffsetY
       );
     } else {
       label.clearShadow();
@@ -2030,6 +2030,15 @@ namespace ui {
           image->setSourceFile(renderer, resolved, {.targetSize = targetSize, .mipmap = true});
         }
       }
+      const bool* colorize = boolProp(desired, "colorize");
+      if (colorize == nullptr) {
+        warnMistypedOptionalProp(desired, "colorize", "a boolean");
+      }
+      if (colorize != nullptr && *colorize) {
+        image->setForegroundTint(m_defaultGlyphColor);
+      } else {
+        image->setForegroundTint(std::nullopt);
+      }
       syncWrapperCallbacks(slot, desired, node);
       return;
     }
@@ -2205,7 +2214,7 @@ namespace ui {
         );
       }
       // Compact hosts (bar widgets): drop the settings-tier control chrome
-      // (min-height, wide padding) and hug the content — a bar capsule is
+      // (min-height, wide padding) and hug the content: a bar capsule is
       // barely one control height tall. Applied after setText/setGlyph, whose
       // label creation re-applies the text-tier chrome. Explicit width/height
       // below still override.
@@ -2455,8 +2464,13 @@ namespace ui {
         if (const std::string* value = strProp(desired, "value")) {
           input->setValue(*value);
         }
+        // `selectAll` selects the seeded text once, at creation, so the first
+        // keystroke replaces it (a rename dialog) instead of appending.
+        if (const bool* selectAll = boolProp(desired, "selectAll"); selectAll != nullptr && *selectAll) {
+          input->selectAll();
+        }
         // `focus` requests keyboard focus once, when the control is created
-        // (a fresh key makes a new control) — never on later re-renders.
+        // (a fresh key makes a new control), never on later re-renders.
         if (const bool* focus = boolProp(desired, "focus"); focus != nullptr && *focus && m_focusSink) {
           m_focusSink(input->inputArea());
         }

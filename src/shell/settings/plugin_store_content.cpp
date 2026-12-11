@@ -981,7 +981,7 @@ namespace settings {
       ));
     } else if (storeEntry.source == "community") {
       addMetaItem(pill(
-          i18n::tr("settings.badges.community"), ColorRole::Secondary, ColorRole::Secondary, 0.15F, kSourceBadgeMaxWidth
+          i18n::tr("settings.badges.community"), ColorRole::Tertiary, ColorRole::Tertiary, 0.15F, kSourceBadgeMaxWidth
       ));
     } else {
       addMetaItem(pill(storeEntry.source, ColorRole::Tertiary, ColorRole::Tertiary, 0.15F, kSourceBadgeMaxWidth));

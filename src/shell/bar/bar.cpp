@@ -1517,10 +1517,15 @@ bool Bar::initialize(const BarServices& services) {
   m_lastBars = m_config->config().bars;
   m_lastWidgets = m_config->config().widgets;
   m_lastShadow = m_config->config().shell.shadow;
+  m_lastAppIconSource = m_config->config().shell.appIconSource;
   m_lastPlugins = m_config->config().plugins;
   m_config->addReloadCallback(
       [this] {
         const auto& cfg = m_config->config();
+        if (cfg.shell.appIconSource != m_lastAppIconSource) {
+          m_lastAppIconSource = cfg.shell.appIconSource;
+          refresh();
+        }
         if (cfg.bars == m_lastBars
             && cfg.widgets == m_lastWidgets
             && cfg.shell.shadow == m_lastShadow
@@ -1585,6 +1590,9 @@ void Bar::onSecondTick() {
 }
 
 void Bar::reload() {
+  if (m_config == nullptr) {
+    return;
+  }
   noctalia::profiling::ScopedTimer t(kLog, "bar: reload (all instances)");
   kLog.info("reloading config");
   const auto previousBars = m_lastBars;

@@ -152,11 +152,11 @@ background_color = "surface"
 
 The `clock`, `weather`, `media_player`, `label`, and `sysmon` widget types additionally support text styling:
 
-| Setting       | Type   | Default          | Description                                                             |
-| ------------- | ------ | ---------------- | ----------------------------------------------------------------------- |
-| `color`       | string | *(type default)* | Text/glyph color role; fixed hex colors are also supported              |
-| `font_family` | string | `""`             | Typeface for this widget; empty inherits the global shell font          |
-| `shadow`      | bool   | `true`           | Draw a drop shadow behind text and glyphs for readability on wallpapers |
+| Setting       | Type   | Default          | Description                                                                                                     |
+| ------------- | ------ | ---------------- | --------------------------------------------------------------------------------------------------------------- |
+| `color`       | string | *(type default)* | Text/glyph color role; fixed hex colors are also supported                                                      |
+| `font_family` | string | `""`             | Typeface for this widget; empty inherits the global shell font                                                  |
+| `shadow`      | bool   | `true`           | Draw a drop shadow behind text and glyphs for readability on wallpapers; only applies with `background = false` |
 
 The `button` and `volume` types also accept `font_family`; their remaining visual settings are listed in their type-specific sections below.
 
@@ -466,7 +466,7 @@ background  = true
 | `description` | string | `""`           | Body text under the title (omitted from layout when empty)          |
 | `color`       | string | `"on_surface"` | Text color role for both lines; fixed hex colors are also supported |
 | `opacity`     | float  | `1.0`          | Text opacity from `0.0` to `1.0`                                    |
-| `shadow`      | bool   | `true`         | Drop shadow on the text                                             |
+| `shadow`      | bool   | `true`         | Drop shadow on the text; only applies with `background = false`     |
 
 ---
 
@@ -503,7 +503,7 @@ background   = true
 | `track_color` | string | `"on_surface_variant"` | Dim base glyph color (shown at reduced opacity)                                                             |
 | `show_device` | bool   | `true`                 | Show the default sink/source name under the status line                                                     |
 | `scroll_step` | int    | `5`                    | Percent change per scroll step                                                                              |
-| `shadow`      | bool   | `true`                 | Drop shadow on text and the track glyph                                                                     |
+| `shadow`      | bool   | `true`                 | Drop shadow on text and the track glyph; only applies with `background = false`                             |
 
 ---
 

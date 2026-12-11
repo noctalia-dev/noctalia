@@ -102,7 +102,6 @@ namespace noctalia::theme {
     ::Color surfaceContainer;
     ::Color onSurfaceVariant;
     ::Color outlineVariant;
-    ::Color shadow;
     ::Color hover;
     ::Color onHover;
   };
@@ -113,7 +112,7 @@ namespace noctalia::theme {
   };
 
   // Palette JSON keys, in file order. Each is the name of the color role it feeds.
-  inline constexpr std::array<FixedPaletteJsonKey, 16> kFixedPaletteJsonKeys = {{
+  inline constexpr std::array<FixedPaletteJsonKey, 15> kFixedPaletteJsonKeys = {{
       {"primary", &FixedPalette::primary},
       {"on_primary", &FixedPalette::onPrimary},
       {"secondary", &FixedPalette::secondary},
@@ -127,7 +126,6 @@ namespace noctalia::theme {
       {"surface_container", &FixedPalette::surfaceContainer},
       {"on_surface_variant", &FixedPalette::onSurfaceVariant},
       {"outline_variant", &FixedPalette::outlineVariant},
-      {"shadow", &FixedPalette::shadow},
       {"hover", &FixedPalette::hover},
       {"on_hover", &FixedPalette::onHover},
   }};
@@ -138,8 +136,8 @@ namespace noctalia::theme {
   FixedPalette fixedPaletteFromTokens(const TokenMap& tokens);
   ::Palette mapGeneratedPaletteMode(const TokenMap& tokens);
 
-  // Wallpaper schemes have no hover role of their own: hover mirrors the tertiary accent,
-  // the pairing the builtin palettes use.
+  // Wallpaper schemes have no hover role of their own: hover uses the muted tertiary container,
+  // so it stays calmer than the accent.
   void setGeneratedHoverTokens(GeneratedPalette& palette);
 
   void applyTerminalPalette(TokenMap& tokens, const TerminalPalette& terminal);

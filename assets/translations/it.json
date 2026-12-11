@@ -1330,7 +1330,6 @@
         },
         "picker": {
           "empty": "Nessun widget trovato",
-          "instance-description": "Widget con nome per tipo \"{type}\"",
           "instance-toggle": "Widget con nome",
           "placeholder": "Cerca widget..."
         },

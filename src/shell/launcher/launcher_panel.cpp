@@ -441,25 +441,26 @@ namespace {
     }
 
   private:
+    // The selected result is the keyboard cursor (a click runs the item): highlighted fill under the focus ring.
     void applyVisualState() {
-      if (m_selected) {
-        m_row->setFill(colorSpecFromRole(ColorRole::Primary));
-      } else if (m_hovered) {
-        m_row->setFill(colorSpecFromRole(ColorRole::Hover));
-      } else {
-        m_row->setFill(m_style.listItemBackground.value_or(clearColorSpec()));
-      }
+      const ItemStateColors colors = m_selected
+          ? highlightedItemColors()
+          : itemStateColors(
+                false, m_hovered,
+                {m_style.listItemBackground.value_or(clearColorSpec()), colorSpecFromRole(ColorRole::OnSurface)}
+            );
+      m_row->setFill(colors.fill);
       if (m_reorderTarget) {
         m_row->setBorder(colorSpecFromRole(ColorRole::Primary), Style::focusRingWidth);
+      } else if (m_selected) {
+        m_row->setBorder(focusRingColorSpec(), Style::focusRingWidth);
       } else {
         m_row->clearBorder();
       }
 
-      const auto activeRole = m_selected ? ColorRole::OnPrimary : ColorRole::OnHover;
-      const bool active = m_selected || m_hovered;
-      const ColorSpec foreground = colorSpecFromRole(active ? activeRole : ColorRole::OnSurface);
+      const ColorSpec foreground = colors.label;
       const ColorSpec mutedForeground =
-          active ? colorSpecFromRole(activeRole, 0.7F) : colorSpecFromRole(ColorRole::OnSurfaceVariant);
+          m_selected || m_hovered ? scaleAlpha(colors.label, 0.7F) : colorSpecFromRole(ColorRole::OnSurfaceVariant);
       m_badgeLabel->setColor(foreground);
       m_glyph->setColor(foreground);
       m_title->setColor(foreground);
@@ -694,32 +695,30 @@ namespace {
     }
 
   private:
+    // The selected result is the keyboard cursor (a click runs the item): highlighted fill under the focus ring.
     void applyVisualState() {
-      if (m_selected) {
-        m_col->setFill(colorSpecFromRole(ColorRole::Primary));
-      } else if (m_hovered) {
-        m_col->setFill(colorSpecFromRole(ColorRole::Hover));
-      } else {
-        m_col->setFill(m_style.listItemBackground.value_or(clearColorSpec()));
-      }
+      const ItemStateColors colors = m_selected
+          ? highlightedItemColors()
+          : itemStateColors(
+                false, m_hovered,
+                {m_style.listItemBackground.value_or(clearColorSpec()), colorSpecFromRole(ColorRole::OnSurface)}
+            );
+      m_col->setFill(colors.fill);
       if (m_reorderTarget) {
         m_col->setBorder(colorSpecFromRole(ColorRole::Primary), Style::focusRingWidth);
+      } else if (m_selected) {
+        m_col->setBorder(focusRingColorSpec(), Style::focusRingWidth);
       } else {
         m_col->clearBorder();
       }
 
-      const auto activeRole = m_selected ? ColorRole::OnPrimary : ColorRole::OnHover;
-      const bool active = m_selected || m_hovered;
-      const ColorSpec foreground = colorSpecFromRole(active ? activeRole : ColorRole::OnSurface);
-      m_badgeLabel->setColor(foreground);
-      m_glyph->setColor(foreground);
-      m_title->setColor(foreground);
-      m_pinnedGlyph->setColor(
-          active ? colorSpecFromRole(activeRole, 0.7F) : colorSpecFromRole(ColorRole::OnSurfaceVariant)
-      );
-      m_originGlyph->setColor(
-          active ? colorSpecFromRole(activeRole, 0.7F) : colorSpecFromRole(ColorRole::OnSurfaceVariant)
-      );
+      const ColorSpec mutedForeground =
+          m_selected || m_hovered ? scaleAlpha(colors.label, 0.7F) : colorSpecFromRole(ColorRole::OnSurfaceVariant);
+      m_badgeLabel->setColor(colors.label);
+      m_glyph->setColor(colors.label);
+      m_title->setColor(colors.label);
+      m_pinnedGlyph->setColor(mutedForeground);
+      m_originGlyph->setColor(mutedForeground);
     }
 
     LauncherListStyle m_style{};

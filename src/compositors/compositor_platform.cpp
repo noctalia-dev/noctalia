@@ -939,9 +939,11 @@ std::vector<std::string> CompositorPlatform::runningAppIds(wl_output* outputFilt
     return ids;
   }
   if (compositors::isKde() && m_kwinActiveWindow != nullptr && m_kwinActiveWindow->isAvailable()) {
-    const auto ids = m_kwinActiveWindow->runningAppIds();
-    if (!ids.empty()) {
-      (void)outputFilter;
+    // Per-monitor taskbar: KWin tags every window with its output, so filter here. When a filter is
+    // set the (possibly empty) KWin answer is authoritative; falling through would list every window.
+    const std::string outputName = connectorNameForOutput(outputFilter);
+    const auto ids = m_kwinActiveWindow->runningAppIds(outputName);
+    if (!ids.empty() || !outputName.empty()) {
       return ids;
     }
   }
@@ -955,9 +957,9 @@ std::vector<ToplevelInfo> CompositorPlatform::windowsForApp(
     return enrichedWindowsForApp(idLower, wmClassLower, outputFilter);
   }
   if (compositors::isKde() && m_kwinActiveWindow != nullptr && m_kwinActiveWindow->isAvailable()) {
-    const auto kdeWindows = m_kwinActiveWindow->windowsForApp(idLower, wmClassLower);
-    if (!kdeWindows.empty()) {
-      (void)outputFilter;
+    const std::string outputName = connectorNameForOutput(outputFilter);
+    const auto kdeWindows = m_kwinActiveWindow->windowsForApp(idLower, wmClassLower, outputName);
+    if (!kdeWindows.empty() || !outputName.empty()) {
       return kdeWindows;
     }
   }
@@ -1617,6 +1619,7 @@ std::vector<WorkspaceWindowAssignment> CompositorPlatform::workspaceWindowAssign
   std::vector<WorkspaceWindowAssignment> result;
   result.reserve(windows.size());
   for (const auto& window : windows) {
+    auto [iconName, iconPixels] = m_toplevels.iconForIdentifier(window.windowId);
     result.push_back(
         WorkspaceWindowAssignment{
             .windowId = window.windowId,
@@ -1625,6 +1628,8 @@ std::vector<WorkspaceWindowAssignment> CompositorPlatform::workspaceWindowAssign
             .title = window.title,
             .x = window.x,
             .y = window.y,
+            .iconName = std::move(iconName),
+            .iconPixels = std::move(iconPixels),
             .minimizeState = window.minimizeState,
         }
     );
@@ -1818,7 +1823,10 @@ bool CompositorPlatform::requestSessionExit() const {
   }
   case compositors::CompositorKind::Sway: {
     const auto& command = m_runtimeRegistry->sway().msgCommand();
-    return !command.empty() && process::runAsync(std::vector<std::string>{command, "exit"});
+    if (!command.empty() && process::runAsync(std::vector<std::string>{command, "exit"})) {
+      return true;
+    }
+    break;
   }
   case compositors::CompositorKind::Niri:
     return m_runtimeRegistry->niri().requestAction(

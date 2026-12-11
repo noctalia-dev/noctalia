@@ -995,7 +995,6 @@
         },
         "picker": {
           "empty": "Nie znaleziono widżetów",
-          "instance-description": "Nazwany widżet dla typu „{type}”",
           "instance-toggle": "Nazwany widżet",
           "placeholder": "Szukaj widżetów…"
         },
@@ -1061,7 +1060,6 @@
         "name-label": "Nazwa",
         "name-placeholder": "idle-behavior",
         "resume-command-label": "Polecenie wznowienia",
-        "resume-command-placeholder": "",
         "summary": "{name} · {seconds}s",
         "summary-disabled-timeout": "{name} · timeout wyłączony",
         "timeout-label": "Timeout w sekundach",

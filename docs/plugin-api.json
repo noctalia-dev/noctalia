@@ -350,6 +350,18 @@
   {
     "level": 61,
     "noctaliaVersion": null,
+    "feature": "input-select-all",
+    "introduced": "The `selectAll` prop on `ui.input`: select the seeded value at creation so the first keystroke replaces it."
+  },
+  {
+    "level": 62,
+    "noctaliaVersion": null,
+    "feature": "image-colorize",
+    "introduced": "The `colorize` prop on `ui.image` for tinting an image with the host's foreground icon color."
+  },
+  {
+    "level": 63,
+    "noctaliaVersion": null,
     "feature": "label-highlight",
     "introduced": "The `highlight`, `highlightColor`, and `highlightWeight` props on `ui.label` for emphasizing the characters selected by the same fuzzy matcher as `noctalia.fuzzyScore`."
   }

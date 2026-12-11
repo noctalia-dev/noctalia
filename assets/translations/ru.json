@@ -1330,7 +1330,6 @@
         },
         "picker": {
           "empty": "Виджеты не найдены",
-          "instance-description": "Именованный виджет типа \"{type}\"",
           "instance-toggle": "Именованный виджет",
           "placeholder": "Поиск виджетов…"
         },
@@ -4127,9 +4126,17 @@
             "description": "Установить источник и выбор палитры в settings.toml (имя встроенной схемы, схема генератора обоев, ID схемы сообщества или имя папки пользовательской схемы)",
             "label": "Установить цветовую схему"
           },
+          "config-get": {
+            "description": "Получить значение конфигурации",
+            "label": "Получить значение конфигурации"
+          },
           "config-reload": {
             "description": "Перезагрузка конфигурационного файла",
             "label": "Перезагрузить конфигурацию"
+          },
+          "config-set": {
+            "description": "Установить значение конфигурации",
+            "label": "Установить значение конфигурации"
           },
           "desktop-widgets-edit": {
             "description": "Открыть редактор виджетов экрана",
@@ -5503,6 +5510,50 @@
       },
       "glyph-picker": {
         "all-categories": "Все",
+        "categories": {
+          "animals": "Животные",
+          "arrows": "Стрелки",
+          "badges": "Значки",
+          "brand": "Бренд",
+          "buildings": "Здания",
+          "charts": "Диаграммы",
+          "communication": "Общение",
+          "computers": "Компьютеры",
+          "currencies": "Валюты",
+          "database": "База данных",
+          "design": "Дизайн",
+          "development": "Разработка",
+          "devices": "Устройства",
+          "document": "Документ",
+          "e-commerce": "Электронная коммерция",
+          "electrical": "Электрика",
+          "extensions": "Расширения",
+          "food": "Еда",
+          "games": "Игры",
+          "gender": "Пол",
+          "gestures": "Жесты",
+          "health": "Здоровье",
+          "laundry": "Стирка",
+          "letters": "Буквы",
+          "logic": "Логика",
+          "map": "Карта",
+          "math": "Математика",
+          "media": "Медиа",
+          "mood": "Настроение",
+          "nature": "Природа",
+          "numbers": "Числа",
+          "photography": "Фотография",
+          "shapes": "Фигуры",
+          "sport": "Спорт",
+          "symbols": "Символы",
+          "system": "Система",
+          "text": "Текст",
+          "uncategorized": "Без категории",
+          "vehicles": "Транспорт",
+          "version-control": "Контроль версий",
+          "weather": "Погода",
+          "zodiac": "Зодиак"
+        },
         "search-placeholder": "Поиск глифов…",
         "title": "Выбрать глиф"
       }

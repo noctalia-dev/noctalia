@@ -80,17 +80,17 @@
       "size-medium": "กลาง",
       "size-small": "เล็ก",
       "stroke": "สีและความหนา",
-      "tool-arrow": "ลูกสอน (a) · กด Shift ค้างเพื่อล็อกองศา",
+      "tool-arrow": "ลูกสอน (a) · Shift ค้างเพื่อล็อกองศา",
       "tool-blur": "เบลอเฉพาะส่วน (u)",
       "tool-brush": "แปรง (b)",
-      "tool-circle": "วงรี (o) · กด Shift ค้างเพื่อสร้างวงกลม",
+      "tool-circle": "วงรี (o) · Shift ค้างเพื่อสร้างวงกลม",
       "tool-crop": "ครอปตัดเพื่อส่งออก (c)",
       "tool-eraser": "ยางลบ (e)",
       "tool-highlighter": "ปากกาไฮไลท์ (h)",
-      "tool-line": "เส้น (l) · กด Shift ค้างเพื่อล็อกองศา",
+      "tool-line": "เส้น (l) · Shift ค้างเพื่อล็อกองศา",
       "tool-move": "เคลื่อนย้าย (m)",
       "tool-numbering": "นับจุด (n)",
-      "tool-rectangle": "สี่เหลี่ยมผืนผ้า (s) · กด Shift ค้างเพื่อสร้างสี่เหลี่ยมจัตุรัส",
+      "tool-rectangle": "สี่เหลี่ยมผืนผ้า (s) · Shift ค้างเพื่อสร้างสี่เหลี่ยมจัตุรัส",
       "tool-text": "ข้อความ (t)",
       "undo": "เลิกทำ (Ctrl+Z)",
       "zoom": "ซูม · Ctrl+ลูกกลิ้ง เพื่อซูม, Ctrl+ลาก เพื่อเลื่อน",
@@ -106,8 +106,10 @@
     "screenshot": {
       "annotate-export-failed": "เกิดข้อผิดพลาดในการสร้างภาพที่มีคำกำกับ",
       "choose-display": "เลือกหน้าจอ",
-      "confirm-region": "{copy} เพื่อคัดลอก · {save} เพื่อบันทึก · Enter หรือ Space เพื่อเลือกค่าเริ่มต้น · {cancel} เพื่อยกเลิก · ลากเพื่อเลือกพื้นที่ใหม่",
+      "confirm-region": "{copy} เพื่อคัดลอก · {save} เพื่อบันทึก · Enter หรือ Space เพื่อใช้ค่าเริ่มต้น · {cancel} เพื่อยกเลิก · ลากเพื่อเลือกพื้นที่ใหม่",
+      "confirm-region-space": "{copy} เพื่อคัดลอก · {save} เพื่อบันทึก · Enter เพื่อใช้ค่าเริ่มต้น · {cancel} เพื่อยกเลิก · ลากเพื่อเลือกพื้นที่ใหม่ · Space ค้างเพื่อเคลื่อนย้าย",
       "fullscreen": "เต็มหน้าจอ",
+      "overlay-alloc-failed": "ไม่สามารถแสดงภาพซ้อนหน้าจอได้ (หน่วยความจำวิดีโอของ GPU ไม่เพียงพอ?)",
       "region": "เลือกพื้นที่"
     },
     "widgets": {
@@ -122,16 +124,27 @@
         "display": "หน้าจอ",
         "unavailable": "ไม่สามารถควบคุมความสว่างได้"
       },
+      "lock-keys": {
+        "caps": "Caps",
+        "caps-short": "C",
+        "num": "Num",
+        "num-short": "N",
+        "scroll": "Scroll",
+        "scroll-short": "S"
+      },
       "media": {
         "nothing-playing": "ไม่มีอะไรเล่นอยู่",
         "playing": "กำลังเล่น"
       },
       "network": {
         "active": "ใช้งานอยู่",
+        "band": "แบนด์",
+        "cellular": "เซลลูลาร์",
         "connected": "เชื่อมต่อแล้ว",
         "connecting": "กำลังเชื่อมต่อ",
         "download": "ดาวน์โหลด",
         "interface": "อินเทอร์เฟซ",
+        "ip": "IP",
         "network": "เครือข่าย",
         "networks": "เครือข่าย",
         "networks-count": "{count} เครือข่าย",
@@ -144,6 +157,9 @@
         "signal": "สัญญาณ",
         "technology": "เทคโนโลยี",
         "upload": "อัปโหลด",
+        "vpn": "VPN",
+        "wan-ip": "WAN IP",
+        "wifi": "Wi-Fi",
         "wired": "ต่อสาย",
         "yes": "ใช่"
       },
@@ -152,7 +168,12 @@
         "microphone": "ไมโครโฟน",
         "screen-sharing": "การแชร์หน้าจอ"
       },
+      "scripted": {
+        "reload-failed": "การรีโหลดสคริปต์ล้มเหลว",
+        "reloaded": "รีโหลดสคริปต์สำเร็จ"
+      },
       "sysmon": {
+        "cpu": "CPU",
         "cpu-freq": "ความถี่ CPU",
         "cpu-temp": "อุณหภูมิ CPU",
         "disk": "ดิสก์",
@@ -160,6 +181,12 @@
         "disk-free-pct": "% พื้นที่ว่างในดิสก์",
         "disk-used": "พื้นที่ดิสก์ที่ใช้ไป",
         "disk-used-pct": "% พื้นที่ดิสก์ที่ใช้ไป",
+        "download": "ดาวน์โหลด",
+        "gpu-temp": "อุณหภูมิ GPU",
+        "gpu-usage": "การใช้งาน GPU",
+        "gpu-vram": "GPU VRAM",
+        "ram": "RAM",
+        "swap": "SWAP",
         "system": "ระบบ",
         "upload": "อัปโหลด"
       },
@@ -191,10 +218,22 @@
   },
   "calendar": {
     "sync": {
+      "connecting": "กำลังซิงค์: กำลังเชื่อมต่อ...",
+      "downloading": "กำลังซิงค์: กำลังโหลดกิจกรรม...",
+      "failed": "การซิงค์ล้มเหลว: {reason}",
       "failure": {
+        "access-denied": "เซิร์ฟเวอร์ปฏิเสธการเข้าถึงข้อมูล",
         "authentication": "เซิร์ฟเวอร์ปฏิเสธชื่อผู้ใช้หรือรหัสผ่าน",
+        "client-certificate": "ไม่สามารถอ่านใบรับรองไคลเอนต์หรือไฟล์คีย์ได",
+        "configuration": "การตั้งค่าบัญชีไม่ครบท่วน",
+        "credentials": "ไม่มีการบันทึกรหัสผ่านสำหรับบัญชีนี้ หรือไม่สามารถอ่านรหัสผ่านได้",
+        "google-authorization": "การอนุญาตจาก Google หายไปหรือถูกเพิกถอน โปรดเชื่อมต่อบัญชีอีกครั้ง",
+        "network": "ไม่สามารถติดต่อเซิร์ฟเวอร์ได้",
+        "server": "เกิดข้อผิดพลาดที่เซิฟเวอร์",
         "timeout": "เซิร์ฟเวอร์ใช้เวลาตอบกลับนานเกินไป"
-      }
+      },
+      "not-synced": "ยังไม่ได้ซิงค์",
+      "synced": "ซิงค์แล้ว {when}"
     }
   },
   "clipboard": {
@@ -223,7 +262,8 @@
     "preview": {
       "image-title": "รูปภาพในคลิปบอร์ด",
       "loading": "กำลังโหลดตัวอย่าง...",
-      "text-title": "ข้อความในคลิปบอร์ด"
+      "text-title": "ข้อความในคลิปบอร์ด",
+      "truncated": "… ถูกตัดทอน"
     },
     "title": "คลิปบอร์ด"
   },
@@ -293,35 +333,81 @@
     "calendar": {
       "all-day": "ทั้งวัน",
       "events": "กิจกรรม",
+      "hide-past-events": "ซ่อนกิจกรรมที่ผ่านมา {count} รายการ",
+      "hide-past-events-plural": "ซ่อนกิจกรรมที่ผ่านมา {count} รายการ",
       "no-events": "ไม่มีกิจกรรม",
-      "today": "วันนี้"
+      "show-past-events": "แสดงกิจกรรมที่ผ่านมา {count} รายการ",
+      "show-past-events-plural": "แสดงกิจกรรมที่ผ่านมา {count} รายการ",
+      "today": "วันนี้",
+      "toggle-events-card": "แสดง/ซ่อนการ์ดกิจกรรม"
     },
     "display": {
-      "disabled": "ปิดอยู่"
+      "disabled": "ปิดอยู่",
+      "no-displays": "ไม่มีจอภาพที่ใช้งานได้",
+      "unknown-resolution": "ไม่ทราบความละเอียด"
     },
     "home": {
+      "avatar-error-title": "รูปโปรไฟล์ไม่ได้รับการอัปเดต",
       "media": {
+        "idle": "ว่าง",
+        "no-active-player": "ไม่มีตัวเล่นที่กำลังใช้งานอยู่",
         "nothing-playing": "ไม่มีอะไรเล่นอยู่",
         "paused": "หยุดชั่วคราว",
+        "playback-unavailable": "ไม่สามารถเล่นได้",
         "playing": "กำลังเล่น",
-        "unknown-artist": "ศิลปินที่ไม่รู้จัก"
+        "unavailable": "ไม่พร้อมใช้งาน",
+        "unknown-artist": "ศิลปินที่ไม่รู้จัก",
+        "unknown-track": "เพลงที่ไม่รู้จัก"
       },
+      "select-avatar": "เลือกรูปโปรไฟล์",
       "unknown": "ไม่รู้จัก",
-      "uptime": "เปิดใช้งานมา – {uptime}"
+      "uptime": "เปิดใช้งานมาแล้ว – {uptime}",
+      "weather": {
+        "data-unavailable": "ข้อมูลสภาพอากาศไม่พร้อมใช้งาน",
+        "fetching": "กำลังดึงข้อมูลพยากรณ์อากาศ…"
+      }
     },
     "media": {
+      "active-player": "ตัวเล่นที่ใช้งานอยู่",
       "nothing-playing": "ไม่มีอะไรเล่นอยู่",
-      "now-playing": "กำลังเล่น"
+      "now-playing": "กำลังเล่น",
+      "start-playback": "เริ่มเล่นในแอป MPRIS",
+      "toggle-visualizer": "แสดง/ซ่อน visualizer"
     },
     "network": {
+      "anonymous-identity": "ไม่ระบุตัวตน (ไม่บังคับ)",
+      "available": "ใช้งานได้",
+      "cellular": "เซลลูลาร์",
+      "cellular-connected": "เชื่อมต่อแล้ว",
+      "cellular-connecting": "กำลังเชื่อมต่อ…",
+      "cellular-connection": "การเชื่อมต่อแบบเซลลูลาร์",
+      "cellular-enabling": "กำลังเปิดใช้งาน…",
+      "cellular-failed": "ล้มเหลว",
+      "cellular-locked": "ซิมถูกล็อก",
+      "cellular-no-service": "ไม่มีบริการ",
       "cellular-off": "ปิด",
+      "cellular-registered": "ลงทะเบียนแล้ว",
+      "cellular-searching": "กำลังค้นหา…",
+      "connect": "เชื่อมต่อ",
+      "current-connection": "การเชื่อมต่อปัจจุบัน",
+      "domain-suffix-match": "ส่วนท้ายโดเมนเซิร์ฟเวอร์",
+      "eap-method": "วิธี EAP",
+      "enterprise-prompt-for": "เข้าสู่ระบบ {ssid}",
+      "error-missing-password": "ป้อนรหัสผ่านของคุณ",
       "error-unsupported-phase2": "PEAP ต้องการ MSCHAPv2 inner authentication",
+      "identity": "ตัวตน",
+      "no-networks": "ไม่มีเครือข่ายรอบๆ",
+      "not-connected": "ไม่ได้เชื่อมต่อ",
+      "password": "รหัสผ่าน",
+      "password-prompt": "ป้อนรหัสผ่าน",
+      "password-prompt-for": "ป้อนรหัสผ่านสำหรับ {ssid}",
       "phase2-auth": "การยืนยันตัวตนภายใน",
       "saved": "บันทึกแล้ว"
     },
     "notifications": {
-      "dnd-off": "เปิดโหมดห้ามรบกวน",
-      "dnd-on": "ปิดโหมดห้ามรบกวน",
+      "clear-all": "ล้างการแจ้งเตือนทั้งหมด",
+      "dnd-off": "ปิดโหมดห้ามรบกวน",
+      "dnd-on": "เปิดโหมดห้ามรบกวน",
       "filter": {
         "all": "ทั้งหมด",
         "older": "นานมาแล้ว",
@@ -353,7 +439,7 @@
       "hour-12": "เที่ยง",
       "hour-18": "6 โมงเย็น",
       "hour-6": "6 โมงเช้า",
-      "most-used": "ใช้เยอะที่สุด",
+      "most-used": "เวลาการใช้งานรายแอป",
       "range": {
         "14-days": "14 วัน",
         "3-days": "3 วัน",
@@ -399,7 +485,7 @@
         "load": "ค่าเฉลี่ยโหลดในช่วงเวลา 1 / 5 / 15 นาที"
       },
       "unknown": "ไม่ทราบ",
-      "uptime-prefix": "เปิดใช้งานมา {uptime} · {osAge}"
+      "uptime-prefix": "เปิดใช้งานมาแล้ว {uptime} · {osAge}"
     },
     "tabs": {
       "audio": "เสียง",
@@ -425,6 +511,7 @@
           "sunset": "พระอาทิตย์ตก"
         }
       },
+      "data-unavailable": "ข้อมูลสภาพอากาศไม่พร้อมใช้งาน",
       "details": {
         "elevation": "ระดับความสูง",
         "feels-like": "รู้สึกเหมือน",
@@ -448,6 +535,8 @@
         "summary": "{condition} / ฝน {precip}%",
         "tooltip": {
           "condition": "สภาพอากาศ",
+          "humidity": "ความชื้น",
+          "rain": "ฝนตก",
           "wind": "ลม"
         }
       },
@@ -458,6 +547,7 @@
   "desktop-widgets": {
     "editor": {
       "actions": {
+        "add": "เพิ่ม",
         "settings": "การตั้งค่า"
       },
       "settings": {
@@ -466,11 +556,17 @@
         "background-opacity": "ความทึบแสง",
         "background-section": "พื้นหลัง",
         "circle": "วงกลม",
+        "clock-style": "รูปแบบนาฬิกา",
+        "clock-style-analog": "อนาล็อก",
+        "clock-style-digital": "ดิจิตอล",
         "color": "สี",
         "color-1": "สีที่ 1",
         "color-2": "สีที่ 2",
         "color2": "สีที่ 2",
+        "command": "คำสั่ง",
         "custom-color": "กำหนดเอง",
+        "description": "คำอธิบาย",
+        "device": "อุปกรณ์",
         "fill-color": "สีเติม",
         "font-family": "แบบอักษร",
         "font-family-default": "ค่าเริ่มต้นของระบบ",
@@ -481,6 +577,7 @@
         "secondary-color": "สีรอง",
         "show-events-location": "แสดงสถานที่ของกิจกรรม",
         "show-keyboard-layout": "รูปแบบแป้นพิมพ์",
+        "show-weather": "สภาพอากาศ",
         "track-color": "สีแทร็ก",
         "variant-primary": "หลัก",
         "variant-secondary": "รอง",
@@ -488,7 +585,8 @@
       },
       "types": {
         "calendar": "ปฏิทิน",
-        "clock": "นาฬิกา"
+        "clock": "นาฬิกา",
+        "weather": "สภาพอากาศ"
       }
     },
     "media": {
@@ -537,8 +635,9 @@
       }
     },
     "context-menu": {
-      "pin": "ปักหมุดไปที่ Launcher",
-      "pin-to-dock": "ปักหมุดไปที่ Dock",
+      "open": "เปิด",
+      "pin": "ปักหมุดไว้ที่ Launcher",
+      "pin-to-dock": "ปักหมุดไว้ที่ Dock",
       "unpin": "เลิกปักหมุดจาก Launcher",
       "unpin-from-dock": "เลิกปักหมุดจาก Dock"
     },
@@ -573,10 +672,14 @@
   "lockscreen": {
     "authenticating": "กำลังยืนยันตัวตน…",
     "authentication-failed": "การยืนยันตัวตนล้มเหลว",
-    "password-placeholder": "รหัสผ่าน",
+    "password-placeholder": "ป้อนรหัสผ่าน",
+    "ready": "ป้อนรหัสผ่านของคุณและกด Enter",
     "unlocked": "ปลดล็อกแล้ว"
   },
   "notifications": {
+    "actions": {
+      "open": "เปิด"
+    },
     "internal": {
       "battery": "แบตเตอรี่",
       "battery-critical-title": "แบตเตอรี่เหลือน้อยมาก",
@@ -601,6 +704,10 @@
     "caffeine": {
       "off": "ปิดคาเฟอีน",
       "on": "เปิดคาเฟอีน"
+    },
+    "effects": {
+      "input": "เอฟเฟ็กต์อินพุต",
+      "output": "เอฟเฟ็กต์เอาท์พุต"
     },
     "nightlight": {
       "forced": "เปิดตลอด"
@@ -666,18 +773,21 @@
       "community": "ชุมชน",
       "deprecated": "เลิกใช้แล้ว",
       "inherited": "ใช้ค่าตามเดิม",
-      "official": "ทางการ"
+      "official": "ทางการ",
+      "override": "แทนที่แล้ว"
     },
     "calendar-accounts": {
       "add-title": "เพิ่มบัญชี",
       "calendars-label": "ปฏิทิน",
       "color-label": "สี",
       "credential-source-file": "ไฟล์รหัสผ่าน",
+      "delete-error": "ไม่สามารถลบบัญชีปฏิทินได้",
       "edit-title": "แก้ไขบัญชี",
       "name-label": "ชื่อที่แสดง",
       "name-placeholder": "ปฏิทินส่วนตัว",
       "password-file-label": "ไฟล์รหัสผ่าน",
       "password-label": "รหัสผ่านแอป",
+      "password-save-error": "ไม่สามารถบันทึกรหัสผ่านบัญชีปฏิทินได้",
       "provider": {
         "google": "Google"
       },
@@ -700,6 +810,7 @@
         "rename-save": "บันทึก"
       },
       "monitor-override": {
+        "create": "สร้าง",
         "custom": "กำหนดเอง",
         "delete": "ลบ",
         "delete-confirm-title": "ลบ \"{name}\"?",
@@ -779,6 +890,7 @@
         "bluetooth": "บลูทูธ",
         "borders": "ขอบ",
         "brightness": "ความสว่าง",
+        "built-in": "ในตัว",
         "calendar-accounts": "บัญชี",
         "calendar-reminders": "การแจ้งเตือน",
         "clipboard": "คลิปบอร์ด",
@@ -871,7 +983,8 @@
         "start": "หน้า"
       },
       "hot-corners": {
-        "control-center": "ศูนย์ควบคุม"
+        "control-center": "ศูนย์ควบคุม",
+        "window-switcher": "ตัวสลับหน้าต่าง"
       },
       "lockscreen": {
         "transition": {
@@ -920,6 +1033,12 @@
         },
         "password-style": {
           "random-icons": "ไอคอนแบบสุ่ม"
+        },
+        "window-switcher-style": {
+          "carousel": "ม้าหมุน",
+          "compact": "กระทัดรัด",
+          "grid": "ตาราง",
+          "icons": "ไอคอนอย่างเดียว"
         }
       },
       "theme": {
@@ -931,6 +1050,8 @@
           "follow": "ทำตาม"
         },
         "source": {
+          "built-in": "ในตัว",
+          "community": "ชุมชน",
           "custom": "กำหนดเอง",
           "wallpaper": "วอลเปเปอร์"
         },
@@ -961,13 +1082,21 @@
           "wipe": "เช็ด",
           "zoom": "ซูม"
         }
+      },
+      "weather": {
+        "unit": {
+          "imperial": "อิมพีเรียล",
+          "metric": "เมตริก"
+        }
       }
     },
     "palette-inspector": {
       "copy-failed": "ไม่สามารถคัดลอกสีไปยังคลิปบอร์ดได้",
       "copy-name": "คัดลอกชื่อสี",
+      "description": "เทมเพลตสีในโหมด{mode}",
       "empty": "ไม่มีสีที่ตรงกัน",
-      "filter-all": "ทุกสี"
+      "filter-all": "ทุกสี",
+      "filter-terminal": "เทอร์มินัล"
     },
     "plugins": {
       "browse-store": "เลือกดูปลั๊กอิน",
@@ -1052,7 +1181,9 @@
           "search-placeholder": "ค้นหาชุดสีที่กำหนดเอง…"
         },
         "export-wallpaper-palette": {
-          "button": "บันทึกเป็นชุดสีแบบกำหนดเอง"
+          "button": "บันทึกเป็นชุดสีแบบกำหนดเอง",
+          "description": "บันทึกชุดสีที่สร้างขึ้นจากภาพพื้นหลังปัจจุบันไว้เป็นไฟล์ชุดสีแบบกำหนดเองที่สามารถนำกลับมาใช้ใหม่ได้",
+          "label": "ส่งออกชุดสีของวอลเปเปอร์"
         },
         "font-family": {
           "label": "แบบอักษร"
@@ -1064,14 +1195,26 @@
           "description": "แทนที่การตั้งภาษาโดยอัตโนมัติ",
           "label": "ภาษา"
         },
+        "palette-source": {
+          "label": "แหล่งที่มาของชุดสี"
+        },
         "pure-black-dark": {
+          "description": "กำหนดให้พื้นผิวส่วนที่มืดเป็นสีดำสนิท เพื่อป้องกันการเกิด banding บนหน้าจอ OLED (เฉพาะในโหมดมืดเท่านั้น)",
           "label": "ดำสนิท"
         },
         "shell-theme-mode": {
           "label": "โหมดธีมของ Shell"
         },
+        "terminal-colors": {
+          "description": "ชุดสี จะปรับสีในเทอร์มินัลให้เข้ากับภาพพื้นหลัง ส่วน มาตรฐาน จะคงสีแดง สีเขียว และสีเหลืองไว้ให้ยังคงสังเกตเห็นได้ชัดเจน",
+          "label": "สีในเทอร์มินัล"
+        },
         "theme-mode": {
           "label": "โหมดธีม"
+        },
+        "wallpaper-generation-scheme": {
+          "description": "เลือกว่าจะให้สีของวอลเปเปอร์ถูกแปลงเป็นชุดสีอย่างไร",
+          "label": "รูปแบบการสร้างชุดสีจากวอลเปเปอร์"
         }
       },
       "bar": {
@@ -1086,8 +1229,15 @@
         }
       },
       "dock": {
+        "launcher-custom-image": {
+          "label": "ภาพ Launcher แบบกำหนดเอง",
+          "placeholder": "ตำแหน่งไฟล์รูปภาพ"
+        },
         "launcher-custom-image-colorize": {
           "label": "ใส่สีให้รูปภาพที่กำหนดเอง"
+        },
+        "launcher-icon": {
+          "label": "ไอคอน Launcher"
         },
         "launcher-position": {
           "label": "ปุ่ม Launcher"
@@ -1102,12 +1252,21 @@
         }
       },
       "lockscreen": {
+        "blurred-desktop": {
+          "label": "ใช้ภาพหน้าจอ"
+        },
         "dnd": {
           "description": "เปิดใช้งานโหมดห้ามรบกวนในขณะที่เซสชันถูกล็อกอยู่ โดยจะคืนสถานะเดิมเมื่อปลดล็อก",
           "label": "ห้ามรบกวน"
         },
         "edge-smoothness": {
           "label": "ความเรียบเนียนของขอบ"
+        },
+        "enabled": {
+          "label": "หน้าจอล็อก"
+        },
+        "monitors": {
+          "label": "หน้าจอ"
         },
         "transition-duration": {
           "label": "ระยะเวลาการเปลี่ยนภาพ"
@@ -1117,6 +1276,9 @@
         },
         "wallpaper": {
           "label": "วอลเปเปอร์"
+        },
+        "widgets": {
+          "label": "วิดเจ็ตบนหน้าจอล็อก"
         }
       },
       "notifications": {
@@ -1193,6 +1355,9 @@
         }
       },
       "services": {
+        "calendar": {
+          "label": "ปฏิทิน"
+        },
         "calendar-add": {
           "button": "เพิ่มบัญชี",
           "label": "บัญชีปฏิทิน"
@@ -1283,8 +1448,15 @@
             "swap-usage": "การใช้งาน Swap"
           }
         },
+        "weather": {
+          "label": "สภาพอากาศ"
+        },
+        "weather-effects": {
+          "label": "เอฟเฟ็กต์สภาพอากาศ"
+        },
         "weather-unit": {
-          "description": "ระบบหน่วยสำหรับการแสดงข้อมูลสภาพอากาศ"
+          "description": "ระบบหน่วยสำหรับการแสดงข้อมูลสภาพอากาศ",
+          "label": "หน่วย"
         }
       },
       "shared": {
@@ -1293,6 +1465,9 @@
         }
       },
       "shell": {
+        "avatar-path": {
+          "description": "ตำแหน่งไฟล์รูปโปรไฟล์แบบกำหนดเอง; ภาพขนาดใหญ่จะถูกครอปตัดและปรับขนาดโดยอัตโนมัติ"
+        },
         "clipboard-auto-paste": {
           "label": "วางจากคลิปบอร์ดโดยอัตโนมัติ"
         },
@@ -1353,6 +1528,21 @@
         },
         "show-location": {
           "label": "แสดงตำแหน่ง"
+        },
+        "window-switcher-current-workspace-only": {
+          "label": "พื้นที่ทำงานปัจจุบันเท่านั้น"
+        },
+        "window-switcher-mru": {
+          "label": "ลำดับที่ใช้ล่าสุด"
+        },
+        "window-switcher-show-all-outputs": {
+          "label": "แสดงหน้าจอทั้งหมด"
+        },
+        "window-switcher-show-app-icon": {
+          "label": "แสดงไอคอนแอปพลิเคชัน"
+        },
+        "window-switcher-show-caption": {
+          "label": "แสดงคำบรรยาย"
         }
       },
       "system": {
@@ -1361,6 +1551,14 @@
         },
         "battery-warning-threshold": {
           "label": "ระดับการแจ้งเตือนแบตเตอรี่"
+        }
+      },
+      "templates": {
+        "builtin-ids": {
+          "label": "เทมเพลตในตัว"
+        },
+        "community-ids": {
+          "label": "เทมเพลตโดยชุมชน"
         }
       },
       "wallpaper": {
@@ -1376,6 +1574,13 @@
         "transitions": {
           "label": "เอฟเฟกต์การเปลี่ยนภาพ"
         }
+      }
+    },
+    "templates": {
+      "readme": "โปรดอ่าน",
+      "store": {
+        "category-all": "ทั้งหมด",
+        "filter-all": "ทั้งหมด"
       }
     },
     "widgets": {
@@ -1402,6 +1607,9 @@
           "caffeine-toggle": {
             "description": "เปิด/ปิดคาเฟอีน (ตัวป้องกันการเข้าสู่สถานะว่าง)",
             "label": "สลับโหมดคาเฟอีน"
+          },
+          "color-scheme-set": {
+            "description": "กำหนดแหล่งที่มาและเลือกชุดสีได้ในไฟล์ settings.toml (ชื่อชุดสีในตัว, ชุดสีจากวอลเปเปอร์, community id, หรือชื่อโฟลเดอร์ของชุดสีที่กำหนดเอง)"
           },
           "dock-toggle": {
             "label": "แสดง/ซ่อน dock"
@@ -1437,6 +1645,9 @@
       "instances": {
         "temp": "อุณหภูมิ"
       },
+      "map-placeholders": {
+        "effects-profile-name": "ชื่อโปรไฟล์"
+      },
       "options": {
         "cpu-temp": "อุณหภูมิ CPU",
         "disk-free": "พื้นที่ว่างบนดิสก์",
@@ -1450,6 +1661,7 @@
           "label": "การกระทำด้วยท่าทาง"
         },
         "custom-image": {
+          "description": "ตำแหน่งไฟล์รูปภาพที่กำหนดเอง; เว้นว่างไว้หากต้องการใช้สัญลักษณ์ไอคอน",
           "dialog-title": "เลือกรูปภาพที่กำหนดเอง",
           "label": "รูปภาพที่กำหนดเอง"
         },
@@ -1471,6 +1683,9 @@
         "rotate-album-art": {
           "description": "หมุนภาพปกอัลบั้มในขณะที่สื่อกำลังเล่นอยู่"
         },
+        "script": {
+          "description": "ตำแหน่งสคริปต์ lua"
+        },
         "show-condition": {
           "description": "แสดงข้อความระบุสภาพอากาศ",
           "label": "แสดงสภาพอากาศ"
@@ -1484,12 +1699,14 @@
         "caffeine": "คาเฟอีน",
         "control-center": "ศูนย์ควบคุม",
         "custom-button": "ปุ่มแบบกำหนดเอง",
-        "theme-mode": "โหมดธีม"
+        "theme-mode": "โหมดธีม",
+        "weather": "สภาพอากาศ"
       }
     },
     "window": {
       "export-config": "ส่งออกการตั้งค่า...",
       "export-config-saved": "บันทึกการส่งออกการตั้งค่าเรียบร้อยแล้ว",
+      "filter-overridden": "ที่ถูกแทนที่เท่านั้น",
       "reset-page": "คืนค่าเดิมทั้งหน้า",
       "search-placeholder": "การตั้งค่าการค้นหา…",
       "title": "การตั้งค่า"
@@ -1550,6 +1767,52 @@
         },
         "title": {
           "save": "บันทึกไฟล์"
+        }
+      },
+      "glyph-picker": {
+        "categories": {
+          "animals": "สัตว์",
+          "arrows": "ลูกสอน",
+          "badges": "ป้าย",
+          "brand": "แบรนด์",
+          "buildings": "อาคาร",
+          "charts": "แผนภูมิ",
+          "communication": "การสื่อสาร",
+          "computers": "คอมพิวเตอร์",
+          "currencies": "สกุลเงิน",
+          "database": "ฐานข้อมูล",
+          "design": "การออกแบบ",
+          "development": "การพัฒนา",
+          "devices": "อุปกรณ์",
+          "document": "เอกสาร",
+          "e-commerce": "อีคอมเมิร์ซ",
+          "electrical": "ไฟฟ้า",
+          "extensions": "ส่วนขยาย",
+          "food": "อาหาร",
+          "games": "เกมส์",
+          "gender": "เพศ",
+          "gestures": "ท่าทาง",
+          "health": "สุขภาพ",
+          "laundry": "ซักรีด",
+          "letters": "จดหมาย",
+          "logic": "ตรรกะ",
+          "map": "แผนที่",
+          "math": "คณิตศาสตร์",
+          "media": "สื่อ",
+          "mood": "อารมณ์",
+          "nature": "ธรรมชาติ",
+          "numbers": "ตัวเลข",
+          "photography": "การถ่ายภาพ",
+          "shapes": "รูปทรง",
+          "sport": "กีฬา",
+          "symbols": "สัญลักษณ์",
+          "system": "ระบบ",
+          "text": "ข้อความ",
+          "uncategorized": "ไม่มีหมวดหมู่",
+          "vehicles": "ยานพาหนะ",
+          "version-control": "การควบคุมเวอร์ชัน",
+          "weather": "สภาพอากาศ",
+          "zodiac": "ราศี"
         }
       }
     }

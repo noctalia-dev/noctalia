@@ -375,6 +375,8 @@ foreach _p : [
     'protocols/hyprland-focus-grab-v1.xml'],
   ['hyprland-toplevel-mapping-v1',
     'protocols/hyprland-toplevel-mapping-v1.xml'],
+  ['umbriel-toplevel-icon-v1',
+    'protocols/umbriel-toplevel-icon-v1.xml'],
   ['wlr-gamma-control-unstable-v1',
     'protocols/wlr-gamma-control-unstable-v1.xml'],
   ['wlr-screencopy-unstable-v1',
@@ -710,7 +712,7 @@ _noctalia_sources = files(
   'src/shell/settings/plugin_store_content.cpp',
   'src/shell/settings/plugin_store_tile.cpp',
   'src/shell/settings/template_store_content.cpp',
-  'src/shell/settings/template_store_tile.cpp',
+  'src/shell/settings/template_tile.cpp',
   'src/shell/settings/settings_control_factory.cpp',
   'src/shell/settings/settings_content_idle_behavior.cpp',
   'src/shell/settings/settings_content_notification_filter.cpp',
@@ -1201,6 +1203,7 @@ if build_tests
   # Tests of lib/ code link only the UI library (and its codec pack).
   _ui_test_names = [
     'cairo_text_renderer',
+    'selectable_label',
     'context_menu_control',
     'stepper_input',
     'grid_item_cursor',
@@ -1390,6 +1393,7 @@ if build_tests
     'window_minimize_state',
     'window_switcher_membership',
     'window_switcher_shortcut_state',
+    'window_switcher_tile_icon',
     'workspace_alert_service',
     'workspaces_widget',
   ]
