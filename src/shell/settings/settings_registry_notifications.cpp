@@ -5,10 +5,8 @@
 #include "shell/settings/settings_registry.h"
 #include "shell/settings/settings_registry_common.h"
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdlib>
-#include <format>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -147,37 +145,51 @@ namespace settings::registry {
       entries.push_back(std::move(inputEntry));
     }
 
+    // Keys stay literal so tools/i18n-check.py sees them as referenced.
     struct OsdKindSetting {
       std::string_view key;
       bool OsdKindsConfig::* member;
+      std::string_view labelKey;
+      std::string_view descriptionKey;
       std::string_view tags;
     };
 
     static constexpr OsdKindSetting kKindSettings[] = {
-        {"brightness", &OsdKindsConfig::brightness, "hud overlay display backlight"},
-        {"wifi", &OsdKindsConfig::wifi, "hud overlay wireless network"},
-        {"bluetooth", &OsdKindsConfig::bluetooth, "hud overlay bt"},
-        {"power_profile", &OsdKindsConfig::powerProfile, "hud overlay balanced performance power saver"},
-        {"caffeine", &OsdKindsConfig::caffeine, "hud overlay idle inhibitor"},
-        {"nightlight", &OsdKindsConfig::nightlight, "hud overlay night light gamma"},
-        {"dnd", &OsdKindsConfig::dnd, "hud overlay do not disturb notifications"},
-        {"lock_keys", &OsdKindsConfig::lockKeys, "hud overlay caps num scroll keyboard"},
-        {"keyboard_layout", &OsdKindsConfig::keyboardLayout, "hud overlay xkb input language layout switch"},
-        {"media", &OsdKindsConfig::media, "hud overlay mpris audio music"},
-        {"media_volume", &OsdKindsConfig::mediaVolume, "hud overlay mpris media player volume level"},
-        {"privacy", &OsdKindsConfig::privacy, "hud overlay microphone camera screen share recording"},
-        {"keyboard_backlight", &OsdKindsConfig::keyboardBacklight, "hud overlay keyboard backlight kbd"},
-        {"custom", &OsdKindsConfig::custom, "hud overlay plugin custom script"},
+        {"brightness", &OsdKindsConfig::brightness, "settings.schema.shell.osd-kinds-brightness.label",
+         "settings.schema.shell.osd-kinds-brightness.description", "hud overlay display backlight"},
+        {"wifi", &OsdKindsConfig::wifi, "settings.schema.shell.osd-kinds-wifi.label",
+         "settings.schema.shell.osd-kinds-wifi.description", "hud overlay wireless network"},
+        {"bluetooth", &OsdKindsConfig::bluetooth, "settings.schema.shell.osd-kinds-bluetooth.label",
+         "settings.schema.shell.osd-kinds-bluetooth.description", "hud overlay bt"},
+        {"power_profile", &OsdKindsConfig::powerProfile, "settings.schema.shell.osd-kinds-power-profile.label",
+         "settings.schema.shell.osd-kinds-power-profile.description", "hud overlay balanced performance power saver"},
+        {"caffeine", &OsdKindsConfig::caffeine, "settings.schema.shell.osd-kinds-caffeine.label",
+         "settings.schema.shell.osd-kinds-caffeine.description", "hud overlay idle inhibitor"},
+        {"nightlight", &OsdKindsConfig::nightlight, "settings.schema.shell.osd-kinds-nightlight.label",
+         "settings.schema.shell.osd-kinds-nightlight.description", "hud overlay night light gamma"},
+        {"dnd", &OsdKindsConfig::dnd, "settings.schema.shell.osd-kinds-dnd.label",
+         "settings.schema.shell.osd-kinds-dnd.description", "hud overlay do not disturb notifications"},
+        {"lock_keys", &OsdKindsConfig::lockKeys, "settings.schema.shell.osd-kinds-lock-keys.label",
+         "settings.schema.shell.osd-kinds-lock-keys.description", "hud overlay caps num scroll keyboard"},
+        {"keyboard_layout", &OsdKindsConfig::keyboardLayout, "settings.schema.shell.osd-kinds-keyboard-layout.label",
+         "settings.schema.shell.osd-kinds-keyboard-layout.description", "hud overlay xkb input language layout switch"},
+        {"media", &OsdKindsConfig::media, "settings.schema.shell.osd-kinds-media.label",
+         "settings.schema.shell.osd-kinds-media.description", "hud overlay mpris audio music"},
+        {"media_volume", &OsdKindsConfig::mediaVolume, "settings.schema.shell.osd-kinds-media-volume.label",
+         "settings.schema.shell.osd-kinds-media-volume.description", "hud overlay mpris media player volume level"},
+        {"privacy", &OsdKindsConfig::privacy, "settings.schema.shell.osd-kinds-privacy.label",
+         "settings.schema.shell.osd-kinds-privacy.description", "hud overlay microphone camera screen share recording"},
+        {"keyboard_backlight", &OsdKindsConfig::keyboardBacklight,
+         "settings.schema.shell.osd-kinds-keyboard-backlight.label",
+         "settings.schema.shell.osd-kinds-keyboard-backlight.description", "hud overlay keyboard backlight kbd"},
+        {"custom", &OsdKindsConfig::custom, "settings.schema.shell.osd-kinds-custom.label",
+         "settings.schema.shell.osd-kinds-custom.description", "hud overlay plugin custom script"},
     };
 
-    for (const auto& [key, member, tags] : kKindSettings) {
-      std::string stem(key);
-      std::ranges::replace(stem, '_', '-');
-      const auto translationKey = std::format("settings.schema.shell.osd-kinds-{}", stem);
-
+    for (const auto& [key, member, labelKey, descriptionKey, tags] : kKindSettings) {
       entries.push_back(makeEntry(
-          SettingsSection::Osd, "kinds", tr(translationKey + ".label"), tr(translationKey + ".description"),
-          {"osd", "kinds", std::string(key)}, ToggleSetting{cfg.osd.kinds.*member}, std::string(tags)
+          SettingsSection::Osd, "kinds", tr(labelKey), tr(descriptionKey), {"osd", "kinds", std::string(key)},
+          ToggleSetting{cfg.osd.kinds.*member}, std::string(tags)
       ));
     }
 
