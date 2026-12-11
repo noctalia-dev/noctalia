@@ -12,7 +12,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdint>
 #include <memory>
 #include <string>
 
@@ -41,23 +40,12 @@ namespace {
     const int physicalHeight = display.physicalHeight;
     const int width = physicalWidth > 0 ? physicalWidth : display.logicalWidth;
     const int height = physicalHeight > 0 ? physicalHeight : display.logicalHeight;
-    std::string resolutionText = i18n::tr("control-center.display.unknown-resolution");
-    if (width > 0 && height > 0) {
-      resolutionText = std::to_string(width) + "x" + std::to_string(height);
+    if (width <= 0 || height <= 0) {
+      return i18n::tr("control-center.display.unknown-resolution");
     }
-
-    const int logicalWidth = display.logicalWidth;
-    const int logicalHeight = display.logicalHeight;
-    if (physicalWidth <= 0 || physicalHeight <= 0 || logicalWidth <= 0 || logicalHeight <= 0) {
-      return resolutionText;
-    }
-
-    // Transform-aware: rotated outputs report swapped logical axes.
-    const auto detected =
-        wayland::detectScaleFromDimensions(physicalWidth, physicalHeight, logicalWidth, logicalHeight);
-    const std::int32_t numerator = wayland::resolveConfiguredScaleNumerator(0.0, detected.scale, display.scale);
-    const int scalePercent = static_cast<int>(std::lround(numerator * 100.0 / wayland::kScaleNumeratorBase));
-    return resolutionText + " @ " + std::to_string(scalePercent) + "%";
+    const int scalePercent =
+        static_cast<int>(std::lround(display.scaleNumerator * 100.0 / wayland::kScaleNumeratorBase));
+    return std::to_string(width) + "x" + std::to_string(height) + " @ " + std::to_string(scalePercent) + "%";
   }
 
   std::string formatBrightnessValue(const BrightnessDisplay& display, float brightness) {
