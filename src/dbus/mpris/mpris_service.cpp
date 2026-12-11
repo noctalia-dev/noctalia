@@ -382,6 +382,24 @@ std::string logicalTrackSignature(const MprisPlayerInfo& info) {
   return std::format("{}\n{}\n{}\n{}", info.trackId, info.title, joinedArtists(info.artists), info.album);
 }
 
+bool mprisPlayerMatchesAnyToken(const MprisPlayerInfo& player, const std::vector<std::string>& tokens) {
+  if (tokens.empty()) {
+    return false;
+  }
+
+  const std::string busName = normalizeFilterToken(player.busName);
+  const std::string identity = normalizeFilterToken(player.identity);
+  const std::string desktopEntry = normalizeFilterToken(player.desktopEntry);
+
+  return std::ranges::any_of(tokens, [&](const std::string& raw) {
+    const std::string token = normalizeFilterToken(raw);
+    if (token.empty()) {
+      return false;
+    }
+    return token == busName || token == identity || token == desktopEntry || busName.contains(token);
+  });
+}
+
 MprisService::MprisService(SessionBus& bus)
     : m_bus(bus), m_dbusProxy(sdbus::createProxy(bus.connection(), kDbusName, kDbusPath)) {
   registerControlApi();
@@ -2417,20 +2435,7 @@ bool MprisService::cycleActivePlayer(int direction) {
 }
 
 bool MprisService::isBlacklisted(const MprisPlayerInfo& player) const {
-  if (m_blacklist.empty()) {
-    return false;
-  }
-
-  const std::string busName = normalizeFilterToken(player.busName);
-  const std::string identity = normalizeFilterToken(player.identity);
-  const std::string desktopEntry = normalizeFilterToken(player.desktopEntry);
-
-  return std::ranges::any_of(m_blacklist, [&](const auto& token) {
-    if (token == busName || token == identity || token == desktopEntry) {
-      return true;
-    }
-    return !token.empty() && busName.contains(token);
-  });
+  return mprisPlayerMatchesAnyToken(player, m_blacklist);
 }
 
 bool MprisService::callPlayerMethod(const std::string& busName, const char* methodName) {

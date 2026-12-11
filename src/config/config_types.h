@@ -872,6 +872,13 @@ struct OsdKindsConfig {
   bool operator==(const OsdKindsConfig&) const = default;
 };
 
+struct OsdMediaFilterConfig {
+  std::vector<std::string> players;
+  std::string trackRegex;
+
+  bool operator==(const OsdMediaFilterConfig&) const = default;
+};
+
 struct OsdConfig {
   bool enabled = true; // master gate for all OSD popups
   std::string position = "top_center";
@@ -888,6 +895,7 @@ struct OsdConfig {
   int offsetY = 8;
   std::vector<std::string> monitors;
   OsdKindsConfig kinds;
+  OsdMediaFilterConfig mediaFilter;
 
   bool operator==(const OsdConfig&) const = default;
 };
