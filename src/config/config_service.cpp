@@ -2042,7 +2042,9 @@ void ConfigService::parseConfigTable(
     }
     kLog.info("{} bar(s) defined", config.bars.size());
     kLog.info("bar order: {}", barOrder);
-    kLog.info("idle behaviors={}", config.idle.behaviors.size());
+    kLog.info(
+        "idle behaviors={} battery_behaviors={}", config.idle.behaviors.size(), config.idle.batteryBehaviors.size()
+    );
     std::size_t hookKindsUsed = 0;
     for (const auto& cmds : config.hooks.commands) {
       if (!cmds.empty()) {

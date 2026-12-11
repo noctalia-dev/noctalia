@@ -165,8 +165,48 @@ std::uint32_t IdleManager::effectiveTimeoutMilliseconds(const IdleBehaviorConfig
 }
 
 void IdleManager::reload(const IdleConfig& config) {
-  clearBehaviors();
   m_idleConfig = config;
+  applyIdleConfig();
+}
+
+const std::vector<IdleBehaviorConfig>& IdleManager::selectedBehaviors() const noexcept {
+  const bool useBatteryProfile = m_onBattery && !m_idleConfig.batteryBehaviors.empty();
+  return useBatteryProfile ? m_idleConfig.batteryBehaviors : m_idleConfig.behaviors;
+}
+
+void IdleManager::setOnBattery(bool onBattery) {
+  if (m_onBattery == onBattery) {
+    return;
+  }
+  m_onBattery = onBattery;
+  if (selectedBehaviors() == m_registeredBehaviors) {
+    return;
+  }
+  applyIdleConfig(/*resumeAppliedActions=*/true);
+}
+
+void IdleManager::applyIdleConfig(bool resumeAppliedActions) {
+  // A profile switch invalidates any behavior that already ran under the previous profile:
+  // undo its effects so a new profile can take over cleanly.
+  if (resumeAppliedActions) {
+    for (auto& behavior : m_behaviors) {
+      if (behavior->phase == BehaviorPhase::Idled) {
+        runResumeBehavior(*behavior);
+      }
+    }
+  }
+  // A profile switch must not hand a pending fade off to the lock screen: its action belongs to
+  // the profile that is being replaced. A plain config reload keeps the previous handoff behavior.
+  if (hasActiveGrace()) {
+    cancelActiveGrace(resumeAppliedActions);
+  }
+  clearBehaviors();
+  m_registeredBehaviors = selectedBehaviors();
+  const bool usingBatteryProfile = m_onBattery && !m_idleConfig.batteryBehaviors.empty();
+  kLog.info(
+      "idle profile: {} ({} behaviors, on battery={})", usingBatteryProfile ? "battery" : "default",
+      m_registeredBehaviors.size(), m_onBattery
+  );
 
   if (m_wayland == nullptr) {
     destroyHeartbeat();
@@ -183,7 +223,7 @@ void IdleManager::reload(const IdleConfig& config) {
     return;
   }
 
-  for (const auto& behavior : config.behaviors) {
+  for (const auto& behavior : m_registeredBehaviors) {
     createBehavior(behavior);
   }
   syncHeartbeat();

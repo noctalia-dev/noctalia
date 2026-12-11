@@ -189,6 +189,31 @@ namespace {
       sync();
     }
 
+    void reloadProfiles(
+        std::vector<IdleBehaviorConfig> defaultBehaviors, std::vector<IdleBehaviorConfig> batteryBehaviors,
+        float fadeSeconds = 0.0F
+    ) {
+      idle.reload(
+          IdleConfig{
+              .behaviors = std::move(defaultBehaviors),
+              .batteryBehaviors = std::move(batteryBehaviors),
+              .preActionFadeSeconds = fadeSeconds,
+          }
+      );
+      sync();
+    }
+
+    bool hasNotification(std::uint32_t timeoutMs) {
+      const auto registered = server.notifications();
+      return std::ranges::find_if(
+                 registered,
+                 [timeoutMs](const IdleServer::Notification& item) {
+                   return item.timeoutMs == timeoutMs && item.resource != nullptr;
+                 }
+             )
+          != registered.end();
+    }
+
     void sync() {
       // A second barrier dispatches events queued after the first sync reply.
       TEST_CHECK(wl_display_roundtrip(wayland.display()) >= 0);
@@ -402,6 +427,89 @@ namespace {
     TEST_CHECK(fixture.actions == std::vector<Action>({{"screen-off", IdleActionKind::ScreenOff, ""}}));
   }
 
+  void checkPowerProfileSwitch() {
+    Fixture fixture({{.name = "default", .timeoutSeconds = 60, .action = "command", .command = "default-cmd"}});
+    fixture.reloadProfiles(
+        {{.name = "default", .timeoutSeconds = 60, .action = "command", .command = "default-cmd"}},
+        {{.name = "battery", .timeoutSeconds = 30, .action = "command", .command = "battery-cmd"}}
+    );
+
+    // AC / default is the default profile, so only its notification is registered.
+    const auto defaultIdx = fixture.server.notification(60000);
+    TEST_CHECK(!fixture.hasNotification(30000));
+
+    fixture.idle.setOnBattery(true);
+    fixture.sync();
+    TEST_CHECK(fixture.server.notifications()[defaultIdx].resource == nullptr);
+    TEST_CHECK(fixture.hasNotification(30000));
+    const auto batteryIdx = fixture.server.notification(30000);
+    fixture.send(batteryIdx);
+    TEST_CHECK(fixture.actions == std::vector<Action>({{"battery", IdleActionKind::Command, "battery-cmd"}}));
+
+    fixture.idle.setOnBattery(false);
+    fixture.sync();
+    TEST_CHECK(!fixture.hasNotification(30000));
+    TEST_CHECK(fixture.server.notification(60000) != defaultIdx);
+  }
+
+  void checkEmptyBatteryProfileFallsBackWithoutRearming() {
+    Fixture fixture({{.name = "default", .timeoutSeconds = 60, .action = "command", .command = "default-cmd"}});
+    fixture.reloadProfiles(
+        {{.name = "default", .timeoutSeconds = 60, .action = "command", .command = "default-cmd"}}, {}
+    );
+    const auto defaultIdx = fixture.server.notification(60000);
+
+    fixture.idle.setOnBattery(true);
+    fixture.sync();
+    // The fallback list is unchanged, so the running countdown must not restart.
+    TEST_CHECK(fixture.server.notification(60000) == defaultIdx);
+    TEST_CHECK(!fixture.hasNotification(30000));
+  }
+
+  void checkPowerProfileSwitchCancelsFade() {
+    Fixture fixture({{.name = "default", .timeoutSeconds = 60, .action = "lock"}}, 2.0F);
+    fixture.reloadProfiles(
+        {{.name = "default", .timeoutSeconds = 60, .action = "lock"}},
+        {{.name = "battery", .timeoutSeconds = 30, .action = "lock"}}, 2.0F
+    );
+    const auto defaultIdx = fixture.server.notification(60000);
+    fixture.send(defaultIdx);
+    TEST_CHECK(fixture.fadesEnded == 0);
+
+    fixture.idle.setOnBattery(true);
+    fixture.sync();
+    TEST_CHECK(fixture.fadesEnded == 1);
+    TEST_CHECK(fixture.hasNotification(30000));
+
+    // Completing the discarded fade must not run the old profile's action.
+    fixture.finishFade();
+    TEST_CHECK(fixture.actions.empty());
+  }
+
+  void checkPowerProfileSwitchResumesIdledBehavior() {
+    Fixture fixture({{.name = "default", .timeoutSeconds = 60, .action = "screen_off", .resumeCommand = "ac-resume"}});
+    fixture.reloadProfiles(
+        {{.name = "default", .timeoutSeconds = 60, .action = "screen_off", .resumeCommand = "ac-resume"}},
+        {{.name = "battery", .timeoutSeconds = 30, .action = "lock"}}
+    );
+
+    const auto defaultIdx = fixture.server.notification(60000);
+    fixture.send(defaultIdx);
+    TEST_CHECK(fixture.actions == std::vector<Action>({{"default", IdleActionKind::ScreenOff, ""}}));
+
+    fixture.idle.setOnBattery(true);
+    fixture.sync();
+    TEST_CHECK(
+        fixture.actions
+        == std::vector<Action>({
+            {"default", IdleActionKind::ScreenOff, ""},
+            {"default", IdleActionKind::ScreenOn, ""},
+            {"default", IdleActionKind::Command, "ac-resume"},
+        })
+    );
+    TEST_CHECK(fixture.hasNotification(30000));
+  }
+
 } // namespace
 
 int main() {
@@ -411,4 +519,8 @@ int main() {
   checkLockDuringFade();
   checkLockDuringCancelledFade();
   checkScreenSaverInhibitCancelsFadeAndRestartsAfterRelease();
+  checkPowerProfileSwitch();
+  checkEmptyBatteryProfileFallsBackWithoutRearming();
+  checkPowerProfileSwitchCancelsFade();
+  checkPowerProfileSwitchResumesIdledBehavior();
 }

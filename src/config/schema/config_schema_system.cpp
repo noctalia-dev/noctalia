@@ -287,6 +287,60 @@ namespace noctalia::config::schema {
   }
 
   namespace {
+    // Named behaviors are stored as a table, so evaluation order needs a companion array. Reorders
+    // `behaviors` in place; names missing from the order keep their relative order at the end.
+    void applyIdleBehaviorOrder(
+        const toml::table& tbl, std::string_view orderKey, std::vector<IdleBehaviorConfig>& behaviors,
+        std::string_view parentPath, Diagnostics& diag
+    ) {
+      const auto* orderArr = tbl[orderKey].as_array();
+      if (orderArr == nullptr) {
+        warnWrongType(tbl, orderKey, parentPath, diag, "an array of strings");
+      }
+      if (orderArr == nullptr || behaviors.empty()) {
+        return;
+      }
+      std::vector<std::string> orderedNames;
+      for (auto& name : readStringArray(*orderArr, joinPath(parentPath, orderKey), diag)) {
+        if (!name.empty()) {
+          orderedNames.push_back(std::move(name));
+        }
+      }
+      if (orderedNames.empty()) {
+        return;
+      }
+      std::unordered_map<std::string, IdleBehaviorConfig> byName;
+      for (auto& b : behaviors) {
+        byName.insert_or_assign(b.name, std::move(b));
+      }
+      std::vector<IdleBehaviorConfig> ordered;
+      ordered.reserve(byName.size());
+      for (const auto& name : orderedNames) {
+        auto it = byName.find(name);
+        if (it == byName.end()) {
+          continue;
+        }
+        ordered.push_back(std::move(it->second));
+        byName.erase(it);
+      }
+      for (auto& [name, b] : byName) {
+        (void)name;
+        ordered.push_back(std::move(b));
+      }
+      behaviors = std::move(ordered);
+    }
+
+    void
+    writeIdleBehaviorOrder(toml::table& tbl, std::string_view orderKey, const std::vector<IdleBehaviorConfig>& rows) {
+      toml::array order;
+      for (const auto& b : rows) {
+        if (!b.name.empty()) {
+          order.push_back(b.name);
+        }
+      }
+      tbl.insert_or_assign(orderKey, std::move(order));
+    }
+
     const Schema<IdleBehaviorConfig>& idleBehaviorSchema() {
       static const Schema<IdleBehaviorConfig> s = {
           field(&IdleBehaviorConfig::enabled, "enabled"),
@@ -337,15 +391,7 @@ namespace noctalia::config::schema {
         // last, after the behavior map has been read.
         custom<IdleConfig>(
             "behavior_order", [](const toml::table&, IdleConfig&, std::string_view, Diagnostics&) {},
-            [](toml::table& tbl, const IdleConfig& in) {
-              toml::array order;
-              for (const auto& b : in.behaviors) {
-                if (!b.name.empty()) {
-                  order.push_back(b.name);
-                }
-              }
-              tbl.insert_or_assign("behavior_order", std::move(order));
-            }
+            [](toml::table& tbl, const IdleConfig& in) { writeIdleBehaviorOrder(tbl, "behavior_order", in.behaviors); }
         ),
         namedMap<IdleConfig, IdleBehaviorConfig>(
             &IdleConfig::behaviors, "behavior", idleBehaviorSchema(),
@@ -357,41 +403,29 @@ namespace noctalia::config::schema {
         custom<IdleConfig>(
             "",
             [](const toml::table& tbl, IdleConfig& out, std::string_view parentPath, Diagnostics& diag) {
-              const auto* orderArr = tbl["behavior_order"].as_array();
-              if (orderArr == nullptr) {
-                warnWrongType(tbl, "behavior_order", parentPath, diag, "an array of strings");
+              applyIdleBehaviorOrder(tbl, "behavior_order", out.behaviors, parentPath, diag);
+            },
+            [](toml::table&, const IdleConfig&) {}
+        ),
+        // Optional battery profile. Empty means "use the default behaviors" (the table above), so
+        // desktops and existing configurations keep their behavior without extra setup.
+        custom<IdleConfig>(
+            "battery_behavior_order", [](const toml::table&, IdleConfig&, std::string_view, Diagnostics&) {},
+            [](toml::table& tbl, const IdleConfig& in) {
+              if (!in.batteryBehaviors.empty()) {
+                writeIdleBehaviorOrder(tbl, "battery_behavior_order", in.batteryBehaviors);
               }
-              if (orderArr == nullptr || out.behaviors.empty()) {
-                return;
-              }
-              std::vector<std::string> orderedNames;
-              for (auto& name : readStringArray(*orderArr, joinPath(parentPath, "behavior_order"), diag)) {
-                if (!name.empty()) {
-                  orderedNames.push_back(std::move(name));
-                }
-              }
-              if (orderedNames.empty()) {
-                return;
-              }
-              std::unordered_map<std::string, IdleBehaviorConfig> byName;
-              for (auto& b : out.behaviors) {
-                byName.insert_or_assign(b.name, std::move(b));
-              }
-              std::vector<IdleBehaviorConfig> ordered;
-              ordered.reserve(byName.size());
-              for (const auto& name : orderedNames) {
-                auto it = byName.find(name);
-                if (it == byName.end()) {
-                  continue;
-                }
-                ordered.push_back(std::move(it->second));
-                byName.erase(it);
-              }
-              for (auto& [name, b] : byName) {
-                (void)name;
-                ordered.push_back(std::move(b));
-              }
-              out.behaviors = std::move(ordered);
+            }
+        ),
+        namedMap<IdleConfig, IdleBehaviorConfig>(
+            &IdleConfig::batteryBehaviors, "battery_behavior", idleBehaviorSchema(),
+            [](IdleBehaviorConfig& b, std::string_view name) { b.name = std::string(name); },
+            [](const IdleBehaviorConfig& b) { return b.name; }
+        ),
+        custom<IdleConfig>(
+            "",
+            [](const toml::table& tbl, IdleConfig& out, std::string_view parentPath, Diagnostics& diag) {
+              applyIdleBehaviorOrder(tbl, "battery_behavior_order", out.batteryBehaviors, parentPath, diag);
             },
             [](toml::table&, const IdleConfig&) {}
         ),

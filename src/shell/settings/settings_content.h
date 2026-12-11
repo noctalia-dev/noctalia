@@ -53,6 +53,9 @@ namespace settings {
 
     std::string& editingWidgetName;
     std::string& editingCapsuleGroupId;
+    // Which idle profile the Power → Idle editor shows: "default" (AC/default) or "battery".
+    // UI state only; not persisted to the config.
+    std::string& idleProfile;
     std::vector<std::string>& selectedLaneWidgets;
     std::string& pendingDeleteWidgetName;
     std::string& pendingDeleteWidgetSettingPath;
@@ -89,8 +92,8 @@ namespace settings {
         renameWidgetInstance;
 
     std::function<void(std::size_t)> openSessionActionEntryEditor;
-    std::function<void(std::size_t)> openIdleBehaviorEntryEditor;
-    std::function<void()> openIdleBehaviorCreateEditor;
+    std::function<void(std::size_t, bool)> openIdleBehaviorEntryEditor;
+    std::function<void(bool)> openIdleBehaviorCreateEditor;
     std::function<void(std::size_t)> openNotificationFilterEntryEditor;
     std::function<void()> openNotificationFilterCreateEditor;
     std::function<void(std::vector<std::string> laneListPath, std::string widgetName)> openWidgetInspectorEditor;
