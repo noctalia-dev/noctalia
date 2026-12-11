@@ -1753,13 +1753,13 @@ std::string NotificationToast::notificationPosition() const {
 
 std::string_view NotificationToast::notificationLayer() const {
   if (m_config == nullptr) {
-    return "top";
-  }
-  const std::string& configured = m_config->config().notification.layer;
-  if (configured == "overlay") {
     return "overlay";
   }
-  return "top";
+  const std::string& configured = m_config->config().notification.layer;
+  if (configured == "top") {
+    return "top";
+  }
+  return "overlay";
 }
 
 std::vector<std::string> NotificationToast::notificationMonitors() const {

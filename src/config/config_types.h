@@ -902,7 +902,7 @@ struct NotificationConfig {
   bool showProgressBar = true;
   bool groupByApp = true;
   std::string position = "top_right";
-  std::string layer = "top"; // top | overlay
+  std::string layer = "overlay"; // top | overlay
   float scale = 1.0F;
   std::int32_t width = kDefaultWidth;
   float backgroundOpacity = 0.97F; // toast card background alpha (0.0–1.0)
