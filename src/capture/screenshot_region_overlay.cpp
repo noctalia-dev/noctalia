@@ -513,7 +513,6 @@ namespace capture {
         .acceptedButtons =
             modifierMode() ? InputArea::buttonMask({BTN_LEFT, BTN_RIGHT}) : InputArea::buttonMask(BTN_LEFT),
         .cursorShape = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_CROSSHAIR,
-        .focusable = true,
     });
 
     if (m_fullscreenPick) {
@@ -814,9 +813,6 @@ namespace capture {
         m_wayland->setCursorShape(serial, shape);
       }
     });
-    if (inst.input != nullptr) {
-      inst.inputDispatcher.setFocus(inst.input);
-    }
 
     updateSelectionVisuals();
   }
