@@ -49,6 +49,9 @@ public:
     std::vector<std::string> iconOverrideBlacklist;
     TrayIconType iconType = TrayIconType::Default;
     double drawerBackgroundOpacity = 1.0;
+    // Read by TrayMenu, not by TrayWidget, for the tray widget that opened the menu.
+    double menuBackgroundOpacity = 1.0;
+    bool menuCompositorBlur = true;
   };
 
   TrayWidget(ConfigService& config, TrayService* tray, Options options);

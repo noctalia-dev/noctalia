@@ -268,7 +268,7 @@ void TrayMenu::onTrayChanged() {
   }
 }
 
-void TrayMenu::toggleForItem(const std::string& itemId) {
+void TrayMenu::toggleForItem(const std::string& itemId, std::string_view widgetName) {
   if (itemId.empty()) {
     close();
     return;
@@ -291,6 +291,7 @@ void TrayMenu::toggleForItem(const std::string& itemId) {
   }
 
   m_activeItemId = itemId;
+  m_activeWidgetName = widgetName.empty() ? tray::kCanonicalTrayWidgetName : widgetName;
 
   // Some dbusmenu servers only materialize menu rows after receiving "opened".
   // Emit this before the first fetch so we don't render a persistent empty menu.
@@ -667,6 +668,41 @@ float TrayMenu::contentScale() const noexcept { return shell::panel_surface::con
 
 float TrayMenu::menuWidth() const noexcept { return kMenuWidth * contentScale(); }
 
+TrayMenu::CardStyle TrayMenu::cardStyle() const {
+  if (m_config == nullptr) {
+    return {};
+  }
+  const auto options = tray::resolvedTrayOptions(*m_config, {}, m_activeWidgetName).options;
+  return CardStyle{
+      .backgroundOpacity = std::clamp(static_cast<float>(options.menuBackgroundOpacity), 0.0F, 1.0F),
+      .compositorBlur = options.menuCompositorBlur,
+  };
+}
+
+void TrayMenu::addCardChrome(MenuInstance& inst) {
+  const CardStyle style = cardStyle();
+  if (Style::popupShadowsEnabled()) {
+    popup_chrome::addShadow(
+        *inst.sceneRoot, inst.chrome, popupShadowConfig(m_config), Style::scaledRadiusLg(contentScale()),
+        style.backgroundOpacity
+    );
+  }
+  popup_chrome::addCardBackground(*inst.sceneRoot, inst.chrome, contentScale(), style.backgroundOpacity);
+  updateBlurRegion(inst, style);
+}
+
+void TrayMenu::updateBlurRegion(MenuInstance& inst, const CardStyle& style) {
+  // An opaque card hides anything behind it, so only a translucent menu asks the compositor to blur.
+  if (!style.compositorBlur || style.backgroundOpacity >= 1.0F || m_wayland == nullptr || inst.surface == nullptr) {
+    inst.blur.reset();
+    return;
+  }
+  if (inst.blur == nullptr) {
+    inst.blur = std::make_unique<BackgroundEffectSurface>(*m_wayland, *inst.surface);
+  }
+  inst.blur->setBlurRegion(popup_chrome::cardRegion(inst.chrome, contentScale()));
+}
+
 void TrayMenu::ensureSurface() {
   if (m_instance != nullptr) {
     return;
@@ -698,6 +734,7 @@ void TrayMenu::ensureSurface() {
   auto inst = std::make_unique<MenuInstance>();
   inst->output = output;
   inst->surface = std::make_unique<PopupSurface>(*m_wayland);
+  inst->surface->setDebugName("popup:tray-menu");
   inst->surface->setRenderContext(m_renderContext);
   auto* instPtr = inst.get();
 
@@ -825,6 +862,8 @@ void TrayMenu::resizeMainSurfaceToEntries() {
   closeSubmenu();
   m_instance->chrome = chrome;
   popup_chrome::setContentInputRegion(*m_instance->surface, m_instance->chrome);
+  // resize() commits the new size, so the blur region has to follow the card before it, like the input region.
+  updateBlurRegion(*m_instance, cardStyle());
   if (!m_instance->surface->resize(desiredWidth, desiredHeight)) {
     m_instance->surface->requestLayout();
   }
@@ -899,12 +938,7 @@ void TrayMenu::buildScene(MenuInstance& inst, uint32_t width, uint32_t height) {
 
   inst.sceneRoot = ui::node({});
   inst.sceneRoot->setSize(w, h);
-  if (Style::popupShadowsEnabled()) {
-    popup_chrome::addShadow(
-        *inst.sceneRoot, inst.chrome, popupShadowConfig(m_config), Style::scaledRadiusLg(contentScale())
-    );
-  }
-  popup_chrome::addCardBackground(*inst.sceneRoot, inst.chrome, contentScale());
+  addCardChrome(inst);
 
   std::vector<ContextMenuControlEntry> entries;
   entries.reserve(m_entries.size());
@@ -1168,6 +1202,7 @@ void TrayMenu::openSubmenuAtLevel(std::size_t levelIndex, std::int32_t parentEnt
   auto inst = std::make_unique<MenuInstance>();
   inst->output = parentMenu->output;
   inst->surface = std::make_unique<PopupSurface>(*m_wayland);
+  inst->surface->setDebugName("popup:tray-submenu");
   inst->surface->setRenderContext(m_renderContext);
   inst->submenuDirection = subDir;
   inst->chrome = chrome;
@@ -1242,12 +1277,7 @@ void TrayMenu::buildSubmenuScene(std::size_t levelIndex, MenuInstance& inst, uin
 
   inst.sceneRoot = ui::node({});
   inst.sceneRoot->setSize(w, h);
-  if (Style::popupShadowsEnabled()) {
-    popup_chrome::addShadow(
-        *inst.sceneRoot, inst.chrome, popupShadowConfig(m_config), Style::scaledRadiusLg(contentScale())
-    );
-  }
-  popup_chrome::addCardBackground(*inst.sceneRoot, inst.chrome, contentScale());
+  addCardChrome(inst);
 
   if (levelIndex >= m_submenuLevels.size()) {
     return;

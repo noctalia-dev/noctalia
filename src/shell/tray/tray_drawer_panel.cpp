@@ -110,6 +110,8 @@ void TrayDrawerPanel::create() {
   options.panelGridMode = true;
   options.customItemSize = resolved.drawerItemSize;
   m_drawerWidget = std::make_unique<TrayWidget>(*m_config, m_tray, std::move(options));
+  // Item menus opened from the drawer follow the settings of the tray widget the drawer belongs to.
+  m_drawerWidget->setConfigName(std::string(widgetName()));
   m_drawerWidget->setContentScale(contentScale());
   if (!m_config->config().bars.empty()) {
     const auto& barConfig = m_config->config().bars.front();
