@@ -118,11 +118,12 @@ namespace {
       entry.glyph =
           row.glyph.has_value() && !row.glyph->empty() ? *row.glyph : session_action::defaultGlyph(row.action);
       entry.subtitle = actionSubtitle(row);
-      entry.searchable =
-          StringUtils::toLower(std::format("{} {} {}", entry.title, row.action, aliasesForAction(row.action)));
+      entry.searchable = StringUtils::normalizeForSearch(
+          std::format("{} {} {}", entry.title, row.action, aliasesForAction(row.action))
+      );
       if (row.command.has_value()) {
         entry.searchable += ' ';
-        entry.searchable += StringUtils::toLower(*row.command);
+        entry.searchable += StringUtils::normalizeForSearch(*row.command);
       }
       entries.push_back(std::move(entry));
     }
@@ -152,7 +153,7 @@ std::vector<LauncherResult> SessionProvider::query(std::string_view text) const 
     return result;
   };
 
-  const std::string query = StringUtils::toLower(StringUtils::trim(text));
+  const std::string query = StringUtils::normalizeForSearch(StringUtils::trim(text));
   if (query.empty()) {
     const auto limit = std::min(entries.size(), kMaxResults);
     std::vector<LauncherResult> results;

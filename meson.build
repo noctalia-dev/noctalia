@@ -1311,6 +1311,7 @@ if build_tests
     'labwc_occupancy',
     'lane_selection_token',
     'launcher_category_state',
+    'launcher_search',
     'location_service',
     'lockscreen_session_actions',
     'math_provider',
