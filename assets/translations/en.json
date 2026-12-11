@@ -117,7 +117,8 @@
         "no-active-window": "No active window"
       },
       "bluetooth": {
-        "connected": "Connected"
+        "connected": "Connected",
+        "receiving": "Receiving file"
       },
       "brightness": {
         "brightness": "Brightness",
@@ -340,7 +341,13 @@
       "trust-and-allow": "Trust and allow",
       "unavailable": "Bluetooth service unavailable",
       "unknown-device": "Unknown device",
-      "visible": "Discoverable by nearby devices"
+      "visible": "Discoverable by nearby devices",
+      "receiving-files": "Receiving files",
+      "receiving-percent": "{percent}% received",
+      "awaiting-confirmation": "Waiting for confirmation",
+      "cancel-transfer": "Cancel",
+      "received-files-folder": "Received files folder",
+      "open-folder": "Open"
     },
     "calendar": {
       "all-day": "All day",
@@ -3127,6 +3134,18 @@
         "bluetooth-connection-notifications": {
           "description": "Show a notification when a Bluetooth device connects or disconnects on its own, or when a connection you start fails",
           "label": "Device Connection Notifications"
+        },
+        "bluetooth-obex-download-path": {
+          "description": "Folder where files received over Bluetooth are saved",
+          "label": "Bluetooth Received Files Folder"
+        },
+        "bluetooth-obex-show-progress": {
+          "description": "Show a notification with transfer progress while a Bluetooth file is being received",
+          "label": "Bluetooth Transfer Progress"
+        },
+        "bluetooth-obex-auto-accept": {
+          "description": "Automatically accept incoming Bluetooth files without asking",
+          "label": "Auto-Accept Bluetooth Files"
         },
         "calendar": {
           "description": "Show events from your online calendar accounts",
