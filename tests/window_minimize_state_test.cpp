@@ -287,6 +287,17 @@ namespace {
     TEST_CHECK(fixture.windowChanges == 7);
   }
 
+  void checkTabOrder() {
+    Fixture fixture;
+    // Every tab of a group reports the same box, so only its tab index orders it.
+    auto snapshot = nlohmann::json::array({windowSnapshot("tab1", false, true), windowSnapshot("tab0", false, true)});
+    snapshot[0]["tab_index"] = 1;
+    snapshot[1]["tab_index"] = 0;
+    fixture.backend.handleEvent("windows", snapshot);
+    const auto windows = fixture.backend.workspaceWindows();
+    TEST_CHECK(windowForId(windows, "tab0").y < windowForId(windows, "tab1").y);
+  }
+
 } // namespace
 
 int main() {
@@ -295,5 +306,6 @@ int main() {
   checkMalformedStates();
   checkWorkspaceSnapshots();
   checkWorkspaceNotificationRouting();
+  checkTabOrder();
   return 0;
 }
