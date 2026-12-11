@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <fcntl.h>
 #include <pwd.h>
 #include <security/pam_appl.h>
 #include <string>
@@ -175,10 +176,29 @@ namespace {
     return Outcome{.status = rc == PAM_SUCCESS ? pam_helper::Status::Success : pam_helper::Status::Failed, .pamRc = rc};
   }
 
+  // PAM modules and their children may print to stdout, so replies go to a private copy of it.
+  [[nodiscard]] int takeReplyFd() {
+    const int replyFd = ::fcntl(STDOUT_FILENO, F_DUPFD_CLOEXEC, STDERR_FILENO + 1);
+    if (replyFd < 0) {
+      return -1;
+    }
+    const int devNull = ::open("/dev/null", O_WRONLY | O_CLOEXEC);
+    if (devNull < 0 || ::dup2(devNull, STDOUT_FILENO) < 0) {
+      return -1;
+    }
+    (void)::close(devNull);
+    return replyFd;
+  }
+
 } // namespace
 
 int main(int argc, char* /*argv*/[]) {
   if (argc != 1) {
+    return pam_helper::kExitProtocolError;
+  }
+
+  const int replyFd = takeReplyFd();
+  if (replyFd < 0) {
     return pam_helper::kExitProtocolError;
   }
 
@@ -187,7 +207,7 @@ int main(int argc, char* /*argv*/[]) {
     return pam_helper::kExitProtocolError;
   }
   if (version != pam_helper::kProtocolVersion) {
-    (void)pam_helper::writeAll(STDOUT_FILENO, &pam_helper::kProtocolVersion, sizeof(pam_helper::kProtocolVersion));
+    (void)pam_helper::writeAll(replyFd, &pam_helper::kProtocolVersion, sizeof(pam_helper::kProtocolVersion));
     return pam_helper::kExitProtocolError;
   }
 
@@ -206,9 +226,9 @@ int main(int argc, char* /*argv*/[]) {
 
   const auto status = static_cast<std::uint8_t>(outcome.status);
   const auto pamRc = static_cast<std::int32_t>(outcome.pamRc);
-  if (!pam_helper::writeAll(STDOUT_FILENO, &pam_helper::kProtocolVersion, sizeof(pam_helper::kProtocolVersion))
-      || !pam_helper::writeAll(STDOUT_FILENO, &status, sizeof(status))
-      || !pam_helper::writeAll(STDOUT_FILENO, &pamRc, sizeof(pamRc))) {
+  if (!pam_helper::writeAll(replyFd, &pam_helper::kProtocolVersion, sizeof(pam_helper::kProtocolVersion))
+      || !pam_helper::writeAll(replyFd, &status, sizeof(status))
+      || !pam_helper::writeAll(replyFd, &pamRc, sizeof(pamRc))) {
     return pam_helper::kExitProtocolError;
   }
   return outcome.status == pam_helper::Status::Success ? pam_helper::kExitSuccess : pam_helper::kExitFailure;
