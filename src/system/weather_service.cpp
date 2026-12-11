@@ -1,5 +1,6 @@
 #include "system/weather_service.h"
 
+#include "app/xdg_paths.h"
 #include "config/config_service.h"
 #include "core/log.h"
 #include "i18n/i18n.h"
@@ -504,8 +505,8 @@ void WeatherService::notifyChanged() {
 
 void WeatherService::startWeatherFetch() {
   std::error_code ec;
-  std::filesystem::create_directories(transportCacheDir(), ec);
-  const auto path = transportCacheDir() / "forecast.json";
+  std::filesystem::create_directories(xdg_paths::cacheDir(), ec);
+  const auto path = xdg_paths::cacheDir() / "forecast.json";
   const std::string url = std::format(
       "https://api.open-meteo.com/v1/forecast?latitude={}&longitude={}"
       "&current=temperature_2m,apparent_temperature,wind_speed_10m,wind_direction_10m,weather_code,is_day,uv_index,"
@@ -690,17 +691,7 @@ bool WeatherService::coordinatesValid() const noexcept {
       && m_resolvedLongitude <= 180.0;
 }
 
-std::filesystem::path WeatherService::transportCacheDir() { return std::filesystem::path("/tmp") / "noctalia-weather"; }
-
-std::filesystem::path WeatherService::stateCacheFilePath() {
-  if (const char* xdg = std::getenv("XDG_CACHE_HOME"); xdg != nullptr && xdg[0] != '\0') {
-    return std::filesystem::path(xdg) / "noctalia" / "weather.json";
-  }
-  if (const char* home = std::getenv("HOME"); home != nullptr && home[0] != '\0') {
-    return std::filesystem::path(home) / ".cache" / "noctalia" / "weather.json";
-  }
-  return std::filesystem::path("/tmp") / "noctalia-weather-cache.json";
-}
+std::filesystem::path WeatherService::stateCacheFilePath() { return xdg_paths::cacheDir() / "weather.json"; }
 
 std::string WeatherService::formatCoordinate(double value) { return std::format("{:.4F}", value); }
 
