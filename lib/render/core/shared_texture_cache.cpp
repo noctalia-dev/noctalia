@@ -270,8 +270,17 @@ std::size_t SharedTextureCache::preparedBytes() const {
 
 std::size_t SharedTextureCache::residentBytes() const {
   std::size_t bytes = 0;
+  // Entries of one file at one size share a texture; count it once.
+  std::vector<std::pair<const RenderBackend*, std::uint32_t>> seen;
   for (const auto& [key, entry] : m_entries) {
-    (void)key;
+    if (entry.residentBytes == 0) {
+      continue;
+    }
+    const std::pair<const RenderBackend*, std::uint32_t> texture{key.backend, entry.handle.id.value()};
+    if (std::ranges::find(seen, texture) != seen.end()) {
+      continue;
+    }
+    seen.push_back(texture);
     bytes += entry.residentBytes;
   }
   return bytes;
@@ -352,15 +361,19 @@ void SharedTextureCache::dispatch(const std::vector<pollfd>& fds, std::size_t st
     }
   }
   for (const DecodedImage& image : results) {
-    m_pendingDecodes.erase(image.request);
+    for (const SharedTextureRequest& request : image.requests) {
+      m_pendingDecodes.erase(request);
+    }
     for (auto& [key, entry] : m_entries) {
-      if (key.prepared || key.request != image.request || entry.state != EntryState::Loading) {
+      if (key.prepared
+          || entry.state != EntryState::Loading
+          || std::ranges::find(image.requests, key.request) == image.requests.end()) {
         continue;
       }
       if (image.failed) {
         entry.state = EntryState::Failed;
       } else {
-        upload(key, entry, image);
+        upload(key, entry, image, changed);
       }
       if (entry.state != EntryState::Loading) {
         changed.push_back(key);
@@ -578,15 +591,63 @@ bool SharedTextureCache::hasLoadingEntry(const SharedTextureRequest& request) co
   });
 }
 
-void SharedTextureCache::upload(const EntryKey& key, Entry& entry, const DecodedImage& image) {
-  // Coverage is the smallest size the texture is drawn at, so one no larger than its coverage is never minified and
-  // its lower mip levels would go unused.
-  const TextureCoverage& coverage = key.request.coverage;
-  const bool mipmap = coverage.empty() || image.width > coverage.width || image.height > coverage.height;
+void SharedTextureCache::upload(
+    const EntryKey& key, Entry& entry, const DecodedImage& image, std::vector<EntryKey>& changed
+) {
+  // Another coverage of the same file can reduce to the same size (one image on two outputs): reuse its texture when
+  // it has every mip level this one needs.
+  for (const auto& [otherKey, other] : m_entries) {
+    if (&other != &entry
+        && !otherKey.prepared
+        && other.state == EntryState::Ready
+        && otherKey.backend == key.backend
+        && otherKey.request.path == key.request.path
+        && otherKey.request.kind == key.request.kind
+        && other.handle.width == image.width
+        && other.handle.height == image.height
+        && (other.mipmapped || !image.mipmap)) {
+      entry.handle = other.handle;
+      entry.mipmapped = other.mipmapped;
+      entry.residentBytes = other.residentBytes;
+      entry.state = EntryState::Ready;
+      return;
+    }
+  }
   uploadPixels(
       key, entry, image.pixels.data(), image.width, image.height, image.sourceWidth, image.sourceHeight, image.opaque,
-      mipmap
+      image.mipmap
   );
+  if (entry.state != EntryState::Ready || !entry.mipmapped) {
+    return;
+  }
+  // Requests rarely arrive together (outputs configure apart), so a coverage without mips may have uploaded first.
+  // Move such same-size entries onto this mipmapped texture and drop theirs; sampling the base level is unchanged.
+  std::vector<TextureHandle> retired;
+  for (auto& [otherKey, other] : m_entries) {
+    if (&other == &entry
+        || otherKey.prepared
+        || other.state != EntryState::Ready
+        || other.mipmapped
+        || otherKey.backend != key.backend
+        || otherKey.request.path != key.request.path
+        || otherKey.request.kind != key.request.kind
+        || other.handle.width != entry.handle.width
+        || other.handle.height != entry.handle.height) {
+      continue;
+    }
+    if (std::ranges::none_of(retired, [&](const TextureHandle& h) { return h.id == other.handle.id; })) {
+      retired.push_back(other.handle);
+    }
+    other.handle = entry.handle;
+    other.mipmapped = true;
+    other.residentBytes = entry.residentBytes;
+    changed.push_back(otherKey);
+  }
+  if (!retired.empty() && makeCurrentFor(key)) {
+    for (TextureHandle& handle : retired) {
+      textureManagerFor(key)->unload(handle);
+    }
+  }
 }
 
 void SharedTextureCache::uploadPixels(
@@ -615,6 +676,7 @@ void SharedTextureCache::uploadPixels(
   handle.opaque = opaque;
   entry.handle = handle;
   entry.state = EntryState::Ready;
+  entry.mipmapped = mipmap;
   entry.residentBytes = 0;
   int w = width, h = height;
   do {
@@ -634,8 +696,14 @@ void SharedTextureCache::unloadEntry(const EntryKey& key, Entry& entry) {
   if (entry.state != EntryState::Ready || !entry.handle.valid()) {
     return;
   }
+  const bool shared = std::ranges::any_of(m_entries, [&](const auto& item) {
+    return &item.second != &entry
+        && item.first.backend == key.backend
+        && item.second.state == EntryState::Ready
+        && item.second.handle.id == entry.handle.id;
+  });
   // If the context can't be bound (lost on resume), the GPU object is already gone.
-  if (makeCurrentFor(key)) {
+  if (!shared && makeCurrentFor(key)) {
     textureManagerFor(key)->unload(entry.handle);
   }
   entry.handle = {};
@@ -688,9 +756,7 @@ void SharedTextureCache::workerLoop() {
     auto loaded = loadImageFile(path);
     if (!loaded) {
       kLog.warn("failed to decode {} ({})", ImageSourceLog::describe(path), loaded.error());
-      for (SharedTextureRequest& request : batch) {
-        pushResult(DecodedImage{.request = std::move(request), .failed = true});
-      }
+      pushResult(DecodedImage{.requests = std::move(batch), .failed = true});
       continue;
     }
 
@@ -703,36 +769,49 @@ void SharedTextureCache::workerLoop() {
     // Averaging fully opaque pixels stays fully opaque, so the source answer holds for every reduction.
     const bool opaque = !alphaMask && allOpaque(loaded->rgba);
 
-    // Smallest reduction first, so each result is copied out before the buffer is halved further.
-    std::ranges::sort(batch, {}, [sourceWidth, sourceHeight](const SharedTextureRequest& request) {
+    // Smallest reduction first, so each level is copied out before the buffer is halved further. Requests that reduce
+    // to the same level share one result and one upload.
+    const auto levelOf = [sourceWidth, sourceHeight](const SharedTextureRequest& request) {
       return reductionLevel(sourceWidth, sourceHeight, request.coverage);
-    });
+    };
+    std::ranges::sort(batch, {}, levelOf);
     std::vector<std::uint8_t> pixels = std::move(loaded->rgba);
     int width = sourceWidth;
     int height = sourceHeight;
     int level = 0;
-    const auto reduce = [&](SharedTextureRequest& request) {
-      const int target = reductionLevel(sourceWidth, sourceHeight, request.coverage);
+    for (std::size_t begin = 0; begin < batch.size();) {
+      const int target = levelOf(batch[begin]);
+      std::size_t end = begin + 1;
+      while (end < batch.size() && levelOf(batch[end]) == target) {
+        ++end;
+      }
       for (; level < target; ++level) {
         halveInPlace(pixels, width, height, alphaMask ? 1 : 4);
       }
-      return DecodedImage{
-          .request = std::move(request),
+      DecodedImage image{
           .width = width,
           .height = height,
           .sourceWidth = sourceWidth,
           .sourceHeight = sourceHeight,
           .opaque = opaque,
       };
-    };
-    for (std::size_t i = 0; i + 1 < batch.size(); ++i) {
-      DecodedImage image = reduce(batch[i]);
-      image.pixels = pixels;
+      for (std::size_t i = begin; i < end; ++i) {
+        // Coverage is the smallest size the texture is drawn at, so one no larger than its coverage is never
+        // minified and its lower mip levels would go unused.
+        const TextureCoverage& coverage = batch[i].coverage;
+        image.mipmap = image.mipmap || coverage.empty() || width > coverage.width || height > coverage.height;
+        image.requests.push_back(std::move(batch[i]));
+      }
+      begin = end;
+      if (begin < batch.size()) {
+        image.pixels = pixels;
+        pushResult(std::move(image));
+        continue;
+      }
+      image.pixels = std::move(pixels);
       pushResult(std::move(image));
+      break;
     }
-    DecodedImage last = reduce(batch.back());
-    last.pixels = std::move(pixels);
-    pushResult(std::move(last));
   }
 }
 

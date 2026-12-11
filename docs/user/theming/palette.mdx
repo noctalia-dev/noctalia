@@ -11,7 +11,7 @@ A palette is the set of colors selected by [`[theme]`](/noctalia/theming/). The 
 
 User-facing color settings reference these 28 roles with lowercase `snake_case` names. Prefer role names so UI colors follow the active palette. Fixed hex colors (`#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`) are supported where a deliberately non-palette color is needed.
 
-A palette file sets 16 of these roles directly, keyed by role name. The remaining roles are derived from them, or come straight from the Material scheme when the palette is generated from a wallpaper.
+A palette file sets 15 of these roles directly, keyed by role name. The remaining roles are derived from them, or come straight from the Material scheme when the palette is generated from a wallpaper.
 
 | Role                        | Source                                    | Description                                                       |
 | --------------------------- | ----------------------------------------- | ----------------------------------------------------------------- |
@@ -39,7 +39,7 @@ A palette file sets 16 of these roles directly, keyed by role name. The remainin
 | `surface_container_high`    | derived from `surface_container`          | Raised background, one step above `surface_container`.            |
 | `surface_container_highest` | derived from `surface_container`          | Highest raised background.                                        |
 | `outline_variant`           | palette file                              | Borders, separators, and subtle outlines.                         |
-| `shadow`                    | palette file                              | Shadow color.                                                     |
+| `shadow`                    | black                                     | Drop shadows behind raised content.                               |
 | `scrim`                     | black                                     | Backdrop behind modal content.                                    |
 | `hover`                     | palette file                              | Hover and interactive highlight background.                       |
 | `on_hover`                  | palette file                              | Text and icons placed on `hover`.                                 |
@@ -105,7 +105,6 @@ An optional top-level `base` names the family a palette belongs to, for example 
     "surface_container": "#3e3d32",
     "on_surface_variant": "#a6e22e",
     "outline_variant": "#75715e",
-    "shadow": "#272822",
     "hover": "#3a3a32",
     "on_hover": "#f8f8f2",
     "terminal": {
@@ -151,7 +150,6 @@ An optional top-level `base` names the family a palette belongs to, for example 
     "surface_container": "#e6e1dc",
     "on_surface_variant": "#272822",
     "outline_variant": "#a6e22e",
-    "shadow": "#d8d8d8",
     "hover": "#e6e1dc",
     "on_hover": "#272822",
     "terminal": {

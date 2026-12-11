@@ -17,6 +17,7 @@
 #include <print>
 #include <string>
 #include <vector>
+#include <xkbcommon/xkbcommon-keysyms.h>
 
 namespace {
   class MenuRenderer final : public Renderer {
@@ -117,7 +118,9 @@ int main() {
     colors.onSurfaceVariant = rgba(0.5F, 0.5F, 0.5F);
     colors.hover = rgba(0.1F, 0.7F, 0.3F);
     colors.onHover = rgba(0.05F, 0.08F, 0.1F);
+    colors.onSecondaryContainer = rgba(0.2F, 0.1F, 0.6F);
     colors.error = rgba(0.9F, 0.2F, 0.3F);
+    colors.onErrorContainer = rgba(0.3F, 0.05F, 0.1F);
     setPalette(colors);
     const std::string literal = "<b>café & 文件</b>";
     std::vector<ContextMenuControlEntry> entries{
@@ -143,10 +146,17 @@ int main() {
     TEST_CHECK(literalLabels.front()->text() == literal);
     const auto& node = dynamic_cast<const TextNode&>(*literalLabels.front()->children().front());
     TEST_CHECK(!node.useMarkup());
-    TEST_CHECK(labels(menu, 1).front()->color() == colors.onHover);
+    // The highlight draws as focus only in keyboard modality, however it was set.
+    InputDispatcher::notePointerPress();
+    menu.setHighlightedIndex(1);
+    TEST_CHECK(labels(menu, 1).front()->color() == colors.onSurface);
+    InputDispatcher::noteKeyPress(XKB_KEY_Down);
+    menu.setHighlightedIndex(1);
+    TEST_CHECK(labels(menu, 1).front()->color() == colors.onSecondaryContainer);
     TEST_CHECK(labels(menu, 5).front()->color() == colors.error);
+    // A highlighted destructive row uses the error container pair.
     menu.setHighlightedIndex(5);
-    TEST_CHECK(labels(menu, 5).front()->color() == colors.error);
+    TEST_CHECK(labels(menu, 5).front()->color() == colors.onErrorContainer);
     menu.setHighlightedIndex(menu.entryCount());
     TEST_CHECK(!menu.activateHighlighted());
     menu.setMenuWidth(width + 20.0F);
@@ -168,9 +178,13 @@ int main() {
     dispatcher.setSceneRoot(&menu);
     const float x = row(menu, 4).x() + 12.0F;
     const float y = menu.rowTop(4) + 5.0F;
+    InputDispatcher::notePointerPress();
     dispatcher.pointerEnter(x, y, 1);
+    TEST_CHECK(labels(menu, 4).front()->color() == colors.onHover);
     dispatcher.pointerLeave();
+    // A sticky highlight stays the Enter target but no longer looks hovered.
     TEST_CHECK(menu.highlightedIndex() == 4);
+    TEST_CHECK(labels(menu, 4).front()->color() == colors.onSurface);
     menu.setClearHighlightOnLeave(true);
     dispatcher.pointerEnter(x, y, 2);
     dispatcher.pointerLeave();

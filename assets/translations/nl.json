@@ -922,7 +922,6 @@
         },
         "picker": {
           "empty": "Geen widgets gevonden",
-          "instance-description": "Benoemde widget voor type \"{type}\"",
           "instance-toggle": "Benoemde widget",
           "placeholder": "Widgets zoeken..."
         },
@@ -988,7 +987,6 @@
         "name-label": "Naam",
         "name-placeholder": "inactiviteit-gedrag",
         "resume-command-label": "Hervattingsopdracht",
-        "resume-command-placeholder": "",
         "summary": "{name} · {seconds}s",
         "summary-disabled-timeout": "{name} · time-out uitgeschakeld",
         "timeout-label": "Time-out in seconden",

@@ -15,7 +15,6 @@ namespace {
     Options options;
     options.annotate = false;
     options.copyToClipboard = true;
-    options.closeOnCopy = true;
     return options;
   }
 
@@ -38,20 +37,18 @@ namespace {
   }
 
   void checkBooleanOverrides() {
-    const auto request =
-        parse(msg::screenshotRegion, "--annotate --no-copy-to-clipboard --no-close-on-copy --copy-on-close");
+    const auto request = parse(msg::screenshotRegion, "--annotate --no-copy-to-clipboard --skip-annotate-on-copy-save");
     TEST_CHECK(request.has_value());
     Options expected = baseOptions();
     expected.annotate = true;
     expected.copyToClipboard = false;
-    expected.closeOnCopy = false;
-    expected.copyOnClose = true;
+    expected.skipAnnotateOnCopySave = true;
     TEST_CHECK(request->options == expected);
 
     const auto disabled =
-        parseScreenshotIpcRequest(msg::screenshotRegion, "--no-copy-on-close", expected, std::nullopt);
+        parseScreenshotIpcRequest(msg::screenshotRegion, "--no-skip-annotate-on-copy-save", expected, std::nullopt);
     TEST_CHECK(disabled.has_value());
-    expected.copyOnClose = false;
+    expected.skipAnnotateOnCopySave = false;
     TEST_CHECK(disabled->options == expected);
   }
 

@@ -438,7 +438,7 @@ namespace settings {
 
     void addPickerEntry(
         std::vector<WidgetPickerEntry>& entries, std::unordered_set<std::string>& seen, std::string value,
-        std::string label, std::string description, std::string icon, WidgetReferenceKind kind
+        std::string label, std::string icon, WidgetReferenceKind kind
     ) {
       if (!seen.insert(value).second) {
         return;
@@ -447,7 +447,6 @@ namespace settings {
           WidgetPickerEntry{
               .value = std::move(value),
               .label = std::move(label),
-              .description = std::move(description),
               .icon = std::move(icon),
               .kind = kind,
           }
@@ -462,7 +461,7 @@ namespace settings {
         if (isBuiltInWidgetType(name) || cfg.widgets.contains(name)) {
           continue;
         }
-        addPickerEntry(entries, seen, name, name, name, "warning", WidgetReferenceKind::Unknown);
+        addPickerEntry(entries, seen, name, name, "warning", WidgetReferenceKind::Unknown);
       }
     }
 
@@ -544,7 +543,7 @@ namespace settings {
       const auto configIt = cfg.widgets.find(std::string(spec.type));
       const WidgetConfig* widgetConfig = configIt != cfg.widgets.end() ? &configIt->second : nullptr;
       addPickerEntry(
-          entries, seen, std::string(spec.type), tr(spec.labelKey), std::string(spec.type),
+          entries, seen, std::string(spec.type), tr(spec.labelKey),
           widgetGlyph(
               widgetConfig != nullptr && !widgetConfig->type.empty() ? widgetConfig->type : spec.type, widgetConfig
           ),
@@ -563,11 +562,7 @@ namespace settings {
         continue;
       }
       std::string label = widgetInstanceDisplayLabel(name);
-      std::string description = widget.type.empty() ? tr("settings.entities.widget.detail.custom") : widget.type;
-      addPickerEntry(
-          entries, seen, name, label, std::move(description), widgetGlyph(widget.type, &widget),
-          WidgetReferenceKind::Named
-      );
+      addPickerEntry(entries, seen, name, label, widgetGlyph(widget.type, &widget), WidgetReferenceKind::Named);
     }
 
     // Plugin [[widget]] entries appear as one-click adds (value = entry id).
@@ -578,14 +573,10 @@ namespace settings {
         continue;
       }
       std::string label = pluginWidgetDisplayLabel(entry);
-      // Lead with the entry id so same-plugin widgets stay distinguishable.
-      std::string description = appendVersion(entry.manifest->description, entry.manifest->version);
-      description = description.empty() ? entryId : std::format("{} - {}", entryId, description);
       entries.push_back(
           WidgetPickerEntry{
               .value = entryId,
               .label = std::move(label),
-              .description = std::move(description),
               .icon = entry.manifest->icon.empty() ? "apps" : entry.manifest->icon,
               .kind = WidgetReferenceKind::Plugin,
           }

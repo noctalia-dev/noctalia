@@ -344,6 +344,12 @@
   {
     "level": 60,
     "noctaliaVersion": null,
+    "feature": "ui-segmented",
+    "introduced": "`ui.segmented`, an exclusive button group (segmented control) for mutually exclusive options, with `options` (strings or `{ label, value?, glyph?, tooltip? }` tables), `selectedIndex`, `enabled`, and `onChange` props (which reports the selected option's value)."
+  },
+  {
+    "level": 61,
+    "noctaliaVersion": null,
     "feature": "image-colorize",
     "introduced": "The `colorize` prop on `ui.image` for tinting an image with the host's foreground icon color."
   }

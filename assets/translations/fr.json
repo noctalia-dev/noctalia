@@ -20,6 +20,7 @@
     "polkit": {
       "authenticate": "Connexion",
       "authenticating": "Authentification en cours...",
+      "authentication-failed": "Erreur d'authentification",
       "default-message": "Connexion requise",
       "invalid-password": "Mot de passe invalide",
       "password-placeholder": "Mot de passe",
@@ -39,6 +40,9 @@
       "backdrop-shadow-offset-x": "Décalage X",
       "backdrop-shadow-offset-y": "Décalage Y",
       "backdrop-shadow-opacity": "Opacité",
+      "capture": "Capturer à nouveau",
+      "capture-new-region": "Capturer une nouvelle région (Ctrl+R) . efface la modification actuelle",
+      "capture-window": "Capturer la fenêtre active quand l'éditeur est ouvert (Ctrl+W) · efface la modification actuelle",
       "close": "Fermer l'éditeur",
       "color-black": "Noir (8)",
       "color-blue": "Bleu (4)",
@@ -51,16 +55,24 @@
       "copy": "Copier l'image annotée (Ctrl+C)",
       "cursor": "Afficher le curseur capturé avec l'écran (p)",
       "cursor-capture-failed": "Impossible d'afficher le curseur: le compositeur n'a pas fourni d'image séparée pour le curseur",
+      "cursor-live": "Figez d'abord l'écran pour changer de pointeur capturé (Z)",
+      "cursor-not-captured": "Impossible d'afficher le curseur: ce compositeur n'a pas fourni d'image séparée pour le curseur",
       "done": "Appliquer les paramètres de la capture d'écran (Entrée)",
       "fill-off": "Remplissage de forme: désactivé (f)",
       "fill-opaque": "Remplissage de forme: opaque (f)",
       "fill-semi": "Remplissage de forme: semi-transparent (f)",
+      "freeze": "Figez l'écran sous l'encre (z)",
+      "gradient-graphite": "Graphite",
       "gradient-mint": "Menthe",
       "gradient-paper": "Papier",
       "gradient-sky": "Ciel",
       "gradient-sunset": "Couché de soleil",
       "gradient-theme": "Thème",
-      "redo": "Annuler (Ctrl+Shift+Z)",
+      "gradient-theme-accent": "Accentuation du thème",
+      "gradient-theme-soft": "Douceur du thème",
+      "gradient-theme-subtle": "Subtilité du thème",
+      "move-toolbar": "Cliquer-glisser pour bouger la toolbar",
+      "redo": "Rétablir (Ctrl+Shift+Z)",
       "save": "Enregistrer l’image annotée (Ctrl+S)",
       "size-decrease": "Plus fin ([)",
       "size-increase": "Plus épais (])",
@@ -81,13 +93,21 @@
       "tool-rectangle": "Rectangle (s) · maintenir Maj pour un carré ",
       "tool-text": "Texte (t)",
       "undo": "Annuler (Ctrl+Z)",
+      "zoom": "Zoom · Ctrl + molette pour zoomer, Ctrl + glisser pour déplacer",
       "zoom-in": "Zoomer (Ctrl++)",
-      "zoom-out": "Dézoomer (Ctrl+-)"
+      "zoom-out": "Dézoomer (Ctrl+-)",
+      "zoom-reset": "Adapter à la vue (Ctrl+0)"
+    },
+    "color-picker": {
+      "copied": "Couleur copiée",
+      "copy-failed": "Couleur n'a pas pu être copiée",
+      "hint": "Cliquer {pick} ou Espace pour copier · Scroller pour zoomer · {move}  bouger un pixel (Shift:10) · {cancel} pour annuler"
     },
     "screenshot": {
       "annotate-export-failed": "Échec de la création de l'image annotée",
       "choose-display": "Choisir un écran",
       "confirm-region": "{copy} pour copier · {save} pour sauvegarder · Entrée ou Espace pour les actions par défaut · {cancel} pour annuler · Cliquer et faire glisser pour resélectionner",
+      "confirm-region-space": "{copy} pour copier · {save} pour enregistrer · Enter pour défauts · {cancel} pour annuler · Drag pour sélectionner à nouveau · Maintenir Espace pour bouger",
       "fullscreen": "Plein écran",
       "overlay-alloc-failed": "Ne peut pas afficher la capture d'écran (le GPU n'as plus de mémoire disponible ?)",
       "region": "Choisir une région"
@@ -205,11 +225,14 @@
       "failure": {
         "access-denied": "Le serveur a refusé l'accès à la ressource.",
         "authentication": "Le serveur a rejeté le nom d'utilisateur ou le mot de passe.",
+        "client-certificate": "Le certificat ou le fichier clé du client n'ont pas pu être lu.",
         "configuration": "Les paramètres du compte sont incomplets.",
         "credentials": "Aucun mot de passe est enregistré pour ce compte, ou alors il n'a pas pu être lu.",
+        "credentials-locked": "Le trousseau de clé contenant ses identifiants est bloqué ; débloquez le d'abord, réessayez ensuite. ",
         "google-authorization": "L'autorisation de Google est manquante ou a été enlevée; reconnectez le compte.",
         "invalid-response": "La réponse du serveur n'a pas pu être lue.",
         "network": "Le serveur n'a pas pu être atteint.",
+        "no-calendars": "Aucun calendrier avec des évènements ont été trouvés",
         "not-found": "Aucun calendrier n'a été trouvé à l’adresse indiquée.",
         "server": "Le serveur a renvoyé une erreur.",
         "timeout": "Le serveur a pris trop de temps pour répondre."
@@ -399,6 +422,7 @@
       "password-prompt": "Saisir le mot de passe",
       "password-prompt-for": "Saisir le mot de passe pour {ssid}",
       "phase2-auth": "Authentification interne",
+      "priority": "Priorité",
       "saved": "Sauvegardé",
       "unavailable-detail": "Installer et activer NetworkManager, wpa_supplicant ou iwd pour gérer les réseaux depuis cette interface.",
       "unavailable-title": "Service réseau indisponible",
@@ -411,10 +435,16 @@
     },
     "notifications": {
       "clear-all": "Effacer toutes les notifications",
+      "collapse": "Réduire",
+      "collapse-group": "Réduire groupe",
+      "dismiss": "Masquer",
+      "dismiss-group": "Masquer le groupe",
       "dnd-off": "Désactiver le mode Ne Pas Déranger",
       "dnd-on": "Activer le mode Ne Pas Déranger",
       "empty-body": "Les notifications récentes s’afficheront ici.",
       "empty-title": "Aucune notification",
+      "expand": "Étendre",
+      "expand-group": "Étendre le groupe",
       "filter": {
         "all": "Tout",
         "older": "Anciennes",
@@ -429,6 +459,7 @@
       "battery": "Batterie",
       "charging": {
         "configured": "Configuré: {limits}",
+        "display-only": "Afficher seulement",
         "error-denied": "L'autorisation n'a pas été accordée. Les limites de charges n'ont pas été modifiées.",
         "error-failed": "Les limites de charge n'ont pas pu être modifiées.",
         "externally-managed": "Géré par un autre outil. Configurez UPower pour modifier les limites de charge.",
@@ -670,6 +701,7 @@
         "show-caps-lock": "Avertissement de verrouillage des majuscules",
         "show-device": "Afficher le périphérique",
         "show-events": "Afficher les événements",
+        "show-events-location": "Montrer la localisation de l'évènement",
         "show-forecast": "Afficher la prévision",
         "show-keyboard-layout": "Disposition du clavier",
         "show-label": "Afficher l’étiquette",
@@ -691,6 +723,7 @@
         "stat-gpu-temp": "Temp GPU",
         "stat-gpu-usage": "Util GPU",
         "stat-gpu-vram": "VRAM GPU",
+        "stat-gpu-vram-used": "Utilisation du GPU et VRAM  ",
         "stat-net-rx": "Rx net",
         "stat-net-tx": "Tx net",
         "stat-none": "Néant",
@@ -775,16 +808,21 @@
         "all-apps": "Toutes les applications",
         "categories": "Catégories",
         "pinned": "Épinglé",
+        "providers": "Fournisseurs",
         "recent": "Récent"
       },
       "options": {
         "show-grid": "Afficher la vue en grille",
         "show-list": "Afficher la vue en liste",
+        "sort-by-frequency": "Prioriser les résultats fréquents ",
         "use-default-order": "Utiliser l'ordre par défaut"
       },
       "sections": {
         "all-apps": "Toutes les applications",
         "other-apps": "Autres applications",
+        "pinned": "Épinglé",
+        "providers": "Fournisseurs",
+        "recent": "Récent",
         "search-results": "Résultats de la recherche"
       }
     },
@@ -810,7 +848,8 @@
         "objects": "Objets",
         "people": "Personnes",
         "symbols": "Symboles",
-        "travel": "Voyage"
+        "travel": "Voyage",
+        "unicode": "Unicode"
       },
       "recently-used": "Récemment utilisés"
     },
@@ -851,6 +890,7 @@
           "launcher": "Lanceur",
           "session": "Session",
           "test": "Panneau de test",
+          "tray-drawer": "Tiroir à plateaux",
           "wallpaper": "Fond d'écran"
         },
         "title": "Panneaux"
@@ -898,7 +938,8 @@
   "notifications": {
     "actions": {
       "fallback": "Action",
-      "open": "Ouvrir"
+      "open": "Ouvrir",
+      "show-in-folder": "Afficher dans le dossier"
     },
     "inline-reply": {
       "button": "Répondre",
@@ -917,7 +958,10 @@
       "bluetooth-disconnected-title": "{device} déconnecté",
       "calendar": "Calendrier",
       "calendar-credential-locked-title": "Le trousseau de clés du calendrier est verrouillé ",
+      "calendar-digest-more": "+{count}  en plus",
+      "calendar-digest-title": "Toute la journée d'aujourd'hui",
       "calendar-google-connect-browser-failed": "Aucun navigateur n’a pu être lancé pour l’autorisation Google. Vérifiez le navigateur par défaut ou la configuration de xdg-open.",
+      "calendar-google-connect-credential-store-failed": "L'autorisation est terminée, mais le token de rafraîchissement n'a pas pu être sauvegardé. Déverrouillez ou démarrez Secret Service, ensuite connectez vous à nouveau. ",
       "calendar-google-connect-expired": "L’autorisation Google a expiré avant la fin de la connexion. Relancez la procédure.",
       "calendar-google-connect-failed-title": "Échec de la connexion à Google Agenda",
       "calendar-google-connect-missing-account": "Aucun compte Google Agenda configuré ne correspond à \"{account}\".",
@@ -926,11 +970,14 @@
       "calendar-google-connect-start-failed": "Impossible de démarrer l’autorisation Google. Vérifiez votre connexion réseau et réessayez.",
       "calendar-google-connect-start-http": "Impossible de démarrer l’autorisation Google. Le broker OAuth a renvoyé HTTP {status}.",
       "calendar-google-connect-timeout": "Délai d’attente de l’autorisation Google dépassé. Relancez la connexion lorsque vous êtes prêt à vous connecter.",
+      "calendar-reminder-catchup-body": "{count} évènements vont bientôt commencer",
+      "calendar-reminder-catchup-title": "Plus évènements à venir  ",
       "calendar-reminder-in": "Commence dans {minutes} min · {time}",
       "calendar-reminder-now": "Commence maintenant · {time}",
       "calendar-reminder-open": "Ouvrir",
       "calendar-reminder-untitled": "Événement sans nom",
       "calendar-reminder-with-location": "{when}\n{location}",
+      "config-migration-body": "Update {path} dans le fichier source. Noctalia applique ce remplacement de manière temporaire. Exécutez la commande noctalia config validate pour lister tous les changements nécessaires.  ",
       "config-migration-title": "Mise à jour de la configuration nécessaire",
       "dbus-disabled": "Notifications DBus désactivées",
       "desktop-widgets-editor": "Éditeur de widgets",
@@ -957,6 +1004,7 @@
       "network-connect-failed-auth": "Le mot de passe a été refusé ou n'a pas été donné.",
       "network-connect-failed-generic": "NetworkManager n'a pas pu terminer la connexion.",
       "network-connect-failed-ip": "Connecté au réseau mais impossible de récupérer une adresse IP.",
+      "network-connect-failed-no-reply": "Pas de réponses du gestionnaire de réseau. Une requête d'autorisation peut être en attente sans agent polkit pour y répondre.  ",
       "network-connect-failed-not-found": "Le réseau est hors de portée.",
       "network-connect-failed-timeout": "Le réseau n'a pas répondu dans les temps.",
       "network-connect-failed-title": "Impossible de se connecter à {ssid}",
@@ -1086,9 +1134,12 @@
     "calendar-accounts": {
       "add-title": "Ajouter un compte au calendrier",
       "calendars-label": "Calendriers",
+      "client-cert-label": "Certificat du Client (PEM)",
+      "client-key-label": "Clé du Client (PEM)",
       "color-label": "Couleur",
       "credential-source-file": "Fichier de mots de passe",
       "credential-source-keyring": "Keyring",
+      "credential-source-label": "Stockage d'identifiants ",
       "delete-error": "Impossible de supprimer le compte de calendrier.",
       "edit-title": "Modifier le compte de calendrier",
       "ics-url-label": "URL ICS",
@@ -1129,7 +1180,8 @@
         "unset-placeholder": "Cliquez pour associer…"
       },
       "list": {
-        "add-entry-placeholder": "Ajouter une entrée…"
+        "add-entry-placeholder": "Ajouter une entrée…",
+        "drag": "Réordonner "
       },
       "path-browse": {
         "file-title": "Choisir un fichier",
@@ -1161,13 +1213,16 @@
       },
       "monitor-override": {
         "create": "Créer",
+        "custom": "Personnalisé",
         "delete": "Supprimer",
         "delete-confirm-desc": "Cet écran créé via l’interface sera supprimé de settings.toml.",
         "delete-confirm-title": "Supprimer \"{name}\" ?",
+        "exists": "Un recouvrement pour ce moniteur existe déjà. ",
         "label": "Écran : {name}",
         "management": "Remplacement d’écran",
         "match-placeholder": "Correspondance d’écran",
         "new": "Remplacement d’écran",
+        "new-title": "Nouveau Remplacement de moniteur ",
         "rename": "Renommer",
         "rename-save": "Sauvegarder"
       },
@@ -1182,16 +1237,24 @@
         },
         "group": {
           "accordion": "Accordéon",
+          "accordion-delay-description": "Nombre de milliseconde pour passer la souris dessus avant que le groupe commence à se déplier (0 réagit instantanément) ",
           "accordion-description": "Affiche seulement le premier widget ; survolez la capsule pour voir les autres",
-          "accordion-direction": "Révéler la direction",
+          "accordion-direction": "Révéler la Direction",
           "accordion-direction-description": "Côté du premier widget où les widgets masqués se déploient",
+          "accordion-duration": "Temps de dépliement ",
+          "accordion-duration-description": "Nombre de millisecondes que prend le groupe pour déplier au moment où la souris passe dessus (0 est instantané)",
           "action": "Groupe",
           "border": "Contour",
           "border-description": "Rôle de couleur du contour de capsule ; laissez sur Défaut pour aucun contour",
+          "border-width": "Largeur de bord",
+          "border-width-description": "Épaisseur des bordures de la capsule en pixels; seulement dessiné quand une couleur de bordure est mise ",
           "clear": "Effacer",
           "deselect": "Désélectionner",
           "drag": "Réorganiser",
+          "drawer-columns": "Colonnes de tiroir ",
+          "drawer-columns-description": "Nombre de widgets par rangée dans le panneau du tiroir",
           "drawer-detached": "Panel détaché",
+          "drawer-enabled": "Tiroir ",
           "drawer-glyph-closed": "Icon fermé",
           "drawer-glyph-opened": "Icon ouvert",
           "edit": "Modifier le style",
@@ -1210,7 +1273,12 @@
           "padding-description": "Marges internes entre le bord de la capsule et ses widgets, en pixels",
           "radius": "Rayon",
           "radius-description": "Rayon des coins de la capsule en pixels ; Auto hérite du rayon de capsule de la barre",
+          "remove-from-group": "Retirer du groupe",
+          "remove-orphan": "Retirer groupe inconnu ",
+          "remove-widget": "Retirer de la bar",
+          "select": "Sélectionner pour grouper ",
           "selected": "{count} sélectionné(s)",
+          "settings-widget": "Paramètres des Widgets",
           "show": "Montrer ce groupe",
           "show-widget": "Montrer ce widget",
           "style": "Style",
@@ -1221,7 +1289,8 @@
         "inspector": {
           "add-instance-title": "Ajouter un nouveau widget nommé {widget} dans {lane}",
           "add-title": "Ajouter un Widget dans {lane}",
-          "move-to-lane": "Déplacer vers {lane}"
+          "move-to-lane": "Déplacer vers {lane}",
+          "reset-defaults": "Restaurer aux valeurs par Défaut "
         },
         "instance": {
           "create-save": "Créer",
@@ -1243,7 +1312,6 @@
         },
         "picker": {
           "empty": "Pas de widget trouvé",
-          "instance-description": "Widget nommé de type \"{type}\"",
           "instance-toggle": "Widget nommé",
           "placeholder": "Rechercher des widgets…"
         },
@@ -1262,7 +1330,11 @@
             "size-text": "Taille et texte",
             "taskbar": {
               "grouping": "Grouper",
-              "windows": "Fenêtres"
+              "windows": "Fenêtres",
+              "workspace-labels": "Label d'espace de travail"
+            },
+            "tray": {
+              "drawer": "Tiroir"
             },
             "widget": "Widget",
             "workspaces": {
@@ -1304,6 +1376,7 @@
       "write": "Échec de l’enregistrement des paramètres."
     },
     "export-config": {
+      "credentials-blank": "Vide",
       "credentials-keep": "Conserver",
       "credentials-keep-description": "Exporte les identifiants comme configuré. Conservez le fichier de manière sécurisée.",
       "export": "Exporter",
@@ -1687,7 +1760,7 @@
       "browse-store": "Parcourir les plugins",
       "panels": {
         "open-near-click": {
-          "description": "Où le panel sera situé après avoir cliqué sur le widget de la barre",
+          "description": "Quand le widget est ouvert à partir de la barre, le panel s’ouvre à côté du widget plutôt qu’à l’emplacement défini par le réglage « Position »",
           "label": "Ouvrir proche du widget"
         },
         "placement": {
@@ -1695,7 +1768,7 @@
           "label": "Placement"
         },
         "position": {
-          "description": "Position à l'écran lorsque le panel est flottant",
+          "description": "Flottant :  ce réglage détermine l’emplacement du panneau sur l’écran. Suivre la Barre : le maintient près de la barre. Ancré : se place le long du bord de la barre et s’aligne sur l’extrémité sélectionnée",
           "label": "Position"
         }
       },
@@ -1797,7 +1870,7 @@
           "label": "Animations"
         },
         "app-icon-color": {
-          "description": "Couleur de palette utilisée pour coloriser les icônes d’application",
+          "description": "Couleur commune de la palette pour les éléments dont l’option « Coloriser les icônes d’applications » est activée",
           "label": "Couleur des icônes d’application"
         },
         "app-icon-colorize": {
@@ -2001,7 +2074,7 @@
           "label": "Widgets finaux"
         },
         "ends-margin": {
-          "description": "Décalage à chaque extrémité de la barre le long de son axe principal"
+          "description": "Raccourcit la barre à ses deux extrémités, en pixels ou en pourcentage de la dimension correspondante de l’écran. Réglez cette valeur à 0 pour que la barre occupe toute la largeur ou toute la hauteur de l’écran"
         },
         "font-family": {
           "description": "Définit la police utilisée par les widgets de cette barre. Laissez vide pour hériter de la police globale. Ce paramètre peut être remplacé individuellement par le réglage pour chaque widget",
@@ -2012,7 +2085,7 @@
           "label": "Épaisseur de la police"
         },
         "layer": {
-          "description": "Utilise le mode de superposition pour afficher la barre au-dessus des applications en plein écran. Les panneaux attachés suivent la barre",
+          "description": "Le mode Haut reste en dessous des applications pleines-écran, le mode Superposition reste au dessus et Auto passe au dessus seulement si un panneau attaché est ouvert.",
           "label": "Couche Wayland"
         },
         "opposite-edge-margin": {
@@ -2458,6 +2531,10 @@
         "history-storage": {
           "button": "Réessayer"
         },
+        "keep-dismissed-in-history": {
+          "description": "Garder les notifications dans l'historique lorsque son toast a été masqué ",
+          "label": "Garder les notifications masquées "
+        },
         "layer": {
           "description": "Utilise Overlay pour afficher les toasts de notification au-dessus des applications en plein écran",
           "label": "Couche Wayland"
@@ -2554,7 +2631,7 @@
           "description": "Afficher aussi les résultats de la calculatrice dans la recherche sans préfixe"
         },
         "launcher-grid": {
-          "description": "Afficher une grille d'icônes d'applications avec les labels dessous lorsque les résultats sont uniquement des apps",
+          "description": "Affiche sous forme de grille d’icônes, plutôt qu’en lignes, les résultats des fournisseurs ainsi que la vue d’ensemble des fournisseurs",
           "label": "Vue en grille"
         },
         "launcher-prefix-calculator": {
@@ -2591,23 +2668,23 @@
           "description": "Dessiner un fond arrondi derrière chaque élément du lanceur et du presse-papiers"
         },
         "open-near-click-clipboard": {
-          "description": "Où le panneau du presse-papiers sera situé après avoir cliqué sur le widget de la barre",
+          "description": "Quand le widget est ouvert à partir de la barre, le presse-papiers s’ouvre à côté du widget plutôt qu’à l’emplacement défini par le réglage « Position »",
           "label": "Ouvrir proche du widget"
         },
         "open-near-click-control-center": {
-          "description": "Où le centre de contrôle sera situé après avoir cliqué sur le widget de la barre",
+          "description": "Quand le widget est ouvert à partir de la barre, le centre de contrôle s’ouvre à côté du widget plutôt qu’à l’emplacement défini par le réglage « Position »",
           "label": "Ouvrir proche du widget"
         },
         "open-near-click-launcher": {
-          "description": "Où le lanceur sera situé après avoir cliqué sur le widget de la barre",
+          "description": "Quand le widget est ouvert à partir de la barre, le lanceur s’ouvre à côté du widget plutôt qu’à l’emplacement défini par le réglage « Position »",
           "label": "Ouvrir proche du widget"
         },
         "open-near-click-session": {
-          "description": "Où le menu de session sera situé après avoir cliqué sur le widget de la barre",
+          "description": "Quand le widget est ouvert à partir de la barre, le menu de session s’ouvre à côté du widget plutôt qu’à l’emplacement défini par le réglage « Position »",
           "label": "Ouvrir proche du widget"
         },
         "open-near-click-wallpaper": {
-          "description": "Où le sélecteur de fond d’écran sera situé après avoir cliqué sur le widget de la barre",
+          "description": "Quand le widget est ouvert à partir de la barre, le sélecteur de fond d'écran s’ouvre à côté du widget plutôt qu’à l’emplacement défini par le réglage « Position »",
           "label": "Ouvrir proche du widget"
         },
         "placement-clipboard": {
@@ -2635,27 +2712,27 @@
           "label": "Positionnement"
         },
         "position-clipboard": {
-          "description": "Position du clipboard à l'écran lorsqu'il flotte; Suivre la Bar le garde près de la Bar",
+          "description": "Flottant : ce réglage détermine l’emplacement du presse-papiers sur l’écran. Suivre la barre : le maintient près de la barre. Ancré : se place le long du bord de la barre et s’aligne sur l’extrémité sélectionnée",
           "label": "Position"
         },
         "position-control-center": {
-          "description": "Position du Centre de contrôle à l'écran lorsqu'il flotte; Suivre la Bar le garde près de la Bar",
+          "description": "Flottant : ce réglage détermine l’emplacement du Centre de Contrôle sur l’écran. Suivre la barre : le maintient près de la barre. Ancré : se place le long du bord de la barre et s’aligne sur l’extrémité sélectionnée",
           "label": "Position"
         },
         "position-launcher": {
-          "description": "Position du Launcher à l'écran lorsqu'il flotte; Suivre la Bar le garde près de la Bar",
+          "description": "Flottant : ce réglage détermine l’emplacement du lanceur sur l’écran. Suivre la barre : le maintient près de la barre. Ancré : se place le long du bord de la barre et s’aligne sur l’extrémité sélectionnée",
           "label": "Position"
         },
         "position-polkit": {
-          "description": "Position de la demande polkit à l'écran lorsqu'elle flotte; Suivre la Bar la garde près de la Bar",
+          "description": "Flottant : ce réglage détermine l’emplacement de la demande de polkit sur l’écran. Suivre la barre : le maintient près de la barre. Ancré : se place le long du bord de la barre et s’aligne sur l’extrémité sélectionnée",
           "label": "Position"
         },
         "position-session": {
-          "description": "Position du menu de session à l'écran lorsqu'il flotte; Suivre la Bar le garde près de la Bar",
+          "description": "Flottant : ce réglage détermine l’emplacement du menu de session sur l’écran. Suivre la barre : le maintient près de la barre. Ancré : se place le long du bord de la barre et s’aligne sur l’extrémité sélectionnée",
           "label": "Position"
         },
         "position-wallpaper": {
-          "description": "Position du sélecteur de fond d'écran à l'écran lorsqu'il flotte; Suivre la Bar le garde près de la Bar",
+          "description": "Flottant : ce réglage détermine l’emplacement du sélecteur de fond d'écran sur l’écran. Suivre la barre : le maintient près de la barre. Ancré : se place le long du bord de la barre et s’aligne sur l’extrémité sélectionnée",
           "label": "Position"
         },
         "shadow": {
@@ -3149,14 +3226,6 @@
           "description": "Ouvre l'éditeur d'annotations à chaque capture d'écran. « Terminé » applique les paramètres d'enregistrement, copie ou de commande de traitement",
           "label": "Annoter avant de terminer"
         },
-        "screenshot-close-on-copy": {
-          "description": "Ferme l'éditeur après avoir copié avec succès, y compris quand il a été ouvert directement",
-          "label": "Fermer l'éditeur après avoir copié"
-        },
-        "screenshot-close-on-save": {
-          "description": "Ferme l'éditeur après avoir enregistré avec succès, y compris quand il a été ouvert directement",
-          "label": "Fermer l'éditeur après avoir enregistré"
-        },
         "screenshot-confirm-region": {
           "description": "Après avoir dessiné une région, garde l'Overlay ouvert jusqu'à confirmation avec Entrée ou Espace",
           "label": "Confirmer la région"
@@ -3166,12 +3235,12 @@
           "label": "Copier dans le presse-papiers"
         },
         "screenshot-directory": {
-          "description": "Dossier dans lequel enregistrer les fichiers PNG. Laissez vide pour utiliser le répertoire Photos d'XDG standard",
+          "description": "Dossier dans lequel enregistrer les fichiers de capture d'écrans ;  Laissez vide pour utiliser le répertoire Photos d'XDG standard",
           "label": "Dossier de destination",
-          "placeholder": "~/Pictures"
+          "placeholder": "Répertoire Photos d'XDG "
         },
         "screenshot-filename-pattern": {
-          "description": "Modèle strftime sans extension (.png est ajouté automatiquement). Utilisez %s pour l’horodatage Unix",
+          "description": "Modèle strftime sans extension (le format d'extension est ajouté automatiquement). Utilisez %s pour l’horodatage Unix",
           "label": "Modèle de nom de fichier"
         },
         "screenshot-format": {
@@ -3205,7 +3274,7 @@
           "label": "Se souvenir de la dernière région"
         },
         "screenshot-save-to-file": {
-          "description": "Enregistre les captures d’écran au format PNG dans le dossier de destination",
+          "description": "Enregistre les captures d’écran au format sélectionné dans le dossier de destination",
           "label": "Enregistrer en tant que fichier"
         },
         "screenshot-show-cursor": {
@@ -3392,12 +3461,19 @@
       "actions": {
         "command-placeholder": "Commande shell",
         "commands": {
+          "notification-clear-active": {
+            "description": "Masquer toutes les notifications actives actuelles",
+            "label": "Masquer la notification active"
+          },
           "osd-disable": {
             "label": "Désactiver l'OSD"
           },
           "osd-enable": {
             "description": "Activer les popups OSD",
             "label": "Activer l'OSD"
+          },
+          "screenshot-annotate": {
+            "description": "Figez l'écran et annotez le, ensuite copiez ou enregistrez"
           },
           "templates-apply": {
             "description": "Appliquer les modèles configurés avec la palette actuelle",
@@ -3552,6 +3628,9 @@
           "description": "Teinte l'image personnalisée avec le paramètre Icon Color du widget",
           "label": "Coloriser l'image personnalisée"
         },
+        "detached-panel": {
+          "description": "Ouvrir le tiroir comme un panneau flottant au lieu de l'encrer au bord de la bar"
+        },
         "display": {
           "description": "Mode d'affichage pour ce widget",
           "label": "Affichage"
@@ -3561,6 +3640,10 @@
         },
         "drawer": {
           "description": "Afficher un bouton tray dans la bar d'état et ouvrir les élément dans un panneau"
+        },
+        "drawer-background-opacity": {
+          "description": "Opacité du fond d'écran du panneau détaché du tiroir",
+          "label": "Opacité du fond d'Écran du Tiroir"
         },
         "font-family": {
           "description": "Police de caractères pour ce widget ; laisser vide pour hériter de la police de la barre",

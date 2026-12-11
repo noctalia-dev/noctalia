@@ -45,6 +45,8 @@ public:
   std::vector<ToplevelInfo> extWindowsForApp(const std::string& idLower, const std::string& wmClassLower) const;
   std::vector<ToplevelInfo> extWindowsWithoutAppId() const;
   ext_foreign_toplevel_handle_v1* extHandleForIdentifier(std::string_view identifier) const;
+  std::pair<std::string, std::shared_ptr<const ToplevelIconPixels>>
+  iconForIdentifier(std::string_view identifier) const;
   bool containsWlrToplevelHandle(zwlr_foreign_toplevel_handle_v1* handle) const;
   void activateToplevel(zwlr_foreign_toplevel_handle_v1* handle);
   [[nodiscard]] bool minimizeToplevel(zwlr_foreign_toplevel_handle_v1* handle);

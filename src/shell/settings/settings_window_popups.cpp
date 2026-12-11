@@ -2358,9 +2358,11 @@ void SettingsWindow::openPluginSettingsEditor(std::string pluginId) {
 }
 
 void SettingsWindow::openPluginStore() {
-  if (m_config == nullptr || m_pluginManager == nullptr) {
+  if (m_config == nullptr || m_pluginManager == nullptr || m_pluginStoreLoading) {
     return;
   }
+  m_pluginStoreLoading = true;
+  requestSceneRebuild();
   // Refresh the browsable catalog off the UI thread (throttled) and read it there too:
   // discoverCatalog clones on first browse and lazy-fetches catalog blobs from the
   // blobless clone, both network-bound. Only the sheet build runs on the main thread.
@@ -2399,6 +2401,8 @@ void SettingsWindow::openPluginStore() {
     }
 
     DeferredCall::callLater([this, catalog = std::move(catalog), owners = std::move(owners)] mutable {
+      m_pluginStoreLoading = false;
+      requestSceneRebuild();
       if (m_wayland == nullptr
           || m_renderContext == nullptr
           || m_surface == nullptr

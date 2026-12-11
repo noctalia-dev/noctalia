@@ -98,8 +98,8 @@ namespace settings {
                       [scale](Flex& container) {
                         container.setPadding(Style::spaceSm * scale, Style::spaceMd * scale);
                         container.setStyleRadius(Style::radiusMd, scale);
-                        container.setFill(colorSpecFromRole(ColorRole::SecondaryContainer));
-                        container.setBorder(colorSpecFromRole(ColorRole::Secondary), Style::borderWidth);
+                        container.setFill(colorSpecFromRole(ColorRole::SurfaceContainerLow));
+                        container.setBorder(colorSpecFromRole(ColorRole::OutlineVariant), Style::borderWidth);
                       },
               },
               ui::row(
@@ -107,11 +107,10 @@ namespace settings {
                   ui::glyph({
                       .glyph = "settings",
                       .glyphSize = Style::fontSizeBody * scale,
-                      .color = colorSpecFromRole(ColorRole::OnSecondaryContainer),
+                      .color = colorSpecFromRole(ColorRole::OnSurface),
                   }),
                   makeLabel(
-                      title, Style::fontSizeBody * scale, colorSpecFromRole(ColorRole::OnSecondaryContainer),
-                      FontWeight::Bold
+                      title, Style::fontSizeBody * scale, colorSpecFromRole(ColorRole::OnSurface), FontWeight::Bold
                   )
               )
           )

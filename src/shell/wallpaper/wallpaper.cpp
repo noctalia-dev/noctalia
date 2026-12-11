@@ -371,6 +371,12 @@ std::string Wallpaper::currentPath() const {
   return {};
 }
 
+bool Wallpaper::changeInProgress() const {
+  return std::ranges::any_of(m_instances, [](const auto& inst) {
+    return inst->transitioning || !inst->loadingImage.empty();
+  });
+}
+
 bool Wallpaper::ownsSurface(wl_surface* surface) const noexcept {
   if (surface == nullptr) {
     return false;
@@ -1280,7 +1286,8 @@ void Wallpaper::createInstance(const WaylandOutput& output) {
 
   auto surfaceConfig = LayerSurfaceConfig{
       .nameSpace = "noctalia-wallpaper",
-      .layer = LayerShellLayer::Background,
+      // KWin stacks background surfaces with Plasma desktops; bottom stays above them and below applications.
+      .layer = compositors::isKde() ? LayerShellLayer::Bottom : LayerShellLayer::Background,
       .anchor = LayerShellAnchor::Top | LayerShellAnchor::Bottom | LayerShellAnchor::Left | LayerShellAnchor::Right,
       .width = 0,
       .height = 0,
@@ -1300,7 +1307,7 @@ void Wallpaper::createInstance(const WaylandOutput& output) {
   instance->surface->setSceneRoot(instance->sceneRoot.get());
 
   auto* inst = instance.get();
-  instance->surface->setConfigureCallback([this, inst, wallpaperPath](std::uint32_t width, std::uint32_t height) {
+  instance->surface->setConfigureCallback([this, inst](std::uint32_t width, std::uint32_t height) {
     const auto sw = static_cast<float>(width);
     const auto sh = static_cast<float>(height);
     inst->sceneRoot->setSize(sw, sh);
@@ -1310,8 +1317,9 @@ void Wallpaper::createInstance(const WaylandOutput& output) {
     inst->wallpaperNode->setSize(sw, sh);
 
     refreshTextureCoverage(*inst);
-    if (inst->currentPath.empty() && !wallpaperPath.empty()) {
-      loadWallpaper(*inst, wallpaperPath);
+    const std::string path = m_config->getWallpaperPath(inst->connectorName);
+    if (inst->currentPath.empty() && !path.empty()) {
+      loadWallpaper(*inst, path);
     } else {
       updateRendererState(*inst);
     }

@@ -15,6 +15,7 @@
 #include "shell/tooltip/tooltip_manager.h"
 #include "shell/tooltip/tooltip_placement.h"
 #include "shell/wayland/layer_surface.h"
+#include "shell/wayland/wayland_toplevels.h"
 #include "system/icon_resolver.h"
 #include "system/internal_app_metadata.h"
 #include "ui/builders.h"
@@ -575,23 +576,36 @@ namespace shell::dock {
         areaNode->setSize(cellCross, cellMain);
       }
 
-      std::string iconPath;
-      if (!model.entry.icon.empty()) {
+      const bool preferDesktopIcon = deps.model.config.config().shell.appIconSource == AppIconSource::DESKTOP;
+      std::string iconPath = preferDesktopIcon && !model.entry.icon.empty()
+          ? deps.iconResolver.resolve(model.entry.icon, iconDecodeTarget)
+          : std::string{};
+      std::optional<LoadedImageFile> source;
+      if (iconPath.empty() && !model.customIconName.empty()) {
+        iconPath = deps.iconResolver.resolve(model.customIconName, iconDecodeTarget);
+      }
+      if (iconPath.empty() && model.customIconPixels != nullptr && !model.customIconPixels->rgba.empty()) {
+        source = LoadedImageFile{
+            .rgba = model.customIconPixels->rgba,
+            .width = model.customIconPixels->width,
+            .height = model.customIconPixels->height,
+        };
+      }
+      if (!preferDesktopIcon && iconPath.empty() && !source.has_value() && !model.entry.icon.empty()) {
         iconPath = deps.iconResolver.resolve(model.entry.icon, iconDecodeTarget);
       }
-      if (iconPath.empty()) {
+      if (iconPath.empty() && !source.has_value()) {
         if (const auto internal = internal_apps::metadataForDesktopEntry(model.entry); internal.has_value()) {
           iconPath = internal->iconPath;
         }
       }
-      if (iconPath.empty()) {
+      if (iconPath.empty() && !source.has_value()) {
         iconPath = deps.iconResolver.resolve("application-x-executable", iconDecodeTarget);
       }
       const int density = static_cast<int>(
           std::ceil(static_cast<float>(iconDecodeTarget) * std::max(1.0F, renderer.renderScale()) / iSize)
       );
-      std::optional<LoadedImageFile> source;
-      if (cfg.iconShadow && !iconPath.empty()) {
+      if (cfg.iconShadow && !source.has_value() && !iconPath.empty()) {
         const int target =
             static_cast<int>(std::round(static_cast<float>(iconDecodeTarget) * std::max(1.0F, renderer.renderScale())));
         if (auto loaded = loadImageFile(iconPath, target); loaded) {
@@ -629,7 +643,7 @@ namespace shell::dock {
 
       if (iconImg->hasImage()) {
         item.iconImage = iconImg.get();
-        if (source) {
+        if (cfg.iconShadow && source) {
           const auto mask = makeIconShadow(*source, cfg.iconSize, density);
           const auto shadowStyle = surface_shadow::maskStyle(deps.model.config.config().shell.shadow);
           constexpr auto padding = surface_shadow::kMaskPadding;

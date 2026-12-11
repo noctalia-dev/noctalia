@@ -45,7 +45,6 @@ namespace settings {
   struct WidgetPickerEntry {
     std::string value; // for Plugin entries this is the entry id "author/plugin:entry"
     std::string label;
-    std::string description;
     std::string icon;
     WidgetReferenceKind kind = WidgetReferenceKind::Unknown;
   };
