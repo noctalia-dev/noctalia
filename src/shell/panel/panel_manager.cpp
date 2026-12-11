@@ -9,6 +9,7 @@
 #include "core/ui_phase.h"
 #include "ipc/ipc_arg_parse.h"
 #include "ipc/ipc_service.h"
+#include "render/animation/motion_service.h"
 #include "render/core/render_math.h"
 #include "render/render_context.h"
 #include "render/scene/input_area.h"
@@ -1621,7 +1622,11 @@ void PanelManager::closePanel(bool animateClose) {
   m_closing = true;
   m_attachedOpenAnimationPending = false;
 
-  if (animateClose && m_sceneRoot != nullptr && m_activePanel != nullptr && m_activePanel->wantsCloseAnimation()) {
+  if (animateClose
+      && MotionService::instance().enabled()
+      && m_sceneRoot != nullptr
+      && m_activePanel != nullptr
+      && m_activePanel->wantsCloseAnimation()) {
     const std::uint64_t gen = ++m_destroyGeneration;
     if (m_attachedToBar && m_attachedRevealClipNode != nullptr) {
       m_animations.cancelForOwner(m_attachedRevealClipNode);

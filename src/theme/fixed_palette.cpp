@@ -482,7 +482,6 @@ namespace noctalia::theme {
     const Color surfaceContainer = toUiColor(palette.surfaceContainer);
     const Color onSurfaceVariant = toUiColor(palette.onSurfaceVariant);
     const Color outlineVariant = toUiColor(palette.outlineVariant);
-    const Color shadow = toUiColor(palette.shadow);
     const Color hover = toUiColor(palette.hover);
     const Color onHover = toUiColor(palette.onHover);
 
@@ -605,7 +604,8 @@ namespace noctalia::theme {
     setToken(result, "surface_tint", primary);
     setToken(result, "outline", outline);
     setToken(result, "outline_variant", outlineVariant);
-    setToken(result, "shadow", shadow);
+    // Material defines shadow as tone 0 in both modes, like scrim.
+    setToken(result, "shadow", scrim);
     setToken(result, "hover", hover);
     setToken(result, "on_hover", onHover);
     setToken(result, "scrim", scrim);
@@ -639,7 +639,6 @@ namespace noctalia::theme {
         .surfaceContainer = tokenToColor(t, "surface_container"),
         .onSurfaceVariant = tokenToColor(t, "on_surface_variant"),
         .outlineVariant = tokenToColor(t, "outline_variant"),
-        .shadow = tokenToColor(t, "shadow"),
         .hover = tokenToColor(t, "hover"),
         .onHover = tokenToColor(t, "on_hover"),
     };
