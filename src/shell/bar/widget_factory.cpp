@@ -103,9 +103,9 @@ WidgetFactory::WidgetFactory(const BarServices& services)
       m_externalIp(services.externalIp), m_idleInhibitor(services.idleInhibitor), m_mpris(services.mpris),
       m_audioSpectrum(services.audioSpectrum), m_httpClient(services.httpClient), m_weather(services.weather),
       m_nightLight(services.nightLight), m_themeService(services.theme), m_bluetooth(services.bluetooth),
-      m_brightness(services.brightness), m_lockKeys(services.lockKeys), m_clipboard(services.clipboard),
-      m_fileWatcher(services.fileWatcher), m_screenshots(services.screenshots), m_renderContext(services.renderContext),
-      m_scriptApi(services.scriptApi) {
+      m_obexAgent(services.obexAgent), m_brightness(services.brightness), m_lockKeys(services.lockKeys),
+      m_clipboard(services.clipboard), m_fileWatcher(services.fileWatcher), m_screenshots(services.screenshots),
+      m_renderContext(services.renderContext), m_scriptApi(services.scriptApi) {
   scripting::PluginRegistry::instance().ensureScanned();
 }
 
@@ -173,7 +173,7 @@ std::unique_ptr<Widget> WidgetFactory::create(
           }},
       {"bluetooth", [](const WidgetFactory& f, const BuiltinWidgetContext& context) {
             return createWidget<BluetoothWidget>(
-                context.contentScale, f.m_bluetooth, context.output,
+                context.contentScale, f.m_bluetooth, f.m_obexAgent, context.output,
                 bluetoothWidgetDefinition().resolve(context.config, context.settingContext)
             );
           }},
