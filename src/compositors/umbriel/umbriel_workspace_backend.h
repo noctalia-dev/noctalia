@@ -46,6 +46,8 @@ public:
   std::unordered_map<std::string, std::vector<std::string>>
   appIdsByWorkspace(const std::string& outputName = {}) const override;
   std::vector<WorkspaceWindow> workspaceWindows(const std::string& outputName = {}) const override;
+  std::vector<WindowGeometry> visibleWindowGeometries() const override;
+  bool providesWindowGeometry() const noexcept override { return true; }
   bool hasExactWindowIdentity() const noexcept override { return true; }
   std::optional<std::string> focusedWindowId() const override;
   bool focusWindowById(const std::string& windowId, bool warpPointer = false) override;
@@ -67,6 +69,10 @@ private:
     bool active = false;
     std::int32_t x = 0;
     std::int32_t y = 0;
+    std::int32_t width = 0;
+    std::int32_t height = 0;
+    bool floating = false;
+    bool fullscreen = false;
     std::optional<WindowMinimizeState> minimizeState;
 
     bool operator==(const Window&) const = default;

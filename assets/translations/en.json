@@ -109,6 +109,12 @@
       "confirm-region": "{copy} to copy · {save} to save · Enter or Space for defaults · {cancel} to cancel · Drag to reselect",
       "confirm-region-space": "{copy} to copy · {save} to save · Enter for defaults · {cancel} to cancel · Drag to reselect · Hold Space to move",
       "fullscreen": "Full screen",
+      "mode-auto": "Auto",
+      "mode-region": "Selection",
+      "mode-screen": "Screen",
+      "mode-window": "Window",
+      "mode-window-no-capture": "Window picking is not available: this compositor does not support window capture",
+      "mode-window-no-positions": "Window picking is not available: this compositor supports window capture but does not report where windows are",
       "overlay-alloc-failed": "Could not display the screenshot overlay (GPU out of video memory?)",
       "region": "Select region"
     },
@@ -1706,6 +1712,12 @@
           "jxl": "JPEG XL",
           "png": "PNG",
           "webp": "WebP"
+        },
+        "pick-mode": {
+          "auto": "Auto",
+          "region": "Selection",
+          "screen": "Screen",
+          "window": "Window"
         },
         "region-modifier": {
           "alt": "Alt",
@@ -3762,6 +3774,10 @@
         "screenshot-region-dim-opacity": {
           "description": "Opacity of the darkened area around the selected region",
           "label": "Region Dim Opacity"
+        },
+        "screenshot-pick-mode": {
+          "description": "Mode the screenshot picker starts in. Auto captures a dragged region, the window under a click, or the monitor when the click hits no window",
+          "label": "Picker Mode"
         },
         "screenshot-region-modifier": {
           "description": "Modifier to move or resize a selected region: left-drag to move, right-drag to resize from the outer thirds (corners resize both axes). None (default) keeps the plain drag-to-adjust behavior. With Space, only Enter confirms the region",

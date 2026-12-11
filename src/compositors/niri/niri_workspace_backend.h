@@ -42,6 +42,14 @@ public:
   appIdsByWorkspace(const std::string& outputName = {}) const override;
   std::vector<WorkspaceWindow> workspaceWindows(const std::string& outputName = {}) const override;
   bool hasExactWindowIdentity() const noexcept override { return true; }
+  std::vector<WindowGeometry> visibleWindowGeometries() const override;
+  // Window positions come with niri builds that report layout.tile_pos_in_workspace_view.
+  bool providesWindowGeometry() const noexcept override;
+  // Public for tests: the on-screen windows of Windows/Workspaces/Outputs replies (their "Ok"
+  // payloads), topmost first, in global logical coordinates.
+  static std::vector<WindowGeometry> windowGeometriesFromJson(
+      const nlohmann::json& windows, const nlohmann::json& workspaces, const nlohmann::json& outputs
+  );
   std::optional<std::string> focusedWindowId() const override;
   bool focusWindowById(const std::string& windowId, bool warpPointer = false) override;
   bool closeWindowById(const std::string& windowId) override;
@@ -54,6 +62,7 @@ private:
     std::string title;
     std::int32_t x = 0;
     std::int32_t y = 0;
+    bool reportsTilePosition = false;
 
     bool operator==(const WindowState&) const = default;
   };

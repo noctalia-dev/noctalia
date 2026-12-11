@@ -409,6 +409,76 @@ void MangoWorkspaceBackend::refreshClients() {
     }
   }
   m_clients = std::move(nextClients);
+  m_clientsReportToplevelId = std::ranges::any_of(*clientsIt, [](const nlohmann::json& client) {
+    return client.is_object() && client.contains("foreign_toplevel_id");
+  });
+}
+
+std::vector<WindowGeometry> MangoWorkspaceBackend::visibleWindowGeometries() const {
+  // Read fresh: a resize or move sends no event.
+  const auto response = m_runtime.request("get all-clients");
+  return response.has_value() ? windowGeometriesFromJson(*response) : std::vector<WindowGeometry>{};
+}
+
+std::vector<WindowGeometry> MangoWorkspaceBackend::windowGeometriesFromJson(const nlohmann::json& reply) {
+  if (!reply.is_object()) {
+    return {};
+  }
+  const auto clientsIt = reply.find("clients");
+  if (clientsIt == reply.end() || !clientsIt->is_array()) {
+    return {};
+  }
+  struct Entry {
+    WindowGeometry geometry;
+    int layer = 0;
+    bool focused = false;
+  };
+  std::vector<Entry> entries;
+  for (const auto& client : *clientsIt) {
+    if (!client.is_object() || !jsonBool(client, "is_visible") || jsonBool(client, "is_minimized")) {
+      continue;
+    }
+    std::string extIdentifier = jsonString(client, "foreign_toplevel_id");
+    const std::int32_t width = jsonInt(client, "width");
+    const std::int32_t height = jsonInt(client, "height");
+    if (extIdentifier.empty() || width <= 0 || height <= 0) {
+      continue;
+    }
+    // Overlay windows stay above everything, then fullscreen, floating, tiles.
+    int layer = 3;
+    if (jsonBool(client, "is_overlay")) {
+      layer = 0;
+    } else if (jsonBool(client, "is_fullscreen")) {
+      layer = 1;
+    } else if (jsonBool(client, "is_floating")) {
+      layer = 2;
+    }
+    entries.push_back(
+        Entry{
+            .geometry =
+                WindowGeometry{
+                    .windowId = jsonIdString(client, "id"),
+                    .x = jsonInt(client, "x"),
+                    .y = jsonInt(client, "y"),
+                    .width = width,
+                    .height = height,
+                    .extIdentifier = std::move(extIdentifier),
+                },
+            .layer = layer,
+            .focused = jsonBool(client, "is_focused"),
+        }
+    );
+  }
+  // mango reports no stacking order; within a layer the focused client leads.
+  std::ranges::stable_sort(entries, [](const Entry& a, const Entry& b) {
+    return a.layer != b.layer ? a.layer < b.layer : (a.focused && !b.focused);
+  });
+  std::vector<WindowGeometry> result;
+  result.reserve(entries.size());
+  for (auto& entry : entries) {
+    result.push_back(std::move(entry.geometry));
+  }
+  return result;
 }
 
 void MangoWorkspaceBackend::syncFocusedClientTags() {

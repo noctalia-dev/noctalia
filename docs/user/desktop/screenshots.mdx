@@ -70,6 +70,38 @@ pipe_command       = ""     # e.g. "swappy -f -"
 - In the editor, the pointer button or **P** toggles the pointer for region, fullscreen and frozen captures without changing the setting. It is the pointer at capture time, not the current one.
 - If separate cursor capture is unsupported, the pointer button stays visible but disabled, with a tooltip explaining why. In live annotation, press **Z** to freeze before toggling.
 
+## Picker
+
+`noctalia msg screenshot-pick` opens the region overlay on every monitor, so a region, window or monitor can be picked anywhere. The mode bar shows on the monitor the picker was opened on. Like an attached panel, it sits next to the bar: just below a top bar, just above a bottom bar (or dock), and at the bottom of monitors without one. The highlighted target shows what a click captures. Keys: `1`–`4` pick a mode, the Focus Next/Previous and Navigate Left/Right keybinds (`Tab`/`Shift+Tab`, arrows) step through the modes, and the Validate keybind (`Enter`/`Space`) captures the highlighted target.
+
+| Mode      | Click                                                        | Drag            |
+| --------- | ------------------------------------------------------------ | --------------- |
+| Auto      | The window under the pointer, or the monitor outside windows | Captures region |
+| Screen    | The monitor under the pointer                                | —               |
+| Window    | The window under the pointer                                 | —               |
+| Selection | —                                                            | Captures region |
+
+| Key         | Default  | Description                                                      |
+| ----------- | -------- | ---------------------------------------------------------------- |
+| `pick_mode` | `"auto"` | Mode the picker starts in: `auto`, `screen`, `window`, `region`. |
+
+- A drag shorter than 8 pixels on either axis counts as a click.
+- Window picking needs window positions from the compositor and window capture (`screenshot-window`) support:
+
+  | Compositor | Window positions                                 | Window capture               |
+  | ---------- | ------------------------------------------------ | ---------------------------- |
+  | Hyprland   | Yes                                              | 0.54 or newer                |
+  | Sway       | Yes                                              | 1.12 or newer                |
+  | Scroll     | Yes, except on a scaled workspace or in overview | Builds with toplevel capture |
+  | niri       | 25.11 or newer                                   | Builds newer than 26.04      |
+  | mango      | Versions that report `foreign_toplevel_id`       | 0.17 or newer                |
+  | Umbriel    | Yes                                              | Yes                          |
+  | labwc, dwl | No                                               | labwc 0.20 or newer          |
+
+  Without both, the Window mode is shown disabled, with a tooltip, and Auto picks only regions and monitors.
+- A picked window is captured from the window itself, at native resolution and without what covers it. Only windows on screen can be picked.
+- The picker ignores `confirm_region` and `remember_last_region`.
+
 ## Annotation editor
 
 | Key                          | Default | Description                                                                                                                               |
