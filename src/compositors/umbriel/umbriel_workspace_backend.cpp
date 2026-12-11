@@ -290,9 +290,8 @@ void UmbrielWorkspaceBackend::handleEvent(std::string_view event, const nlohmann
       window.visible = entry.value("visible", false);
       window.active = entry.value("active", false);
       window.x = entry.value("x", 0);
-      // Tabs share one box, so a scrolling tile sorts by its row in the column instead of its y.
-      const int row = entry.value("row", -1);
-      window.y = row >= 0 ? row : entry.value("y", 0);
+      // Every tab of a group reports the group's box, so its place among the tabs breaks the tie.
+      window.y = entry.value("y", 0) + std::max(entry.value("tab_index", -1), 0);
       window.minimizeState = parseMinimizeState(entry);
       if (window.active && !focused.has_value()) {
         focused = id;
