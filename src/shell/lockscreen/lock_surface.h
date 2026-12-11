@@ -11,6 +11,7 @@
 #include "shell/lockscreen/lockscreen_login_box.h"
 #include "shell/render/blur_cache.h"
 #include "shell/render/lockscreen_transition_types.h"
+#include "shell/render/wallpaper_types.h"
 #include "ui/palette.h"
 #include "wayland/surface.h"
 
@@ -63,6 +64,7 @@ public:
   void setWallpaperFillMode(WallpaperFillMode fillMode);
   void setWallpaperCoverage(TextureCoverage coverage);
   void setWallpaperFillColor(Color fillColor);
+  void setWallpaperSpan(const WallpaperSpanParams& span);
   void setDesktopCapture(std::optional<ScreencopyImage> capture, bool useAsBackground);
   void configureTransition(
       std::optional<LockscreenTransitionKind> transition, const LockscreenTransitionParams& params, float durationMs
@@ -139,6 +141,7 @@ private:
   void invalidateSleepFrame();
   static void handleSleepFrameDone(void* data, wl_callback* callback, std::uint32_t callbackData);
   void applyWallpaperTexture();
+  WallpaperSpanParams wallpaperNodeSpan() const noexcept;
   void applyBlurredDesktopTexture();
   void releaseCaptureTextures();
   void layoutScene(std::uint32_t width, std::uint32_t height);
@@ -223,6 +226,7 @@ private:
   std::string m_pendingWallpaperPath;
   WallpaperFillMode m_wallpaperFillMode = WallpaperFillMode::Crop;
   TextureCoverage m_wallpaperCoverage;
+  WallpaperSpanParams m_wallpaperSpan;
   Color m_wallpaperFillColor = rgba(0.0F, 0.0F, 0.0F, 0.0F);
   bool m_wallpaperDirty = false;
   InputDispatcher m_inputDispatcher;
