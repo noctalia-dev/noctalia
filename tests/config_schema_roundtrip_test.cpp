@@ -554,6 +554,7 @@ location = "https://example.invalid/bad"
         LauncherProviderConfig{"session", "s", true}, LauncherProviderConfig{"wallpaper", "w"}
     };
     c.shell.keyboardLayout.customLabels = {{"English (US)", "US"}, {"German", "DE"}};
+    c.shell.appIconSource = AppIconSource::WINDOW;
     c.shell.windowSwitcher.style = ShellConfig::WindowSwitcherStyle::Compact;
     c.shell.windowSwitcher.mru = true;
     c.shell.windowSwitcher.showCaption = false;
@@ -1236,6 +1237,8 @@ widget_spacing = 8
 
   const Config probe = makeProbe();
   const toml::table serialized = config_export::serialize(probe);
+  TEST_CHECK(Config{}.shell.appIconSource == AppIconSource::DESKTOP);
+  TEST_CHECK(serialized["shell"]["app_icon_source"].value<std::string>() == std::optional<std::string>{"window"});
 
   {
     Config pluginMapProbe;

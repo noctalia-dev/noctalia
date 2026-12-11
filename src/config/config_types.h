@@ -1120,6 +1120,16 @@ constexpr EnumOption<ScreenshotFormat> kScreenshotFormats[] = {
     {ScreenshotFormat::Jxl, "jxl", "settings.options.screenshot.format.jxl"},
 };
 
+enum class AppIconSource : std::uint8_t {
+  WINDOW,
+  DESKTOP,
+};
+
+constexpr EnumOption<AppIconSource> kAppIconSources[] = {
+    {AppIconSource::WINDOW, "window", "settings.options.shell.app-icon-source.window"},
+    {AppIconSource::DESKTOP, "desktop", "settings.options.shell.app-icon-source.desktop"},
+};
+
 struct ShellConfig {
   struct AnimationConfig {
     bool enabled = true;
@@ -1365,6 +1375,7 @@ struct ShellConfig {
   bool settingsExpandAllGroups = false;
   bool settingsWindowTranslucent = false;
   bool showLocation = true;
+  AppIconSource appIconSource = AppIconSource::DESKTOP;
   std::optional<ColorSpec> appIconColor;
   bool launchAppsAsSystemdServices = false;
   std::string launchAppsCustomCommand;
