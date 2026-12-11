@@ -793,6 +793,10 @@
       "close": "Close",
       "close-all": "Close All"
     },
+    "folder": {
+      "empty": "Empty folder",
+      "open": "Open folder"
+    },
     "launcher": "Launcher"
   },
   "internal-apps": {
