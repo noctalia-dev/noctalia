@@ -3,6 +3,7 @@
 #include "compositors/compositor_detect.h"
 #include "ext-foreign-toplevel-list-v1-client-protocol.h"
 #include "shell/wayland/wayland_protocol_policy.h"
+#include "umbriel-toplevel-icon-v1-client-protocol.h"
 #include "wayland/wayland_connection.h"
 #include "wlr-foreign-toplevel-management-unstable-v1-client-protocol.h"
 
@@ -12,6 +13,7 @@ namespace {
 
   constexpr std::uint32_t kWlrForeignToplevelManagerVersion = 3;
   constexpr std::uint32_t kExtForeignToplevelListVersion = 1;
+  constexpr std::uint32_t kUmbrielToplevelIconManagerVersion = 1;
 
 } // namespace
 
@@ -40,6 +42,15 @@ void ForeignToplevels::onGlobal(
         wl_registry_bind(registry, name, &ext_foreign_toplevel_list_v1_interface, bindVersion)
     );
     m_ext.bind(list, m_connection.display());
+    return;
+  }
+
+  if (interface == umbriel_toplevel_icon_manager_v1_interface.name) {
+    const auto bindVersion = std::min(version, kUmbrielToplevelIconManagerVersion);
+    auto* manager = static_cast<umbriel_toplevel_icon_manager_v1*>(
+        wl_registry_bind(registry, name, &umbriel_toplevel_icon_manager_v1_interface, bindVersion)
+    );
+    m_ext.bindIconManager(manager);
   }
 }
 
@@ -107,6 +118,12 @@ std::vector<ToplevelInfo> ForeignToplevels::extWindowsWithoutAppId() const {
 
 ext_foreign_toplevel_handle_v1* ForeignToplevels::extHandleForIdentifier(std::string_view identifier) const {
   return m_ext.isBound() ? m_ext.extHandleForIdentifier(identifier) : nullptr;
+}
+
+std::pair<std::string, std::shared_ptr<const ToplevelIconPixels>>
+ForeignToplevels::iconForIdentifier(std::string_view identifier) const {
+  return m_ext.isBound() ? m_ext.iconForIdentifier(identifier)
+                         : std::pair<std::string, std::shared_ptr<const ToplevelIconPixels>>{};
 }
 
 bool ForeignToplevels::containsWlrToplevelHandle(zwlr_foreign_toplevel_handle_v1* handle) const {

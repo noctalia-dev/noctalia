@@ -935,7 +935,8 @@
   "notifications": {
     "actions": {
       "fallback": "操作",
-      "open": "開く"
+      "open": "開く",
+      "show-in-folder": "フォルダに表示"
     },
     "inline-reply": {
       "button": "返信",
@@ -1321,7 +1322,6 @@
         },
         "picker": {
           "empty": "ウィジェットが見つかりません",
-          "instance-description": "「{type}」の名前付きウィジェット",
           "instance-toggle": "名前付きウィジェット",
           "placeholder": "ウィジェットを検索…"
         },
@@ -1641,6 +1641,7 @@
         "window-switcher": "ウィンドウスイッチャー"
       },
       "layer": {
+        "auto": "自動",
         "follow": "追従",
         "overlay": "オーバーレイ",
         "top": "トップ"
@@ -3681,21 +3682,9 @@
           "description": "保存するファイル名の末尾に、撮影モードに応じた-region、-annotated、-window、-desktopなどの接尾辞を追加",
           "label": "撮影モードの接尾辞を追加"
         },
-        "screenshot-close-on-copy": {
-          "description": "エディターからのコピーに成功したら閉じる。エディターを直接開いた場合も対象",
-          "label": "コピー後にエディターを閉じる"
-        },
-        "screenshot-close-on-save": {
-          "description": "エディターからの保存に成功したら閉じる。エディターを直接開いた場合も対象",
-          "label": "保存後にエディターを閉じる"
-        },
         "screenshot-confirm-region": {
           "description": "範囲を描画した後、EnterまたはSpaceで確定するまでオーバーレイを開いたままにする",
           "label": "範囲を確認する"
-        },
-        "screenshot-copy-on-close": {
-          "description": "キャンセルキーまたは閉じるボタンでエディターを閉じたときに、注釈付き画像をクリップボードにコピー",
-          "label": "閉じるときにコピー"
         },
         "screenshot-copy-to-clipboard": {
           "description": "撮影したPNGをクリップボードにコピー",

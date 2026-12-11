@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="umbriel_toplevel_icon_v1">
+  <copyright>
+    Copyright 2026 Umbriel Authors
+    SPDX-License-Identifier: MIT
+  </copyright>
+  <description summary="expose client-provided toplevel icons to desktop shells">
+    Private protocol for desktop shells to observe icon updates from clients
+    using xdg-toplevel-icon-v1 and lazily fetch raw pixel data over shared
+    memory when needed.
+  </description>
+  <interface name="umbriel_toplevel_icon_manager_v1" version="1">
+    <request name="destroy" type="destructor"/>
+    <request name="get_toplevel_icon">
+      <description summary="observe icon metadata and fetch pixels for a toplevel">
+        The toplevel is an ext_foreign_toplevel_handle_v1 belonging to this
+        client. Upon creation, the compositor immediately sends the current
+        icon metadata (name and buffer_info) followed by a done event.
+
+        If the toplevel handle has already closed before this request is
+        processed, the compositor creates the object in a closed state and
+        immediately emits the closed event.
+      </description>
+      <arg name="id" type="new_id" interface="umbriel_toplevel_icon_v1"/>
+      <arg name="toplevel" type="object" interface="ext_foreign_toplevel_handle_v1"/>
+    </request>
+  </interface>
+  <interface name="umbriel_toplevel_icon_v1" version="1">
+    <description summary="icon observer and lazy pixel fetcher for one toplevel">
+      Tracks icon changes and clears for one foreign toplevel handle. Metadata
+      events (name, buffer_info) are double-buffered and committed by done.
+      Pixel data is only copied into shared memory when the client sends
+      request_pixels.
+    </description>
+    <request name="destroy" type="destructor">
+      <description summary="stop observing this toplevel's icon"/>
+    </request>
+    <request name="request_pixels">
+      <description summary="request the current icon's pixel data over shared memory">
+        Asks the compositor to copy the current icon pixel buffer into an
+        anonymous shared-memory file descriptor and reply with a pixels event,
+        or pixels_failed if no readable pixel buffer is currently available.
+      </description>
+    </request>
+    <event name="name">
+      <description summary="XDG icon theme name">
+        Sets the pending XDG icon theme name for this toplevel, or the empty
+        string when no theme name is set or the icon was cleared.
+      </description>
+      <arg name="name" type="string"/>
+    </event>
+    <event name="buffer_info">
+      <description summary="pixel buffer metadata">
+        Describes the highest-resolution pixel buffer currently attached to the
+        toplevel icon (format is a DRM fourcc such as DRM_FORMAT_ARGB8888 or
+        DRM_FORMAT_XRGB8888). All zeros indicate no pixel buffer is attached or
+        the icon was cleared.
+      </description>
+      <arg name="width" type="uint"/>
+      <arg name="height" type="uint"/>
+      <arg name="scale" type="uint"/>
+      <arg name="format" type="uint"/>
+    </event>
+    <event name="done">
+      <description summary="commit pending icon metadata">
+        Signals that all name and buffer_info events for the current icon
+        update have been sent.
+      </description>
+    </event>
+    <event name="pixels">
+      <description summary="shared-memory pixel data for the icon">
+        Reply to request_pixels. The file descriptor is a readable shared-memory
+        file of at least stride * height bytes in the reported DRM fourcc
+        format. The client owns the received file descriptor and must close it.
+      </description>
+      <arg name="fd" type="fd"/>
+      <arg name="width" type="uint"/>
+      <arg name="height" type="uint"/>
+      <arg name="stride" type="uint"/>
+      <arg name="format" type="uint"/>
+    </event>
+    <event name="pixels_failed">
+      <description summary="pixel request could not be satisfied">
+        Reply to request_pixels when no readable pixel buffer is available
+        (for example, the icon was cleared or the toplevel closed before the
+        request was processed).
+      </description>
+    </event>
+    <event name="closed">
+      <description summary="the associated toplevel was destroyed"/>
+    </event>
+  </interface>
+</protocol>

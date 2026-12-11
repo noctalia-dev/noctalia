@@ -6,8 +6,8 @@
 //   - read inverse: readInto(writeTable(x)) == x for every section: the schema's
 //                    read and write are mutual inverses (catches a field whose read
 //                    key != write key, or a lossy codec).
-//   - bar golden: config_export::serialize(probe)["bar"] stays byte-identical to a captured
-//                    reference (locks the resolve-and-flatten monitor-override emit).
+//   - bar golden: config_export::serialize(probe)["bar"] matches a captured table
+//                    (locks the resolve-and-flatten monitor-override emit).
 //   - clamp goldens: pin parse-time range behavior.
 
 #include "config/config_export.h"
@@ -183,7 +183,7 @@ location = "https://example.invalid/bad"
     bar.reserveSpace = false;
     bar.layer = "auto";
     bar.thickness = 44;
-    bar.backgroundOpacity = 0.85F;
+    bar.backgroundOpacity = 0.75F;
     bar.compositorBlur = false;
     bar.border = colorSpecFromConfigString("#123456");
     bar.borderWidth = 2.0F;
@@ -227,7 +227,7 @@ location = "https://example.invalid/bad"
     bar.widgetIconColor = colorSpecFromConfigString("#0c0b0a");
     bar.widgetCapsulePadding = 16.0F;
     bar.widgetCapsuleRadius = 12.0;
-    bar.widgetCapsuleOpacity = 0.9F;
+    bar.widgetCapsuleOpacity = 0.875F;
     bar.widgetCapsuleBorderSpecified = true;
     bar.widgetCapsuleBorder = colorSpecFromConfigString("#111213");
     bar.widgetCapsuleBorderWidth = 2.5F;
@@ -243,7 +243,7 @@ location = "https://example.invalid/bad"
     group.foreground = colorSpecFromConfigString("#444546");
     group.padding = 20.0F;
     group.radius = 14.0F;
-    group.opacity = 0.8F;
+    group.opacity = 0.75F;
     group.accordion = true;
     group.accordionDirection = BarAccordionDirection::Start;
     group.widgetSpacing = 10;
@@ -261,7 +261,7 @@ location = "https://example.invalid/bad"
     ovr.reserveSpace = true;
     ovr.layer = "auto";
     ovr.thickness = 50;
-    ovr.backgroundOpacity = 0.7F;
+    ovr.backgroundOpacity = 0.625F;
     ovr.compositorBlur = true;
     ovr.border = colorSpecFromConfigString("#a1a2a3");
     ovr.borderWidth = 3.0F;
@@ -310,7 +310,7 @@ location = "https://example.invalid/bad"
     ogroup.foreground = colorSpecFromConfigString("#0c0b0a");
     ogroup.padding = 18.0F;
     ogroup.radius = 9.0F;
-    ogroup.opacity = 0.6F;
+    ogroup.opacity = 0.625F;
     ovr.widgetCapsuleGroups = std::vector<BarCapsuleGroupStyle>{ogroup};
     ovr.widgetCapsulePadding = 24.0;
     ovr.widgetCapsuleBorderWidth = 4.0F;
@@ -554,6 +554,7 @@ location = "https://example.invalid/bad"
         LauncherProviderConfig{"session", "s", true}, LauncherProviderConfig{"wallpaper", "w"}
     };
     c.shell.keyboardLayout.customLabels = {{"English (US)", "US"}, {"German", "DE"}};
+    c.shell.appIconSource = AppIconSource::WINDOW;
     c.shell.windowSwitcher.style = ShellConfig::WindowSwitcherStyle::Compact;
     c.shell.windowSwitcher.mru = true;
     c.shell.windowSwitcher.showCaption = false;
@@ -565,8 +566,6 @@ location = "https://example.invalid/bad"
     c.shell.screenshot.directory = "/shots";
     c.shell.screenshot.pipeToCommand = true;
     c.shell.screenshot.skipAnnotateOnCopySave = true;
-    c.shell.screenshot.closeOnSave = false; // non-default (default is true) so the round-trip exercises it
-    c.shell.screenshot.copyOnClose = true;
     c.shell.screenshot.appendModeSuffix = false; // non-default (default is true) so the round-trip exercises it
     c.shell.screenshot.regionModifier = ScreenshotRegionModifier::Space;
     c.shell.screenshot.regionBorderWidth = 4.0F;
@@ -1074,9 +1073,8 @@ blend = false
 int main() {
   checkIdleActionResolution();
   // Captured from the pre-refactor config_export::serialize for the fully-specified probe
-  // bar. Pins byte-identical bar serialization across the schema migration: the
-  // resolve-and-flatten monitor write and the conditional/optional fields must
-  // emit exactly these bytes.
+  // bar. Pins the resolve-and-flatten monitor write and conditional/optional
+  // fields, while allowing the installed TOML library to choose float spelling.
   const char* const kBarGolden =
       R"(order = [ "default" ]
 
@@ -1084,7 +1082,7 @@ int main() {
 auto_hide = true
 auto_hide_delay_ms = 300000
 auto_hide_reserve_space = false
-background_opacity = 0.85000002384185791
+background_opacity = 0.75
 border = "#123456"
 border_width = 2.0
 capsule = true
@@ -1092,7 +1090,7 @@ capsule_border = "#111213"
 capsule_border_width = 2.5
 capsule_fill = "#ABCDEF"
 capsule_foreground = "#FEDCBA"
-capsule_opacity = 0.89999997615814209
+capsule_opacity = 0.875
 capsule_padding = 16.0
 capsule_radius = 12.0
 capsule_thickness = 0.5
@@ -1150,7 +1148,7 @@ widget_spacing = 8
     auto_hide = false
     auto_hide_delay_ms = 5000
     auto_hide_reserve_space = false
-    background_opacity = 0.69999998807907104
+    background_opacity = 0.625
     border = "#A1A2A3"
     border_width = 3.0
     capsule = false
@@ -1218,7 +1216,7 @@ widget_spacing = 8
         foreground = "#0C0B0A"
         id = "ogrp"
         members = [ "volume" ]
-        opacity = 0.60000002384185791
+        opacity = 0.625
         padding = 18.0
         radius = 9.0
 
@@ -1232,13 +1230,15 @@ widget_spacing = 8
     foreground = "#444546"
     id = "grp1"
     members = [ "clock", "weather" ]
-    opacity = 0.80000001192092896
+    opacity = 0.75
     padding = 20.0
     radius = 14.0
     widget_spacing = 10)";
 
   const Config probe = makeProbe();
   const toml::table serialized = config_export::serialize(probe);
+  TEST_CHECK(Config{}.shell.appIconSource == AppIconSource::DESKTOP);
+  TEST_CHECK(serialized["shell"]["app_icon_source"].value<std::string>() == std::optional<std::string>{"window"});
 
   {
     Config pluginMapProbe;
@@ -1257,10 +1257,11 @@ widget_spacing = 8
   // schemas (reconstructing the bar exactly as config_service does).
   {
     const std::string fresh = formatToml(*serialized["bar"].as_table());
-    if (fresh != kBarGolden) {
-      std::println(stderr, "bar: drifted from golden\n--- golden ---\n{}\n--- fresh ---\n{}", kBarGolden, fresh);
+    const std::string golden = formatToml(toml::parse(kBarGolden));
+    if (fresh != golden) {
+      std::println(stderr, "bar: drifted from golden\n--- golden ---\n{}\n--- fresh ---\n{}", golden, fresh);
     }
-    TEST_CHECK(fresh == kBarGolden);
+    TEST_CHECK(fresh == golden);
   }
   {
     const auto* barTbl = serialized["bar"]["default"].as_table();

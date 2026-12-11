@@ -109,22 +109,25 @@ format-docs: _docs_formatter
 format-docs-check: _docs_formatter
     git ls-files -z '*.md' '*.mdx' ':!third_party' | xargs -0 -r node tools/remark/format.mjs --check
 
-_clang_tidy m=mode *args:
+_clang_tidy m *args:
     #!/usr/bin/env bash
     set -euo pipefail
+    shift
     meson compile -C "build-{{m}}" generated-headers
-    repo_root="$(realpath .)"
-    # compile_commands.json stores build-relative paths, so clang-tidy emits header
-    # diagnostics as ../src/... and ../lib/...; the header-filter must match that form
-    # (an absolute ^${repo_root} anchor never matches, silently dropping every header
-    # diagnostic). ../src/, ../lib/ and ../tests/ also exclude vendored third_party/*/src/* headers.
-    run-clang-tidy -quiet -use-color -p "build-{{m}}" -j "$(nproc)" -header-filter='\.\./(src|lib|tests)/.*' {{args}} "^${repo_root}/(src|lib|tests)/.*"
+    run-clang-tidy -quiet -use-color -p "build-{{m}}" -j "$(nproc)" "$@"
 
-lint m=mode: (_ensure-configured m)
-    just _clang_tidy {{m}} '-warnings-as-errors=*'
+# clang-tidy over src, lib, and tests, or only the given files: `just lint`, `just lint src/main.cpp`. Another build
+# directory is `mode=`, as in `just mode=release lint`. Files go through run-clang-tidy, one process each: a single
+# clang-tidy process over several files applies the last file's .clang-tidy to all of them.
+lint *files: (_ensure-configured mode)
+    #!/usr/bin/env bash
+    set -euo pipefail
+    pattern="$(realpath .)/(src|lib|tests)/.*"
+    if (($# > 0)); then pattern="$(realpath -e -- "$@" | sed 's/[.]/\\./g' | paste -sd'|')"; fi
+    just _clang_tidy {{mode}} '-warnings-as-errors=*' "^($pattern)$"
 
 fix m=mode: (_ensure-configured m)
-    just _clang_tidy {{m}} -fix
+    just _clang_tidy {{m}} -fix "^$(realpath .)/(src|lib|tests)/.*"
     just format-code
 
 role-alpha-check:

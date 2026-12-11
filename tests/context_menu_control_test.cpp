@@ -6,6 +6,7 @@
 #include "render/text/cairo_text_renderer.h"
 #include "tests/test_check.h"
 #include "ui/controls/context_menu.h"
+#include "ui/controls/glyph.h"
 #include "ui/controls/label.h"
 #include "ui/palette.h"
 
@@ -16,6 +17,7 @@
 #include <print>
 #include <string>
 #include <vector>
+#include <xkbcommon/xkbcommon-keysyms.h>
 
 namespace {
   class MenuRenderer final : public Renderer {
@@ -116,7 +118,9 @@ int main() {
     colors.onSurfaceVariant = rgba(0.5F, 0.5F, 0.5F);
     colors.hover = rgba(0.1F, 0.7F, 0.3F);
     colors.onHover = rgba(0.05F, 0.08F, 0.1F);
+    colors.onSecondaryContainer = rgba(0.2F, 0.1F, 0.6F);
     colors.error = rgba(0.9F, 0.2F, 0.3F);
+    colors.onErrorContainer = rgba(0.3F, 0.05F, 0.1F);
     setPalette(colors);
     const std::string literal = "<b>café & 文件</b>";
     std::vector<ContextMenuControlEntry> entries{
@@ -142,10 +146,17 @@ int main() {
     TEST_CHECK(literalLabels.front()->text() == literal);
     const auto& node = dynamic_cast<const TextNode&>(*literalLabels.front()->children().front());
     TEST_CHECK(!node.useMarkup());
-    TEST_CHECK(labels(menu, 1).front()->color() == colors.onHover);
+    // The highlight draws as focus only in keyboard modality, however it was set.
+    InputDispatcher::notePointerPress();
+    menu.setHighlightedIndex(1);
+    TEST_CHECK(labels(menu, 1).front()->color() == colors.onSurface);
+    InputDispatcher::noteKeyPress(XKB_KEY_Down);
+    menu.setHighlightedIndex(1);
+    TEST_CHECK(labels(menu, 1).front()->color() == colors.onSecondaryContainer);
     TEST_CHECK(labels(menu, 5).front()->color() == colors.error);
+    // A highlighted destructive row uses the error container pair.
     menu.setHighlightedIndex(5);
-    TEST_CHECK(labels(menu, 5).front()->color() == colors.error);
+    TEST_CHECK(labels(menu, 5).front()->color() == colors.onErrorContainer);
     menu.setHighlightedIndex(menu.entryCount());
     TEST_CHECK(!menu.activateHighlighted());
     menu.setMenuWidth(width + 20.0F);
@@ -167,9 +178,13 @@ int main() {
     dispatcher.setSceneRoot(&menu);
     const float x = row(menu, 4).x() + 12.0F;
     const float y = menu.rowTop(4) + 5.0F;
+    InputDispatcher::notePointerPress();
     dispatcher.pointerEnter(x, y, 1);
+    TEST_CHECK(labels(menu, 4).front()->color() == colors.onHover);
     dispatcher.pointerLeave();
+    // A sticky highlight stays the Enter target but no longer looks hovered.
     TEST_CHECK(menu.highlightedIndex() == 4);
+    TEST_CHECK(labels(menu, 4).front()->color() == colors.onSurface);
     menu.setClearHighlightOnLeave(true);
     dispatcher.pointerEnter(x, y, 2);
     dispatcher.pointerLeave();
@@ -202,6 +217,43 @@ int main() {
                               )
                               .width;
     TEST_CHECK(text[1]->width() + 1.0F >= natural);
+    std::vector<ContextMenuControlEntry> plainEntries{{.label = "Open"}, {.label = "Save"}};
+    std::vector<ContextMenuControlEntry> glyphEntries{
+        {.label = "Open", .glyph = "folder-open"},
+        {.label = "Save"},
+    };
+    const float plainWidth = ContextMenuControl::preferredWidth(renderer, plainEntries);
+    const float withGlyphWidth = ContextMenuControl::preferredWidth(renderer, glyphEntries);
+    TEST_CHECK(withGlyphWidth > plainWidth);
+    ContextMenuControl glyphMenu;
+    glyphMenu.setEntries(glyphEntries);
+    glyphMenu.setMenuWidth(withGlyphWidth);
+    glyphMenu.layout(renderer);
+    const auto firstLabels = labels(glyphMenu, 0);
+    const auto secondLabels = labels(glyphMenu, 1);
+    TEST_CHECK(firstLabels.size() == 1 && secondLabels.size() == 1);
+    TEST_CHECK(std::abs(firstLabels.front()->x() - secondLabels.front()->x()) < 0.01F);
+    std::size_t glyphCount = 0;
+    float glyphX = 0.0F;
+    for (const auto& child : row(glyphMenu, 0).children()) {
+      if (dynamic_cast<Glyph*>(child.get()) != nullptr) {
+        ++glyphCount;
+        glyphX = child->x();
+      }
+    }
+    TEST_CHECK(glyphCount == 1);
+    TEST_CHECK(glyphX < firstLabels.front()->x());
+    ContextMenuControl plainMenu;
+    plainMenu.setEntries(plainEntries);
+    plainMenu.setMenuWidth(plainWidth);
+    plainMenu.layout(renderer);
+    glyphCount = 0;
+    for (const auto& child : row(plainMenu, 0).children()) {
+      if (dynamic_cast<Glyph*>(child.get()) != nullptr) {
+        ++glyphCount;
+      }
+    }
+    TEST_CHECK(glyphCount == 0);
     std::println("context menu checks passed");
   } catch (const std::exception& error) {
     std::println(stderr, "context_menu_control_test: {}", error.what());

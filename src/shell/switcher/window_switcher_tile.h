@@ -21,6 +21,7 @@ class Glyph;
 class Image;
 class Label;
 class Renderer;
+struct ToplevelIconPixels;
 
 // Physical-pixel bounds requested for a window preview capture.
 struct ThumbnailTarget {
@@ -39,6 +40,7 @@ struct WindowSwitcherEntry {
   std::string appId;
   std::string appLabel;
   std::string iconPath;
+  std::shared_ptr<const ToplevelIconPixels> iconPixels;
   std::uintptr_t closeHandle = 0;
   std::uintptr_t captureHandle = 0;
   std::shared_ptr<const ScreencopyImage> thumbnail;
@@ -62,8 +64,8 @@ public:
   void setOnActivate(std::function<void()> callback) { m_onActivate = std::move(callback); }
   void setOnClose(std::function<void()> callback) { m_onClose = std::move(callback); }
   void bind(
-      Renderer& renderer, const WindowSwitcherEntry& entry, WindowSwitcherTileDepth depth, bool showCaption,
-      bool wideCaption, WindowSwitcherHorizontalPlacement iconPlacement,
+      Renderer& renderer, const WindowSwitcherEntry& entry, bool thumbnailPending, WindowSwitcherTileDepth depth,
+      bool showCaption, bool wideCaption, WindowSwitcherHorizontalPlacement iconPlacement,
       WindowSwitcherHorizontalPlacement closePlacement
   );
 
@@ -106,11 +108,14 @@ protected:
   bool m_integratedCaption = false;
   bool m_showAppIcon = true;
   bool m_showPreview = true;
+  bool m_thumbnailPending = false;
   WindowSwitcherHorizontalPlacement m_iconPlacement = WindowSwitcherHorizontalPlacement::Left;
   WindowSwitcherHorizontalPlacement m_closePlacement = WindowSwitcherHorizontalPlacement::Right;
   WindowSwitcherTileDepth m_depth = WindowSwitcherTileDepth::Far;
   RoundedRectStyle m_shadowStyle;
   std::string m_iconPath;
+  std::shared_ptr<const ToplevelIconPixels> m_iconPixels;
+  std::shared_ptr<const ToplevelIconPixels> m_uploadedIconPixels;
   int m_iconTargetSize = 0;
   std::shared_ptr<const ScreencopyImage> m_thumbnailImage;
   std::optional<ColorSpec> m_appIconColorizeTint;

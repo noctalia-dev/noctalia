@@ -20,6 +20,7 @@
     "polkit": {
       "authenticate": "인증",
       "authenticating": "인증 중...",
+      "authentication-failed": "인증 실패",
       "default-message": "인증 필요",
       "invalid-password": "잘못된 비밀번호",
       "password-placeholder": "비밀번호",
@@ -52,6 +53,8 @@
       "color-white": "하양 (7)",
       "color-yellow": "노랑 (2)",
       "copy": "주석이 추가된 이미지 복사 (Ctrl+C)",
+      "cursor": "화면 캡처 시 포인터 표시 (p)",
+      "cursor-capture-failed": "포인터 표시 전환 기능을 사용할 수 없음: 컴포지터가 별도의 커서 이미지를 제공하지 않습니다",
       "size-large": "큼",
       "size-medium": "중간",
       "size-small": "작음",
@@ -75,7 +78,8 @@
       },
       "brightness": {
         "brightness": "밝기",
-        "display": "디스플레이"
+        "display": "디스플레이",
+        "unavailable": "밝기 컨트롤을 사용할 수 없음"
       },
       "lock-keys": {
         "caps": "Caps",
@@ -157,6 +161,7 @@
         "off": "날씨 꺼짐",
         "tooltip": {
           "condition": "상태",
+          "feels-like": "체감 온도",
           "high": "최고",
           "humidity": "습도",
           "low": "최저",
@@ -171,7 +176,11 @@
   },
   "calendar": {
     "sync": {
+      "connecting": "동기화 중: 연결 중 ...",
+      "downloading": "동기화 중: 일정 다운로드 중...",
+      "failed": "동기화 실패: {reason}",
       "failure": {
+        "access-denied": "서버가 자원 접근을 거부했습니다.",
         "authentication": "서버에서 사용자명 또는 비밀번호를 거부했습니다.",
         "google-authorization": "Google 인증이 누락되거나 취소되었습니다. 계정을 다시 연결하세요."
       }
@@ -1188,7 +1197,6 @@
         },
         "picker": {
           "empty": "위젯을 찾을 수 없음",
-          "instance-description": "\"{type}\" 유형의 이름 있는 위젯",
           "instance-toggle": "이름 있는 위젯",
           "placeholder": "위젯 검색…"
         },

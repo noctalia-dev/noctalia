@@ -177,23 +177,10 @@ void WallpaperRenderer::renderToFramebuffer(const RenderFramebuffer& target) {
   );
   ms = elapsedSince(totalStart);
   logSlowOperation(kLog, ms, "wallpaper framebuffer render took {:.1F}ms total", ms);
-  // No eglSwapBuffers — caller is responsible for presentation
+  // No eglSwapBuffers; caller is responsible for presentation
 }
 
-void WallpaperRenderer::renderBackdropFrame(
-    RenderFramebuffer& target, RenderFramebuffer& scratch, const BackdropPostProcessOptions& options
-) {
-  if (m_backend == nullptr || !target.valid()) {
-    return;
-  }
-
-  renderBackdropContent(target, scratch, options);
-  presentTexture(target.colorTexture());
-}
-
-void WallpaperRenderer::renderBackdropContent(
-    RenderFramebuffer& target, RenderFramebuffer& scratch, const BackdropPostProcessOptions& options
-) {
+void WallpaperRenderer::renderBackdropContent(RenderFramebuffer& target, const BackdropPostProcessOptions& options) {
   if (m_backend == nullptr || !target.valid()) {
     return;
   }
@@ -201,10 +188,11 @@ void WallpaperRenderer::renderBackdropContent(
   renderToFramebuffer(target);
 
   if (options.blurRadius >= 0.5F && options.blurRounds > 0) {
-    if (!scratch.valid()) {
+    const auto scratch = createFramebuffer(target.width(), target.height());
+    if (scratch == nullptr || !scratch->valid()) {
       return;
     }
-    blur(target, scratch, options.blurRadius, options.blurRounds);
+    blur(target, *scratch, options.blurRadius, options.blurRounds);
   }
 
   if (options.tintIntensity > kMinimumPostProcessAlpha) {

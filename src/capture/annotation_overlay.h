@@ -102,7 +102,6 @@ namespace capture {
     void setFrozenScreenshots(std::vector<FrozenScreenshot> frozen);
     void setCursorVisible(bool visible);
     bool cursorVisible() const noexcept;
-    void setCopyOnClose(bool copy) noexcept { m_copyOnClose = copy; }
 
     void begin();
     void beginImage(ScreenshotImage image, wl_output* target);
@@ -171,7 +170,6 @@ namespace capture {
     Instance* exportTarget();
     void requestRedrawAll();
     void requestFullRefresh();
-    void markCommittedFullRedraw();
 
     void onCanvasPress(Instance& instance, double x, double y, bool pressed);
     void onCanvasMotion(Instance& instance, double x, double y);
@@ -194,7 +192,6 @@ namespace capture {
     void requestCaptureRegion();
     void requestCaptureWindow();
     void toggleCursor(Instance* instance = nullptr);
-    void requestClose();
     void closeOverlay();
     void persistToolState();
 
@@ -224,7 +221,6 @@ namespace capture {
     AnnotationToolState m_tools = defaultAnnotationToolState();
     bool m_active = false;
     bool m_cursorVisible = false;
-    bool m_copyOnClose = false;
 
     // One gesture at a time, owned by the instance the press landed on.
     Instance* m_gestureInstance = nullptr;

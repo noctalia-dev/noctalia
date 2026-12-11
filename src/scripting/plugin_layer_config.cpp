@@ -99,7 +99,7 @@ namespace scripting {
     return std::nullopt;
   }
 
-  bool parsePluginLayerTable(const toml::table& table, PluginLayerConfig& config, std::string& error) {
+  bool parsePluginLayerTable(const ManifestTable& table, PluginLayerConfig& config, std::string& error) {
     if (const auto node = table["layer"]) {
       const auto* value = node.as_string();
       const auto level = value != nullptr ? parsePluginLayerLevel(value->get()) : std::nullopt;

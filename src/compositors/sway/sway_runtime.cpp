@@ -52,11 +52,6 @@ namespace compositors::sway {
     return !m_msgCommand.empty();
   }
 
-  bool SwayRuntime::hasOutputCommand() const {
-    ensureResolved();
-    return !m_outputCommand.empty();
-  }
-
   void SwayRuntime::refresh() {
     m_socketPath.clear();
     m_msgCommand.clear();
@@ -223,6 +218,9 @@ namespace compositors::sway {
       m_msgCommand = "swaymsg";
     } else if (process::commandExists("i3-msg")) {
       m_msgCommand = "i3-msg";
+    } else if (process::commandExists("scrollmsg")) {
+      // scroll ships `scrollmsg` and no `swaymsg`.
+      m_msgCommand = "scrollmsg";
     }
 
     if (process::commandExists("scrollmsg")) {

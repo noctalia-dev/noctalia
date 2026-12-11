@@ -105,6 +105,9 @@ namespace {
   constexpr std::string_view kSecretServiceBusName = "org.freedesktop.secrets";
   constexpr auto kSecretServiceObjectPath = "/org/freedesktop/secrets";
   constexpr auto kSecretServiceInterface = "org.freedesktop.Secret.Service";
+  constexpr auto kTemplateHoldPoll = std::chrono::milliseconds(100);
+  // Bounds the hold so a stream of redirected transitions cannot starve template application.
+  constexpr auto kTemplateHoldLimit = std::chrono::seconds(10);
 
   void signal_handler(int signum) {
     if (signum == SIGTERM || signum == SIGINT) {
@@ -143,6 +146,24 @@ void Application::scheduleNotificationShellRefresh() {
     if (m_panelManager.isOpenPanel("control-center")) {
       m_panelManager.refresh();
     }
+  });
+}
+
+void Application::holdTemplatesForWallpaperChange() {
+  if (!m_wallpaper.changeInProgress()) {
+    return;
+  }
+  m_templateApplyService.setHeld(true);
+  if (m_templateHoldTimer.active()) {
+    return; // the cap counts from the first change of the hold
+  }
+  const auto deadline = std::chrono::steady_clock::now() + kTemplateHoldLimit;
+  m_templateHoldTimer.startRepeating(kTemplateHoldPoll, [this, deadline] {
+    if (m_wallpaper.changeInProgress() && std::chrono::steady_clock::now() < deadline) {
+      return;
+    }
+    m_templateHoldTimer.stop();
+    m_templateApplyService.setHeld(false);
   });
 }
 
@@ -677,6 +698,9 @@ void Application::initStyleThemeAndWayland() {
           .x = out.logicalX,
           .y = out.logicalY,
           .scale = out.scale,
+          .pixelWidth = out.effectivePixelWidth(),
+          .pixelHeight = out.effectivePixelHeight(),
+          .scaleFactor = out.configuredScale(),
           .focused = out.output == focused,
       });
       wallpaperPaths.insert_or_assign(out.connectorName, m_configService.getWallpaperPath(out.connectorName));
@@ -911,10 +935,10 @@ void Application::reconcileOutputSurfaces() {
   m_bar.onOutputChange();
   m_dock.onOutputChange();
   m_desktopWidgetsController.onOutputChange();
+  m_lockScreen.onOutputChange();
   m_lockscreenWidgetsController.onOutputChange();
   m_screenCorners.onOutputChange();
   m_hotCorners.onOutputChange();
-  m_lockScreen.onOutputChange();
   m_idleGraceOverlay.onOutputChange();
   m_idleInhibitor.onOutputChange();
   m_overviewLauncherCapture.onOutputChange();
@@ -1049,6 +1073,7 @@ void Application::initAuxServicesAndHooks() {
         .targetTemperature = m_gammaService.targetKelvin(),
         .dayTemperature = m_gammaService.dayTemperature(),
         .nightTemperature = m_gammaService.nightTemperature(),
+        .temperatureOverride = m_gammaService.temperatureOverride().value_or(-1),
     });
   };
   m_gammaService.setStateSnapshotCallback(syncScriptApiNightLight);
@@ -1069,6 +1094,12 @@ void Application::initAuxServicesAndHooks() {
       break;
     }
   });
+  m_scriptApi.setNightLightTemperatureHook([this](std::uint64_t hostId, std::optional<int> kelvin) {
+    m_gammaService.setTemperatureOverride(kelvin, hostId);
+  });
+  m_scriptApi.setReleaseNightLightTemperatureHook([this](std::uint64_t hostId) {
+    m_gammaService.releaseTemperatureOverride(hostId);
+  });
   m_configService.addReloadCallback([this] {
     m_gammaService.reload(m_configService.config().nightlight, m_configService.config().location);
   });
@@ -1076,6 +1107,7 @@ void Application::initAuxServicesAndHooks() {
   // Register all wallpaper consumers in the single-callback slot.
   m_configService.setWallpaperChangeCallback([this] {
     const auto wallpaperChanges = m_wallpaper.onStateChange();
+    holdTemplatesForWallpaperChange();
     if (m_syncScriptApiOutputs) {
       m_syncScriptApiOutputs();
     }
