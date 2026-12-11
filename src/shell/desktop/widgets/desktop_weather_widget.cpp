@@ -63,8 +63,7 @@ namespace {
 
 namespace {
 
-  constexpr float kShadowAlpha = 0.6F;
-  constexpr float kShadowOffset = 1.5F;
+  constexpr float kShadowAlpha = 0.3F;
 
 } // namespace
 
@@ -384,8 +383,9 @@ void DesktopWeatherWidget::doLayout(Renderer& renderer) {
   }
 
   // Include the shadow offset so a tight widget box fits the shadow instead of clipping it.
-  const float shadowPad = m_shadow ? kShadowOffset * scale : 0.0F;
-  root()->setSize(std::round(width + shadowPad), height + shadowPad);
+  const float shadowPadX = m_shadow ? Style::textShadowOffsetX : 0.0F;
+  const float shadowPadY = m_shadow ? Style::textShadowOffsetY : 0.0F;
+  root()->setSize(std::round(width + shadowPadX), height + shadowPadY);
 }
 
 void DesktopWeatherWidget::doUpdate(Renderer& renderer) {
@@ -405,8 +405,7 @@ void DesktopWeatherWidget::applyShadow() {
       return;
     }
     if (m_shadow) {
-      const float offset = kShadowOffset * contentScale();
-      label->setShadow(shadow, offset, offset);
+      label->setShadow(shadow, Style::textShadowOffsetX, Style::textShadowOffsetY);
     } else {
       label->clearShadow();
     }
@@ -416,10 +415,9 @@ void DesktopWeatherWidget::applyShadow() {
     return;
   }
   if (m_shadow) {
-    const float offset = kShadowOffset * contentScale();
-    m_glyph->setShadow(shadow, offset, offset);
-    m_temperature->setShadow(shadow, offset, offset);
-    m_condition->setShadow(shadow, offset, offset);
+    m_glyph->setShadow(shadow, Style::textShadowOffsetX, Style::textShadowOffsetY);
+    m_temperature->setShadow(shadow, Style::textShadowOffsetX, Style::textShadowOffsetY);
+    m_condition->setShadow(shadow, Style::textShadowOffsetX, Style::textShadowOffsetY);
   } else {
     m_glyph->clearShadow();
     m_temperature->clearShadow();
@@ -433,8 +431,7 @@ void DesktopWeatherWidget::applyShadow() {
     applyToLabel(row.maxTemps);
     if (row.glyph != nullptr) {
       if (m_shadow) {
-        const float offset = kShadowOffset * contentScale();
-        row.glyph->setShadow(shadow, offset, offset);
+        row.glyph->setShadow(shadow, Style::textShadowOffsetX, Style::textShadowOffsetY);
       } else {
         row.glyph->clearShadow();
       }
