@@ -177,6 +177,7 @@ location = "https://example.invalid/bad"
     bar.enabled = false;
     bar.autoHide = true;
     bar.autoHideDelayMs = 300000;
+    bar.autoHideRevealDelayMs = 450;
     bar.smartAutoHide = false;
     bar.autoHideReserveSpace = false;
     bar.showOnWorkspaceSwitch = true;
@@ -255,6 +256,7 @@ location = "https://example.invalid/bad"
     ovr.enabled = true;
     ovr.autoHide = false;
     ovr.autoHideDelayMs = 5000;
+    ovr.autoHideRevealDelayMs = 0;
     ovr.smartAutoHide = false;
     ovr.autoHideReserveSpace = false;
     ovr.showOnWorkspaceSwitch = true;
@@ -689,6 +691,14 @@ location = "https://example.invalid/bad"
       readInto(t, b, barFieldsSchema(), "bar", d);
       TEST_CHECK(b.fontScale == *kBarFontScaleRange.min);
     }
+    for (const auto& [text, expected] :
+         {std::pair{"", 0}, std::pair{"auto_hide_reveal_delay_ms = -5", 0},
+          std::pair{"auto_hide_reveal_delay_ms = 2500", 2000}}) {
+      BarConfig bar;
+      Diagnostics diagnostics;
+      readInto(toml::parse(text), bar, barFieldsSchema(), "bar", diagnostics);
+      TEST_CHECK(bar.autoHideRevealDelayMs == expected);
+    }
     // Lockscreen transitions own their duration range and retain an empty effect
     // pool as the explicit way to disable animation.
     {
@@ -1081,6 +1091,7 @@ int main() {
 [default]
 auto_hide = true
 auto_hide_delay_ms = 300000
+auto_hide_reveal_delay_ms = 450
 auto_hide_reserve_space = false
 background_opacity = 0.75
 border = "#123456"
@@ -1147,6 +1158,7 @@ widget_spacing = 8
     [default.monitor.DP-1]
     auto_hide = false
     auto_hide_delay_ms = 5000
+    auto_hide_reveal_delay_ms = 0
     auto_hide_reserve_space = false
     background_opacity = 0.625
     border = "#A1A2A3"

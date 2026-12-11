@@ -1973,6 +1973,7 @@ bool Bar::isVisible() const noexcept {
 
 void Bar::clearInstancePointerState(BarInstance& instance) {
   instance.pointerInside = false;
+  instance.autoHideRevealTimer.stop();
   instance.inputDispatcher.pointerLeave();
   if (m_hoveredInstance == &instance) {
     m_hoveredInstance = nullptr;
@@ -3207,6 +3208,8 @@ void Bar::updateWidgetPeek(BarInstance& instance, InputArea* hoveredArea) {
 void Bar::rebuildInstanceContents(BarInstance& instance, const BarConfig& newConfig) {
   noctalia::profiling::ScopedTimer t(kLog, std::format("bar: rebuild contents [{}]", newConfig.name));
 
+  const bool restartRevealDelay = instance.autoHideRevealTimer.active()
+      && instance.barConfig.autoHideRevealDelayMs != newConfig.autoHideRevealDelayMs;
   const bool restartHideDelay =
       instance.autoHideDelayTimer.active() && instance.barConfig.autoHideDelayMs != newConfig.autoHideDelayMs;
   if (restartHideDelay) {
@@ -3218,6 +3221,9 @@ void Bar::rebuildInstanceContents(BarInstance& instance, const BarConfig& newCon
   instance.inputDispatcher.pointerLeave();
 
   instance.barConfig = newConfig;
+  if (restartRevealDelay && instance.pointerInside) {
+    requestAutoHideRevealOnHover(instance);
+  }
 
   // Detach old widget root nodes from their sections and destroy the widgets.
   // Widgets release their root into the section on creation, so the section
@@ -3329,7 +3335,7 @@ void Bar::syncBarAutoHideInputRegion(BarInstance& instance) const {
     return;
   }
   if (barConfigUsesSlideSurface(instance.barConfig)) {
-    const bool fullSurface = instance.pointerInside
+    const bool fullSurface = (instance.pointerInside && !instance.autoHideRevealTimer.active())
         || instance.attachedPopupCount > 0
         || instance.hideOpacity > 0.5F
         || (instance.barConfig.smartAutoHide && instance.smartAutoHidePinnedVisible);
@@ -3350,7 +3356,24 @@ void Bar::syncBarAutoHideInputRegion(BarInstance& instance) const {
   instance.surface->setInputRegion({barRect});
 }
 
+void Bar::requestAutoHideRevealOnHover(BarInstance& instance) {
+  if (instance.autoHideDisablePending || !barSupportsSlideBehavior(instance.barConfig)) {
+    return;
+  }
+  const auto delay = std::chrono::milliseconds{instance.barConfig.autoHideRevealDelayMs};
+  if (delay.count() == 0 || instance.hideOpacity > 0.0F || !barPointerHideAllowed(instance)) {
+    revealAutoHideBar(instance);
+    return;
+  }
+  instance.autoHideRevealTimer.start(delay, [this, inst = &instance] {
+    if (inst->pointerInside && inst->attachedPopupCount == 0 && barPointerHideAllowed(*inst)) {
+      revealAutoHideBar(*inst);
+    }
+  });
+}
+
 void Bar::revealAutoHideBar(BarInstance& instance) {
+  instance.autoHideRevealTimer.stop();
   if (instance.autoHideDisablePending) {
     return;
   }
@@ -3453,6 +3476,7 @@ void Bar::applyBarCompositorBlur(BarInstance& instance) const {
 }
 
 void Bar::startHideFadeOut(BarInstance& instance, bool immediate) {
+  instance.autoHideRevealTimer.stop();
   if (instance.autoHideDisablePending || instance.smartAutoHidePinnedVisible) {
     return;
   }
@@ -3852,6 +3876,7 @@ bool Bar::onPointerEvent(const PointerEvent& event) {
       break;
     case PointerEvent::Type::Leave:
       targetInstance->pointerInside = false;
+      targetInstance->autoHideRevealTimer.stop();
       if (m_hoveredInstance == targetInstance) {
         m_hoveredInstance = nullptr;
       }
@@ -3892,13 +3917,14 @@ bool Bar::onPointerEvent(const PointerEvent& event) {
       break;
     }
     if (barSupportsSlideBehavior(m_hoveredInstance->barConfig) && m_hoveredInstance->sceneRoot != nullptr) {
-      revealAutoHideBar(*m_hoveredInstance);
+      requestAutoHideRevealOnHover(*m_hoveredInstance);
     }
     break;
   }
   case PointerEvent::Type::Leave: {
     if (m_hoveredInstance != nullptr) {
       m_hoveredInstance->pointerInside = false;
+      m_hoveredInstance->autoHideRevealTimer.stop();
       m_hoveredInstance->inputDispatcher.pointerLeave();
       updateAccordionExpansion(*m_hoveredInstance, nullptr);
       updateWidgetPeek(*m_hoveredInstance, nullptr);
@@ -4289,6 +4315,7 @@ std::string Bar::setBarAutoHideIpc(std::string_view args) {
     instance.autoHideDisablePending = false;
     ++instance.autoLayerTransitionGeneration;
     instance.autoHideDelayTimer.stop();
+    instance.autoHideRevealTimer.stop();
     instance.animations.cancelForOwner(instance.slideRoot);
 
     instance.barConfig.autoHide = enabled;
