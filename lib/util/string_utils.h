@@ -412,6 +412,22 @@ namespace StringUtils {
     return std::string(text.substr(0, bytePos));
   }
 
+  inline std::string ltrimUtf8CodePoints(std::string_view text, std::size_t maxCodePoints) {
+    std::size_t codePoints = 0;
+    std::size_t bytePos = text.size();
+
+    while (bytePos > 0 && codePoints < maxCodePoints) {
+      --bytePos;
+      // Skip continuation bytes (10xxxxxx) until we hit a lead byte.
+      while (bytePos > 0 && (static_cast<unsigned char>(text[bytePos]) & 0xC0) == 0x80) {
+        --bytePos;
+      }
+      ++codePoints;
+    }
+
+    return std::string(text.substr(bytePos));
+  }
+
   inline std::string truncateUtf8(std::string_view text, std::size_t maxBytes) {
     if (text.size() <= maxBytes) {
       return std::string(text);

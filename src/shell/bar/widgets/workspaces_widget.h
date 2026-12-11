@@ -47,6 +47,7 @@ public:
     ColorSpec separatorColor = colorSpecFromRole(ColorRole::OnSurface);
     bool changeColorOnHover = true;
     std::size_t maxLabelChars = 1;
+    bool labelsTrimFromLeft = false;
     bool labelsOnlyWhenOccupied = false;
     bool hideWhenEmpty = false;
     std::vector<std::string> monitors;
@@ -173,6 +174,7 @@ private:
   WorkspacesLabelSource m_labelSource = WorkspacesLabelSource::Id;
   bool m_showLabels = true;
   std::size_t m_maxLabelChars = 1;
+  bool m_labelsTrimFromLeft = false;
   bool m_labelsOnlyWhenOccupied = false;
   bool m_showIcons = true;
   bool m_colorizeIcons = false;
