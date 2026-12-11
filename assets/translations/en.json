@@ -398,6 +398,8 @@
       "cellular-enabling": "Turning on…",
       "cellular-failed": "Failed",
       "cellular-locked": "SIM locked",
+      "captive-portal-detected": "Captive portal detected",
+      "captive-portal-login": "Log in",
       "cellular-no-service": "No service",
       "cellular-off": "Off",
       "cellular-registered": "Registered",
