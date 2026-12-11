@@ -7,6 +7,7 @@
 #include "cursor-shape-v1-client-protocol.h"
 #include "render/core/renderer.h"
 #include "render/scene/input_area.h"
+#include "render/scene/input_dispatcher.h"
 #include "ui/controls/glyph.h"
 #include "ui/controls/label.h"
 #include "ui/palette.h"
@@ -57,6 +58,12 @@ KeybindRecorder::KeybindRecorder() {
       exitRecording(false);
     } else {
       applyVisualState(VisualState::Idle);
+      markPaintDirty();
+    }
+  });
+  area->setOnKeyboardModalityChange([this] {
+    if (!m_recording) {
+      applyVisualState(VisualState::Focused);
       markPaintDirty();
     }
   });
@@ -153,6 +160,8 @@ void KeybindRecorder::reject(KeybindRejection reason) {
 
 void KeybindRecorder::setModifierPolicy(ModifierPolicy policy) { m_modifierPolicy = policy; }
 
+void KeybindRecorder::setAllowSuper(bool allowed) { m_allowSuper = allowed; }
+
 void KeybindRecorder::setTabFocusKey(std::string key) {
   if (m_inputArea != nullptr) {
     m_inputArea->setTabFocusKey(std::move(key));
@@ -185,7 +194,7 @@ void KeybindRecorder::handleKeyDown(std::uint32_t sym, std::uint32_t modifiers) 
   }
 
   // Must run before the modifier-preview branch so a bare Super press is also caught.
-  if ((modifiers & KeyMod::Super) != 0 || KeySymbol::isSuperModifier(sym)) {
+  if (!m_allowSuper && ((modifiers & KeyMod::Super) != 0 || KeySymbol::isSuperModifier(sym))) {
     reject(KeybindRejection::Super);
     return;
   }
@@ -218,7 +227,7 @@ void KeybindRecorder::handleKeyDown(std::uint32_t sym, std::uint32_t modifiers) 
     return;
   }
 
-  const std::uint32_t cleanModifiers = modifiers & ~KeyMod::Super;
+  const std::uint32_t cleanModifiers = m_allowSuper ? modifiers : modifiers & ~KeyMod::Super;
   KeyChord chord{.sym = sym, .modifiers = cleanModifiers};
   m_chord = chord;
   if (m_onCommit) {
@@ -255,7 +264,7 @@ void KeybindRecorder::exitRecording(bool /*commit*/) {
   m_recording = false;
   m_inputArea->setCapturesAllKeys(false);
   m_pendingModifiers = 0;
-  applyVisualState(VisualState::Idle);
+  applyVisualState(m_inputArea->focused() ? VisualState::Focused : VisualState::Idle);
   refreshLabel();
 }
 
@@ -276,6 +285,9 @@ void KeybindRecorder::refreshLabel() {
       }
       if ((preview.modifiers & KeyMod::Shift) != 0) {
         text += "Shift + ";
+      }
+      if ((preview.modifiers & KeyMod::Super) != 0) {
+        text += "Super + ";
       }
       text += "…";
       m_label->setText(text);
@@ -303,23 +315,19 @@ void KeybindRecorder::applyVisualState(VisualState state) {
     return;
   }
 
+  // Recording is the active state; started from the keyboard it is also focused, so it takes the focus color.
+  const bool keyboard = InputDispatcher::keyboardModality();
+  const ColorSpec recordingFill = colorSpecFromRole(keyboard ? ColorRole::Secondary : ColorRole::Primary);
+  const ColorSpec recordingContent = colorSpecFromRole(keyboard ? ColorRole::OnSecondary : ColorRole::OnPrimary);
   switch (state) {
   case VisualState::Idle:
-    setFill(colorSpecFromRole(ColorRole::SurfaceContainer));
-    setBorder(colorSpecFromRole(ColorRole::OutlineVariant), Style::borderWidth);
-    if (m_label != nullptr) {
-      const bool placeholder = !m_chord.has_value() || m_chord->sym == 0;
-      m_label->setColor(
-          placeholder ? colorSpecFromRole(ColorRole::OnSurfaceVariant) : colorSpecFromRole(ColorRole::OnSurface)
-      );
-    }
-    if (m_glyph != nullptr) {
-      m_glyph->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
-    }
-    break;
   case VisualState::Focused:
     setFill(colorSpecFromRole(ColorRole::SurfaceContainer));
-    setBorder(focusRingColorSpec(), Style::focusRingWidth);
+    if (state == VisualState::Focused && keyboard) {
+      setBorder(focusRingColorSpec(), Style::focusRingWidth);
+    } else {
+      setBorder(colorSpecFromRole(ColorRole::OutlineVariant), Style::borderWidth);
+    }
     if (m_label != nullptr) {
       const bool placeholder = !m_chord.has_value() || m_chord->sym == 0;
       m_label->setColor(
@@ -331,13 +339,13 @@ void KeybindRecorder::applyVisualState(VisualState state) {
     }
     break;
   case VisualState::Recording:
-    setFill(colorSpecFromRole(ColorRole::PrimaryContainer));
-    setBorder(colorSpecFromRole(ColorRole::Primary), Style::borderWidth);
+    setFill(recordingFill);
+    setBorder(recordingFill, Style::borderWidth);
     if (m_label != nullptr) {
-      m_label->setColor(colorSpecFromRole(ColorRole::OnPrimaryContainer));
+      m_label->setColor(recordingContent);
     }
     if (m_glyph != nullptr) {
-      m_glyph->setColor(colorSpecFromRole(ColorRole::OnPrimaryContainer));
+      m_glyph->setColor(recordingContent);
     }
     break;
   }

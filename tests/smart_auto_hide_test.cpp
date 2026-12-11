@@ -139,7 +139,7 @@ namespace {
     TEST_CHECK(!backend.hasOnScreenOverlay("eDP-1"));
 
     // A workspace window is not an overlay.
-    backend.handleEvent("windows", nlohmann::json::array({windowEntry("w3", "eDP-1:1", "", true, "eDP-1")}));
+    backend.handleEvent("windows", nlohmann::json::array({windowEntry("w3", "ws-1", "", true, "eDP-1")}));
     TEST_CHECK(!backend.hasOnScreenOverlay("eDP-1"));
     TEST_CHECK(backend.workspaceWindows("eDP-1").size() == 1);
   }

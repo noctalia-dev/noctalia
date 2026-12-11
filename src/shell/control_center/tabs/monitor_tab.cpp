@@ -8,6 +8,7 @@
 #include "ui/builders.h"
 #include "ui/controls/scroll_view.h"
 #include "ui/palette.h"
+#include "wayland/output_scale.h"
 
 #include <algorithm>
 #include <cmath>
@@ -39,22 +40,12 @@ namespace {
     const int physicalHeight = display.physicalHeight;
     const int width = physicalWidth > 0 ? physicalWidth : display.logicalWidth;
     const int height = physicalHeight > 0 ? physicalHeight : display.logicalHeight;
-    std::string resolutionText = i18n::tr("control-center.display.unknown-resolution");
-    if (width > 0 && height > 0) {
-      resolutionText = std::to_string(width) + "x" + std::to_string(height);
+    if (width <= 0 || height <= 0) {
+      return i18n::tr("control-center.display.unknown-resolution");
     }
-
-    const int logicalWidth = display.logicalWidth;
-    const int logicalHeight = display.logicalHeight;
-    if (physicalWidth <= 0 || physicalHeight <= 0 || logicalWidth <= 0 || logicalHeight <= 0) {
-      return resolutionText;
-    }
-
-    const double scaleX = static_cast<double>(physicalWidth) / static_cast<double>(logicalWidth);
-    const double scaleY = static_cast<double>(physicalHeight) / static_cast<double>(logicalHeight);
-    const double scale = std::max(0.01, (scaleX + scaleY) * 0.5);
-    const int scalePercent = static_cast<int>(std::lround(scale * 100.0));
-    return resolutionText + " @ " + std::to_string(scalePercent) + "%";
+    const int scalePercent =
+        static_cast<int>(std::lround(display.scaleNumerator * 100.0 / wayland::kScaleNumeratorBase));
+    return std::to_string(width) + "x" + std::to_string(height) + " @ " + std::to_string(scalePercent) + "%";
   }
 
   std::string formatBrightnessValue(const BrightnessDisplay& display, float brightness) {

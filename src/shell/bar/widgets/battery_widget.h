@@ -69,6 +69,7 @@ private:
 
   // Graphic mode nodes
   Box* m_bodyBg = nullptr;
+  Box* m_fillClip = nullptr;
   Box* m_fillRect = nullptr;
   Box* m_terminalNub = nullptr;
   Label* m_overlayLabel = nullptr;

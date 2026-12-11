@@ -205,6 +205,12 @@ namespace settings::registry {
           std::move(slider), "rounded corners radius"
       ));
     }
+    entries.push_back(makeEntry(
+        SettingsSection::Appearance, "interface", tr("settings.schema.appearance.app-icon-source.label"),
+        tr("settings.schema.appearance.app-icon-source.description"), {"shell", "app_icon_source"},
+        enumSelect(kAppIconSources, cfg.shell.appIconSource),
+        "application icons window desktop theme dock taskbar switcher"
+    ));
     {
       const ColorSpec pickerColor = *effectiveShellAppIconColorizationTint(cfg.shell, true);
       entries.push_back(makeEntry(

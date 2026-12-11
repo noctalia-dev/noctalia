@@ -1055,7 +1055,6 @@
         },
         "picker": {
           "empty": "Nem találhatók widgetek",
-          "instance-description": "Elnevezett widget a(z) {type} típushoz",
           "instance-toggle": "Elnevezett widget",
           "placeholder": "Widgetek keresése…"
         },
@@ -1138,7 +1137,6 @@
         "name-label": "Név",
         "name-placeholder": "Tétlenségi viselkedés",
         "resume-command-label": "Folytatási parancs",
-        "resume-command-placeholder": "",
         "summary": "{name} · {seconds} mp",
         "summary-disabled-timeout": "{name} · időtúllépés letiltva",
         "timeout-label": "Időtúllépés másodpercben",
