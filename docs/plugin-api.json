@@ -346,5 +346,11 @@
     "noctaliaVersion": null,
     "feature": "ui-segmented",
     "introduced": "`ui.segmented`, an exclusive button group (segmented control) for mutually exclusive options, with `options` (strings or `{ label, value?, glyph?, tooltip? }` tables), `selectedIndex`, `enabled`, and `onChange` props (which reports the selected option's value)."
+  },
+  {
+    "level": 61,
+    "noctaliaVersion": null,
+    "feature": "idle-inhibitors",
+    "introduced": "`noctalia.idle.inhibitors()` and `noctalia.idle.isInhibited()` for reading active `org.freedesktop.ScreenSaver` idle inhibitors and Noctalia's Caffeine state without spawning a process."
   }
 ]
