@@ -20,6 +20,7 @@
 #include <chrono>
 #include <cmath>
 #include <string>
+#include <utility>
 
 namespace {
 
@@ -37,10 +38,17 @@ namespace {
   // (e.g. rising bitrate). Resolved via fontconfig — respects the user's `monospace` alias.
   constexpr std::string_view kValueFontFamily = "monospace";
 
-  std::unique_ptr<Label> makeTooltipTextLabel(std::string_view text, float fontSize, float maxWidth) {
+  TextFont keyTextFont(const TooltipStyle& style) { return {style.fontWeight, style.fontFamily}; }
+
+  TextFont valueTextFont(const TooltipStyle& style) { return {style.fontWeight, std::string(kValueFontFamily)}; }
+
+  std::unique_ptr<Label>
+  makeTooltipTextLabel(std::string_view text, float fontSize, float maxWidth, const TooltipStyle& style) {
     return ui::label({
         .text = std::string(text),
         .fontSize = fontSize,
+        .fontWeight = style.fontWeight,
+        .fontFamily = style.fontFamily,
         .color = colorSpecFromRole(ColorRole::OnSurface),
         .maxWidth = maxWidth,
         .maxLines = kMaxTextLines,
@@ -204,6 +212,7 @@ void TooltipManager::forceDestroy() {
   m_refreshTimer.stop();
   m_pendingArea = nullptr;
   m_pendingContent = {};
+  m_pendingStyle = {};
   m_pendingLayerParent = nullptr;
   m_pendingXdgParent = nullptr;
   m_pendingOutput = nullptr;
@@ -226,23 +235,17 @@ void TooltipManager::shutdown() {
   m_renderContext = nullptr;
 }
 
-void TooltipManager::onHoverChange(InputArea* area, zwlr_layer_surface_v1* parentLayerSurface, wl_output* output) {
-  if (area != nullptr && area->hasTooltip() && parentLayerSurface != nullptr && output != nullptr) {
+void TooltipManager::onHoverChangeInternal(
+    InputArea* area, zwlr_layer_surface_v1* parentLayerSurface, xdg_surface* parentXdgSurface, wl_output* output,
+    TooltipStyle style
+) {
+  if (area != nullptr
+      && area->hasTooltip()
+      && (parentLayerSurface != nullptr || parentXdgSurface != nullptr)
+      && output != nullptr) {
     m_pendingContent = area->tooltipContent();
+    m_pendingStyle = std::move(style);
     m_pendingLayerParent = parentLayerSurface;
-    m_pendingXdgParent = nullptr;
-    m_pendingOutput = output;
-    handleHoverChange(area);
-    return;
-  }
-
-  dismissPopup();
-}
-
-void TooltipManager::onHoverChange(InputArea* area, xdg_surface* parentXdgSurface, wl_output* output) {
-  if (area != nullptr && area->hasTooltip() && parentXdgSurface != nullptr && output != nullptr) {
-    m_pendingContent = area->tooltipContent();
-    m_pendingLayerParent = nullptr;
     m_pendingXdgParent = parentXdgSurface;
     m_pendingOutput = output;
     handleHoverChange(area);
@@ -252,12 +255,22 @@ void TooltipManager::onHoverChange(InputArea* area, xdg_surface* parentXdgSurfac
   dismissPopup();
 }
 
-void TooltipManager::onBarHoverChange(InputArea* area, zwlr_layer_surface_v1* parentLayerSurface, wl_output* output) {
+void TooltipManager::onHoverChange(InputArea* area, zwlr_layer_surface_v1* parentLayerSurface, wl_output* output) {
+  onHoverChangeInternal(area, parentLayerSurface, nullptr, output, {});
+}
+
+void TooltipManager::onHoverChange(InputArea* area, xdg_surface* parentXdgSurface, wl_output* output) {
+  onHoverChangeInternal(area, nullptr, parentXdgSurface, output, {});
+}
+
+void TooltipManager::onBarHoverChange(
+    InputArea* area, zwlr_layer_surface_v1* parentLayerSurface, wl_output* output, TooltipStyle style
+) {
   if (!m_suppressedBarTooltipPanels.empty()) {
     dismissPopup();
     return;
   }
-  onHoverChange(area, parentLayerSurface, output);
+  onHoverChangeInternal(area, parentLayerSurface, nullptr, output, std::move(style));
 }
 
 void TooltipManager::suppressBarTooltipsForPanel(std::string_view panelId) {
@@ -392,8 +405,9 @@ void TooltipManager::showPopup() {
   }
 
   m_pendingContent = m_pendingArea->tooltipContent();
+  m_activeStyle = m_pendingStyle;
   ScaledRenderer measureRenderer(*m_renderContext, pendingOutputScale());
-  const auto [contentW, contentH] = measureContent(measureRenderer, m_pendingContent);
+  const auto [contentW, contentH] = measureContent(measureRenderer, m_pendingContent, m_activeStyle);
   if (contentW == 0 || contentH == 0) {
     m_state = State::Idle;
     return;
@@ -418,7 +432,8 @@ void TooltipManager::showPopup() {
     return;
   }
 
-  const auto [scaledContentW, scaledContentH] = measureContent(m_surface->renderTarget().renderer(), m_pendingContent);
+  const auto [scaledContentW, scaledContentH] =
+      measureContent(m_surface->renderTarget().renderer(), m_pendingContent, m_activeStyle);
   if (scaledContentW == 0 || scaledContentH == 0) {
     destroyPopup();
     return;
@@ -533,6 +548,7 @@ void TooltipManager::destroyPopup() {
     m_surface->setSceneRoot(nullptr);
   }
   m_surface.reset();
+  m_activeStyle = {};
   m_activeLayerParent = nullptr;
   m_activeXdgParent = nullptr;
   m_activeOutput = nullptr;
@@ -559,7 +575,7 @@ void TooltipManager::refreshFromArea(InputArea* area) {
     break;
   case State::Idle: {
     ScaledRenderer measureRenderer(*m_renderContext, pendingOutputScale());
-    if (measureContent(measureRenderer, m_pendingContent).w > 0) {
+    if (measureContent(measureRenderer, m_pendingContent, m_pendingStyle).w > 0) {
       showPopup();
     }
     break;
@@ -580,7 +596,9 @@ void TooltipManager::refreshPopupContent() {
     return;
   }
 
-  const auto [contentW, contentH] = measureContent(m_surface->renderTarget().renderer(), m_pendingContent);
+  m_activeStyle = m_pendingStyle;
+  const auto [contentW, contentH] =
+      measureContent(m_surface->renderTarget().renderer(), m_pendingContent, m_activeStyle);
   if (contentW == 0 || contentH == 0) {
     // The area is still hovered but its provider has nothing to show right now; keep tracking
     // it so a later refreshFromArea() can bring the tooltip back.
@@ -633,20 +651,28 @@ float TooltipManager::pendingOutputScale() const {
   return 1.0F;
 }
 
-TooltipManager::Size TooltipManager::measureContent(Renderer& renderer, const TooltipContent& content) {
+float TooltipManager::resolvedScale(const TooltipStyle& style) const {
+  if (style.scale.has_value()) {
+    return std::max(0.1F, *style.scale);
+  }
+  return (m_config != nullptr) ? std::max(0.1F, m_config->config().accessibility.uiScale) : 1.0F;
+}
+
+TooltipManager::Size
+TooltipManager::measureContent(Renderer& renderer, const TooltipContent& content, const TooltipStyle& style) const {
   if (m_renderContext == nullptr) {
     return {};
   }
 
-  const float scale = (m_config != nullptr) ? std::max(0.1F, m_config->config().accessibility.uiScale) : 1.0F;
+  const float scale = resolvedScale(style);
   const float maxContentWidth = kMaxContentWidth * scale;
-  const float fontSize = Style::fontSizeCaption * scale;
+  const float fontSize = Style::fontSizeCaption * scale * std::max(0.1F, style.fontScale);
   const float padH = kPadH * scale;
   const float padV = kPadV * scale;
   const float tableColumnGap = kTableColumnGap * scale;
 
   if (const auto* text = std::get_if<std::string>(&content)) {
-    auto label = makeTooltipTextLabel(*text, fontSize, maxContentWidth);
+    auto label = makeTooltipTextLabel(*text, fontSize, maxContentWidth, style);
     label->measure(renderer);
     auto w = static_cast<std::uint32_t>(std::ceil(label->width() + padH * 2.0F + kBorder * 2.0F));
     auto h = static_cast<std::uint32_t>(std::ceil(label->height() + padV * 2.0F + kBorder * 2.0F));
@@ -657,12 +683,14 @@ TooltipManager::Size TooltipManager::measureContent(Renderer& renderer, const To
     if (rows->empty()) {
       return {};
     }
+    const TextFont keyFont = keyTextFont(style);
+    const TextFont valueFont = valueTextFont(style);
     float maxKeyW = 0.0F;
     float maxValW = 0.0F;
     float rowH = 0.0F;
     for (const auto& row : *rows) {
-      auto km = renderer.measureText(row.key, fontSize);
-      const auto vm = renderer.measureText(row.value, fontSize, {FontWeight::Normal, std::string(kValueFontFamily)});
+      const auto km = renderer.measureText(row.key, fontSize, keyFont);
+      const auto vm = renderer.measureText(row.value, fontSize, valueFont);
       maxKeyW = std::max(maxKeyW, km.width);
       maxValW = std::max(maxValW, vm.width);
       rowH = std::max({rowH, km.bottom - km.top, vm.bottom - vm.top});
@@ -702,15 +730,15 @@ void TooltipManager::buildScene(const TooltipContent& content, float w, float h,
       })
   );
 
-  const float scale = (m_config != nullptr) ? std::max(0.1F, m_config->config().accessibility.uiScale) : 1.0F;
+  const float scale = resolvedScale(m_activeStyle);
   const float maxContentWidth = kMaxContentWidth * scale;
-  const float fontSize = Style::fontSizeCaption * scale;
+  const float fontSize = Style::fontSizeCaption * scale * std::max(0.1F, m_activeStyle.fontScale);
   const float padH = kPadH * scale;
   const float padV = kPadV * scale;
   const float tableColumnGap = kTableColumnGap * scale;
 
   if (const auto* text = std::get_if<std::string>(&content)) {
-    auto label = makeTooltipTextLabel(*text, fontSize, maxContentWidth);
+    auto label = makeTooltipTextLabel(*text, fontSize, maxContentWidth, m_activeStyle);
     label->measure(renderer);
     label->setPosition(padH + kBorder, padV + kBorder);
     m_sceneRoot->addChild(std::move(label));
@@ -719,12 +747,14 @@ void TooltipManager::buildScene(const TooltipContent& content, float w, float h,
 
   if (const auto* rows = std::get_if<std::vector<TooltipRow>>(&content)) {
     const float containerW = w - (padH + kBorder) * 2.0F;
+    const TextFont keyFont = keyTextFont(m_activeStyle);
+    const TextFont valueFont = valueTextFont(m_activeStyle);
 
     float maxKeyW = 0.0F;
     float maxValW = 0.0F;
     for (const auto& row : *rows) {
-      auto km = renderer.measureText(row.key, fontSize);
-      const auto vm = renderer.measureText(row.value, fontSize, {FontWeight::Normal, std::string(kValueFontFamily)});
+      const auto km = renderer.measureText(row.key, fontSize, keyFont);
+      const auto vm = renderer.measureText(row.value, fontSize, valueFont);
       maxKeyW = std::max(maxKeyW, km.width);
       maxValW = std::max(maxValW, vm.width);
     }
@@ -740,10 +770,12 @@ void TooltipManager::buildScene(const TooltipContent& content, float w, float h,
       auto keyLabel = ui::label({
           .text = row.key,
           .fontSize = fontSize,
+          .fontWeight = keyFont.weight,
+          .fontFamily = keyFont.family,
           .color = colorSpecFromRole(ColorRole::Secondary),
           .maxLines = 1,
       });
-      const auto km = renderer.measureText(row.key, fontSize);
+      const auto km = renderer.measureText(row.key, fontSize, keyFont);
       if (km.width > columns.key + 0.5F) {
         keyLabel->setMaxWidth(columns.key);
       }
@@ -752,13 +784,14 @@ void TooltipManager::buildScene(const TooltipContent& content, float w, float h,
       auto valLabel = ui::label({
           .text = row.value,
           .fontSize = fontSize,
-          .fontFamily = std::string(kValueFontFamily),
+          .fontWeight = valueFont.weight,
+          .fontFamily = valueFont.family,
           .color = colorSpecFromRole(ColorRole::OnSurface),
           .maxLines = 1,
           .textAlign = TextAlign::End,
           .ellipsize = row.valueEllipsize,
       });
-      const auto vm = renderer.measureText(row.value, fontSize, {FontWeight::Normal, std::string(kValueFontFamily)});
+      const auto vm = renderer.measureText(row.value, fontSize, valueFont);
       if (vm.width > columns.value + 0.5F) {
         valLabel->setMaxWidth(columns.value);
       }

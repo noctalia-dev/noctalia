@@ -2,10 +2,12 @@
 
 #include "core/timer_manager.h"
 #include "render/animation/animation_manager.h"
+#include "render/core/renderer.h"
 #include "render/scene/tooltip_content.h"
 #include "ui/signal.h"
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -21,6 +23,15 @@ struct wl_output;
 struct xdg_surface;
 struct zwlr_layer_surface_v1;
 
+struct TooltipStyle {
+  std::optional<float> scale;
+  float fontScale = 1.0F;
+  FontWeight fontWeight = FontWeight::Normal;
+  std::string fontFamily;
+
+  bool operator==(const TooltipStyle&) const = default;
+};
+
 class TooltipManager {
 public:
   static TooltipManager& instance();
@@ -33,7 +44,9 @@ public:
 
   void onHoverChange(InputArea* area, zwlr_layer_surface_v1* parentLayerSurface, wl_output* output);
   void onHoverChange(InputArea* area, xdg_surface* parentXdgSurface, wl_output* output);
-  void onBarHoverChange(InputArea* area, zwlr_layer_surface_v1* parentLayerSurface, wl_output* output);
+  void onBarHoverChange(
+      InputArea* area, zwlr_layer_surface_v1* parentLayerSurface, wl_output* output, TooltipStyle style = {}
+  );
   void syncAnchor(InputArea* area);
 
   void suppressBarTooltipsForPanel(std::string_view panelId);
@@ -49,6 +62,10 @@ private:
     std::uint32_t h = 0;
   };
 
+  void onHoverChangeInternal(
+      InputArea* area, zwlr_layer_surface_v1* parentLayerSurface, xdg_surface* parentXdgSurface, wl_output* output,
+      TooltipStyle style
+  );
   void showPopup();
   void handleHoverChange(InputArea* area);
   void scheduleRetargetPopup();
@@ -60,7 +77,8 @@ private:
   void refreshFromArea(InputArea* area);
   void refreshPopupContent();
   void scheduleProviderRefresh();
-  Size measureContent(Renderer& renderer, const TooltipContent& content);
+  float resolvedScale(const TooltipStyle& style) const;
+  Size measureContent(Renderer& renderer, const TooltipContent& content, const TooltipStyle& style) const;
   // Configured render scale of m_pendingOutput, for pre-surface measurement.
   float pendingOutputScale() const;
   void buildScene(const TooltipContent& content, float w, float h, float opacity = 0.0F);
@@ -81,11 +99,13 @@ private:
   std::unordered_set<std::string> m_suppressedBarTooltipPanels;
 
   TooltipContent m_pendingContent;
+  TooltipStyle m_pendingStyle;
   zwlr_layer_surface_v1* m_pendingLayerParent = nullptr;
   xdg_surface* m_pendingXdgParent = nullptr;
   wl_output* m_pendingOutput = nullptr;
   InputArea* m_pendingArea = nullptr;
 
+  TooltipStyle m_activeStyle;
   zwlr_layer_surface_v1* m_activeLayerParent = nullptr;
   xdg_surface* m_activeXdgParent = nullptr;
   wl_output* m_activeOutput = nullptr;
