@@ -36,8 +36,10 @@ namespace calendar {
     CalDavClient& operator=(const CalDavClient&) = delete;
 
     // Query a CalDAV collection for events overlapping [start, end] via a calendar-query REPORT
-    // with server-side recurrence expansion. cb is delivered later on the main-loop thread with
-    // SyncFailure::None, or why the transfer, the HTTP status, or the parse failed.
+    // with server-side recurrence expansion, falling back to calendar-multiget when the server
+    // omits inline calendar-data for returned resource hrefs. cb is delivered later on the
+    // main-loop thread with SyncFailure::None, or why the transfer, the HTTP status, or the parse
+    // failed.
     void fetchEvents(
         const CalDavAccount& account, std::chrono::system_clock::time_point start,
         std::chrono::system_clock::time_point end, bool allowRedirectAuth, EventCallback cb
@@ -46,7 +48,6 @@ namespace calendar {
   private:
     struct State;
 
-    RequestFunction m_request;
     std::shared_ptr<State> m_state;
   };
 
