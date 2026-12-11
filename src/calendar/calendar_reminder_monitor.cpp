@@ -38,10 +38,11 @@ namespace {
   constexpr std::size_t kMaxLiveCountdowns = 16;
 
   std::string reminderBody(std::int64_t minutes, const std::string& timeText, const std::string& location) {
-    const std::string duration = formatDuration(std::chrono::minutes{minutes});
-    std::string when = minutes <= 0
-        ? i18n::tr("notifications.internal.calendar-reminder-now", "time", timeText)
-        : i18n::tr("notifications.internal.calendar-reminder-in-duration", "duration", duration, "time", timeText);
+    std::string when = minutes <= 0 ? i18n::tr("notifications.internal.calendar-reminder-now", "time", timeText)
+                                    : i18n::tr(
+                                          "notifications.internal.calendar-reminder-in-duration", "duration",
+                                          formatDuration(std::chrono::minutes{minutes}), "time", timeText
+                                      );
     if (!location.empty()) {
       when = i18n::tr("notifications.internal.calendar-reminder-with-location", "when", when, "location", location);
     }
