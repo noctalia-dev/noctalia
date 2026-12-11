@@ -117,6 +117,10 @@ namespace ui {
     // otherwise dangle. The next reconcile() rebuilds from scratch.
     void reset();
 
+    // The node of the first control keyed `key` in the retained tree (depth
+    // first), or null. Valid until the next reconcile() or reset().
+    [[nodiscard]] const Node* nodeForKey(const std::string& key) const;
+
   private:
     struct Slot;
 

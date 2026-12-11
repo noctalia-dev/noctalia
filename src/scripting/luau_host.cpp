@@ -775,12 +775,28 @@ namespace {
     return 1;
   }
 
-  // togglePanel("author/plugin:panel"): toggle a host panel by id.
+  // togglePanel("author/plugin:panel"[, { anchor = "key" }]): toggle a host panel by id. `anchor`
+  // names a keyed control of the calling bar widget's ui tree; the panel opens centered on it
+  // along the bar instead of at the last pointer position. Other hosts ignore it.
   int luau_togglePanel(lua_State* L) {
     size_t len = 0;
     const char* panelId = luaL_checklstring(L, 1, &len);
+    std::string anchorKey;
+    if (!lua_isnoneornil(L, 2)) {
+      luaL_checktype(L, 2, LUA_TTABLE);
+      lua_getfield(L, 2, "anchor");
+      if (!lua_isnil(L, -1)) {
+        if (lua_type(L, -1) != LUA_TSTRING) {
+          luaL_error(L, "noctalia.togglePanel: anchor must be a ui key string");
+        }
+        size_t anchorLen = 0;
+        const char* anchor = lua_tolstring(L, -1, &anchorLen);
+        anchorKey.assign(anchor, anchorLen);
+      }
+      lua_pop(L, 1);
+    }
     if (auto* host = hostForState(L)) {
-      host->scriptTogglePanel(std::string(panelId, len));
+      host->scriptTogglePanel(std::string(panelId, len), std::move(anchorKey));
     }
     return 0;
   }
@@ -3787,10 +3803,12 @@ void LuauHost::scriptSetWallpaperMask(std::string outputName, std::string path, 
   });
 }
 
-void LuauHost::scriptTogglePanel(std::string panelId) {
+void LuauHost::scriptTogglePanel(std::string panelId, std::string anchorKey) {
   if (m_scriptContext != nullptr) {
     m_scriptContext->sideEffects.push_back(
-        {.kind = scripting::ScriptSideEffectKind::TogglePanel, .title = std::move(panelId), .body = {}}
+        {.kind = scripting::ScriptSideEffectKind::TogglePanel,
+         .title = std::move(panelId),
+         .body = std::move(anchorKey)}
     );
   }
 }

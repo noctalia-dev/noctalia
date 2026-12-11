@@ -307,9 +307,19 @@ void PluginWidget::create() {
   auto alive = std::weak_ptr<bool>(m_alive);
   m_runtime = std::make_shared<scripting::ScriptRuntime>(
       m_entryId, m_settings, m_scriptApi, m_pluginDir, m_httpClient, m_clipboard,
-      [this, alive](std::string_view panelId) {
+      [this, alive](std::string_view panelId, std::string_view anchorKey) {
         auto token = alive.lock();
         if (token == nullptr || !*token) {
+          return;
+        }
+        // togglePanel(id, { anchor = key }): open centered on that control, like the tray
+        // anchors on its item. A key with no laid-out control falls back to the pointer.
+        const Node* anchor = m_reconciler.nodeForKey(std::string(anchorKey));
+        if (anchor != nullptr && anchor->width() > 0.0F && anchor->height() > 0.0F) {
+          float ax = 0.0F;
+          float ay = 0.0F;
+          Node::absolutePosition(anchor, ax, ay);
+          requestPanelToggle(panelId, {}, ax + anchor->width() * 0.5F, ay + anchor->height() * 0.5F);
           return;
         }
         requestPanelToggle(panelId);
