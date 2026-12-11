@@ -1931,6 +1931,8 @@ struct ControlCenterConfig {
   bool showShortcutLabels = true;
   bool showSessionButton = true;
   bool showAvatarBorder = true;
+  bool showMedia = true;
+  bool showWeather = true;
   CalendarTabConfig calendarTab;
   MediaTabConfig mediaTab;
   bool operator==(const ControlCenterConfig&) const = default;
