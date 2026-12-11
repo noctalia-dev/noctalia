@@ -96,7 +96,7 @@ int main() {
     std::string payload;
     TEST_CHECK(readFrame(peer, type, payload));
     TEST_CHECK(type == kIpcSubscribe);
-    TEST_CHECK(payload == R"(["workspace","window","input"])");
+    TEST_CHECK(payload == R"(["workspace","window","input","output"])");
     TEST_CHECK(readFrame(peer, type, payload));
     TEST_CHECK(type == kIpcGetWorkspaces);
     TEST_CHECK(readFrame(peer, type, payload));
