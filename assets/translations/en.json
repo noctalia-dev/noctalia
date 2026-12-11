@@ -3168,9 +3168,17 @@
           "description": "The date format shown above the event list in calendar views",
           "label": "Event Date Format"
         },
+        "calendar-event-end-time-format": {
+          "description": "The time format shown for an event's end time in calendar views",
+          "label": "Event End Time Format"
+        },
         "calendar-event-time-format": {
-          "description": "The time format shown for calendar events in calendar views",
-          "label": "Event Time Format"
+          "description": "The time format shown for an event's start time in calendar views",
+          "label": "Event Start Time Format"
+        },
+        "calendar-event-time-separator": {
+          "description": "Text placed between an event's start and end times, including any spaces, for example \" - \"",
+          "label": "Event Time Separator"
         },
         "calendar-hide-past-events": {
           "description": "Hide today's finished events from the event list; when off, all past events are shown",
