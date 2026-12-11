@@ -1,5 +1,6 @@
 #include "shell/control_center/tabs/notifications_tab.h"
 
+#include "app/xdg_paths.h"
 #include "compositors/compositor_platform.h"
 #include "config/config_service.h"
 #include "core/input/keybind_matcher.h"
@@ -119,9 +120,7 @@ namespace {
   constexpr int kExpandedMaxLines = 500;
 
   std::filesystem::path remoteNotificationIconCachePath(std::string_view url) {
-    return std::filesystem::path("/tmp")
-        / "noctalia-notification-icons"
-        / (std::to_string(std::hash<std::string_view>{}(url)) + ".img");
+    return xdg_paths::cacheDir() / "notification-icons" / (std::to_string(std::hash<std::string_view>{}(url)) + ".img");
   }
 
   std::string normalizeLocalIconPath(std::string_view iconValue) { return uri::normalizeFileUrl(iconValue); }
