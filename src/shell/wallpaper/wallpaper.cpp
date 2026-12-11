@@ -453,9 +453,8 @@ bool Wallpaper::initialize(
   resetAutomationState();
   m_wallpaperEnabled = true;
   m_lastWallpaperConfig = m_config->config().wallpaper;
-  applyStartupAutomation(
-      std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count()
-  );
+  syncAutomationPause();
+  applyStartupAutomation(wallpaper::AutomationTimer::Clock::now());
   return true;
 }
 
@@ -488,6 +487,8 @@ void Wallpaper::reload() {
   }
   m_wallpaperEnabled = true;
   m_lastWallpaperConfig = wallpaperConfig;
+  // Toggling pause_on_fullscreen while a window is already fullscreen changes the gate right away.
+  syncAutomationPause();
 
   // Wallpaper remains (or becomes) enabled, sync instances without teardown
   // to avoid flickering. syncInstances handles monitor override changes
@@ -607,8 +608,7 @@ std::vector<WallpaperChange> Wallpaper::onStateChange() {
   // Any wallpaper change (manual selection, IPC, or automation) restarts the
   // rotation interval so the next automatic switch is a full interval away.
   if (!changes.empty()) {
-    using namespace std::chrono;
-    m_lastAutomationSwitchSecond = duration_cast<seconds>(system_clock::now().time_since_epoch()).count();
+    m_automationTimer.markSwitched(wallpaper::AutomationTimer::Clock::now());
   }
   return changes;
 }
@@ -618,13 +618,9 @@ void Wallpaper::onSecondTick() {
     return;
   }
 
-  using namespace std::chrono;
-  const auto secondStamp = duration_cast<seconds>(system_clock::now().time_since_epoch()).count();
-  if (secondStamp == m_lastAutomationSecondStamp) {
-    return;
-  }
-  m_lastAutomationSecondStamp = secondStamp;
-  runAutomation(secondStamp);
+  // Catch-all for gate changes without an explicit syncAutomationPause() call.
+  syncAutomationPause();
+  runAutomation(wallpaper::AutomationTimer::Clock::now());
 }
 
 std::optional<std::chrono::system_clock::time_point> Wallpaper::nextAutomationDeadline() const {
@@ -637,13 +633,15 @@ std::optional<std::chrono::system_clock::time_point> Wallpaper::nextAutomationDe
   }
 
   using namespace std::chrono;
-  // No switch yet: runAutomation() rotates on the very next tick.
-  if (m_lastAutomationSwitchSecond < 0) {
-    return system_clock::now();
+  // The countdown runs on steady_clock; translate what's left into a wall-clock deadline.
+  // The remaining time is zero before the first switch, so runAutomation() rotates on the very next tick.
+  const auto remaining = m_automationTimer.remaining(
+      seconds{static_cast<std::int64_t>(automation.intervalSeconds)}, wallpaper::AutomationTimer::Clock::now()
+  );
+  if (!remaining.has_value()) {
+    return std::nullopt;
   }
-  return system_clock::time_point{
-      seconds{m_lastAutomationSwitchSecond + static_cast<std::int64_t>(automation.intervalSeconds)}
-  };
+  return system_clock::now() + ceil<system_clock::duration>(*remaining);
 }
 
 bool Wallpaper::isConnectorKnown(std::string_view connector) const {
@@ -923,12 +921,16 @@ void Wallpaper::setOutputExternallyManaged(const std::string& connector, bool ma
   }
 }
 
-void Wallpaper::resetAutomationState() {
-  m_lastAutomationSecondStamp = -1;
-  m_lastAutomationSwitchSecond = -1;
+void Wallpaper::resetAutomationState() { m_automationTimer.reset(); }
+
+void Wallpaper::setAutomationGate(std::function<bool()> gate) {
+  m_automationGate = std::move(gate);
+  syncAutomationPause();
 }
 
-void Wallpaper::setAutomationGate(std::function<bool()> gate) { m_automationGate = std::move(gate); }
+void Wallpaper::syncAutomationPause() {
+  m_automationTimer.setPaused(!automationAllowed(), wallpaper::AutomationTimer::Clock::now());
+}
 
 bool Wallpaper::automationAllowed() const noexcept { return !m_automationGate || m_automationGate(); }
 
@@ -954,7 +956,7 @@ std::string Wallpaper::pickAutomationWallpaperPath(
       : pickRandomWallpaperPath(candidates, currentPath, scope, source);
 }
 
-void Wallpaper::applyStartupAutomation(std::int64_t secondStamp) {
+void Wallpaper::applyStartupAutomation(wallpaper::AutomationTimer::TimePoint now) {
   const auto& wallpaper = m_config->config().wallpaper;
   const auto& automation = wallpaper.automation;
   if (!automation.enabled || m_wayland == nullptr || !automationAllowed()) {
@@ -1051,20 +1053,18 @@ void Wallpaper::applyStartupAutomation(std::int64_t secondStamp) {
   m_pendingStartupChanges.clear();
 
   if (attempted) {
-    m_lastAutomationSecondStamp = secondStamp;
-    m_lastAutomationSwitchSecond = secondStamp;
+    m_automationTimer.markSwitched(now);
   }
 }
 
-void Wallpaper::runAutomation(std::int64_t secondStamp) {
+void Wallpaper::runAutomation(wallpaper::AutomationTimer::TimePoint now) {
   const auto& wallpaper = m_config->config().wallpaper;
   const auto& automation = wallpaper.automation;
   if (!automation.enabled || m_instances.empty() || !automationAllowed()) {
     return;
   }
 
-  if (m_lastAutomationSwitchSecond >= 0
-      && (secondStamp - m_lastAutomationSwitchSecond) < static_cast<std::int64_t>(automation.intervalSeconds)) {
+  if (!m_automationTimer.isDue(std::chrono::seconds{static_cast<std::int64_t>(automation.intervalSeconds)}, now)) {
     return;
   }
 
@@ -1137,7 +1137,9 @@ void Wallpaper::runAutomation(std::int64_t secondStamp) {
       }
     }
   }
-  m_lastAutomationSwitchSecond = secondStamp;
+  // Restart the interval even when nothing changes (empty or single-image directory), so the
+  // scan doesn't repeat on every tick.
+  m_automationTimer.markSwitched(now);
 }
 
 Wallpaper::SwitchOutcome Wallpaper::switchWallpaperTo(PickWallpaper action, std::optional<std::string_view> connector) {

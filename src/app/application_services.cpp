@@ -996,6 +996,8 @@ void Application::initWaylandCallbacks() {
   });
   m_compositorPlatform.setToplevelChangeCallback([this] {
     m_screenTimeService.onFocusChange();
+    // A window entering or leaving fullscreen can pause or resume wallpaper rotation.
+    m_wallpaper.syncAutomationPause();
     m_bar.scheduleSmartAutoHideReevaluation();
     m_dock.scheduleSmartAutoHideReevaluation();
     m_bar.refresh();
