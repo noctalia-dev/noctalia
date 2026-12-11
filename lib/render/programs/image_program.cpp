@@ -1,10 +1,15 @@
 #include "render/programs/image_program.h"
 
+#include "render/core/render_math.h"
 #include "render/core/texture_handle.h"
+#include "render/programs/sdf_coverage_glsl.h"
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <stdexcept>
+#include <string>
+#include <string_view>
 
 namespace {
 
@@ -55,7 +60,7 @@ void main() {
 }
 )";
 
-  constexpr char kFragmentShaderSource[] = R"(
+  constexpr std::string_view kFragmentShaderPrefix = R"(
 precision highp float;
 
 uniform sampler2D u_texture;
@@ -65,9 +70,11 @@ uniform int u_alpha_mask;
 uniform float u_opacity;
 uniform float u_saturation;
 uniform vec2 u_size;
+uniform vec2 u_pixel_scale;
 uniform float u_radius;
 uniform vec4 u_border_color;
 uniform float u_border_width;
+uniform int u_axis_aligned;
 uniform int u_scrim_enabled;
 uniform vec2 u_scrim_direction;
 uniform vec4 u_scrim_stops;
@@ -78,9 +85,26 @@ uniform vec4 u_scrim_color3;
 varying vec2 v_texcoord;
 varying vec2 v_local;
 
-float rounded_rect_distance(vec2 centered, vec2 half_size, float radius) {
+vec3 rounded_rect_sdf(vec2 centered, vec2 half_size, float radius) {
+    vec2 s = vec2(centered.x < 0.0 ? -1.0 : 1.0, centered.y < 0.0 ? -1.0 : 1.0);
     vec2 q = abs(centered) - (half_size - vec2(radius));
-    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
+    if (q.x > 0.0 && q.y > 0.0) {
+        float l = length(q);
+        return vec3(l - radius, s * (q / l));
+    }
+    if (q.x > q.y) {
+        return vec3(q.x - radius, s.x, 0.0);
+    }
+    return vec3(q.y - radius, 0.0, s.y);
+}
+)";
+
+  constexpr std::string_view kFragmentShaderSuffix = R"(
+float coverage_for(vec3 sdf) {
+    if (u_axis_aligned == 1) {
+        return square_coverage(sdf.x, sdf.yz);
+    }
+    return clamp(0.5 - sdf.x, 0.0, 1.0);
 }
 
 float scrim_segment_t(float position, float start, float end) {
@@ -103,11 +127,13 @@ vec4 scrim_fill(float position) {
 }
 
 void main() {
-    float aa = 0.85;
-    float radius = min(u_radius, min(u_size.x, u_size.y) * 0.5);
-    vec2 centered = v_local - u_size * 0.5;
-    float outer_distance = rounded_rect_distance(centered, u_size * 0.5, radius);
-    float outer_coverage = 1.0 - smoothstep(-aa, aa, outer_distance);
+    float dev_scale = min(u_pixel_scale.x, u_pixel_scale.y);
+    vec2 size_px = u_size * u_pixel_scale;
+    vec2 local_px = v_local * u_pixel_scale;
+    float radius = min(u_radius * dev_scale, min(size_px.x, size_px.y) * 0.5);
+    vec2 centered = local_px - size_px * 0.5;
+    vec3 outer_sdf = rounded_rect_sdf(centered, size_px * 0.5, radius);
+    float outer_coverage = coverage_for(outer_sdf);
     if (outer_coverage <= 0.0) {
         discard;
     }
@@ -135,28 +161,46 @@ void main() {
     }
     fill *= vec4(1.0, 1.0, 1.0, u_opacity);
 
-    if (u_border_width <= 0.0 || u_border_color.a <= 0.0) {
+    float border_width = u_border_width * dev_scale;
+    if (border_width <= 0.0 || u_border_color.a <= 0.0) {
         float a = fill.a * outer_coverage;
         gl_FragColor = vec4(fill.rgb * a, a);
         return;
     }
 
-    float inner_radius = max(radius - u_border_width, 0.0);
-    vec2 inner_half = max(u_size * 0.5 - vec2(u_border_width), vec2(0.0));
-    float inner_distance = rounded_rect_distance(centered, inner_half, inner_radius);
-    float inner_coverage = 1.0 - smoothstep(-aa, aa, inner_distance);
+    float eff_border_width = border_width;
+    if (u_axis_aligned == 1) {
+        float snapped_w = max(1.0, floor(border_width + 0.5));
+        float curve_t = smoothstep(0.0, 0.18, min(abs(outer_sdf.y), abs(outer_sdf.z)));
+        eff_border_width = mix(snapped_w, max(snapped_w, border_width), curve_t);
+    }
 
-    // Match the rect shader: the border is a stroke ring, not a full-area
-    // backplane behind transparent image pixels.
-    vec3 border_pm = u_border_color.rgb * u_border_color.a * u_opacity;
-    float border_a = u_border_color.a * u_opacity;
-    vec3 fill_pm = fill.rgb * fill.a;
+    vec2 raw_inner_half = size_px * 0.5 - vec2(eff_border_width);
+    float inner_coverage = 0.0;
+    if (raw_inner_half.x > 0.0 && raw_inner_half.y > 0.0) {
+        float inner_radius = max(radius - eff_border_width, 0.0);
+        vec3 inner_sdf = rounded_rect_sdf(centered, raw_inner_half, inner_radius);
+        inner_coverage = coverage_for(inner_sdf);
+    }
+    float fill_cov = min(inner_coverage, outer_coverage);
+    float ring_cov = max(outer_coverage - fill_cov, 0.0);
 
-    vec3 interior_rgb = mix(border_pm, fill_pm, inner_coverage);
-    float interior_a = mix(border_a, fill.a, inner_coverage);
-
-    float out_a = interior_a * outer_coverage;
-    gl_FragColor = vec4(interior_rgb * outer_coverage, out_a);
+    float w_b = u_border_color.a * u_opacity * ring_cov;
+    float w_f = fill.a * fill_cov;
+    float out_a = w_b + w_f;
+    if (out_a <= 0.0) {
+        discard;
+    }
+    vec3 out_srgb;
+    if (w_b <= 0.0) {
+        out_srgb = fill.rgb;
+    } else if (w_f <= 0.0) {
+        out_srgb = u_border_color.rgb;
+    } else {
+        float t = w_f / out_a;
+        out_srgb = linear_to_srgb(mix(srgb_to_linear(u_border_color.rgb), srgb_to_linear(fill.rgb), t));
+    }
+    gl_FragColor = vec4(out_srgb * out_a, out_a);
 }
 )";
 
@@ -167,11 +211,23 @@ void ImageProgram::ensureInitialized() {
     return;
   }
 
-  m_program.create(kVertexShaderSource, kFragmentShaderSource);
+  std::string fragmentSource;
+  fragmentSource.reserve(
+      kFragmentShaderPrefix.size()
+      + render::glsl::kSquareCoverageSource.size()
+      + render::glsl::kSrgbTransferSource.size()
+      + kFragmentShaderSuffix.size()
+  );
+  fragmentSource.append(kFragmentShaderPrefix);
+  fragmentSource.append(render::glsl::kSquareCoverageSource);
+  fragmentSource.append(render::glsl::kSrgbTransferSource);
+  fragmentSource.append(kFragmentShaderSuffix);
+  m_program.create(kVertexShaderSource, fragmentSource.c_str());
   m_positionLocation = glGetAttribLocation(m_program.id(), "a_position");
   m_texCoordLocation = glGetAttribLocation(m_program.id(), "a_texcoord");
   m_surfaceSizeLocation = glGetUniformLocation(m_program.id(), "u_surface_size");
   m_rectLocation = glGetUniformLocation(m_program.id(), "u_size");
+  m_pixelScaleLocation = glGetUniformLocation(m_program.id(), "u_pixel_scale");
   m_tintLocation = glGetUniformLocation(m_program.id(), "u_tint");
   m_monochromeLocation = glGetUniformLocation(m_program.id(), "u_monochrome");
   m_alphaMaskLocation = glGetUniformLocation(m_program.id(), "u_alpha_mask");
@@ -180,6 +236,7 @@ void ImageProgram::ensureInitialized() {
   m_radiusLocation = glGetUniformLocation(m_program.id(), "u_radius");
   m_borderColorLocation = glGetUniformLocation(m_program.id(), "u_border_color");
   m_borderWidthLocation = glGetUniformLocation(m_program.id(), "u_border_width");
+  m_axisAlignedLocation = glGetUniformLocation(m_program.id(), "u_axis_aligned");
   m_texSizeLocation = glGetUniformLocation(m_program.id(), "u_tex_size");
   m_fitModeLocation = glGetUniformLocation(m_program.id(), "u_fit_mode");
   m_samplerLocation = glGetUniformLocation(m_program.id(), "u_texture");
@@ -196,6 +253,7 @@ void ImageProgram::ensureInitialized() {
       || m_texCoordLocation < 0
       || m_surfaceSizeLocation < 0
       || m_rectLocation < 0
+      || m_pixelScaleLocation < 0
       || m_tintLocation < 0
       || m_monochromeLocation < 0
       || m_alphaMaskLocation < 0
@@ -204,6 +262,7 @@ void ImageProgram::ensureInitialized() {
       || m_radiusLocation < 0
       || m_borderColorLocation < 0
       || m_borderWidthLocation < 0
+      || m_axisAlignedLocation < 0
       || m_texSizeLocation < 0
       || m_fitModeLocation < 0
       || m_samplerLocation < 0
@@ -225,6 +284,7 @@ void ImageProgram::destroy() {
   m_texCoordLocation = -1;
   m_surfaceSizeLocation = -1;
   m_rectLocation = -1;
+  m_pixelScaleLocation = -1;
   m_tintLocation = -1;
   m_monochromeLocation = -1;
   m_alphaMaskLocation = -1;
@@ -233,6 +293,7 @@ void ImageProgram::destroy() {
   m_radiusLocation = -1;
   m_borderColorLocation = -1;
   m_borderWidthLocation = -1;
+  m_axisAlignedLocation = -1;
   m_texSizeLocation = -1;
   m_fitModeLocation = -1;
   m_samplerLocation = -1;
@@ -249,13 +310,43 @@ void ImageProgram::destroy() {
 void ImageProgram::abandon() noexcept { m_program.abandon(); }
 
 void ImageProgram::draw(
-    TextureId texture, float surfaceWidth, float surfaceHeight, float width, float height, const Color& tint,
-    bool monochromeTint, bool alphaMaskTint, float opacity, float radius, const Color& borderColor, float borderWidth,
-    int fitMode, float textureWidth, float textureHeight, const Mat3& transform, const ImageScrim& scrim,
-    float saturation
+    TextureId texture, float surfaceWidth, float surfaceHeight, std::uint32_t viewportWidth,
+    std::uint32_t viewportHeight, float width, float height, const Color& tint, bool monochromeTint, bool alphaMaskTint,
+    float opacity, float radius, const Color& borderColor, float borderWidth, int fitMode, float textureWidth,
+    float textureHeight, const Mat3& transform, const ImageScrim& scrim, float saturation
 ) const {
   if (!m_program.isValid() || texture == 0 || width <= 0.0F || height <= 0.0F) {
     return;
+  }
+
+  const float sx = surfaceWidth > 0.0F && viewportWidth > 0U ? static_cast<float>(viewportWidth) / surfaceWidth : 1.0F;
+  const float sy =
+      surfaceHeight > 0.0F && viewportHeight > 0U ? static_cast<float>(viewportHeight) / surfaceHeight : 1.0F;
+  const float px = std::max(1e-4F, std::hypot(sx * transform.m[0], sy * transform.m[1]));
+  const float py = std::max(1e-4F, std::hypot(sx * transform.m[3], sy * transform.m[4]));
+
+  Mat3 drawTransform = transform;
+  float drawWidth = width;
+  float drawHeight = height;
+  const float drawBorderWidth = std::max(0.0F, borderWidth);
+  const bool snapUnitAligned = isUnitAxisAligned(transform);
+  if (snapUnitAligned) {
+    const float origTx = transform.m[6];
+    const float origTy = transform.m[7];
+    const float signX = transform.m[0] < 0.0F ? -1.0F : 1.0F;
+    const float signY = transform.m[4] < 0.0F ? -1.0F : 1.0F;
+    const float snappedDevX = std::round(origTx * sx);
+    const float snappedDevY = std::round(origTy * sy);
+    drawTransform.m[6] = snappedDevX / sx;
+    drawTransform.m[7] = snappedDevY / sy;
+    if (width * sx >= 0.5F) {
+      const float endDevX = std::round((origTx + signX * width) * sx);
+      drawWidth = std::max(1.0F, std::abs(endDevX - snappedDevX)) / sx;
+    }
+    if (height * sy >= 0.5F) {
+      const float endDevY = std::round((origTy + signY * height) * sy);
+      drawHeight = std::max(1.0F, std::abs(endDevY - snappedDevY)) / sy;
+    }
   }
 
   const std::array<GLfloat, 12> positions = {
@@ -268,7 +359,8 @@ void ImageProgram::draw(
 
   glUseProgram(m_program.id());
   glUniform2f(m_surfaceSizeLocation, surfaceWidth, surfaceHeight);
-  glUniform2f(m_rectLocation, width, height);
+  glUniform2f(m_rectLocation, drawWidth, drawHeight);
+  glUniform2f(m_pixelScaleLocation, px, py);
   glUniform4f(m_tintLocation, tint.r, tint.g, tint.b, tint.a);
   glUniform1i(m_monochromeLocation, monochromeTint ? 1 : 0);
   glUniform1i(m_alphaMaskLocation, alphaMaskTint ? 1 : 0);
@@ -276,10 +368,11 @@ void ImageProgram::draw(
   glUniform1f(m_saturationLocation, saturation);
   glUniform1f(m_radiusLocation, std::max(0.0F, radius));
   glUniform4f(m_borderColorLocation, borderColor.r, borderColor.g, borderColor.b, borderColor.a);
-  glUniform1f(m_borderWidthLocation, std::max(0.0F, borderWidth));
+  glUniform1f(m_borderWidthLocation, drawBorderWidth);
+  glUniform1i(m_axisAlignedLocation, snapUnitAligned ? 1 : 0);
   glUniform2f(m_texSizeLocation, textureWidth, textureHeight);
   glUniform1i(m_fitModeLocation, fitMode);
-  glUniformMatrix3fv(m_transformLocation, 1, GL_FALSE, transform.m.data());
+  glUniformMatrix3fv(m_transformLocation, 1, GL_FALSE, drawTransform.m.data());
   glUniform1i(m_scrimEnabledLocation, scrim.enabled ? 1 : 0);
   glUniform2f(
       m_scrimDirectionLocation, scrim.direction == GradientDirection::Horizontal ? 1.0F : 0.0F,

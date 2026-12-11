@@ -5,7 +5,6 @@
 #include "core/scoped_timer.h"
 #include "core/ui_phase.h"
 #include "render/backend/render_backend.h"
-#include "render/core/render_math.h"
 #include "render/core/texture_handle.h"
 #include "render/core/texture_manager.h"
 #include "render/gl_shared_context.h"
@@ -391,12 +390,6 @@ void RenderContext::renderNode(
   case NodeType::Image: {
     const auto* img = static_cast<const ImageNode*>(node);
     if (img->textureId() != 0) {
-      // Rotated, skewed, or scaled transforms keep their fractional origin; snapping them jumps whole pixels per frame.
-      Mat3 imageTransform = worldTransform;
-      if (isUnitAxisAligned(imageTransform)) {
-        imageTransform.m[6] = snapToBufferPixel(imageTransform.m[6], renderScale);
-        imageTransform.m[7] = snapToBufferPixel(imageTransform.m[7], renderScale);
-      }
       m_backend->drawImage(
           RenderImageDraw{
               .texture = img->textureId(),
@@ -415,7 +408,7 @@ void RenderContext::renderNode(
               .fitMode = static_cast<RenderImageFitMode>(img->fitMode()),
               .textureWidth = static_cast<float>(img->textureWidth()),
               .textureHeight = static_cast<float>(img->textureHeight()),
-              .transform = imageTransform,
+              .transform = worldTransform,
               .scrim = img->scrim(),
           }
       );
