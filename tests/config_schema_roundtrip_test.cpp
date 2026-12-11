@@ -560,6 +560,7 @@ location = "https://example.invalid/bad"
     c.shell.windowSwitcher.showCaption = false;
     c.shell.windowSwitcher.showCount = false;
     c.shell.windowSwitcher.showAppIcon = false;
+    c.shell.windowSwitcher.excludeTags = {"skip-switcher", "helper"};
     c.shell.screenCorners.enabled = true;
     c.shell.screenCorners.size = 24;
     c.shell.mpris.blacklist = {"firefox"};

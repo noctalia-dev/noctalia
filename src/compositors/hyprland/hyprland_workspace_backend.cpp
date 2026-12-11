@@ -177,6 +177,8 @@ std::vector<WorkspaceWindow> HyprlandWorkspaceBackend::workspaceWindows(wl_outpu
             .x = toplevel.x,
             .y = toplevel.y,
             .outputName = {},
+            .minimizeState = std::nullopt,
+            .tags = toplevel.tags,
         }
     );
   }
@@ -267,6 +269,13 @@ void HyprlandWorkspaceBackend::refreshSnapshot() {
 }
 
 void HyprlandWorkspaceBackend::syncFromCompositor() { refreshSnapshot(); }
+
+void HyprlandWorkspaceBackend::refreshWindowMetadata() {
+  if (!m_runtime.available() && !connectSocket()) {
+    return;
+  }
+  refreshClients();
+}
 
 void HyprlandWorkspaceBackend::reconcileFromCompositor() {
   if (refreshWorkspaces() != WorkspaceRefreshResult::Changed) {
@@ -580,6 +589,16 @@ void HyprlandWorkspaceBackend::refreshClients() {
     if (const auto atIt = item.find("at"); atIt != item.end() && atIt->is_array() && atIt->size() >= 2) {
       state.x = (*atIt)[0].get<std::int32_t>();
       state.y = (*atIt)[1].get<std::int32_t>();
+    }
+    if (const auto tagsIt = item.find("tags"); tagsIt != item.end() && tagsIt->is_array()) {
+      state.tags.reserve(tagsIt->size());
+      for (const auto& tag : *tagsIt) {
+        if (tag.is_string()) {
+          if (std::string value = StringUtils::trim(tag.get<std::string>()); !value.empty()) {
+            state.tags.push_back(std::move(value));
+          }
+        }
+      }
     }
 
     bool urgent = false;

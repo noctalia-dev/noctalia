@@ -3832,6 +3832,10 @@
           "description": "List only windows on the active workspace; turn off to include windows from every workspace",
           "label": "Current Workspace Only"
         },
+        "window-switcher-exclude-tags": {
+          "description": "Hide windows carrying any of these compositor window tags from the switcher (such as Hyprland window tags)",
+          "label": "Exclude Window Tags"
+        },
         "window-switcher-mru": {
           "description": "Order windows in the switcher by most recently used rather than workspace and screen layout",
           "label": "Most Recently Used Order"
