@@ -52,6 +52,8 @@ private:
     std::optional<std::uint64_t> workspaceId;
     std::string appId;
     std::string title;
+    std::optional<std::uint64_t> pid;
+    std::optional<std::uint32_t> steamAppId;
     std::int32_t x = 0;
     std::int32_t y = 0;
 
