@@ -359,7 +359,6 @@ void MediaWidget::syncState(Renderer& renderer, const std::optional<MprisPlayerI
         m_lastPlaybackStatus == "Playing" ? widgetForegroundOr(colorSpecFromRole(ColorRole::OnSurface))
                                           : colorSpecFromRole(ColorRole::OnSurfaceVariant)
     );
-    applyTitleScrollMode(m_label->visible());
     if (needsFrameTick()) {
       requestFrameTick();
     }
