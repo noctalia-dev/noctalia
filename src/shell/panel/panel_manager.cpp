@@ -2610,12 +2610,9 @@ void PanelManager::applyPanelCompositorBlur(
       m_attachedToBar ? attached_panel::logicalInset(m_attachedBarPosition, radius) : RectInsets{};
   const Radii radii = Radii{radius, radius, radius, radius};
   const float revealProgress = m_attachedToBar ? m_attachedRevealProgress : m_detachedRevealProgress;
-  // Cover the hard fill's physical pixels without quantizing the visible curve.
-  const bool coverFill =
-      m_config != nullptr && m_config->config().shell.panel.transparencyMode != PanelTransparencyMode::Solid;
+  // Sampling-test variant: use the same cell-center contour as the hard fill.
   auto strips = Surface::tessellateShape(
-      bodyX, bodyY, bodyW, bodyH, corners, logicalInset, radii, 1, revealProgress == 1.0F ? renderScale : 1.0F,
-      coverFill
+      bodyX, bodyY, bodyW, bodyH, corners, logicalInset, radii, 1, revealProgress == 1.0F ? renderScale : 1.0F
   );
   if (strips.empty()) {
     if (blurTraceEnabled()) {
@@ -3060,9 +3057,9 @@ void PanelManager::placePanelChrome() {
     m_bgNode->setSize(bgW, bgH);
     auto* bg = static_cast<Box*>(m_bgNode);
     bg->setRadii(Radii{radius, radius, radius, radius});
-    // Solid panels retain their antialiased outer contour. Translucent panels
-    // use physical-pixel coverage, without quantizing the visible curve to the
-    // blur protocol's coarser integer logical cells. Inner border AA is retained.
+    // Solid panels retain their antialiased outer contour. The sampling-test
+    // variant quantizes translucent outer coverage to the blur protocol cells.
+    // Inner border antialiasing is retained.
     const bool translucentMode =
         m_config != nullptr && m_config->config().shell.panel.transparencyMode != PanelTransparencyMode::Solid;
     bg->setNoOuterAa(translucentMode);

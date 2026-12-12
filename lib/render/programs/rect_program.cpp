@@ -17,6 +17,7 @@ uniform vec2 u_rect_origin;
 uniform vec2 u_rect_size;
 uniform mat3 u_transform;
 varying vec2 v_pixel;
+varying vec2 v_surface_pixel;
 
 vec2 to_ndc(vec2 pixel_pos) {
     vec2 normalized = pixel_pos / u_surface_size;
@@ -27,6 +28,7 @@ void main() {
     vec2 local = a_position * u_quad_size;
     vec3 pixel = u_transform * vec3(local, 1.0);
     v_pixel = local - u_rect_origin;
+    v_surface_pixel = pixel.xy;
     gl_Position = vec4(to_ndc(pixel.xy), 0.0, 1.0);
 }
 )";
@@ -61,6 +63,7 @@ uniform vec4 u_shadow_exclusion_corner_shapes;
 uniform vec4 u_shadow_exclusion_logical_inset;
 uniform vec4 u_shadow_exclusion_radii;
 varying vec2 v_pixel;
+varying vec2 v_surface_pixel;
 
 float rounded_rect_distance(vec2 point, vec2 size, vec4 radii) {
     vec2 half_size = size * 0.5;
@@ -309,6 +312,25 @@ void main() {
             radii = u_shadow_exclusion_radii;
             corner_shapes = u_shadow_exclusion_corner_shapes;
             inset = u_shadow_exclusion_logical_inset;
+        }
+        if (i == 0 && !shadow && u_no_aa == 2) {
+            // Match the integer surface-local cells sent through wl_region.
+            // Sample their physical centers, rather than each fragment's center.
+            vec2 logical_per_pixel = vec2(length(vec2(dFdx(v_surface_pixel.x), dFdy(v_surface_pixel.x))),
+                                          length(vec2(dFdx(v_surface_pixel.y), dFdy(v_surface_pixel.y))));
+            // Recover the protocol scale on its 1/120 grid so derivative
+            // precision cannot flip rounding at a half-pixel boundary.
+            vec2 scale = floor(120.0 / max(logical_per_pixel, vec2(1e-5)) + 0.5) / 120.0;
+            vec2 cell = floor(v_surface_pixel);
+            vec2 pixel_center = floor(v_surface_pixel * scale) + 0.5;
+            vec2 first = floor(cell * scale + 0.5);
+            vec2 last = floor((cell + 1.0) * scale + 0.5);
+            cell -= vec2(lessThan(pixel_center, first));
+            cell += vec2(greaterThanEqual(pixel_center, last));
+            first = floor(cell * scale + 0.5);
+            last = floor((cell + 1.0) * scale + 0.5);
+            vec2 sample_point = (first + last) * 0.5 / scale;
+            point += sample_point - v_surface_pixel;
         }
         float distance = shape_distance(point, size, radii, corner_shapes, inset);
         if (i == 0) {
