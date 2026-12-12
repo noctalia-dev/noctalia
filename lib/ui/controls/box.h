@@ -36,6 +36,7 @@ public:
   void setLogicalInset(const RectInsets& inset);
   void setSoftness(float softness);
   void setNoAa(bool noAa);
+  void setNoOuterAa(bool noOuterAa);
 
   // Presets
   void setFlatStyle();

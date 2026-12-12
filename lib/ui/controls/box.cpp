@@ -109,6 +109,11 @@ void Box::setNoAa(bool noAa) {
   syncStyle();
 }
 
+void Box::setNoOuterAa(bool noOuterAa) {
+  m_style.noOuterAa = noOuterAa;
+  syncStyle();
+}
+
 void Box::setSize(float w, float h) {
   Node::setSize(w, h);
   m_rect->setFrameSize(w, h);

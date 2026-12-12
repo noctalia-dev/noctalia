@@ -320,7 +320,7 @@ void main() {
         }
     }
 
-    float outer_coverage = coverage_for(outer_distance);
+    float outer_coverage = u_no_aa == 2 ? 1.0 - step(0.0, outer_distance) : coverage_for(outer_distance);
     if (u_invert_fill == 1) outer_coverage = 1.0 - outer_coverage;
 
     if (shadow) {
@@ -558,7 +558,7 @@ void RectProgram::draw(
   );
   glUniform4f(m_radiiLocation, style.radius.tl, style.radius.tr, style.radius.br, style.radius.bl);
   glUniform1f(m_softnessLocation, style.softness);
-  glUniform1i(m_noAaLocation, style.noAa ? 1 : 0);
+  glUniform1i(m_noAaLocation, style.noAa ? 1 : (style.noOuterAa ? 2 : 0));
   glUniform1i(m_invertFillLocation, style.invertFill ? 1 : 0);
   glUniform1f(m_borderWidthLocation, style.borderWidth);
   glUniform1i(m_outerShadowLocation, style.outerShadow ? 1 : 0);

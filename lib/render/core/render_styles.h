@@ -94,6 +94,7 @@ struct RoundedRectStyle {
   Radii radius;
   float softness = 1.0F;
   bool noAa = false;
+  bool noOuterAa = false;
   bool invertFill = false;
   float borderWidth = 0.0F;
   bool outerShadow = false;
@@ -120,6 +121,7 @@ constexpr bool operator==(const RoundedRectStyle& lhs, const RoundedRectStyle& r
       && lhs.radius == rhs.radius
       && lhs.softness == rhs.softness
       && lhs.noAa == rhs.noAa
+      && lhs.noOuterAa == rhs.noOuterAa
       && lhs.invertFill == rhs.invertFill
       && lhs.borderWidth == rhs.borderWidth
       && lhs.outerShadow == rhs.outerShadow

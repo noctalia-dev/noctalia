@@ -2604,14 +2604,18 @@ void PanelManager::applyPanelCompositorBlur(
     return;
   }
 
-  const float radius = m_attachedToBar ? Style::scaledRadiusXl(m_activePanel->contentScale()) : Style::scaledRadiusXl();
+  const float radius = panelCornerRadius();
   const CornerShapes corners = m_attachedToBar ? attached_panel::cornerShapes(m_attachedBarPosition) : CornerShapes{};
   const RectInsets logicalInset =
       m_attachedToBar ? attached_panel::logicalInset(m_attachedBarPosition, radius) : RectInsets{};
   const Radii radii = Radii{radius, radius, radius, radius};
   const float revealProgress = m_attachedToBar ? m_attachedRevealProgress : m_detachedRevealProgress;
+  // Cover the hard fill's physical pixels without quantizing the visible curve.
+  const bool coverFill =
+      m_config != nullptr && m_config->config().shell.panel.transparencyMode != PanelTransparencyMode::Solid;
   auto strips = Surface::tessellateShape(
-      bodyX, bodyY, bodyW, bodyH, corners, logicalInset, radii, 1, revealProgress == 1.0F ? renderScale : 1.0F
+      bodyX, bodyY, bodyW, bodyH, corners, logicalInset, radii, 1, revealProgress == 1.0F ? renderScale : 1.0F,
+      coverFill
   );
   if (strips.empty()) {
     if (blurTraceEnabled()) {
@@ -2659,8 +2663,7 @@ void PanelManager::applyAttachedDecorationStyle() {
   if (!m_attachedToBar || m_activePanel == nullptr) {
     return;
   }
-  const float scale = m_activePanel->contentScale();
-  const float radius = Style::scaledRadiusXl(scale);
+  const float radius = panelCornerRadius();
 
   if (m_bgNode != nullptr) {
     auto* bg = static_cast<Box*>(m_bgNode);
@@ -2714,6 +2717,11 @@ void PanelManager::applyAttachedDecorationStyle() {
   }
 }
 
+float PanelManager::panelCornerRadius() const noexcept {
+  return m_attachedToBar && m_activePanel != nullptr ? Style::scaledRadiusXl(m_activePanel->contentScale())
+                                                     : Style::scaledRadiusXl();
+}
+
 float PanelManager::activeDetachedBackgroundOpacity() const noexcept {
   if (m_activePanel != nullptr) {
     if (const auto overrideVal = m_activePanel->detachedBackgroundOpacityOverride(); overrideVal.has_value()) {
@@ -2738,6 +2746,7 @@ void PanelManager::onConfigReloaded() {
   }
 
   if (m_attachedToBar) {
+    placePanelChrome();
     applyAttachedReveal(m_attachedRevealProgress);
   } else {
     m_detachedBackgroundOpacity = activeDetachedBackgroundOpacity();
@@ -3018,7 +3027,8 @@ void PanelManager::placePanelChrome() {
   const float chromeY = chromeEdge(panelY);
   const float chromeW = chromeEdge(panelX + panelW) - chromeX;
   const float chromeH = chromeEdge(panelY + panelH) - chromeY;
-  const float attachedRadius = m_attachedToBar ? Style::scaledRadiusXl(m_activePanel->contentScale()) : 0.0F;
+  const float radius = panelCornerRadius();
+  const float attachedRadius = m_attachedToBar ? radius : 0.0F;
   const bool barIsVertical = m_attachedToBar && (m_attachedBarPosition == "left" || m_attachedBarPosition == "right");
   // The bg extends past the body along the bar cross axis for concave-corner notches.
   const float bgX = barIsVertical ? chromeX : chromeX - attachedRadius;
@@ -3036,11 +3046,10 @@ void PanelManager::placePanelChrome() {
     m_panelShadowNode->setPosition(bgX + shadowOffsetX, bgY + shadowOffsetY);
     m_panelShadowNode->setSize(bgW, bgH);
     if (!m_attachedToBar && panelShadow) {
-      const float shadowRadius = Style::scaledRadiusXl(m_activePanel->contentScale());
       m_panelShadowNode->setStyle(
           surface_shadow::style(
               shadowConfig, m_detachedBackgroundOpacity,
-              surface_shadow::Shape{.radius = Radii{shadowRadius, shadowRadius, shadowRadius, shadowRadius}}
+              surface_shadow::Shape{.radius = Radii{radius, radius, radius, radius}}
           )
       );
     }
@@ -3049,10 +3058,16 @@ void PanelManager::placePanelChrome() {
   if (m_bgNode != nullptr) {
     m_bgNode->setPosition(bgX, bgY);
     m_bgNode->setSize(bgW, bgH);
+    auto* bg = static_cast<Box*>(m_bgNode);
+    bg->setRadii(Radii{radius, radius, radius, radius});
+    // Solid panels retain their antialiased outer contour. Translucent panels
+    // use physical-pixel coverage, without quantizing the visible curve to the
+    // blur protocol's coarser integer logical cells. Inner border AA is retained.
+    const bool translucentMode =
+        m_config != nullptr && m_config->config().shell.panel.transparencyMode != PanelTransparencyMode::Solid;
+    bg->setNoOuterAa(translucentMode);
     if (m_attachedToBar) {
-      auto* bg = static_cast<Box*>(m_bgNode);
-      bg->setLogicalInset(attached_panel::logicalInset(m_attachedBarPosition, attachedRadius));
-      bg->setRadii(Radii{attachedRadius, attachedRadius, attachedRadius, attachedRadius});
+      bg->setLogicalInset(attached_panel::logicalInset(m_attachedBarPosition, radius));
     }
   }
 
