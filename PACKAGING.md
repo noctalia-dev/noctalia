@@ -194,6 +194,12 @@ The lock screen runs PAM in `noctalia-pam-helper`, a small executable that links
 
 A shell built on one system can use a helper built on another: the helper loads the host's PAM stack from `/etc/pam.d`. The shell still links libpam to translate PAM error codes, but does not load PAM modules. A Nix-built Noctalia on a non-NixOS host, whose own helper links nixpkgs' libpam and cannot use the host's PAM stack, works with a helper built natively (`meson compile -C build noctalia-pam-helper`) and `NOCTALIA_PAM_HELPER_PATH` pointing at it. Shell and helper check a shared protocol version on every run, so build the helper from the same Noctalia version.
 
+### Fingerprint unlock and polkit
+
+Noctalia claims the fingerprint reader for verification without requesting interactive authorization. Stock fprintd 1.94.5 nevertheless allows polkit to prompt: if verification is denied during wake, the same claim can fall back to the enrollment action. Waiting for the session to become active reduces unnecessary claims, but cannot prevent a session change while a claim is being authorized.
+
+For systems offering fingerprint unlock, use an fprintd package with [the upstream interactive-authorization fix](https://gitlab.freedesktop.org/libfprint/fprintd/-/commit/ad7cebcbad8e2536fb9ce41fc408e632fa6d600a). NixOS packagers on unpatched 1.94.5 can opt into the [backport](nix/fprintd-1.94.5.nix) with `services.fprintd.package = pkgs.callPackage ./nix/fprintd-1.94.5.nix { };` from this source tree. This does not enable the daemon or change polkit permissions. Explicitly interactive clients such as `fprintd-enroll` can still prompt.
+
 ## Startup and IPC
 
 Typical startup is compositor autostart or the desktop entry (`noctalia --daemon`). Control a running instance with `noctalia msg ...` (Unix socket under `XDG_RUNTIME_DIR`).
