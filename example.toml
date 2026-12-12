@@ -338,6 +338,11 @@ spectrum_frame_rate = 60            # audio visualizer updates per second (30 - 
 connect_when_enabled = false        # connect paired, trusted devices when Bluetooth turns on, at startup, and after resume
 connection_notifications = false    # notify when a device connects or disconnects on its own, or a connect you start fails
 
+[bluetooth.obex]
+download_path = "~/Downloads"       # folder where files received over Bluetooth are saved
+show_progress = true                # show receiving progress notifications
+auto_accept = false                 # accept incoming Bluetooth files without asking
+
 # ── Brightness ────────────────────────────────────────────────────────────────
 
 [brightness]

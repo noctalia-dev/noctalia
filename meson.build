@@ -483,6 +483,7 @@ _noctalia_sources = files(
   'src/dbus/bluetooth/bluetooth_agent.cpp',
   'src/dbus/bluetooth/bluetooth_service.cpp',
   'src/dbus/bluetooth/bluetooth_uuid_names.cpp',
+  'src/dbus/bluetooth/obex_agent.cpp',
   'src/dbus/idle/screensaver_service.cpp',
   'src/dbus/logind/logind_service.cpp',
   'src/dbus/modem/modem_manager_service.cpp',

@@ -198,10 +198,22 @@ namespace noctalia::config::schema {
     return s;
   }
 
+  namespace {
+    const Schema<BluetoothConfig::ObexConfig>& bluetoothObexSchema() {
+      static const Schema<BluetoothConfig::ObexConfig> s = {
+          pathStringField(&BluetoothConfig::ObexConfig::downloadPath, "download_path"),
+          field(&BluetoothConfig::ObexConfig::showProgress, "show_progress"),
+          field(&BluetoothConfig::ObexConfig::autoAccept, "auto_accept"),
+      };
+      return s;
+    }
+  } // namespace
+
   const Schema<BluetoothConfig>& bluetoothSchema() {
     static const Schema<BluetoothConfig> s = {
         field(&BluetoothConfig::connectWhenEnabled, "connect_when_enabled"),
         field(&BluetoothConfig::connectionNotifications, "connection_notifications"),
+        subTable(&BluetoothConfig::obex, "obex", bluetoothObexSchema()),
     };
     return s;
   }
