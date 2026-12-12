@@ -330,6 +330,10 @@ bool IwdService::activateAccessPoint(const AccessPointInfo& ap) {
 }
 
 bool IwdService::activateAccessPoint(const AccessPointInfo& ap, const std::string& psk) {
+  return activateAccessPoint(ap, psk, false);
+}
+
+bool IwdService::activateAccessPoint(const AccessPointInfo& ap, const std::string& psk, bool /*storeForUserOnly*/) {
   if (psk.empty()) {
     return activateAccessPoint(ap);
   }
