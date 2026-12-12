@@ -2,6 +2,7 @@
 
 #include "config/config_service.h"
 #include "core/log.h"
+#include "i18n/i18n.h"
 #include "ipc/ipc_arg_parse.h"
 #include "ipc/ipc_service.h"
 #include "pipewire/audio_media_class.h"
@@ -1100,6 +1101,14 @@ void PipeWireService::pollCameraApps() {
   }
 }
 
+void PipeWireService::setCompositorScreenApps(std::vector<std::string> apps) {
+  if (apps == m_compositorScreenApps) {
+    return;
+  }
+  m_compositorScreenApps = std::move(apps);
+  rebuildState();
+}
+
 void PipeWireService::dispatch() {
   pollCameraApps();
   if (m_loop == nullptr) {
@@ -2051,6 +2060,17 @@ void PipeWireService::rebuildState() {
     });
     if (!reported) {
       addCapture(PrivacyCaptureKind::Camera, 0, app);
+    }
+  }
+
+  const bool pipewireScreen = std::ranges::any_of(nextPrivacy.captures, [](const PrivacyCapture& capture) {
+    return capture.kind == PrivacyCaptureKind::Screen;
+  });
+  for (const auto& app : m_compositorScreenApps) {
+    if (!app.empty()) {
+      addCapture(PrivacyCaptureKind::Screen, 0, app);
+    } else if (!pipewireScreen) {
+      addCapture(PrivacyCaptureKind::Screen, 0, i18n::tr("bar.widgets.privacy.unknown-app"));
     }
   }
 

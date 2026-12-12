@@ -167,7 +167,8 @@
       "privacy": {
         "camera": "Camera",
         "microphone": "Microphone",
-        "screen-sharing": "Screen Sharing"
+        "screen-sharing": "Screen Sharing",
+        "unknown-app": "Unknown app"
       },
       "scripted": {
         "reload-failed": "Script reload failed",

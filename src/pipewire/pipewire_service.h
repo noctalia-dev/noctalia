@@ -100,6 +100,7 @@ public:
   // WirePlumber mixer used for device volume/mute (keeps pavucontrol/pulse in sync). Writes made
   // before it finishes connecting are queued and flushed on activation.
   void setWirePlumberMixer(WirePlumberMixer* mixer) { m_wpMixer = mixer; }
+  void setCompositorScreenApps(std::vector<std::string> apps);
 
   // Poll integration
   int fd() const noexcept;
@@ -319,6 +320,7 @@ private:
   PrivacyState m_privacyState;
   // Direct V4L2 camera users, sorted. Only users that held a device for the hold time are listed.
   std::vector<std::string> m_cameraApps;
+  std::vector<std::string> m_compositorScreenApps;
   struct PendingCameraApp {
     std::string app;
     std::chrono::steady_clock::time_point firstSeen;
