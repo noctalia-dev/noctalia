@@ -260,7 +260,8 @@ void MediaWidget::applyTitleScrollMode(bool titleVisible) {
 
   const bool shouldScroll = titleVisible
       && (m_titleScrollMode == MediaTitleScrollMode::Always
-          || (m_titleScrollMode == MediaTitleScrollMode::OnHover && m_area != nullptr && m_area->hovered()));
+          || (m_titleScrollMode == MediaTitleScrollMode::OnHover && m_area != nullptr && m_area->hovered())
+          || (m_titleScrollMode == MediaTitleScrollMode::WhilePlaying && m_lastPlaybackStatus == "Playing"));
   m_label->setAutoScroll(shouldScroll);
   m_label->setAutoScrollOnlyWhenHovered(false);
 }

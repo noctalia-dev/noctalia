@@ -976,7 +976,6 @@
       "calendar-google-connect-timeout": "Thời gian ủy quyền Google đã hết. Hãy bắt đầu lại kết nối khi bạn sẵn sàng đăng nhập.",
       "calendar-reminder-catchup-body": "{count} sự kiện sắp bắt đầu.",
       "calendar-reminder-catchup-title": "Xem thêm sự kiện sắp tới",
-      "calendar-reminder-in": "Bắt đầu trong {minutes} phút · {time}",
       "calendar-reminder-now": "Bắt đầu ngay · {time}",
       "calendar-reminder-open": "Mở",
       "calendar-reminder-untitled": "Sự kiện không có tiêu đề",

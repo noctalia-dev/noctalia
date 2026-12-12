@@ -978,7 +978,6 @@
       "calendar-google-connect-timeout": "Google-auktoriseringen tog för lång tid. Starta anslutningen igen när du är redo att logga in.",
       "calendar-reminder-catchup-body": "Ytterligare {count} händelser börjar snart.",
       "calendar-reminder-catchup-title": "Fler kommande händelser",
-      "calendar-reminder-in": "Börjar om {minutes} min · {time}",
       "calendar-reminder-now": "Börjar nu · {time}",
       "calendar-reminder-open": "Öppna",
       "calendar-reminder-untitled": "Namnlös händelse",

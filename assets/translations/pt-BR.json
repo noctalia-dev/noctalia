@@ -978,7 +978,6 @@
       "calendar-google-connect-timeout": "A autorização do Google expirou. Reinicie a conexão quando estiver pronto para fazer login.",
       "calendar-reminder-catchup-body": "mais {count} eventos iniciarão em breve.",
       "calendar-reminder-catchup-title": "Mais eventos por vir",
-      "calendar-reminder-in": "Inicia em {minutes} min · {time}",
       "calendar-reminder-now": "Inicia agora · {time}",
       "calendar-reminder-open": "Abrir",
       "calendar-reminder-untitled": "Evento sem título",

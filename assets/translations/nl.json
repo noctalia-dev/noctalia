@@ -20,6 +20,7 @@
     "polkit": {
       "authenticate": "Authenticeer",
       "authenticating": "Authenticeren",
+      "authentication-failed": "Authenticatie is mislukt",
       "default-message": "Authenticatie vereist",
       "invalid-password": "Ongeldig wachtwoord",
       "password-placeholder": "Wachtwoord",
@@ -27,6 +28,35 @@
     }
   },
   "bar": {
+    "annotate": {
+      "backdrop": "Context",
+      "backdrop-angle": "Hoek",
+      "backdrop-enabled": "Context",
+      "backdrop-gradient": "Gradient",
+      "backdrop-padding": "Opvulling",
+      "backdrop-radius": "Hoeken",
+      "backdrop-shadow": "Schaduw",
+      "backdrop-shadow-blur": "Vervaging",
+      "backdrop-shadow-offset-x": "Verschuiving X",
+      "backdrop-shadow-offset-y": "Verschuiving Y",
+      "backdrop-shadow-opacity": "Dekking",
+      "capture": "Opnieuw opnemen",
+      "capture-new-region": "Nieuwe regio opnemen(Ctrl+R) · huidige bewerking ongedaan maken",
+      "capture-window": "Gefocused venster opnemen toen de editor werd geopend (Ctrl+W)  · huidige bewerking ongedaan maken",
+      "close": "Editor afsluiten",
+      "color-black": "Zwart (8)",
+      "color-blue": "Blauw (4)",
+      "color-green": "Groen (3)",
+      "color-orange": "Oranje (5)",
+      "color-purple": "Paars (6)",
+      "color-red": "Rood (1)",
+      "color-white": "Wit (7)",
+      "color-yellow": "Geel (2)",
+      "copy": "Copieer de genoteerde afbeelding (Ctrl+C)",
+      "cursor": "Toon de pointer met de opgenomen scherm (p)",
+      "cursor-capture-failed": "Muisaanwijzer-shaakelaar niet beschikbaar: de compositor kon geen afzonderlijke muisaanwijzer afbeelding leveren",
+      "cursor-live": "Bevries eerst het scherm om de vastgelegde muisaanwijzer (Z) te wijzigen"
+    },
     "screenshot": {
       "choose-display": "Kies display",
       "fullscreen": "Volledig scherm",
@@ -335,7 +365,7 @@
       "mic-mute": "Microfoon",
       "nightlight": "Nachtlicht",
       "nightlight-states": {
-        "forced": "Altijd aan",
+        "forced": "Altijd Aan",
         "off": "Nachtlicht",
         "scheduled-day": "Gepland",
         "scheduled-night": "Actief"
@@ -752,8 +782,8 @@
         "health": "Gezondheid",
         "rate": "Vermogen",
         "status": "Status",
-        "time-left": "Tijd resterend",
-        "time-to-full": "Tijd tot vol",
+        "time-left": "Tijd Resterend",
+        "time-to-full": "Tijd tot Vol",
         "unknown-device": "Onbekend Apparaat"
       }
     },
@@ -865,7 +895,7 @@
         "rename-save": "Opslaan"
       },
       "widget": {
-        "add": "Widget toevoegen",
+        "add": "Widget Toevoegen",
         "detail": {
           "custom": "aangepaste widget"
         },
@@ -899,7 +929,7 @@
         },
         "inspector": {
           "add-instance-title": "Nieuwe benoemde {widget}-widget toevoegen aan {lane}",
-          "add-title": "Widget toevoegen aan {lane}",
+          "add-title": "Widget Toevoegen aan {lane}",
           "move-to-lane": "Verplaatsen naar {lane}"
         },
         "instance": {
@@ -973,7 +1003,7 @@
     },
     "idle": {
       "behavior": {
-        "add": "Gedrag toevoegen",
+        "add": "Gedrag Toevoegen",
         "command-label": "Opdracht bij inactiviteit",
         "command-placeholder": "notify-send \"Inactief\"",
         "kind": {
@@ -1244,8 +1274,8 @@
         "empty": "Geen instellingen beschikbaar."
       },
       "sources": {
-        "add": "Voeg bron toe",
-        "add-title": "Voeg plugin bron toe",
+        "add": "Voeg Bron toe",
+        "add-title": "Voeg Plugin Bron toe",
         "edit": "Bron bewerken",
         "edit-title": "Plugin bron bewerken",
         "empty": "Geen bronnen geconfigureerd",
@@ -1267,7 +1297,7 @@
         "remove": "Verwijder bron",
         "save": "Opslaan",
         "title": "Bronnen",
-        "update": "Update"
+        "update": "Update bron"
       }
     },
     "schema": {
@@ -1820,7 +1850,7 @@
       },
       "panels": {
         "borders": {
-          "description": "Teken een omtrek op panelen en sectiekaarten binnen panelen",
+          "description": "Teken een omtrek op zwevende panelen",
           "label": "Randen"
         },
         "control-center-sidebar": {
@@ -2407,7 +2437,7 @@
       }
     },
     "session-actions": {
-      "add": "Actie toevoegen",
+      "add": "Actie Toevoegen",
       "clear-glyph": "Wissen",
       "command-label": "Shell-commando",
       "command-placeholder": "Optioneel bash-commando, laat leeg voor ingebouwd gedrag",
@@ -2471,7 +2501,7 @@
         "text-only": "Alleen tekst",
         "workspace-label-centered": "Gecentreerd",
         "workspace-label-corner": "Hoek",
-        "workspace-label-inside": "Binnen de pill"
+        "workspace-label-inside": "Binnen de Pill"
       },
       "settings": {
         "active-color": {

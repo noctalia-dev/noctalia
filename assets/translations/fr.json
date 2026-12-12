@@ -972,7 +972,6 @@
       "calendar-google-connect-timeout": "Délai d’attente de l’autorisation Google dépassé. Relancez la connexion lorsque vous êtes prêt à vous connecter.",
       "calendar-reminder-catchup-body": "{count} évènements vont bientôt commencer",
       "calendar-reminder-catchup-title": "Plus évènements à venir  ",
-      "calendar-reminder-in": "Commence dans {minutes} min · {time}",
       "calendar-reminder-now": "Commence maintenant · {time}",
       "calendar-reminder-open": "Ouvrir",
       "calendar-reminder-untitled": "Événement sans nom",
@@ -2649,7 +2648,7 @@
         },
         "launcher-reset-usage": {
           "button": "Réinitialiser",
-          "description": "Efface les compteurs de lancement et l’historique des éléments récemment utilisés utilisés pour le tri du lanceur",
+          "description": "Efface l'historique du lanceur utilisé par des éléments récemment utilisés pour le tri du lanceur",
           "label": "Réinitialiser les données d’utilisation"
         },
         "launcher-session-search": {
@@ -2661,7 +2660,7 @@
           "label": "Afficher les icônes des applications"
         },
         "launcher-sort-by-usage": {
-          "description": "Remonte les applications fréquemment utilisées en haut de la liste et affiche un filtre “Récemment utilisés”",
+          "description": "Priorise les résultats fréquemment utilisés en navigation normale et recherche. ",
           "label": "Trier par utilisation"
         },
         "list-item-background": {
@@ -3266,7 +3265,7 @@
           "label": "Qualité"
         },
         "screenshot-region-modifier": {
-          "description": "Touche pour déplacer ou redimensionner une sélection: tirer vers la gauche pour déplacer, vers la droite pour redimensionner depuis les tiers extérieurs des bordures (les coins redimensionnent les deux bordures en même temps). « Aucun » (par défaut) préserve le comportement de base « tirer pour ajuster »",
+          "description": "Touche pour déplacer ou redimensionner une sélection: tirer vers la gauche pour déplacer, vers la droite pour redimensionner depuis les tiers extérieurs des bordures (les coins redimensionnent les deux bordures en même temps). « Aucun » (par défaut) préserve le comportement de base « tirer pour ajuster ». Avec Espace, seulement la touche Enter confirme la région",
           "label": "Modificateur de mouvement et redimensionnement"
         },
         "screenshot-remember-last-region": {
@@ -3561,7 +3560,7 @@
           "workspaces-description": "Longueur minimale de la pastille du Workspace actif le long de la Bar, en multiple de l'épaisseur de la pastille ; les labels peuvent dépasser cette taille"
         },
         "album-art-only": {
-          "description": "Afficher uniquement la pochette d'album circulaire, sans le titre de la piste",
+          "description": "Afficher uniquement la pochette d'album, sans le titre de la piste",
           "label": "Pochette d'album uniquement"
         },
         "anchor": {

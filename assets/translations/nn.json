@@ -978,7 +978,6 @@
       "calendar-google-connect-timeout": "Google-sanning gjekk ut. Byrja koplinga å nyo når du vil skriva deg inn.",
       "calendar-reminder-catchup-body": "{count} til arrangement byrjar snart.",
       "calendar-reminder-catchup-title": "Fleire arrangement snart",
-      "calendar-reminder-in": "Byrjar om {minutes} min · {time}",
       "calendar-reminder-now": "Byrjar no · {time}",
       "calendar-reminder-open": "Opna",
       "calendar-reminder-untitled": "Arrangement utan namn",
