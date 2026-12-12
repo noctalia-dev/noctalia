@@ -431,7 +431,8 @@
       "wifi": "Wi-Fi",
       "wifi-off": "Wi-Fi is off",
       "wifi-on": "Wi-Fi is on",
-      "wired-connection": "Wired connection"
+      "wired-connection": "Wired connection",
+      "store-for-user": "Store password for this user only"
     },
     "notifications": {
       "clear-all": "Clear all notifications",

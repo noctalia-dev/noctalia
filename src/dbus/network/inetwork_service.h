@@ -35,10 +35,15 @@ public:
   virtual void requestScan() = 0;
   virtual bool activateAccessPoint(const AccessPointInfo& ap) = 0;
   virtual bool activateAccessPoint(const AccessPointInfo& ap, const std::string& psk) = 0;
+  virtual bool activateAccessPoint(const AccessPointInfo& ap, const std::string& psk, bool storeForUserOnly) = 0;
 
   // 802.1X association. Backends that cannot build an EAP profile keep the
   // defaults, and the UI offers the enterprise form only where it is supported.
   virtual bool supportsEnterprise() const noexcept { return false; }
+  // Whether this backend can store the PSK agent-owned (NetworkManager's
+  // psk-flags=1 via the secret agent). The UI offers the store-for-user
+  // checkbox only where supported; other backends store PSKs themselves.
+  virtual bool supportsStoreForUser() const noexcept { return false; }
   virtual bool activateEnterpriseAccessPoint(
       const AccessPointInfo& /*ap*/, const network_enterprise::EnterpriseCredentials& /*credentials*/
   ) {
