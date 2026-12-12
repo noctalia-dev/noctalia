@@ -1631,6 +1631,13 @@ void Application::initBrightnessAndPipewire() {
     m_pipewireService = std::make_unique<PipeWireService>();
     m_wirePlumberMixer = std::make_unique<WirePlumberMixer>();
     m_pipewireService->setWirePlumberMixer(m_wirePlumberMixer.get());
+    if (compositors::isNiri()) {
+      m_niriCastBackend = std::make_unique<NiriCastBackend>(
+          m_compositorPlatform.niriRuntime(), [svc = m_pipewireService.get()](std::vector<std::string> apps) {
+            svc->setCompositorScreenApps(std::move(apps));
+          }
+      );
+    }
     m_wirePlumberMixer->setChangeCallback([svc = m_pipewireService.get()](std::uint32_t id, float volume, bool muted) {
       svc->onMixerVolumeChanged(id, volume, muted);
     });
@@ -1716,6 +1723,7 @@ void Application::initBrightnessAndPipewire() {
     m_umbrielAudioListener = 0;
     m_pipewireSpectrum.reset();
     m_easyEffectsService.reset();
+    m_niriCastBackend.reset();
     m_pipewireService.reset();
     m_wirePlumberMixer.reset();
   }
