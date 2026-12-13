@@ -1479,9 +1479,7 @@ namespace ui {
       }
       const double* size = numProp(glyphNode, "size");
       button.setGlyphSize(size != nullptr ? static_cast<float>(*size) * m_scale : defaultGlyphSize);
-      if (const auto rotation = validatedRotationProp(glyphNode)) {
-        button.glyph()->setRotation(*rotation);
-      }
+      button.glyph()->setRotation(validatedRotationProp(glyphNode).value_or(0.0F));
     } else if (glyphNode.type == "image") {
       // An image replaces the font glyph in the slot, and vice versa, so the
       // slot never shows both at once.
@@ -1494,11 +1492,10 @@ namespace ui {
             renderer, resolved, width != nullptr ? static_cast<float>(*width) * m_scale : defaultGlyphSize,
             height != nullptr ? static_cast<float>(*height) * m_scale : defaultGlyphSize
         );
-        if (const auto rotation = validatedRotationProp(glyphNode)) {
-          button.glyphImage()->setRotation(*rotation);
-        }
+        button.glyphImage()->setRotation(validatedRotationProp(glyphNode).value_or(0.0F));
       } else {
         kLog.warn("ui tree: image glyph node without a path, node skipped");
+        button.clearGlyphImage();
       }
     } else {
       kLog.warn("ui tree: glyph node of type '{}' is not a glyph or image, skipped", glyphNode.type);
@@ -2143,15 +2140,6 @@ namespace ui {
       // rotation or a custom image beside the name.
       const UiTreeNode* glyphNode = nodeProp(desired, "glyph");
       const bool hasGlyph = glyph != nullptr || glyphNode != nullptr;
-      const double* glyphSizeProp = numProp(desired, "glyphSize");
-      const float resolvedGlyphSize = glyphSizeProp != nullptr ? scaled(*glyphSizeProp) : Style::fontSizeBody * m_scale;
-      if (glyph != nullptr) {
-        button->setGlyph(*glyph);
-        button->clearGlyphImage();
-        button->setGlyphSize(resolvedGlyphSize);
-      } else if (glyphNode != nullptr) {
-        applyButtonGlyphNode(*button, *glyphNode, resolvedGlyphSize, renderer);
-      }
       if (text != nullptr) {
         button->setText(*text);
       } else if (hasGlyph) {
@@ -2163,6 +2151,17 @@ namespace ui {
         // Guarded on non-empty text: setFontSize creates the label, which
         // would flip a glyph-only button to the taller text chrome tier.
         button->setFontSize(Style::fontSizeBody * m_scale * m_fontScale);
+      }
+      // After setFontSize, which also resizes an existing font glyph.
+      const double* glyphSizeProp = numProp(desired, "glyphSize");
+      const float resolvedGlyphSize = glyphSizeProp != nullptr ? scaled(*glyphSizeProp) : Style::fontSizeBody * m_scale;
+      if (glyph != nullptr) {
+        button->clearGlyphImage();
+        button->setGlyph(*glyph);
+        button->setGlyphSize(resolvedGlyphSize);
+        button->glyph()->setRotation(0.0F);
+      } else if (glyphNode != nullptr) {
+        applyButtonGlyphNode(*button, *glyphNode, resolvedGlyphSize, renderer);
       }
       if (auto variant = parseButtonVariant(desired)) {
         button->setVariant(*variant);

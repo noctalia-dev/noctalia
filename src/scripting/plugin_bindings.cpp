@@ -362,7 +362,7 @@ namespace {
       {nullptr, nullptr},
   };
 
-  // ── shortcut.* — control-center quick-toggle tile presentation ──
+  // ── shortcut.*: control-center quick-toggle tile presentation ──
 
   int luau_shortcut_setLabel(lua_State* L) {
     size_t len = 0;
@@ -414,9 +414,9 @@ namespace {
       {nullptr, nullptr},
   };
 
-  // ── launcher.* — launcher-provider results ──
+  // ── launcher.*: launcher-provider results ──
 
-  // launcher.setResults(query, results) — replaces this provider's result set.
+  // launcher.setResults(query, results): replaces this provider's result set.
   // `query` echoes the text passed to onQuery so late async results map back to the
   // right query. Each result is a table { id, title, subtitle?, glyph?, icon?,
   // badge?, category?, presentation?, score?, query? }. `category` matches a label
@@ -466,7 +466,7 @@ namespace {
     return 0;
   }
 
-  // launcher.setQuery(text) — sets the launcher input to this provider's query.
+  // launcher.setQuery(text): sets the launcher input to this provider's query.
   // The host prepends the provider's resolved prefix, so `text` is the sub-query
   // after the prefix (e.g. setQuery("fruits ")) and the panel stays in this provider
   // regardless of the configured prefix. setQuery("") returns to the provider root.
@@ -485,7 +485,7 @@ namespace {
       {nullptr, nullptr},
   };
 
-  // ── desktopWidget.* — declarative UI tree + tick opt-ins ──
+  // ── desktopWidget.*: declarative UI tree + tick opt-ins ──
 
   constexpr int kUiTreeMaxDepth = 32;
   constexpr int kUiTreeMaxChildren = 256;
@@ -765,7 +765,7 @@ namespace {
     return true;
   }
 
-  // render(tree) — replaces the entry's declarative control tree. Shared by
+  // render(tree): replaces the entry's declarative control tree. Shared by
   // barWidget.render, desktopWidget.render, and panel.render.
   int luau_ui_render(lua_State* L) {
     luaL_checktype(L, 1, LUA_TTABLE);
@@ -787,7 +787,7 @@ namespace {
     return 0;
   }
 
-  // setWantsSecondTicks(bool) / setNeedsFrameTick(bool) — shared by
+  // setWantsSecondTicks(bool) / setNeedsFrameTick(bool): shared by
   // desktopWidget.* and panel.*.
   int luau_ui_setWantsSecondTicks(lua_State* L) {
     const bool wants = lua_toboolean(L, 1) != 0;
@@ -822,9 +822,9 @@ namespace {
       {nullptr, nullptr},
   };
 
-  // ── panel.* — declarative UI tree for a [[panel]] entry ──
+  // ── panel.*: declarative UI tree for a [[panel]] entry ──
 
-  // panel.close() — request the host close this panel.
+  // panel.close(): request the host close this panel.
   int luau_panel_close(lua_State* L) {
     if (auto* context = getContext(L)) {
       context->patch.requestClose = true;

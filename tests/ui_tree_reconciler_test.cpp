@@ -45,7 +45,7 @@
 #include <wayland-client-protocol.h>
 
 // Satisfies the AsyncTextureCache link dependency pulled in by the Image
-// control; never invoked — this test exercises no GPU path.
+// control; never invoked, since this test exercises no GPU path.
 std::unique_ptr<TextureManager> createDefaultTextureManager() { return nullptr; }
 
 namespace {
@@ -488,8 +488,8 @@ int main() {
     }
 
     // Hover-only wrappers start with an empty button mask and never take
-    // focus. (The retained-node route to the same state — onClick removed
-    // while onHover stays — is covered by the clearing test above.)
+    // focus. (The retained-node route to the same state, onClick removed
+    // while onHover stays, is covered by the clearing test above.)
     {
       ui::UiTreeReconciler reconciler;
       Flex host;
@@ -533,7 +533,7 @@ int main() {
 
       // onClick emptied while onHover keeps the wrapper alive: wrapper input
       // handlers clear on removal (deviating from the retain-absent-props
-      // default) — a retained one would leave an invisible click-swallowing,
+      // default): a retained one would leave an invisible click-swallowing,
       // keyboard-activatable node. The wrapper drops mask, focus, and handler.
       tree.props["onClick"] = std::string();
       tree.props.emplace("onHover", std::string("h"));
@@ -553,7 +553,7 @@ int main() {
     }
 
     // An empty callback name is "unset": wiring is change-detected against the
-    // slot's empty default, so it could never fire — wrapping anyway would
+    // slot's empty default, so it could never fire; wrapping anyway would
     // swallow ancestor clicks/hover and add a dead tab stop.
     {
       ui::UiTreeReconciler reconciler;
@@ -1074,7 +1074,7 @@ int main() {
     TEST_CHECK(in != nullptr && in->value() == "seed");
     Node* inputBefore = in;
 
-    // Re-render with a different declared value — the host-owned buffer is kept.
+    // Re-render with a different declared value; the host-owned buffer is kept.
     tree.children[0].props["value"] = std::string("changed");
     reconciler.reconcile(host, tree, renderer);
     if (column != nullptr) {
