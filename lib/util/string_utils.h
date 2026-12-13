@@ -352,6 +352,9 @@ namespace StringUtils {
     return {};
   }
 
+  // True for a UTF-8 continuation byte (0b10xxxxxx).
+  inline bool isUtf8ContinuationByte(unsigned char value) noexcept { return (value & 0xC0U) == 0x80U; }
+
   // True when `text` is exactly one codepoint in a Unicode Private Use Area,
   // i.e. a Nerd Font / icon glyph rather than text. Such glyphs ignore cap/x
   // height, so callers center them by ink instead of the typographic cap band.
@@ -382,7 +385,7 @@ namespace StringUtils {
     }
     for (std::size_t i = 1; i < len; ++i) {
       const auto byte = static_cast<unsigned char>(text[i]);
-      if ((byte & 0xC0) != 0x80) {
+      if (!isUtf8ContinuationByte(byte)) {
         return false;
       }
       cp = (cp << 6) | (byte & 0x3FU);
@@ -418,10 +421,30 @@ namespace StringUtils {
     }
 
     std::size_t end = maxBytes;
-    while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0U) == 0x80U) {
+    while (end > 0 && isUtf8ContinuationByte(static_cast<unsigned char>(text[end]))) {
       --end;
     }
     return std::string(text.substr(0, end));
+  }
+
+  // Escape the Pango markup metacharacters (&, <, >) of plain text.
+  inline void appendPangoEscaped(std::string& out, std::string_view text) {
+    for (const char c : text) {
+      switch (c) {
+      case '&':
+        out += "&amp;";
+        break;
+      case '<':
+        out += "&lt;";
+        break;
+      case '>':
+        out += "&gt;";
+        break;
+      default:
+        out.push_back(c);
+        break;
+      }
+    }
   }
 
   // Strip only the Freedesktop notification markup tags that this renderer does

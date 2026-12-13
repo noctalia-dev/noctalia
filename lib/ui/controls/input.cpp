@@ -117,11 +117,9 @@ namespace {
 
   Color resolved(ColorRole role, float alpha = 1.0F) { return colorForRole(role, alpha); }
 
-  bool isUtf8ContinuationByte(unsigned char value) noexcept { return (value & 0xC0U) == 0x80U; }
-
   std::size_t clampToUtf8Start(const std::string& text, std::size_t pos) {
     pos = std::min(pos, text.size());
-    while (pos > 0 && pos < text.size() && isUtf8ContinuationByte(static_cast<unsigned char>(text[pos]))) {
+    while (pos > 0 && pos < text.size() && StringUtils::isUtf8ContinuationByte(static_cast<unsigned char>(text[pos]))) {
       --pos;
     }
     return pos;
@@ -129,7 +127,7 @@ namespace {
 
   std::size_t clampToUtf8End(const std::string& text, std::size_t pos) {
     pos = std::min(pos, text.size());
-    while (pos < text.size() && isUtf8ContinuationByte(static_cast<unsigned char>(text[pos]))) {
+    while (pos < text.size() && StringUtils::isUtf8ContinuationByte(static_cast<unsigned char>(text[pos]))) {
       ++pos;
     }
     return pos;
@@ -2891,7 +2889,7 @@ std::size_t Input::nextCharPos(const std::string& s, std::size_t pos) {
     return s.size();
   }
   ++pos;
-  while (pos < s.size() && (static_cast<unsigned char>(s[pos]) & 0xC0U) == 0x80U) {
+  while (pos < s.size() && StringUtils::isUtf8ContinuationByte(static_cast<unsigned char>(s[pos]))) {
     ++pos;
   }
   return pos;
@@ -2903,7 +2901,7 @@ std::size_t Input::prevCharPos(const std::string& s, std::size_t pos) {
     return 0;
   }
   --pos;
-  while (pos > 0 && (static_cast<unsigned char>(s[pos]) & 0xC0U) == 0x80U) {
+  while (pos > 0 && StringUtils::isUtf8ContinuationByte(static_cast<unsigned char>(s[pos]))) {
     --pos;
   }
   return pos;

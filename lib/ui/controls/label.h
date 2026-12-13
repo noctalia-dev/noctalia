@@ -6,13 +6,25 @@
 #include "render/scene/text_node.h"
 #include "ui/palette.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 class Renderer;
+
+// One styled run inside a label's plain text, expressed in UTF-8 byte offsets.
+struct LabelTextRun {
+  std::size_t startByte = 0;
+  std::size_t endByte = 0; // exclusive
+  ColorSpec color = colorSpecFromRole(ColorRole::OnSurface);
+  FontWeight weight = FontWeight::Bold;
+
+  bool operator==(const LabelTextRun&) const = default;
+};
 
 enum class LabelBaselineMode : std::uint8_t {
   // Normal text: cap band centered from the baseline, box from per-string metrics.
@@ -55,6 +67,9 @@ public:
   // Which end of an overflowing single line gets the ellipsis (Start keeps the tail, e.g. file paths).
   void setEllipsize(TextEllipsize ellipsize);
   void setUseMarkup(bool markup);
+  // Styled runs over the plain text, drawn as Pango markup (fuzzy-match highlighting).
+  void setTextRuns(std::vector<LabelTextRun> runs);
+  const std::vector<LabelTextRun>& textRuns() const noexcept { return m_textRuns; }
   // Text uses the resolved font line box; InkCentered centers the current glyph ink.
   void setBaselineMode(LabelBaselineMode mode);
   void setShadow(const ColorSpec& color, float offsetX, float offsetY);
@@ -94,6 +109,10 @@ private:
   LayoutSize doMeasure(Renderer& renderer, const LayoutConstraints& constraints) override;
   void doArrange(Renderer& renderer, const LayoutRect& rect) override;
   void applyPalette();
+  void rebuildMarkupText();
+  void syncTextNodeMarkup();
+  bool layoutUsesMarkup() const noexcept { return m_markup || !m_textRuns.empty(); }
+  const std::string& layoutText() const noexcept { return m_textRuns.empty() ? m_plainText : m_markupText; }
   LayoutSize measureWithConstraints(Renderer& renderer, const LayoutConstraints& constraints, bool fromArrange = false);
   void syncTextNodeConstraints();
   void restartScrollIfNeeded();
@@ -121,6 +140,10 @@ private:
 
   // User-visible text (wire text may duplicate for seamless marquee).
   std::string m_plainText;
+  std::vector<LabelTextRun> m_textRuns;
+  std::string m_markupText;
+  std::uint64_t m_textRunsGeneration = 0;
+  bool m_markup = false;
 
   // Memoized measure() inputs: lets repeated layout passes with identical
   // text skip the Pango/fontconfig path entirely.
@@ -133,6 +156,7 @@ private:
   float m_cachedRenderScale = 0.0F;
   std::uint64_t m_cachedTextMetricsGeneration = 0;
   int m_cachedMaxLines = 0;
+  std::uint64_t m_cachedTextRunsGeneration = 0;
   TextAlign m_cachedTextAlign = TextAlign::Start;
   LabelBaselineMode m_cachedBaselineMode = LabelBaselineMode::Text;
   TextFont m_cachedFont;
