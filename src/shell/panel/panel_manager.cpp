@@ -3057,12 +3057,9 @@ void PanelManager::placePanelChrome() {
     m_bgNode->setSize(bgW, bgH);
     auto* bg = static_cast<Box*>(m_bgNode);
     bg->setRadii(Radii{radius, radius, radius, radius});
-    // Solid panels retain their antialiased outer contour. The sampling-test
-    // variant quantizes translucent outer coverage to the blur protocol cells.
-    // Inner border antialiasing is retained.
-    const bool translucentMode =
-        m_config != nullptr && m_config->config().shell.panel.transparencyMode != PanelTransparencyMode::Solid;
-    bg->setNoOuterAa(translucentMode);
+    // Temporarily enable outer antialiasing for compositor sampling tests.
+    // Keep the requested blur region unchanged; inner border AA stays enabled.
+    bg->setNoOuterAa(false);
     if (m_attachedToBar) {
       bg->setLogicalInset(attached_panel::logicalInset(m_attachedBarPosition, radius));
     }
