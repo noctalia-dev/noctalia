@@ -1168,12 +1168,10 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
     std::int32_t slideMin = 0;
     std::int32_t slideMax = 0;
     if (barIsVertical) {
-      // A panel placed near a click keeps its surface whole (no start-edge trim below), so it
-      // can slide to a later click; the start bound moves in by at most the shadow bleed.
-      const auto minY =
-          useAnchorForAttached ? std::max(barTop + totalStartInset, crossOutsetStart) : barTop + totalStartInset;
+      const auto minY = barTop + totalStartInset;
       const auto maxY = std::max(minY, barBottom - static_cast<std::int32_t>(panelHeight) - totalEndInset);
-      slideMin = minY;
+      // Sliding keeps the surface whole, so its start bound moves in by at most the shadow bleed.
+      slideMin = std::max(minY, crossOutsetStart);
       slideMax = maxY;
       const auto centeredY = barTop + (barBottom - barTop - static_cast<std::int32_t>(panelHeight)) / 2;
       const auto desiredY =
@@ -1181,10 +1179,9 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
       visualY = alongBar(minY, maxY, centeredY, desiredY);
       visualX = barIsLeft ? barRight - panelOverlap : barLeft - static_cast<std::int32_t>(panelWidth) + panelOverlap;
     } else {
-      const auto minX =
-          useAnchorForAttached ? std::max(barLeft + totalStartInset, crossOutsetStart) : barLeft + totalStartInset;
+      const auto minX = barLeft + totalStartInset;
       const auto maxX = std::max(minX, barRight - static_cast<std::int32_t>(panelWidth) - totalEndInset);
-      slideMin = minX;
+      slideMin = std::max(minX, crossOutsetStart);
       slideMax = maxX;
       const auto centeredX = barLeft + (barRight - barLeft - static_cast<std::int32_t>(panelWidth)) / 2;
       const auto desiredX =
@@ -1642,6 +1639,11 @@ void PanelManager::closePanel(bool animateClose) {
   m_inputDispatcher.setSceneRoot(nullptr);
   m_closing = true;
   m_attachedOpenAnimationPending = false;
+  // An in-flight slide is owned by the scene root, so the reveal cancel below would miss it.
+  if (m_attachedSlide.animation != 0) {
+    m_animations.cancel(m_attachedSlide.animation);
+  }
+  m_attachedSlide = {};
 
   if (animateClose
       && MotionService::instance().enabled()
@@ -1884,7 +1886,7 @@ bool PanelManager::slideAttachedPanel(const std::string& panelId, const PanelOpe
 
   // Same contract as showPanel on an open panel: a new context reaches the panel.
   if (!request.context.empty() && !m_activePanel->isContextActive(request.context)) {
-    m_activePanel->onOpen(request.context);
+    m_activePanel->onReanchor(request.context);
   }
   refresh();
   return true;
@@ -1896,15 +1898,14 @@ void PanelManager::applyAttachedSlide(std::int32_t visual) {
     return;
   }
   m_attachedSlide.visual = visual;
-  const std::int32_t origin = visual - m_attachedSlide.crossOutsetStart;
   const auto shift = [&](AttachedPanelGeometry& g) {
     (m_attachedSlide.vertical ? g.y : g.x) += static_cast<float>(delta);
   };
   if (m_attachedSlide.vertical) {
-    m_attachedSlide.marginTop = origin;
+    m_attachedSlide.marginTop += delta;
     m_contentFit.slotOutputY += delta;
   } else {
-    m_attachedSlide.marginLeft = origin;
+    m_attachedSlide.marginLeft += delta;
   }
   m_layerSurface->setMargins(
       m_attachedSlide.marginTop, m_attachedSlide.marginRight, m_attachedSlide.marginBottom, m_attachedSlide.marginLeft

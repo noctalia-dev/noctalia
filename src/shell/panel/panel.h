@@ -34,6 +34,8 @@ public:
     (void)renderer;
   }
   virtual void onOpen(std::string_view context) { (void)context; }
+  // The open panel is sliding to a new anchor: switch context without a content transition.
+  virtual void onReanchor(std::string_view context) { onOpen(context); }
   virtual void onClose() {}
   virtual void onKeyboardFocusLost() {}
   virtual void onIconThemeChanged() {}
