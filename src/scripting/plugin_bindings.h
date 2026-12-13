@@ -25,6 +25,20 @@ namespace scripting {
 
     void beginCall(ScriptSnapshot nextSnapshot) {
       snapshot = std::move(nextSnapshot);
+      resetOutputs();
+    }
+
+    // Host-originated callbacks (watches, async results, streams) carry no snapshot of
+    // their own; they keep the owner's context from its latest call, minus the per-event
+    // pointer and activation token, which belong to that call alone.
+    void beginCallback() {
+      snapshot.pointerContext.reset();
+      snapshot.activationToken.clear();
+      resetOutputs();
+    }
+
+  private:
+    void resetOutputs() {
       patch = {};
       sideEffects.clear();
       contextMenuRequest.reset();
