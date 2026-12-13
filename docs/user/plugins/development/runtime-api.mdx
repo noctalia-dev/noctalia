@@ -609,7 +609,9 @@ A wrong `opts` type, or a wrong `progress` or `inactive` type, raises an error a
 
 `allow_insecure_tls` requires <PluginApiBadge feature="allow-insecure-tls" />. When true, it disables certificate-chain and hostname verification for the request, including any HTTPS redirects. Keep it false unless the endpoint is explicitly trusted and cannot use a publicly trusted certificate. The option applies to both `http()` and `httpStream()` and does not disable HTTPS proxy certificate verification.
 
-Only `url` is required. `http()` calls `cb(response)` once with:
+Only `url` is required. With `method = "POST"`, both `http()` and `httpStream()` send a zero-length body if you omit `body` or set it to `""`.
+
+`http()` calls `cb(response)` once with:
 
 ```lua
 {
