@@ -1014,15 +1014,15 @@ int main() {
 
     ui::UiOption glyphOption;
     glyphOption.label = "up";
-    glyphOption.glyph = "arrow-up";
     glyphOption.value = "up";
-    glyphOption.glyphKind = "glyph";
-    glyphOption.glyphRotation = 90.0;
+    glyphOption.glyphNode = makeNode("glyph");
+    glyphOption.glyphNode->props.emplace("name", std::string("arrow-up"));
+    glyphOption.glyphNode->props.emplace("rotation", 90.0);
     ui::UiOption imageOption;
     imageOption.label = "pic";
     imageOption.value = "pic";
-    imageOption.glyphKind = "image";
-    imageOption.glyphImagePath = "icon.svg";
+    imageOption.glyphNode = makeNode("image");
+    imageOption.glyphNode->props.emplace("path", std::string("icon.svg"));
     ui::UiTreeNode tree = makeNode("segmented");
     tree.key = "mode";
     tree.props.emplace("options", std::vector<ui::UiOption>{glyphOption, imageOption});

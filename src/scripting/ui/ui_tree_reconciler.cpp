@@ -2423,30 +2423,12 @@ namespace ui {
         segmented->clearOptions();
         for (std::size_t i = 0; i < options->size(); ++i) {
           const UiOption& option = (*options)[i];
-          if (!option.glyphKind.empty()) {
+          if (option.glyphNode.has_value()) {
             // Object-form glyph: the segment button takes the same glyph slot
-            // as a ui.button, configured after the segment is built. The flat
-            // option fields are folded back into the node form the slot helper
-            // speaks.
-            UiTreeNode glyphNode;
-            glyphNode.type = option.glyphKind;
-            if (option.glyphKind == "glyph") {
-              glyphNode.props.emplace("name", option.glyph);
-            } else {
-              glyphNode.props.emplace("path", option.glyphImagePath);
-              if (option.glyphImageWidth != 0.0) {
-                glyphNode.props.emplace("width", option.glyphImageWidth);
-              }
-              if (option.glyphImageHeight != 0.0) {
-                glyphNode.props.emplace("height", option.glyphImageHeight);
-              }
-            }
-            if (option.glyphRotation != 0.0) {
-              glyphNode.props.emplace("rotation", option.glyphRotation);
-            }
+            // as a ui.button, configured after the segment is built.
             segmented->addOption(option.label);
             if (Button* segment = segmented->segmentButton(i)) {
-              applyButtonGlyphNode(*segment, glyphNode, segmented->glyphSize(), renderer);
+              applyButtonGlyphNode(*segment, *option.glyphNode, segmented->glyphSize(), renderer);
             }
           } else {
             segmented->addOption(option.label, option.glyph);

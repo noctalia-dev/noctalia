@@ -208,8 +208,8 @@ order = ["a", "b"]
   );
 
   // Object-form option glyphs: a ui.glyph or ui.image node as the option's
-  // `glyph` field reads back as the option's flat object fields; a node of
-  // another type is rejected loudly.
+  // `glyph` field reads back as the option's glyph node, props included; a node
+  // of another type is rejected loudly.
   context.patch = {};
   TEST_CHECK(runLuau(
       state, "=segmented-option-glyph-object",
@@ -223,35 +223,30 @@ order = ["a", "b"]
   const auto* objectOptions = std::get_if<std::vector<ui::UiOption>>(&objectOptionsProp->second);
   TEST_CHECK(objectOptions != nullptr && objectOptions->size() == 2);
   if (objectOptions != nullptr && objectOptions->size() == 2) {
+    const auto& glyphNode = (*objectOptions)[0].glyphNode;
     TEST_CHECK(
-        (*objectOptions)[0].glyph == "arrow-up"
-        && (*objectOptions)[0].glyphKind == "glyph"
-        && (*objectOptions)[0].glyphRotation == 90.0
+        glyphNode.has_value()
+        && glyphNode->type == "glyph"
+        && glyphNode->props.at("name") == ui::UiTreeValue(std::string("arrow-up"))
+        && glyphNode->props.at("rotation") == ui::UiTreeValue(90.0)
     );
+    const auto& imageNode = (*objectOptions)[1].glyphNode;
     TEST_CHECK(
-        (*objectOptions)[1].glyphKind == "image"
-        && (*objectOptions)[1].glyphImagePath == "icon.svg"
-        && (*objectOptions)[1].glyphImageWidth == 12.0
-        && (*objectOptions)[1].glyphImageHeight == 0.0
+        imageNode.has_value()
+        && imageNode->type == "image"
+        && imageNode->props.at("path") == ui::UiTreeValue(std::string("icon.svg"))
+        && imageNode->props.at("width") == ui::UiTreeValue(12.0)
+        && !imageNode->props.contains("height")
         && (*objectOptions)[1].value == "b"
         && (*objectOptions)[1].tooltip == "t"
     );
   }
 
-  // A node that is neither a glyph nor an image, and a hand-written node table
-  // without the constructor's props wrapper, are rejected loudly.
+  // A node that is neither a glyph nor an image is rejected loudly.
   context.patch = {};
   TEST_CHECK(runLuau(
       state, "=segmented-option-glyph-bad-node",
       "panel.render(ui.segmented({ options = { { label = 'a', glyph = ui.label({ text = 'x' }) } } }))"
-  ));
-  TEST_CHECK(context.patch.uiTree.has_value());
-  TEST_CHECK(!context.patch.uiTree->props.contains("options"));
-
-  context.patch = {};
-  TEST_CHECK(runLuau(
-      state, "=segmented-option-glyph-no-props",
-      "panel.render(ui.segmented({ options = { { label = 'a', glyph = { type = 'glyph', name = 'x' } } } }))"
   ));
   TEST_CHECK(context.patch.uiTree.has_value());
   TEST_CHECK(!context.patch.uiTree->props.contains("options"));

@@ -107,97 +107,28 @@ namespace {
     return field;
   }
 
-  struct OptionNumberField {
-    std::optional<double> value = std::nullopt;
-    bool invalid = false;
+  // One render's read state: who is rendering, and the absolute stack index of
+  // the table its function-valued props are registered into.
+  struct UiTreeRead {
+    std::string_view ownerId;
+    int handlers = 0;
   };
-  OptionNumberField tableOptionNumberField(lua_State* L, int tableIndex, const char* key) {
-    OptionNumberField field;
-    lua_getfield(L, tableIndex, key);
-    if (lua_isnumber(L, -1)) {
-      field.value = lua_tonumber(L, -1);
-    } else if (!lua_isnil(L, -1)) {
-      field.invalid = true;
-    }
-    lua_pop(L, 1);
-    return field;
-  }
 
-  // An option's `glyph` field: a string name, or a ui.glyph / ui.image node -
-  // the object form, read like a button's object-form `glyph` (name and
-  // rotation for a glyph, path, width, height and rotation for an image).
-  struct OptionGlyphField {
-    bool invalid = false;
-    std::optional<std::string> name = std::nullopt;
-    std::optional<ui::UiOption> object = std::nullopt;
-  };
-  OptionGlyphField tableOptionGlyphField(lua_State* L, int tableIndex) {
-    OptionGlyphField field;
-    lua_getfield(L, tableIndex, "glyph");
-    if (lua_isstring(L, -1)) {
-      size_t len = 0;
-      const char* value = lua_tolstring(L, -1, &len);
-      field.name = std::string(value, len);
-    } else if (lua_istable(L, -1)) {
-      const int nodeTable = lua_absindex(L, -1);
-      const auto type = tableOptionField(L, nodeTable, "type");
-      // The ui.* constructors return { type, props, children }, so the node's
-      // fields live in its props table - read them there, exactly as
-      // readUiTreeNode does for a button's object-form glyph.
-      lua_getfield(L, nodeTable, "props");
-      if (!lua_istable(L, -1)) {
-        field.invalid = true; // a node without its props table has no name/path
-        lua_pop(L, 1);
-      } else {
-        const int props = lua_gettop(L);
-        const auto rotation = tableOptionNumberField(L, props, "rotation");
-        if (type.invalid || rotation.invalid || !type.value.has_value()) {
-          field.invalid = true;
-        } else if (*type.value == "glyph") {
-          const auto name = tableOptionField(L, props, "name");
-          if (name.invalid || !name.value.has_value() || name.value->empty()) {
-            field.invalid = true; // a glyph node without a name is not an icon
-          } else {
-            ui::UiOption object;
-            object.glyphKind = "glyph";
-            object.glyph = *name.value;
-            field.name = *name.value;
-            if (rotation.value.has_value()) {
-              object.glyphRotation = *rotation.value;
-            }
-            field.object = std::move(object);
-          }
-        } else if (*type.value == "image") {
-          const auto path = tableOptionField(L, props, "path");
-          const auto width = tableOptionNumberField(L, props, "width");
-          const auto height = tableOptionNumberField(L, props, "height");
-          if (path.invalid || width.invalid || height.invalid || !path.value.has_value() || path.value->empty()) {
-            field.invalid = true; // an image node without a path is not an icon
-          } else {
-            ui::UiOption object;
-            object.glyphKind = "image";
-            object.glyphImagePath = *path.value;
-            if (width.value.has_value()) {
-              object.glyphImageWidth = *width.value;
-            }
-            if (height.value.has_value()) {
-              object.glyphImageHeight = *height.value;
-            }
-            if (rotation.value.has_value()) {
-              object.glyphRotation = *rotation.value;
-            }
-            field.object = std::move(object);
-          }
-        } else {
-          field.invalid = true; // a node that is neither a glyph nor an image
-        }
-        lua_pop(L, 1);
-      }
-    } else if (!lua_isnil(L, -1)) {
-      field.invalid = true;
+  bool readUiTreeNode(
+      lua_State* L, int index, ui::UiTreeNode& out, int depth, const UiTreeRead& read, std::string_view parentPath,
+      int position
+  );
+
+  // A table carrying a string `type` is an inline ui.* node (the object form of
+  // a button's or segmented option's `glyph`), not an array.
+  bool luaValueIsNode(lua_State* L, int index) {
+    if (!lua_istable(L, index)) {
+      return false;
     }
+    lua_getfield(L, index, "type");
+    const bool isNode = lua_type(L, -1) == LUA_TSTRING;
     lua_pop(L, 1);
-    return field;
+    return isNode;
   }
 
   std::optional<std::string> tableStringField(lua_State* L, int tableIndex, const char* key) {
@@ -494,9 +425,12 @@ namespace {
   // array (graph data) or a string array (select options) - its element type is
   // decided by the first element and must be uniform; any other shape is
   // rejected. The segmented `options` prop is the one exception: it mixes bare
-  // strings with { label, value?, glyph? } tables in a single array.
-  bool
-  readUiTreeValue(lua_State* L, int index, std::string_view nodeType, std::string_view propName, ui::UiTreeValue& out) {
+  // strings with { label, value?, glyph? } tables in a single array, and an
+  // option's `glyph` may be a ui.glyph/ui.image node, read at `depth` under `path`.
+  bool readUiTreeValue(
+      lua_State* L, int index, std::string_view nodeType, std::string_view propName, ui::UiTreeValue& out,
+      const UiTreeRead& read, std::string_view path, int depth
+  ) {
     switch (lua_type(L, index)) {
     case LUA_TBOOLEAN:
       out = lua_toboolean(L, index) != 0;
@@ -529,25 +463,34 @@ namespace {
           } else if (lua_istable(L, -1)) {
             const auto label = tableOptionField(L, -1, "label");
             const auto valueField = tableOptionField(L, -1, "value");
-            const auto glyph = tableOptionGlyphField(L, -1);
             const auto tooltip = tableOptionField(L, -1, "tooltip");
-            if (label.invalid || valueField.invalid || glyph.invalid || tooltip.invalid) {
+            bool glyphInvalid = false;
+            lua_getfield(L, -1, "glyph");
+            if (luaValueIsNode(L, -1)) {
+              ui::UiTreeNode glyphNode;
+              std::string glyphPath(path);
+              glyphPath += "#options.";
+              glyphPath += std::to_string(i);
+              glyphInvalid = !readUiTreeNode(L, lua_absindex(L, -1), glyphNode, depth + 1, read, glyphPath, 0)
+                  || (glyphNode.type != "glyph" && glyphNode.type != "image");
+              option.glyphNode = std::move(glyphNode);
+            } else if (lua_type(L, -1) == LUA_TSTRING) {
+              size_t len = 0;
+              const char* glyph = lua_tolstring(L, -1, &len);
+              option.glyph.assign(glyph, len);
+            } else {
+              glyphInvalid = !lua_isnil(L, -1);
+            }
+            lua_pop(L, 1);
+            if (label.invalid || valueField.invalid || glyphInvalid || tooltip.invalid) {
               lua_pop(L, 1);
               return false; // wrong-typed field: reject loudly, never coerce it
             }
             option.label = label.value.value_or(std::string{});
-            option.glyph = glyph.name.value_or(std::string{});
             option.tooltip = tooltip.value.value_or(std::string{});
-            // An object-form glyph counts as a glyph even when it has no name
-            // (an image), so a label-less image option is not "neither".
-            const bool hasOptionGlyph = !option.glyph.empty() || glyph.object.has_value();
-            if (glyph.object.has_value()) {
-              option.glyphKind = glyph.object->glyphKind;
-              option.glyphImagePath = glyph.object->glyphImagePath;
-              option.glyphRotation = glyph.object->glyphRotation;
-              option.glyphImageWidth = glyph.object->glyphImageWidth;
-              option.glyphImageHeight = glyph.object->glyphImageHeight;
-            }
+            // A node counts as a glyph even without a name (an image), so a
+            // label-less image option is not "neither".
+            const bool hasOptionGlyph = !option.glyph.empty() || option.glyphNode.has_value();
             if (option.label.empty()) {
               // Glyph-only options stay glyph-only (no label backfill) and must
               // carry an explicit value and a tooltip explaining the option;
@@ -617,13 +560,6 @@ namespace {
     }
   }
 
-  // One render's read state: who is rendering, and the absolute stack index of
-  // the table its function-valued props are registered into.
-  struct UiTreeRead {
-    std::string_view ownerId;
-    int handlers = 0;
-  };
-
   // The identity a node's generated handler names are derived from: the chain of
   // ancestor keys down to this node, using the position for unkeyed nodes. Keyed
   // nodes keep their handler names across renders, so an unchanged re-render
@@ -645,19 +581,6 @@ namespace {
     lua_pushvalue(L, -1);
     lua_setfield(L, read.handlers, name.c_str());
     return name;
-  }
-
-  // The `glyph` prop of a ui.button: a table carrying a string `type` is an
-  // inline ui.glyph / ui.image sub-control (the object form of the prop);
-  // any other prop value that is a table is an array.
-  bool uiNodePropIsNode(lua_State* L, int index, std::string_view propName) {
-    if (propName != "glyph" || !lua_istable(L, index)) {
-      return false;
-    }
-    lua_getfield(L, index, "type");
-    const bool isNode = lua_type(L, -1) == LUA_TSTRING;
-    lua_pop(L, 1);
-    return isNode;
   }
 
   // Recursively reads a ui.* node table { type, props, children } at `index`.
@@ -712,7 +635,7 @@ namespace {
           }
           if (lua_isfunction(L, -1)) {
             out.props.emplace(std::string(propName), registerUiHandler(L, read, path, propName));
-          } else if (uiNodePropIsNode(L, -1, propName)) {
+          } else if (propName == "glyph" && luaValueIsNode(L, -1)) {
             ui::UiTreeNode nested;
             std::string nestedPath(path);
             nestedPath += '#';
@@ -726,7 +649,7 @@ namespace {
             }
           } else {
             ui::UiTreeValue value;
-            if (readUiTreeValue(L, -1, out.type, propName, value)) {
+            if (readUiTreeValue(L, -1, out.type, propName, value, read, path, depth)) {
               out.props.emplace(std::string(propName), std::move(value));
             } else {
               kLog.warn(
