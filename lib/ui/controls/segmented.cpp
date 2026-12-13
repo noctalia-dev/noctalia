@@ -81,7 +81,9 @@ void Segmented::setFontSize(float size) {
   for (Button* btn : m_buttons) {
     if (btn != nullptr) {
       btn->setFontSize(fs);
-      btn->setGlyphSize(fs);
+      if (btn->glyph() != nullptr) {
+        btn->setGlyphSize(fs);
+      }
     }
   }
 }
@@ -94,7 +96,9 @@ void Segmented::setScale(float scale) {
     if (btn != nullptr) {
       applyButtonMetrics(*btn);
       btn->setFontSize(fs);
-      btn->setGlyphSize(fs);
+      if (btn->glyph() != nullptr) { // an image glyph slot must not grow an empty font glyph
+        btn->setGlyphSize(fs);
+      }
     }
   }
   const float ruleW = std::max(1.0F, Style::borderWidth * m_scale);

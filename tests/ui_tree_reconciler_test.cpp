@@ -1018,6 +1018,7 @@ int main() {
     glyphOption.glyphNode = makeNode("glyph");
     glyphOption.glyphNode->props.emplace("name", std::string("arrow-up"));
     glyphOption.glyphNode->props.emplace("rotation", 90.0);
+    glyphOption.glyphNode->props.emplace("size", 20.0);
     ui::UiOption imageOption;
     imageOption.label = "pic";
     imageOption.value = "pic";
@@ -1038,6 +1039,13 @@ int main() {
     );
     TEST_CHECK(upButton != nullptr && upButton->rotation() == 0.0F);
     TEST_CHECK(picButton != nullptr && picButton->glyphImage() != nullptr && picButton->glyph() == nullptr);
+
+    // An unchanged re-render resets segment metrics; the node's glyph size
+    // survives it and the image segment does not grow a font glyph.
+    TEST_CHECK(!reconciler.reconcile(host, tree, renderer));
+    host.layout(renderer);
+    TEST_CHECK(upButton != nullptr && upButton->glyph() != nullptr && upButton->glyph()->width() == 20.0F);
+    TEST_CHECK(picButton != nullptr && picButton->glyph() == nullptr);
 
     // A changed option set rebuilds the segments, dropping the old occupants.
     ui::UiOption stringOption;

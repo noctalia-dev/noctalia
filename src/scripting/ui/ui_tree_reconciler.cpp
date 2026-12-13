@@ -2424,16 +2424,20 @@ namespace ui {
         for (std::size_t i = 0; i < options->size(); ++i) {
           const UiOption& option = (*options)[i];
           if (option.glyphNode.has_value()) {
-            // Object-form glyph: the segment button takes the same glyph slot
-            // as a ui.button, configured after the segment is built.
-            segmented->addOption(option.label);
-            if (Button* segment = segmented->segmentButton(i)) {
-              applyButtonGlyphNode(*segment, *option.glyphNode, segmented->glyphSize(), renderer);
-            }
+            segmented->addOption(option.label); // the glyph slot is filled below
           } else {
             segmented->addOption(option.label, option.glyph);
           }
           segmented->setOptionTooltip(i, option.tooltip);
+        }
+      }
+      // Object-form glyphs take the segment's glyph slot like a ui.button's.
+      // Reapplied every render: setScale/setFontSize above reset glyph sizes.
+      for (std::size_t i = 0; i < slot.segmentOptions.size(); ++i) {
+        const UiOption& option = slot.segmentOptions[i];
+        Button* segment = segmented->segmentButton(i);
+        if (option.glyphNode.has_value() && segment != nullptr) {
+          applyButtonGlyphNode(*segment, *option.glyphNode, segmented->glyphSize(), renderer);
         }
       }
       // Like a select's selectedIndex: applied only when it changed, and
