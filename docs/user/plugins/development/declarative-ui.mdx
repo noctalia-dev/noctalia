@@ -148,7 +148,7 @@ Every control also accepts `width`, `height`, `flexGrow`, `opacity`, `visible`, 
 
 - **Glyph-only buttons**: when only `glyph` is set, any previous `text` is cleared so retained buttons do not keep stale labels across re-renders.
 
-- **Object button glyphs**: `ui.button`'s `glyph` and `ui.segmented`'s option `glyph` also accept a `ui.glyph` or `ui.image` node, so the icon can carry a `rotation` (`ui.glyph({ name = "picture-in-picture", rotation = 90 })`) or be a custom image (`ui.image({ path = "corner.svg" })`, sized with `width`/`height`, defaulting to the control's glyph size). The object replaces a bare name in the slot and vice versa, so a re-render that switches forms never shows both. Requires <PluginApiBadge feature="ui-glyph-object" />.
+- **Object button glyphs**: `ui.button`'s `glyph` and `ui.segmented`'s option `glyph` also accept a `ui.glyph` or `ui.image` node, so the icon can carry a `rotation` (`ui.glyph({ name = "picture-in-picture", rotation = 90 })`) or be a custom image (`ui.image({ path = "corner.svg" })`, sized with `width`/`height`, defaulting to the control's glyph size, and tinted in the control's text color like a glyph). The object replaces a bare name in the slot and vice versa, so a re-render that switches forms never shows both. Requires <PluginApiBadge feature="ui-glyph-object" />.
 
 - **Ticks**: `setWantsSecondTicks(true)` runs `update()` on second boundaries (clocks/timers). `setNeedsFrameTick(true)` additionally delivers `onFrameTick(deltaMs)` every frame for continuous animation - frames are coalesced, a slow script only ever sees the latest one.
 
