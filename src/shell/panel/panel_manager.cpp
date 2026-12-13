@@ -18,6 +18,7 @@
 #include "shell/bar/bar_corner_shape.h"
 #include "shell/bar/bar_reserved_zone.h"
 #include "shell/panel/panel.h"
+#include "shell/panel/panel_blur_region.h"
 #include "shell/panel/panel_surface_style.h"
 #include "shell/screen_position.h"
 #include "shell/tooltip/tooltip_manager.h"
@@ -2610,10 +2611,26 @@ void PanelManager::applyPanelCompositorBlur(
       m_attachedToBar ? attached_panel::logicalInset(m_attachedBarPosition, radius) : RectInsets{};
   const Radii radii = Radii{radius, radius, radius, radius};
   const float revealProgress = m_attachedToBar ? m_attachedRevealProgress : m_detachedRevealProgress;
-  // Keep the blur cells inside the antialiased panel's analytic contour.
-  auto strips = Surface::tessellateShape(
-      bodyX, bodyY, bodyW, bodyH, corners, logicalInset, radii, 1, revealProgress == 1.0F ? renderScale : 1.0F
-  );
+  std::vector<InputRect> strips;
+  if (!m_attachedToBar
+      && fractionalScale
+      && revealProgress == 1.0F
+      && m_activePanel->hasDecoration()
+      && m_config != nullptr
+      && m_config->config().shell.panel.transparencyMode != PanelTransparencyMode::Solid) {
+    const bool borders = m_config->config().shell.panel.borders;
+    strips = shell::panel_surface::roundedBlurRegion(
+        {bodyX, bodyY, bodyW, bodyH}, radius, renderScale,
+        {.fillAlpha = resolveColorSpec(colorSpecFromRole(ColorRole::Surface, backgroundOpacity)).a,
+         .borderAlpha =
+             borders ? resolveColorSpec(shell::panel_surface::borderColor(m_config, backgroundOpacity)).a : 0.0F,
+         .borderWidth = borders ? shell::panel_surface::borderWidth(m_config) : 0.0F}
+    );
+  } else {
+    strips = Surface::tessellateShape(
+        bodyX, bodyY, bodyW, bodyH, corners, logicalInset, radii, 1, revealProgress == 1.0F ? renderScale : 1.0F
+    );
+  }
   if (strips.empty()) {
     if (blurTraceEnabled()) {
       kLog.debug("blur-trace panel-blur-clear reason=empty-shape");
