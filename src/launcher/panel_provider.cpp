@@ -71,13 +71,13 @@ std::vector<LauncherResult> PanelProvider::query(std::string_view text) const {
     double score = 0.0;
   };
 
-  const std::string query = StringUtils::toLower(StringUtils::trim(text));
+  const std::string query = StringUtils::normalizeForSearch(StringUtils::trim(text));
   std::vector<ScoredPanel> scored;
   scored.reserve(entries.size());
   for (auto& [panelId, description] : entries) {
     double score = 0.0;
     if (!query.empty()) {
-      const std::string searchable = StringUtils::toLower(description.title + " " + panelId);
+      const std::string searchable = StringUtils::normalizeForSearch(description.title + " " + panelId);
       score = FuzzyMatch::score(query, searchable);
       if (!FuzzyMatch::isMatch(score)) {
         continue;

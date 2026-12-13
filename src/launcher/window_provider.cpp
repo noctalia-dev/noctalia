@@ -92,7 +92,7 @@ namespace {
       }
       WindowCandidate candidate;
       candidate.title = !assignment.title.empty() ? assignment.title : assignment.appId;
-      candidate.searchable = StringUtils::toLower(candidate.title + " " + assignment.appId);
+      candidate.searchable = StringUtils::normalizeForSearch(candidate.title + " " + assignment.appId);
       candidate.window = std::move(assignment);
       candidates.push_back(std::move(candidate));
     }
@@ -132,7 +132,7 @@ std::vector<LauncherResult> WindowProvider::query(std::string_view text) const {
     return result;
   };
 
-  const std::string query = StringUtils::toLower(StringUtils::trim(text));
+  const std::string query = StringUtils::normalizeForSearch(StringUtils::trim(text));
   if (query.empty()) {
     const auto limit = std::min(candidates.size(), kMaxResults);
     std::vector<LauncherResult> results;

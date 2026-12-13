@@ -448,13 +448,12 @@ namespace {
     entry.comment = localizedValue(language, localizedComments, entry.comment);
     entry.keywords = localizedValue(language, localizedKeywords, entry.keywords);
 
-    entry.localizedNamesLower.reserve(localizedNames.size() + 1);
+    entry.nameKey = StringUtils::normalizeForSearch(entry.name);
+    entry.localizedNameKeys.reserve(localizedNames.size() + 1);
     auto appendNameAlias = [&](std::string_view name) {
-      const std::string lower = StringUtils::toLower(name);
-      if (!lower.empty()
-          && lower != StringUtils::toLower(entry.name)
-          && !std::ranges::contains(entry.localizedNamesLower, lower)) {
-        entry.localizedNamesLower.push_back(lower);
+      std::string key = StringUtils::normalizeForSearch(name);
+      if (!key.empty() && key != entry.nameKey && !std::ranges::contains(entry.localizedNameKeys, key)) {
+        entry.localizedNameKeys.push_back(std::move(key));
       }
     };
     appendNameAlias(defaultName);
@@ -464,8 +463,8 @@ namespace {
 
     // Pre-lowercase for matching
     entry.nameLower = StringUtils::toLower(entry.name);
-    entry.genericNameLower = StringUtils::toLower(entry.genericName);
-    entry.keywordsLower = StringUtils::toLower(entry.keywords);
+    entry.genericNameKey = StringUtils::normalizeForSearch(entry.genericName);
+    entry.keywordsKey = StringUtils::normalizeForSearch(entry.keywords);
     entry.categoriesLower = StringUtils::toLower(entry.categories);
     entry.startupWmClassLower = StringUtils::toLower(entry.startupWmClass);
     entry.idLower = StringUtils::toLower(entry.id);
@@ -486,7 +485,7 @@ namespace {
                 .id = it->first,
                 .name = it->second.name,
                 .exec = it->second.exec,
-                .nameLower = StringUtils::toLower(it->second.name),
+                .nameKey = StringUtils::normalizeForSearch(it->second.name),
                 .execLower = StringUtils::toLower(it->second.exec),
             }
         );

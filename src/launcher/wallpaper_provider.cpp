@@ -48,7 +48,7 @@ namespace {
           candidate.name = entry.path().filename().string();
           candidate.path = entry.path().string();
           candidate.searchable =
-              StringUtils::toLower(candidate.name + " " + entry.path().parent_path().filename().string());
+              StringUtils::normalizeForSearch(candidate.name + " " + entry.path().parent_path().filename().string());
           candidates.push_back(std::move(candidate));
         }
     );
@@ -73,7 +73,7 @@ std::vector<LauncherResult> WallpaperProvider::query(std::string_view text) cons
     return {};
   }
 
-  const std::string query = StringUtils::toLower(StringUtils::trim(text));
+  const std::string query = StringUtils::normalizeForSearch(StringUtils::trim(text));
   const ThemeMode configured = shellThemeMode(m_config->config().theme);
   const bool isLight = m_themeService != nullptr ? m_themeService->isLightMode() : configured == ThemeMode::Light;
   auto candidates = collectWallpapers(

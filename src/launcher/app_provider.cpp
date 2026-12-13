@@ -30,11 +30,11 @@ namespace {
       return 0.0;
     }
 
-    double nameScore = FuzzyMatch::score(pattern, entry.nameLower) * 5.0;
-    if (FuzzyMatch::isMatch(nameScore) && entry.nameLower.starts_with(pattern)) {
+    double nameScore = FuzzyMatch::score(pattern, entry.nameKey) * 5.0;
+    if (FuzzyMatch::isMatch(nameScore) && entry.nameKey.starts_with(pattern)) {
       nameScore += 500.0;
     }
-    const double genericScore = FuzzyMatch::score(pattern, entry.genericNameLower) * 2.0;
+    const double genericScore = FuzzyMatch::score(pattern, entry.genericNameKey) * 2.0;
 
     // Keep the application name as the primary match field.
     if (FuzzyMatch::isMatch(nameScore)) {
@@ -42,7 +42,7 @@ namespace {
     }
 
     double localizedNameScore = FuzzyMatch::noMatchScore;
-    for (const std::string& name : entry.localizedNamesLower) {
+    for (const std::string& name : entry.localizedNameKeys) {
       localizedNameScore = std::max(localizedNameScore, FuzzyMatch::score(pattern, name) * 5.0);
     }
     if (FuzzyMatch::isMatch(localizedNameScore)) {
@@ -66,7 +66,7 @@ namespace {
       return best;
     };
 
-    const double keywordScore = scoreList(entry.keywordsLower, 0.8);
+    const double keywordScore = scoreList(entry.keywordsKey, 0.8);
     const double catScore = scoreList(entry.categoriesLower, 0.3);
     const double idScore = FuzzyMatch::score(pattern, entry.idLower) * 1.5;
     const double execScore = FuzzyMatch::score(pattern, entry.execLower);
@@ -79,8 +79,8 @@ namespace {
       return 0.0;
     }
 
-    double nameScore = FuzzyMatch::score(pattern, action.nameLower) * 5.0;
-    if (FuzzyMatch::isMatch(nameScore) && action.nameLower.starts_with(pattern)) {
+    double nameScore = FuzzyMatch::score(pattern, action.nameKey) * 5.0;
+    if (FuzzyMatch::isMatch(nameScore) && action.nameKey.starts_with(pattern)) {
       nameScore += 500.0;
     }
     const double execScore = FuzzyMatch::score(pattern, action.execLower);
@@ -245,7 +245,7 @@ void AppProvider::refreshEntriesIfNeeded() const {
 
 std::vector<LauncherResult> AppProvider::query(std::string_view text) const {
   refreshEntriesIfNeeded();
-  const std::string normalizedText = StringUtils::toLower(text);
+  const std::string normalizedText = StringUtils::normalizeForSearch(text);
   const std::string_view pattern = normalizedText;
 
   auto buildResult = [&](const DesktopEntry& entry, double s) {

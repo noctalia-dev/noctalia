@@ -29,7 +29,7 @@ DmenuStdinProvider::DmenuStdinProvider(std::vector<std::string> lines, std::stri
     } else {
       line.title = raw;
     }
-    line.searchable = StringUtils::toLower(line.title + " " + line.subtitle);
+    line.searchable = StringUtils::normalizeForSearch(line.title + " " + line.subtitle);
     line.raw = std::move(raw);
     m_lines.push_back(std::move(line));
   }
@@ -55,7 +55,7 @@ std::vector<LauncherResult> DmenuStdinProvider::query(std::string_view text) con
   };
 
   const std::string rawQuery(text);
-  const std::string query = StringUtils::toLower(StringUtils::trim(text));
+  const std::string query = StringUtils::normalizeForSearch(StringUtils::trim(text));
   if (m_lines.empty()) {
     return query.empty() ? std::vector<LauncherResult>{} : std::vector<LauncherResult>{makeFreeformResult(rawQuery)};
   }
