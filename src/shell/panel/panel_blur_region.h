@@ -18,8 +18,6 @@ namespace shell::panel_surface {
     const int bottom = edge(body.y + body.height);
     const float r = std::clamp(radius * scale, 0.0F, 0.5F * static_cast<float>(std::min(right - left, bottom - top)));
     const auto include = [&](int x, int y) {
-      float coverageSum = 0.0F;
-      int sampleCount = 0;
       const int endX = edge(x + 1);
       const int endY = edge(y + 1);
       for (int py = edge(y); py < endY; ++py) {
@@ -28,11 +26,16 @@ namespace shell::panel_surface {
           const float dx = static_cast<float>(std::min(px - left, right - 1 - px)) + 0.5F;
           const float distance = dx < r && dy < r ? std::hypot(r - dx, r - dy) - r : -std::min(dx, dy);
           const float coverage = std::clamp(0.5F - distance, 0.0F, 1.0F);
-          coverageSum += coverage;
-          ++sampleCount;
+          // The protocol region is binary. Don't select a logical cell if any
+          // of its output pixels is outside the shader's 50% contour. A cell
+          // that merely touches the antialiasing fringe would receive a full
+          // compositor blur on that fringe pixel.
+          if (coverage < 0.5F) {
+            return false;
+          }
         }
       }
-      return coverageSum >= static_cast<float>(sampleCount) * 0.5F;
+      return true;
     };
 
     std::vector<InputRect> strips;
