@@ -317,7 +317,7 @@ uint32_t NotificationManager::addOrReplace(NotificationRequest request) {
   const auto now = Clock::now();
   const auto wallNow = WallClock::now();
 
-  // Never log summary/body — they may contain sensitive user content (e.g. message previews).
+  // Never log summary/body: they may contain sensitive user content (e.g. message previews).
   auto logNotification = [](const Notification& n, std::string_view action) {
     kLog.debug(
         "notification {} #{} origin={} from=\"{}\" urgency={} timeout={}ms", action, n.id, originStr(n.origin),

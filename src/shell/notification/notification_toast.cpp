@@ -833,7 +833,7 @@ void NotificationToast::onNotificationEvent(const Notification& n, NotificationE
             const float preservedContentOpacity = cs.cardForeground != nullptr ? cs.cardForeground->opacity() : 1.0F;
             // If the entry reveal animation was still running when this update/replace
             // arrived (e.g. Thunar replacing its USB notification mid-reveal), the rebuilt
-            // card would otherwise be frozen at the partial reveal forever — leaving it
+            // card would otherwise be frozen at the partial reveal forever, leaving it
             // permanently clipped by the viewport's clipChildren scissor.
             const bool entryRevealInFlight = cs.entryAnimId != 0;
 
@@ -1212,7 +1212,7 @@ void NotificationToast::addCardToInstance(Instance& inst, std::size_t entryIndex
   // a single "driver" instance is unsafe because addCardToInstance skips instances
   // whose surface can't fit the card, so the nominal driver may never have a card at all.
   if (entry.displayDurationMs < 0) {
-    // Persistent — no countdown, no auto-dismiss
+    // Persistent: no countdown, no auto-dismiss
     if (cs.progressBar != nullptr) {
       cs.progressBar->setProgress(1.0F);
     }
@@ -3329,7 +3329,7 @@ bool NotificationToast::onPointerEvent(const PointerEvent& event) {
     }
 
     // Hover state changes on child controls (buttons, close icons) can mark the tree
-    // layoutDirty, but toast cards do not actually change geometry on hover — and
+    // layoutDirty, but toast cards do not actually change geometry on hover, and
     // requestLayout() here would tear down the whole scene via buildScene(), killing
     // any in-flight entry/exit/slide/countdown animations. Treat pointer-driven dirt
     // as a redraw.
