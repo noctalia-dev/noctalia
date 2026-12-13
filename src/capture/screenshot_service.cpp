@@ -2386,7 +2386,7 @@ bool ScreenshotService::finishDelivery(
   bool delivered = false;
   std::string failureMessage;
   std::optional<std::filesystem::path> savedPath;
-  bool copied = false;
+  std::optional<ClipboardFingerprint> clipboardCopy;
 
   if (destPath.has_value()) {
     std::error_code ec;
@@ -2426,7 +2426,7 @@ bool ScreenshotService::finishDelivery(
       }
     } else if (m_clipboard->copyImagePng(png)) {
       delivered = true;
-      copied = true;
+      clipboardCopy = ClipboardFingerprint::of(png);
     } else {
       kLog.warn("screenshot clipboard copy failed");
       if (failureMessage.empty()) {
@@ -2436,9 +2436,7 @@ bool ScreenshotService::finishDelivery(
   }
 
   if (savedPath.has_value()) {
-    notifySaved(
-        *savedPath, image.width, image.height, copied ? std::make_shared<const std::vector<std::uint8_t>>(png) : nullptr
-    );
+    notifySaved(*savedPath, image.width, image.height, clipboardCopy);
   }
 
   if (pipe) {
@@ -2495,8 +2493,7 @@ ScreenshotService::makeScreenshotPath(const OutputOptions& options, const std::s
 }
 
 void ScreenshotService::notifySaved(
-    const std::filesystem::path& path, int width, int height,
-    std::shared_ptr<const std::vector<std::uint8_t>> clipboardPng
+    const std::filesystem::path& path, int width, int height, std::optional<ClipboardFingerprint> clipboardCopy
 ) {
   std::optional<NotificationPreview> preview;
   if (width > 0 && height > 0) {
@@ -2513,9 +2510,7 @@ void ScreenshotService::notifySaved(
                "folder-open", i18n::tr("notifications.actions.show-in-folder"), "pencil",
                i18n::tr("notifications.actions.annotate"), "trash", i18n::tr("notifications.actions.delete")},
           .actionHandler =
-              [this, path,
-               clipboardPng =
-                   std::move(clipboardPng)](const std::string& actionKey, const std::string& activationToken) {
+              [this, path, clipboardCopy](const std::string& actionKey, const std::string& activationToken) {
                 if (actionKey == "default" || actionKey == "photo") {
                   (void)net::openFile(path, activationToken);
                 } else if (actionKey == "folder-open") {
@@ -2523,7 +2518,7 @@ void ScreenshotService::notifySaved(
                 } else if (actionKey == "pencil") {
                   annotateSavedScreenshot(path);
                 } else if (actionKey == "trash") {
-                  deleteSavedScreenshot(path, clipboardPng);
+                  deleteSavedScreenshot(path, clipboardCopy);
                 }
               },
           .icon = std::string("noctalia-glyph:screenshot"),
@@ -2551,7 +2546,7 @@ void ScreenshotService::annotateSavedScreenshot(const std::filesystem::path& pat
 }
 
 void ScreenshotService::deleteSavedScreenshot(
-    const std::filesystem::path& path, const std::shared_ptr<const std::vector<std::uint8_t>>& clipboardPng
+    const std::filesystem::path& path, const std::optional<ClipboardFingerprint>& clipboardCopy
 ) {
   GFile* file = g_file_new_for_path(path.c_str());
   GError* error = nullptr;
@@ -2566,10 +2561,10 @@ void ScreenshotService::deleteSavedScreenshot(
     notifyError(message);
     return;
   }
-  if (clipboardPng != nullptr
+  if (clipboardCopy.has_value()
       && m_clipboard != nullptr
       && m_configService.config().shell.screenshot.deleteClearsClipboard) {
-    (void)m_clipboard->forgetData(*clipboardPng);
+    (void)m_clipboard->forgetData(*clipboardCopy);
   }
 }
 

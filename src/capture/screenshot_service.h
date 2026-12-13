@@ -18,6 +18,7 @@
 #include <vector>
 
 class ClipboardService;
+struct ClipboardFingerprint;
 class CompositorPlatform;
 class ConfigService;
 class IpcService;
@@ -209,15 +210,13 @@ private:
   std::filesystem::path outputDirectory(const OutputOptions& options) const;
   std::filesystem::path
   makeScreenshotPath(const OutputOptions& options, const std::string& labelBase, int suffix = 0) const;
-  // clipboardPng: the bytes put on the clipboard with this capture, forgotten again by Delete.
+  // clipboardCopy: the PNG put on the clipboard with this capture, forgotten again by Delete.
   void notifySaved(
-      const std::filesystem::path& path, int width, int height,
-      std::shared_ptr<const std::vector<std::uint8_t>> clipboardPng
+      const std::filesystem::path& path, int width, int height, std::optional<ClipboardFingerprint> clipboardCopy
   );
   void annotateSavedScreenshot(const std::filesystem::path& path);
-  void deleteSavedScreenshot(
-      const std::filesystem::path& path, const std::shared_ptr<const std::vector<std::uint8_t>>& clipboardPng
-  );
+  void
+  deleteSavedScreenshot(const std::filesystem::path& path, const std::optional<ClipboardFingerprint>& clipboardCopy);
   void notifyError(const std::string& message);
   void rememberRegion(const LogicalRect& region);
   std::optional<LogicalRect> loadRememberedRegion() const;
