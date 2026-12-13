@@ -653,18 +653,12 @@ namespace {
         || (mediaClass.contains("Video") && !mediaClass.contains("Audio"));
   }
 
-  std::string lowercaseAscii(std::string_view value) {
-    std::string out(value);
-    std::ranges::transform(out, out.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
-    return out;
-  }
-
   bool matchesScreenShareName(std::string_view mediaName, bool includeWeakPrefixes) {
     if (mediaName.empty()) {
       return false;
     }
 
-    const std::string lower = lowercaseAscii(mediaName);
+    const std::string lower = StringUtils::toLower(mediaName);
     return std::ranges::any_of(
                kScreenShareNamePrefixes, [&lower](std::string_view prefix) { return lower.starts_with(prefix); }
            )
