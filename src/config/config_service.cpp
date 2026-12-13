@@ -606,9 +606,7 @@ ConfigService::WallpaperBatch::~WallpaperBatch() {
   --m_config.m_wallpaperBatchDepth;
   if (m_config.m_wallpaperBatchDepth == 0 && m_config.m_wallpaperBatchDirty) {
     m_config.m_wallpaperBatchDirty = false;
-    if (m_config.m_wallpaperChangeCallback) {
-      m_config.m_wallpaperChangeCallback();
-    }
+    m_config.notifyWallpaperChange();
   }
 }
 
@@ -1705,6 +1703,8 @@ void ConfigService::loadAll() {
     m_defaultWallpaperPath.clear();
     m_lastWallpaperPath.clear();
     m_monitorWallpaperPaths.clear();
+    m_wallpaperFavorites.clear();
+    m_activeTheme = m_config.theme;
     updateLegacyConfigIssues({});
     setConfigParseError(m_overridesParseError);
     m_configTable = std::make_shared<const toml::table>(config_export::serialize(m_config));
@@ -1763,6 +1763,9 @@ void ConfigService::loadAll() {
     m_configFileDockMonitorOverrideNames = std::move(configFileDockMonitorOverrideNames);
     m_configFileCalendarAccountNames = std::move(configFileCalendarAccountNames);
     extractWallpaperFromTable(merged);
+    ThemeConfig activeTheme = themeForWallpaper(getPaletteWallpaperPath());
+    m_lastChange.theme = m_lastChange.theme || m_activeTheme != activeTheme;
+    m_activeTheme = std::move(activeTheme);
     updateLegacyConfigIssues(std::move(legacyIssues));
 
     if (sidecarNeedsPersist) {
@@ -1783,6 +1786,8 @@ void ConfigService::loadAll() {
     m_defaultWallpaperPath.clear();
     m_lastWallpaperPath.clear();
     m_monitorWallpaperPaths.clear();
+    m_wallpaperFavorites.clear();
+    m_activeTheme = m_config.theme;
   } else {
     // Parse error with a usable previous config retained — fan out conservatively.
     m_lastChange = ConfigChangeSet{};

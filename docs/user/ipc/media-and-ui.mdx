@@ -99,10 +99,12 @@ The CLI forwards everything after the command as one string (`noctalia msg wallp
 
 ## Theme
 
+The get commands report the active mode and palette, including [wallpaper favorite](/noctalia/desktop/wallpaper/#favorites) overrides. The set commands change the global defaults. If a favorite overrides a setting, that default takes effect when the override ends. Toggling the mode updates the favorite's own `theme_mode` when it has one.
+
 | Action            | Command                                                    | Description                                                                                                                                |
 | ----------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Get theme mode    | <IpcCommand command="theme-mode-get" />                    | Print the current resolved theme mode: `dark` or `light` (from `[theme].mode` or from the `[location]` schedule when mode is `auto`).      |
-| Toggle theme mode | <IpcCommand command="theme-mode-toggle" />                 | Switch between dark and light theme mode (same as the bar control when `[theme].mode` is not `auto`).                                      |
+| Get theme mode    | <IpcCommand command="theme-mode-get" />                    | Print the resolved mode, `dark` or `light`. The `[location]` schedule resolves `auto`.                                                     |
+| Toggle theme mode | <IpcCommand command="theme-mode-toggle" />                 | Switch between dark and light mode, just like the bar control.                                                                             |
 | Set theme mode    | <IpcCommand command="theme-mode-set dark" />               | Persist `[theme].mode` in `settings.toml` and reload. Pass `dark`, `light`, or `auto` (example shows `dark`).                              |
 | Get color scheme  | <IpcCommand command="color-scheme-get" />                  | Print the active palette selection as two tokens: `builtin Noctalia`, `wallpaper m3-content`, `community Oxocarbon`, or `custom MyScheme`. |
 | Set color scheme  | <IpcCommand command="color-scheme-set builtin Noctalia" /> | Persist `[theme].source` and the palette for that source, then reload.                                                                     |
