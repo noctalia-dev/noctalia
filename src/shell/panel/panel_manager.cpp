@@ -2618,14 +2618,7 @@ void PanelManager::applyPanelCompositorBlur(
       && m_activePanel->hasDecoration()
       && m_config != nullptr
       && m_config->config().shell.panel.transparencyMode != PanelTransparencyMode::Solid) {
-    const bool borders = m_config->config().shell.panel.borders;
-    strips = shell::panel_surface::roundedBlurRegion(
-        {bodyX, bodyY, bodyW, bodyH}, radius, renderScale,
-        {.fillAlpha = resolveColorSpec(colorSpecFromRole(ColorRole::Surface, backgroundOpacity)).a,
-         .borderAlpha =
-             borders ? resolveColorSpec(shell::panel_surface::borderColor(m_config, backgroundOpacity)).a : 0.0F,
-         .borderWidth = borders ? shell::panel_surface::borderWidth(m_config) : 0.0F}
-    );
+    strips = shell::panel_surface::roundedBlurRegion({bodyX, bodyY, bodyW, bodyH}, radius, renderScale);
   } else {
     strips = Surface::tessellateShape(
         bodyX, bodyY, bodyW, bodyH, corners, logicalInset, radii, 1, revealProgress == 1.0F ? renderScale : 1.0F
