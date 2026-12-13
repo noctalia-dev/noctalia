@@ -55,8 +55,7 @@ public:
   void setText(std::string_view text);
   void setGlyph(std::string_view name);
   // A file image in the glyph slot (the object form of a button's `glyph` prop):
-  // shown at its own width/height, recolored as a symbolic icon in the label
-  // color, so currentColor artwork (Tabler-style SVGs) tracks the theme.
+  // shown at its own width/height, alpha-mask tinted in the label color like a font glyph.
   void setGlyphImageSource(Renderer& renderer, const std::string& path, float width, float height);
   void clearGlyphImage();
   // Drops the font glyph so a glyph-slot image is the only content beside the label.

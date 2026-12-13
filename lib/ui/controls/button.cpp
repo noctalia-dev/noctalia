@@ -304,11 +304,7 @@ void Button::setGlyphImageSource(Renderer& renderer, const std::string& path, fl
   ensureGlyphImage();
   m_glyphImage->setSize(std::max(1.0F, width), std::max(1.0F, height));
   const int targetSize = static_cast<int>(std::round(std::max(width, height)));
-  // Recolor as a symbolic icon in the button's current label color, so
-  // currentColor artwork (Tabler-style SVGs) tracks the theme like a font glyph.
-  m_glyphImage->setSourceFile(
-      renderer, path, {.targetSize = targetSize, .mipmap = true, .symbolicColor = m_displayedLabel}
-  );
+  m_glyphImage->setSourceFile(renderer, path, {.targetSize = targetSize, .mipmap = true});
 }
 
 void Button::clearGlyphImage() {
@@ -583,7 +579,7 @@ void Button::ensureLabel() {
   m_label = static_cast<Label*>(addChild(std::move(label)));
   setMinHeight(Style::controlHeight);
   setPadding(Style::spaceSm, Style::spaceMd);
-  if (m_glyph != nullptr) {
+  if (m_glyph != nullptr || m_glyphImage != nullptr) {
     setDirection(FlexDirection::Horizontal);
     setGap(Style::spaceXs);
   }
@@ -643,6 +639,7 @@ void Button::ensureGlyphImage() {
     setDirection(FlexDirection::Horizontal);
     setGap(Style::spaceXs);
   }
+  applyColors(m_targetBg, m_targetBorder, m_targetLabel);
 }
 
 void Button::applyColors(const Color& bg, const Color& border, const Color& label) {
@@ -658,7 +655,8 @@ void Button::applyColors(const Color& bg, const Color& border, const Color& labe
     m_glyph->setColor(label);
   }
   if (m_glyphImage != nullptr) {
-    m_glyphImage->setSymbolicColor(label);
+    // Render-time alpha-mask tint, like a font glyph: animation frames never re-decode the file.
+    m_glyphImage->setForegroundTint(fixedColorSpec(label));
   }
   for (const auto& child : children()) {
     if (child.get() == m_label || child.get() == m_glyph || child.get() == m_badge) {
@@ -842,7 +840,7 @@ void Button::doLayout(Renderer& renderer) {
   const float assignedWidth = useCurrentSize ? width() : 0.0F;
   const float assignedHeight = useCurrentSize ? height() : 0.0F;
   const bool hasVisibleLabel = m_label != nullptr && m_label->visible();
-  const bool glyphOnly = m_glyph != nullptr && !hasVisibleLabel;
+  const bool glyphOnly = (m_glyph != nullptr || m_glyphImage != nullptr) && !hasVisibleLabel;
 
   // Measure content before assigning the label's remaining width.
   if (m_glyph != nullptr) {
