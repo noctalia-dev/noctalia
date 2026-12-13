@@ -1331,6 +1331,7 @@ if build_tests
     'notification_icon_source',
     'notification_internal_history',
     'path_browse',
+    'pipewire_bluetooth_codec',
     'pipewire_error',
     'pipewire_route_cache',
     'umbriel_audio_provider',

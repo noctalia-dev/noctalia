@@ -30,7 +30,9 @@
 #include <pipewire/keys.h>
 #include <pipewire/pipewire.h>
 #include <ranges>
+#include <spa/param/bluetooth/type-info.h>
 #include <spa/param/param.h>
+#include <spa/param/profile.h>
 #include <spa/param/props.h>
 #include <spa/param/route.h>
 #include <spa/pod/builder.h>
@@ -162,8 +164,13 @@ namespace {
     dev->service->onDeviceInfo(dev->id, info);
   }
 
-  void onDeviceParam(void* data, int, std::uint32_t id, std::uint32_t index, std::uint32_t next, const spa_pod* param) {
+  void
+  onDeviceParam(void* data, int seq, std::uint32_t id, std::uint32_t index, std::uint32_t next, const spa_pod* param) {
     auto* dev = static_cast<PipeWireService::DeviceData*>(data);
+    if (id == SPA_PARAM_EnumProfile || id == SPA_PARAM_Profile) {
+      dev->service->onDeviceProfile(dev->id, seq, param);
+      return;
+    }
     dev->service->onDeviceParam(dev->id, id, index, next, param);
   }
 
@@ -247,6 +254,17 @@ namespace {
 
   // Deprecated per-stream routing key in the "default" metadata; PipeWire ships no PW_KEY_* for it.
   constexpr auto kMetadataTargetNodeKey = "target.node";
+  constexpr auto kBluetoothMicSetting = "bluetooth.autoswitch-to-headset-profile";
+
+  std::string bluetoothCodecLabel(std::int32_t profile) {
+    const char* name =
+        spa_type_to_short_name(static_cast<std::uint32_t>(profile) & 0xffffU, spa_type_bluetooth_audio_codec, "?");
+    std::string label(name);
+    std::ranges::transform(label, label.begin(), [](unsigned char ch) {
+      return ch == '_' ? '-' : static_cast<char>(std::toupper(ch));
+    });
+    return label;
+  }
 
   int onMetadataProperty(void* data, std::uint32_t subject, const char* key, const char*, const char* value) {
     if (key == nullptr) {
@@ -264,6 +282,11 @@ namespace {
         spa_dict dict{.flags = 0, .n_items = 1, .items = items};
         md->service->parseDefaultNodes(&dict);
       }
+      return 0;
+    }
+
+    if (std::strcmp(key, kBluetoothMicSetting) == 0) {
+      md->service->onBluetoothMicSetting(md->proxy, value == nullptr || std::strcmp(value, "true") == 0);
       return 0;
     }
 
@@ -917,6 +940,7 @@ void PipeWireService::disconnectRemote(bool notifyState) {
   }
   m_metadataCleanups.clear();
   m_defaultMetadata = nullptr;
+  m_bluetoothMicEnabled.reset();
   m_defaultSinkName.clear();
   m_defaultSourceName.clear();
 
@@ -1350,16 +1374,20 @@ void PipeWireService::onRegistryGlobal(std::uint32_t id, const char* type, std::
   // Track metadata for default sink/source names
   if (std::strcmp(type, PW_TYPE_INTERFACE_Metadata) == 0) {
     std::string name = dictGet(props, PW_KEY_METADATA_NAME);
-    if (name == "default") {
+    pw_metadata** slot = name == "default" ? &m_defaultMetadata
+        : name == "sm-settings"            ? &m_settingsMetadata
+        : name == "persistent-sm-settings" ? &m_savedSettingsMetadata
+                                           : nullptr;
+    if (slot != nullptr) {
       auto* proxy =
           static_cast<pw_metadata*>(pw_registry_bind(m_registry, id, type, PW_VERSION_METADATA, sizeof(void*)));
       if (proxy != nullptr) {
-        m_defaultMetadata = proxy;
+        *slot = proxy;
         auto* md = new MetadataData{this, proxy, new spa_hook{}};
         spa_zero(*md->listener);
         pw_metadata_add_listener(proxy, md->listener, &kMetadataEvents, md);
         pw_core_sync(md->service->coreHandle(), PW_ID_CORE, 0);
-        m_metadataCleanups.emplace_back([md] {
+        m_metadataCleanups.emplace_back([md, slot] {
           if (md->listener != nullptr) {
             spa_hook_remove(md->listener);
             delete md->listener;
@@ -1367,8 +1395,8 @@ void PipeWireService::onRegistryGlobal(std::uint32_t id, const char* type, std::
           if (md->proxy != nullptr) {
             pw_proxy_destroy(reinterpret_cast<pw_proxy*>(md->proxy));
           }
-          if (md->service != nullptr && md->service->m_defaultMetadata == md->proxy) {
-            md->service->m_defaultMetadata = nullptr;
+          if (*slot == md->proxy) {
+            *slot = nullptr;
           }
           delete md;
         });
@@ -1736,6 +1764,73 @@ void PipeWireService::onDeviceInfo(std::uint32_t id, const pw_device_info* info)
       }
     }
   }
+
+  DeviceData& device = it->second;
+  if (std::string address = dictGet(info->props, "api.bluez5.address"); !address.empty()) {
+    device.bluetooth.address = std::move(address);
+  }
+  if (!device.bluetooth.address.empty() && (info->change_mask & PW_DEVICE_CHANGE_MASK_PARAMS) != 0) {
+    device.pendingBluetooth = {.address = device.bluetooth.address};
+    device.enumProfileSeq = pw_device_enum_params(device.proxy, 0, SPA_PARAM_EnumProfile, 0, UINT32_MAX, nullptr);
+    device.profileSeq = pw_device_enum_params(device.proxy, 0, SPA_PARAM_Profile, 0, UINT32_MAX, nullptr);
+  }
+}
+
+void PipeWireService::onDeviceProfile(std::uint32_t id, int seq, const spa_pod* param) {
+  const auto it = m_devices.find(id);
+  if (it == m_devices.end() || (seq != it->second.enumProfileSeq && seq != it->second.profileSeq)) {
+    return;
+  }
+  DeviceData& device = it->second;
+
+  std::int32_t index = -1;
+  const char* rawName = nullptr;
+  std::int32_t priority = 0;
+  std::uint32_t available = SPA_PARAM_AVAILABILITY_unknown;
+  if (param == nullptr
+      || spa_pod_parse_object(
+             param, SPA_TYPE_OBJECT_ParamProfile, nullptr, SPA_PARAM_PROFILE_index, SPA_POD_Int(&index),
+             SPA_PARAM_PROFILE_name, SPA_POD_OPT_String(&rawName), SPA_PARAM_PROFILE_priority,
+             SPA_POD_OPT_Int(&priority), SPA_PARAM_PROFILE_available, SPA_POD_OPT_Id(&available)
+         ) < 0) {
+    return;
+  }
+  const std::string_view name = rawName != nullptr ? rawName : "";
+  const bool mic = name.starts_with("headset-head-unit");
+  BluetoothAudioDevice& pending = device.pendingBluetooth;
+
+  if (seq == device.enumProfileSeq) {
+    if (available == SPA_PARAM_AVAILABILITY_no) {
+      return;
+    }
+    pending.hasMic = pending.hasMic || mic;
+    if (name.starts_with("a2dp-sink") || name.starts_with("a2dp-duplex")) {
+      pending.codecs.push_back({.profile = index, .priority = priority, .label = bluetoothCodecLabel(index)});
+    }
+    return;
+  }
+
+  if (name.starts_with("bap-")) {
+    pending = {.address = pending.address};
+  }
+  std::ranges::stable_sort(pending.codecs, std::ranges::greater{}, &BluetoothCodec::priority);
+  pending.activeProfile = index;
+  pending.micActive = mic;
+  if (std::ranges::contains(pending.codecs, index, &BluetoothCodec::profile)) {
+    device.lastCodecProfile = index;
+  }
+  device.bluetooth = std::move(pending);
+  device.enumProfileSeq = -1;
+  device.profileSeq = -1;
+  rebuildState();
+}
+
+void PipeWireService::onBluetoothMicSetting(const pw_metadata* source, bool enabled) {
+  if (source != m_settingsMetadata) {
+    return;
+  }
+  m_bluetoothMicEnabled = enabled;
+  rebuildState();
 }
 
 void PipeWireService::onDeviceParam(
@@ -2058,6 +2153,15 @@ void PipeWireService::rebuildState() {
   std::ranges::sort(next.sinks, {}, &AudioNode::id);
   std::ranges::sort(next.sources, {}, &AudioNode::id);
   std::ranges::sort(next.programOutputs, {}, &AudioNode::id);
+
+  for (const auto& [id, device] : m_devices) {
+    if (!device.bluetooth.address.empty()) {
+      next.bluetoothDevices.push_back(device.bluetooth);
+    }
+  }
+  std::ranges::sort(next.bluetoothDevices, {}, &BluetoothAudioDevice::address);
+  next.bluetoothMicEnabled = m_bluetoothMicEnabled;
+
   std::ranges::sort(nextPrivacy.captures, {}, [](const PrivacyCapture& capture) {
     return std::tie(capture.kind, capture.appName, capture.nodeId);
   });
@@ -2380,6 +2484,43 @@ void PipeWireService::setSourceVolume(std::uint32_t id, float volume) {
 }
 void PipeWireService::setSourceMuted(std::uint32_t id, bool muted) { setNodeMuted(id, muted); }
 void PipeWireService::setDefaultSource(std::uint32_t id) { setDefaultNode(id, "default.audio.source"); }
+
+void PipeWireService::setBluetoothProfile(const std::string& address, std::int32_t profile, bool save) {
+  for (auto& [id, device] : m_devices) {
+    if (device.proxy == nullptr || device.bluetooth.address != address) {
+      continue;
+    }
+    std::array<std::uint8_t, 256> buffer{};
+    spa_pod_builder builder{};
+    spa_pod_builder_init(&builder, buffer.data(), static_cast<std::uint32_t>(buffer.size()));
+    const auto* pod = static_cast<const spa_pod*>(spa_pod_builder_add_object(
+        &builder, SPA_TYPE_OBJECT_ParamProfile, SPA_PARAM_Profile, SPA_PARAM_PROFILE_index, SPA_POD_Int(profile),
+        SPA_PARAM_PROFILE_save, SPA_POD_Bool(save)
+    ));
+    pw_device_set_param(device.proxy, SPA_PARAM_Profile, 0, pod);
+  }
+}
+
+void PipeWireService::setBluetoothMicEnabled(bool enabled) {
+  if (!enabled) {
+    for (const auto& [id, device] : m_devices) {
+      const auto& codecs = device.bluetooth.codecs;
+      if (!device.bluetooth.micActive || codecs.empty()) {
+        continue;
+      }
+      const bool lastStillOffered = std::ranges::contains(codecs, device.lastCodecProfile, &BluetoothCodec::profile);
+      setBluetoothProfile(
+          device.bluetooth.address, lastStillOffered ? device.lastCodecProfile : codecs.front().profile, false
+      );
+    }
+  }
+
+  for (pw_metadata* metadata : {m_settingsMetadata, m_savedSettingsMetadata}) {
+    if (metadata != nullptr) {
+      pw_metadata_set_property(metadata, 0, kBluetoothMicSetting, "Spa:String:JSON", enabled ? "true" : "false");
+    }
+  }
+}
 
 void PipeWireService::setProgramOutputVolume(std::uint32_t id, float volume) { setNodeVolume(id, volume); }
 void PipeWireService::setProgramOutputMuted(std::uint32_t id, bool muted) { setNodeMuted(id, muted); }

@@ -16,13 +16,14 @@ class Button;
 class Flex;
 class Input;
 class Label;
+class PipeWireService;
 class ScrollView;
 class Spinner;
 class Toggle;
 
 class BluetoothTab : public Tab {
 public:
-  BluetoothTab(BluetoothService* service, BluetoothAgent* agent);
+  BluetoothTab(BluetoothService* service, BluetoothAgent* agent, PipeWireService* audio);
   ~BluetoothTab() override;
 
   std::unique_ptr<Flex> create() override;
@@ -59,6 +60,7 @@ private:
 
   BluetoothService* m_service = nullptr;
   BluetoothAgent* m_agent = nullptr;
+  PipeWireService* m_audio = nullptr;
 
   Flex* m_rootLayout = nullptr;
 

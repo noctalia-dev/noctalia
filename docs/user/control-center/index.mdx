@@ -189,6 +189,8 @@ The Bluetooth tab shows adapter power, paired devices, and connection controls, 
 - Service access prompts name the service (for example, Audio Sink or Hands-Free) instead of a raw UUID.
 - **Accept** allows that one request. **Trust and allow** also trusts the device, so BlueZ grants future requests without prompting and **Auto-reconnect** turns on. Turn off **Auto-reconnect** to revoke that trust.
 - **Auto-reconnect** only sets BlueZ trust. Whether Noctalia connects trusted devices at startup or notifies about connection changes is set under [Bluetooth](/noctalia/services/bluetooth/).
+- **Codec** sets the music codec of a connected classic Bluetooth headset. Headsets that also send audio to the computer cannot switch codec.
+- **Use headset mic** applies to every classic Bluetooth headset. When it is on, WirePlumber switches a headset to call quality while an app records from it. When it is off, recording does not switch the headset, so calls need another microphone.
 
 ## Weather
 

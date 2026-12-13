@@ -53,12 +53,32 @@ struct AudioNode {
 // the node name.
 std::string audioDeviceLabel(const AudioNode& node);
 
+struct BluetoothCodec {
+  std::int32_t profile = -1;
+  std::int32_t priority = 0;
+  std::string label;
+
+  bool operator==(const BluetoothCodec&) const = default;
+};
+
+struct BluetoothAudioDevice {
+  std::string address;
+  std::vector<BluetoothCodec> codecs;
+  std::int32_t activeProfile = -1;
+  bool hasMic = false;
+  bool micActive = false;
+
+  bool operator==(const BluetoothAudioDevice&) const = default;
+};
+
 struct AudioState {
   std::vector<AudioNode> sinks;
   std::vector<AudioNode> sources;
   std::vector<AudioNode> programOutputs; // "Stream/Output/Audio" (application playback streams)
   std::uint32_t defaultSinkId = 0;
   std::uint32_t defaultSourceId = 0;
+  std::vector<BluetoothAudioDevice> bluetoothDevices;
+  std::optional<bool> bluetoothMicEnabled;
 
   bool operator==(const AudioState&) const = default;
 };
@@ -126,6 +146,8 @@ public:
   void setSourceVolume(std::uint32_t id, float volume);
   void setSourceMuted(std::uint32_t id, bool muted);
   void setDefaultSource(std::uint32_t id);
+  void setBluetoothProfile(const std::string& address, std::int32_t profile, bool save);
+  void setBluetoothMicEnabled(bool enabled);
 
   // Convenience (operates on default sink/source)
   void setVolume(float volume);
@@ -215,6 +237,11 @@ public:
     struct pw_device* proxy = nullptr;
     spa_hook* listener = nullptr;
     std::vector<DeviceRouteData> routes;
+    BluetoothAudioDevice bluetooth;
+    BluetoothAudioDevice pendingBluetooth;
+    int enumProfileSeq = -1;
+    int profileSeq = -1;
+    std::int32_t lastCodecProfile = -1;
   };
   struct LinkData {
     std::uint32_t id = 0;
@@ -231,6 +258,8 @@ public:
   void onDeviceParam(
       std::uint32_t id, std::uint32_t paramId, std::uint32_t index, std::uint32_t next, const struct spa_pod* param
   );
+  void onDeviceProfile(std::uint32_t id, int seq, const struct spa_pod* param);
+  void onBluetoothMicSetting(const struct pw_metadata* source, bool enabled);
   void onNodeInfo(std::uint32_t id, const struct pw_node_info* info);
   void onNodeParam(
       std::uint32_t id, std::uint32_t paramId, std::uint32_t index, std::uint32_t next, const struct spa_pod* param
@@ -289,6 +318,9 @@ private:
   pw_core* m_core = nullptr;
   pw_registry* m_registry = nullptr;
   struct pw_metadata* m_defaultMetadata = nullptr;
+  struct pw_metadata* m_settingsMetadata = nullptr;
+  struct pw_metadata* m_savedSettingsMetadata = nullptr;
+  std::optional<bool> m_bluetoothMicEnabled;
 
   // Listener hooks (must outlive the objects they listen to)
   spa_hook* m_coreListener = nullptr;
