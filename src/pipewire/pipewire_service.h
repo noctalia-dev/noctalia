@@ -199,6 +199,7 @@ public:
     struct pw_node* proxy = nullptr;
     spa_hook* listener = nullptr;
   };
+  [[nodiscard]] static bool isProgramOutputNode(const NodeData& nd);
   struct ClientData {
     PipeWireService* service = nullptr;
     std::uint32_t id = 0;
