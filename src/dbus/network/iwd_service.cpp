@@ -4,6 +4,7 @@
 #include "dbus/network/iwd_diagnostics.h"
 #include "dbus/network/iwd_secret_agent.h"
 #include "dbus/system_bus.h"
+#include "net/link_monitor.h"
 #include "system/rfkill_helper.h"
 
 #include <algorithm>
@@ -13,6 +14,7 @@
 #include <sdbus-c++/IProxy.h>
 #include <sdbus-c++/Types.h>
 #include <string>
+#include <system_error>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -90,6 +92,13 @@ IwdService::IwdService(SystemBus& bus) : m_bus(bus) {
   m_iwd->uponSignal("InterfacesRemoved")
       .onInterface(kObjectManagerInterface)
       .call([this](const sdbus::ObjectPath&, const std::vector<std::string>&) { refresh(); });
+
+  try {
+    m_links = std::make_unique<LinkMonitor>();
+    m_links->setChangeCallback([this]() { reapplyLinkState(); });
+  } catch (const std::system_error& e) {
+    kLog.warn("link monitor unavailable, wired links will not be reported: {}", e.what());
+  }
 
   refresh();
 }
@@ -283,6 +292,9 @@ void IwdService::refresh() {
     return a.strength > b.strength;
   });
 
+  m_iwdState = next;
+  applyLinkState(next);
+
   m_accessPoints = std::move(aps);
   emitChangedIfNeeded(std::move(next));
 
@@ -340,6 +352,54 @@ bool IwdService::activateAccessPoint(const AccessPointInfo& ap, const std::strin
   // Store the PSK for the agent to submit when RequestPassphrase is called
   m_pendingPsk = psk;
   return activateAccessPoint(ap);
+}
+
+bool IwdService::canDisconnect() const noexcept {
+  // iwd cannot take a wired link down, and the program that configures that
+  // link can be any program. Thus this backend does not disconnect it.
+  return m_state.kind != NetworkConnectivity::Wired;
+}
+
+PollSource* IwdService::pollSource() noexcept { return m_links.get(); }
+
+void IwdService::reapplyLinkState() {
+  // A link change does not change what iwd reports. Thus start from the last
+  // iwd snapshot, not from a full refresh with its synchronous D-Bus calls.
+  if (!m_hasStateSnapshot) {
+    return;
+  }
+  NetworkState next = m_iwdState;
+  applyLinkState(next);
+  emitChangedIfNeeded(std::move(next));
+}
+
+void IwdService::applyLinkState(NetworkState& next) const {
+  if (m_links == nullptr) {
+    return;
+  }
+
+  // A wired link only displaces Wi-Fi once it can actually carry traffic: a
+  // cable into a dead socket comes up with carrier and no address.
+  const LinkMonitor::Link* wired = m_links->primaryWired();
+  if (wired == nullptr || !wired->connected() || wired->ipv4.empty()) {
+    // iwd reports the association but not the address on it, so a Wi-Fi
+    // connection has no IP unless the link monitor supplies one.
+    if (next.kind == NetworkConnectivity::Wireless && next.connected) {
+      if (const LinkMonitor::Link* wireless = m_links->findLink(next.interfaceName); wireless != nullptr) {
+        next.ipv4 = wireless->ipv4;
+      }
+    }
+    return;
+  }
+
+  next.kind = NetworkConnectivity::Wired;
+  next.connected = true;
+  next.resolving = false;
+  next.interfaceName = wired->name;
+  next.ipv4 = wired->ipv4;
+  next.ssid.clear();
+  next.signalStrength = 0;
+  next.frequencyMhz = 0;
 }
 
 void IwdService::setWirelessEnabled(bool enabled, WirelessEnabledCompletion onComplete) {
