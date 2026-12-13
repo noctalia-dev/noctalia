@@ -998,13 +998,10 @@ std::vector<InputRect> Surface::tessellateShape(
         rasterizePixels ? (rasterEdge(y + row) + 0.5F) / rasterScale - static_cast<float>(y) : static_cast<float>(row);
     const float bottom = rasterizePixels ? (rasterEdge(y + row + rowH) - 0.5F) / rasterScale - static_cast<float>(y)
                                          : static_cast<float>(row + rowH);
-    // A binary logical cell represents the coverage at its physical center.
-    // The shader's 50% coverage contour is its unexpanded analytic outline.
-    const bool thresholdCoverage = fractionalRaster && !anyConcave;
-    const float sampleTop = thresholdCoverage ? (top + bottom) * 0.5F : top;
-    const float sampleBottom = thresholdCoverage ? sampleTop : bottom;
-    auto segsTop = rowSegments(sampleTop);
-    auto segsBot = rowSegments(sampleBottom);
+    // Keep every physical pixel center in the logical strip inside the shape.
+    // A cell-center test can include corner pixels beyond the visual contour.
+    auto segsTop = rowSegments(top);
+    auto segsBot = rowSegments(bottom);
     const bool coverFill = coverRasterPixels;
     if (coverFill) {
       // Derive the protocol region from the visible physical pixels. Keep the
@@ -1059,25 +1056,6 @@ std::vector<InputRect> Surface::tessellateShape(
             while (rRight < maxColumn && rasterEdge(rRight) + 0.5F < rightPx) {
               ++rRight;
             }
-          } else if (thresholdCoverage) {
-            const float leftPx = (static_cast<float>(x) + left) * rasterScale;
-            const float rightPx = (static_cast<float>(x) + right) * rasterScale;
-            // Include a logical cell when its physical center lies strictly
-            // inside the 50% contour. Do not expand to cover the AA fringe.
-            const auto cellCenter = [&](int column) { return (rasterEdge(column) + rasterEdge(column + 1)) * 0.5F; };
-            while (rx < x + w && cellCenter(rx) <= leftPx) {
-              ++rx;
-            }
-            while (rx > x && cellCenter(rx - 1) > leftPx) {
-              --rx;
-            }
-            while (rRight > x && cellCenter(rRight - 1) >= rightPx) {
-              --rRight;
-            }
-            while (rRight < x + w && cellCenter(rRight) < rightPx) {
-              ++rRight;
-            }
-
           } else {
             // Quantize only the completed row span. Choose the outermost logical
             // edges whose first/last physical pixel centers are inside it.
@@ -1085,15 +1063,19 @@ std::vector<InputRect> Surface::tessellateShape(
             // edge lies outside the span, so check both directions symmetrically.
             const float leftPx = (static_cast<float>(x) + left) * rasterScale;
             const float rightPx = (static_cast<float>(x) + right) * rasterScale;
-            if (rasterEdge(rx - 1) + 0.5F >= leftPx) {
-              --rx;
-            } else if (rasterEdge(rx) + 0.5F < leftPx) {
+            const int minColumn = x + static_cast<int>(std::floor(visualLeft));
+            const int maxColumn = x + static_cast<int>(std::ceil(visualRight));
+            while (rx < maxColumn && rasterEdge(rx) + 0.5F < leftPx) {
               ++rx;
             }
-            if (rasterEdge(rRight + 1) - 0.5F <= rightPx) {
-              ++rRight;
-            } else if (rasterEdge(rRight) - 0.5F > rightPx) {
+            while (rx > minColumn && rasterEdge(rx - 1) + 0.5F >= leftPx) {
+              --rx;
+            }
+            while (rRight > minColumn && rasterEdge(rRight) - 0.5F > rightPx) {
               --rRight;
+            }
+            while (rRight < maxColumn && rasterEdge(rRight + 1) - 0.5F <= rightPx) {
+              ++rRight;
             }
           }
         }

@@ -2610,7 +2610,7 @@ void PanelManager::applyPanelCompositorBlur(
       m_attachedToBar ? attached_panel::logicalInset(m_attachedBarPosition, radius) : RectInsets{};
   const Radii radii = Radii{radius, radius, radius, radius};
   const float revealProgress = m_attachedToBar ? m_attachedRevealProgress : m_detachedRevealProgress;
-  // Sampling-test variant: use the same cell-center contour as the hard fill.
+  // Keep the blur cells inside the antialiased panel's analytic contour.
   auto strips = Surface::tessellateShape(
       bodyX, bodyY, bodyW, bodyH, corners, logicalInset, radii, 1, revealProgress == 1.0F ? renderScale : 1.0F
   );

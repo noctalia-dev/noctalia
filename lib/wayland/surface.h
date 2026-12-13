@@ -111,7 +111,8 @@ public:
   // extend outward into the inset margin; convex corners contract the body inward.
   // At a fractional raster scale, fit strips to the snapped body.
   // coverRasterPixels includes every logical cell containing a physical
-  // pixel center inside the hard contour. Other callers retain center sampling.
+  // pixel center inside the hard contour. Otherwise, fractional-scale cells
+  // are included only when all their physical pixel centers lie inside.
   static std::vector<InputRect> tessellateShape(
       int x, int y, int w, int h, const CornerShapes& corners, const RectInsets& logicalInset, const Radii& radii,
       int stripPx = 1, float rasterScale = 1.0F, bool coverRasterPixels = false
