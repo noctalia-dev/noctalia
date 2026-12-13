@@ -472,7 +472,7 @@ namespace {
               .align = FlexAlign::Center,
               .paddingV = kGroupBadgePaddingV * scale,
               .paddingH = Style::spaceXs * scale,
-              .fill = colorSpecFromRole(ColorRole::SecondaryContainer),
+              .fill = colorSpecFromRole(ColorRole::TertiaryContainer),
               .styleRadius = Style::radiusSm,
               .styleRadiusScale = scale,
               .visible = false,
@@ -483,7 +483,7 @@ namespace {
           ui::label({
               .fontSize = kGroupBadgeFontSize * scale,
               .fontWeight = FontWeight::Bold,
-              .color = colorSpecFromRole(ColorRole::OnSecondaryContainer),
+              .color = colorSpecFromRole(ColorRole::OnTertiaryContainer),
           })
       ));
     }

@@ -30,7 +30,6 @@ enum class ButtonVariant : std::uint8_t {
   Outline,
   Ghost,
   Tab,
-  TabActive,
 };
 
 class Button : public Flex {
@@ -108,6 +107,7 @@ public:
   bool hovered() const noexcept;
   bool pressed() const noexcept;
   bool enabled() const noexcept { return m_enabled; }
+  bool selected() const noexcept { return m_selected; }
   ButtonVariant variant() const noexcept { return m_variant; }
 
   static ButtonPalette defaultPalette(ButtonVariant variant);
@@ -120,6 +120,9 @@ private:
   void applyVariant();
   void applyVisualState();
   float effectiveBorderWidth() const noexcept;
+  bool showsFocus() const noexcept;
+  bool showsFocusRing() const noexcept;
+  void refreshFocusVisual();
   void resolveVisualStateColors(Color& bg, Color& border, Color& label) const;
   void doLayout(Renderer& renderer) override;
   LayoutSize doMeasure(Renderer& renderer, const LayoutConstraints& constraints) override;

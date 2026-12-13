@@ -110,6 +110,12 @@ namespace scripting {
       return root.empty() ? std::filesystem::path{} : root / *subdir;
     }
 
+    // Subdirs drop the author, so "a/foo" and "b/foo" share "foo/" across sources; the manifest id decides.
+    bool dirHoldsPlugin(const std::filesystem::path& pluginDir, std::string_view pluginId) {
+      const auto manifest = parsePluginManifest(pluginDir / "plugin.toml", nullptr);
+      return manifest.has_value() && manifest->id == pluginId;
+    }
+
     std::filesystem::path uniqueTempRoot(const std::filesystem::path& root, std::string_view subdir) {
       for (int i = 0; i < 8; ++i) {
         std::string suffix = StringUtils::generateUuid();
@@ -632,9 +638,8 @@ namespace scripting {
     if (!subdir.has_value()) {
       return false;
     }
-    std::error_code ec;
     const auto hasManifest = [&](const std::filesystem::path& root) {
-      return !root.empty() && std::filesystem::exists(root / *subdir / "plugin.toml", ec);
+      return !root.empty() && dirHoldsPlugin(root / *subdir, pluginId);
     };
     for (const auto& source : m_config.config().plugins.sources) {
       if (!source.enabled) {
@@ -685,7 +690,7 @@ namespace scripting {
         continue;
       }
       const auto pluginDir = materializedRoot / *subdir;
-      if (std::filesystem::exists(pluginDir)) {
+      if (dirHoldsPlugin(pluginDir, pluginId)) {
         auto sourceLock = plugin_source_locks::acquire(source.name);
         plugin_paths::removeTreeUnder(pluginDir, materializedRoot);
       }

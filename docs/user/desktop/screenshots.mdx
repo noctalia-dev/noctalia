@@ -14,7 +14,7 @@ format   = "webp"
 annotate = true
 ```
 
-**Settings → Screenshot** has three groups: **Capture** (region selection and pointer), **Annotation** (editing and closing) and **Output** (what happens after capture or **Done**). **Filename Pattern** needs **Advanced**, **Command** needs **Run Command**, and **Quality** appears for non-PNG formats.
+**Settings → Screenshot** has three groups: **Capture** (region selection and pointer), **Annotation** (when the editor opens) and **Output** (what happens after capture, **Done**, **Copy** or **Save**). **Filename Pattern** needs **Advanced**, **Command** needs **Run Command**, and **Quality** appears for non-PNG formats.
 
 ## Saving and copying
 
@@ -76,15 +76,12 @@ pipe_command       = ""     # e.g. "swappy -f -"
 | ---------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | `annotate`                   | `false` | Open every capture in the annotation editor before saving or copying.                                                                     |
 | `skip_annotate_on_copy_save` | `false` | With `annotate`, `[keybinds].copy` and `[keybinds].save` in the region overlay deliver without the editor; Enter and Space still open it. |
-| `close_on_copy`              | `true`  | Close the editor after a successful **Copy** (default **Ctrl+C**). Failed copies keep it open.                                            |
-| `close_on_save`              | `true`  | Close the editor after a successful **Save** (default **Ctrl+S**). Failed saves keep it open.                                             |
-| `copy_on_close`              | `false` | Copy the annotated image when the editor closes (`[keybinds].cancel` or the close button). Does nothing in live mode.                     |
 
-Settings → Screenshot → Annotation holds these, including **Close Editor After Copying**, **Close Editor After Saving** and **Copy on Close**. The close options also apply when **Edit Before Saving or Copying** is off and you open the editor directly.
+Settings → Screenshot → Annotation holds these.
 
-- The image opens at native size on the focused output. **Enter** or **Done** applies the output policy; `[keybinds].cancel` discards the capture.
-- **Copy** and **Save** deliver immediately, with an `-annotated` suffix when `append_mode_suffix` is on.
-- With `copy_on_close`, cancel first cancels a stroke or pending crop; the editor closes even if the copy fails.
+- The image opens at native size on the focused output. **Enter** or **Done** applies the output policy; `[keybinds].cancel` or the close button discards the capture.
+- **Copy** and **Save** also finish the edit: they apply the output policy and add the clipboard or a saved file, then close the editor. Each output runs once, so **Save** with `save_to_file = true` writes one file. A failed copy or save leaves the editor open.
+- In `screenshot-annotate` and frozen live annotation there is no output policy: **Copy** and **Save** deliver only their own output, with an `-annotated` suffix when `append_mode_suffix` is on.
 - **Capture new region** (**Ctrl+R**), under **Capture again**, discards the edit and starts a fresh region capture that reopens in the editor, even with `annotate = false`. Cancelling the picker closes the capture.
 - **Capture window** (**Ctrl+W**), in the same popover, captures the window that was focused when the editor opened. If that window is gone, the editor stays open and reports an error.
 - **Backdrop** places the capture on a padded backdrop with gradient, angle, padding, corner radius and shadow controls. **Done**, **Copy** and **Save** include it; it wraps a cropped result, and turning it on for a huge capture can push the preview off screen.

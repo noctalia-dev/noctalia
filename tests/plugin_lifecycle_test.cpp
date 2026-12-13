@@ -794,6 +794,7 @@ int main() {
     // never landed must not report as materialized.
     TEST_CHECK(manager.isMaterialized("test/plugin"));
     TEST_CHECK(!manager.isMaterialized("test/absent"));
+    TEST_CHECK(!manager.isMaterialized("other/plugin")); // same subdir, different author
     TEST_CHECK(!manager.isMaterialized("not-an-id"));
     config.addReloadCallback([&] { manager.refresh(); });
     scripting::PluginServiceHost host(api, nullptr, nullptr, nullptr);

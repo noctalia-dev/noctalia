@@ -101,6 +101,12 @@ void MathProvider::rebuildCalculator() const {
   // Destroy the old instance first: ~Calculator clears the global CALCULATOR pointer the new one sets.
   m_calc.reset();
   m_calc = std::make_unique<Calculator>();
+#if QALCULATE_MAJOR_VERSION == 5 && QALCULATE_MINOR_VERSION == 10 && QALCULATE_MICRO_VERSION == 0
+  // 5.10.0 always clears GMP state on destruction and leaves its initialized flag set (Qalculate/libqalculate#951).
+  // Use the library's exported initializer for each instance, including rebuilds after a definitions change.
+  extern void init_randstate();
+  init_randstate();
+#endif
   // Load any cached rates before definitions so currency units pick them up.
   m_calc->loadExchangeRates();
   m_calc->loadGlobalDefinitions();

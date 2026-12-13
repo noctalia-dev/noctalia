@@ -163,9 +163,10 @@ builtin_palette = "Noctalia"
 - Image paths may start with `~/` and use `$NAME` or `${NAME}` from Noctalia's environment; unset variables expand to nothing.
 - `XDG_PICTURES_DIR` is usually not exported, so prefer `~/Pictures/...` unless you set it yourself as an absolute path.
 - Paths expand at load and stay as written when the panel saves; images starred in the panel are saved with absolute paths.
-- The **Theme** and **Colors** row under the toolbar sets a live global theme override when no favorite is selected. With a favorite selected, it updates that favorite's preset and re-applies it.
+- The **Theme** and **Colors** controls edit the global theme when no favorite is selected. With a favorite selected, each control edits only its part of that favorite's preset and applies that favorite.
 - Starring an image saves only its path, unless it is the current wallpaper on the selected monitor: then the active `theme_mode`, `palette_source`, and palette are saved too.
-- Clicking a favorite applies its stored theme settings; a favorite without `theme_mode` or `palette_source` leaves those unchanged.
+- A favorite overrides only the settings it specifies. For example, a favorite with a palette and no `theme_mode` follows your global light or dark mode. Selecting an ordinary wallpaper, selecting a favorite without a preset, or removing the active favorite restores your current global theme.
+- The most recently applied wallpaper determines the theme across all monitors. This also applies to IPC and automatic rotation. Noctalia restores the preset on restart without changing your saved `[theme]` settings.
 
 ## Backdrop
 

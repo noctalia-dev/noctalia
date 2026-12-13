@@ -789,12 +789,13 @@ std::vector<InputRect> Surface::tessellateRoundedRect(
   // Top corner band: strips run from y..y+topBand, distFromTop grows downward.
   for (int row = 0; row < topBand; row += stripPx) {
     const int rowH = std::min(stripPx, topBand - row);
-    // Use the strip's bottom edge for the inset sample so the polygon stays inside the curve.
-    const auto sample = static_cast<float>(row + rowH);
-    const float leftInset = inset(tl, sample);
-    const float rightInset = inset(tr, sample);
-    const int rx = x + static_cast<int>(std::ceil(leftInset));
-    const int rw = w - static_cast<int>(std::ceil(leftInset)) - static_cast<int>(std::ceil(rightInset));
+    // Sample the arc at the strip's center and round to the nearest pixel, so a pixel joins the region when the curve
+    // covers its center: the region then hugs the antialiased edge instead of overshooting or undershooting it.
+    const float sample = static_cast<float>(row) + (static_cast<float>(rowH) * 0.5F);
+    const auto leftInset = static_cast<int>(std::lround(inset(tl, sample)));
+    const auto rightInset = static_cast<int>(std::lround(inset(tr, sample)));
+    const int rx = x + leftInset;
+    const int rw = w - leftInset - rightInset;
     if (rw > 0) {
       out.push_back({rx, y + row, rw, rowH});
     }
@@ -809,12 +810,12 @@ std::vector<InputRect> Surface::tessellateRoundedRect(
   for (int row = 0; row < bottomBand; row += stripPx) {
     const int rowFromTop = row;
     const int rowH = std::min(stripPx, bottomBand - rowFromTop);
-    // Sample at the strip's top edge (distance from bottom edge of the rect).
-    const auto sample = static_cast<float>(bottomBand - rowFromTop);
-    const float leftInset = inset(bl, sample);
-    const float rightInset = inset(br, sample);
-    const int rx = x + static_cast<int>(std::ceil(leftInset));
-    const int rw = w - static_cast<int>(std::ceil(leftInset)) - static_cast<int>(std::ceil(rightInset));
+    // Same center sampling, measured from the rect's bottom edge.
+    const float sample = static_cast<float>(bottomBand - rowFromTop) - (static_cast<float>(rowH) * 0.5F);
+    const auto leftInset = static_cast<int>(std::lround(inset(bl, sample)));
+    const auto rightInset = static_cast<int>(std::lround(inset(br, sample)));
+    const int rx = x + leftInset;
+    const int rw = w - leftInset - rightInset;
     if (rw > 0) {
       out.push_back({rx, middleY + middleH + rowFromTop, rw, rowH});
     }

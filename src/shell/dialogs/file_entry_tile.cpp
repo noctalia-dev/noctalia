@@ -193,16 +193,14 @@ void FileEntryTile::doLayout(Renderer& renderer) {
 }
 
 void FileEntryTile::applyVisualState() {
-  const Color bg = m_selected ? colorForRole(ColorRole::Primary)
-      : m_hovered             ? colorForRole(ColorRole::Hover)
-                              : clearColor();
+  // A click picks the file and Open acts on it, so the highlight is chosen; arrow keys move that choice.
+  const auto state =
+      itemStateColors(m_selected, m_hovered, {clearColorSpec(), colorSpecFromRole(ColorRole::OnSurface)});
   const Color glyphFg = colorForRole(ColorRole::OnSurface); // glyph sits on the preview's Surface bg
-  const Color labelFg = m_selected ? colorForRole(ColorRole::OnPrimary)
-      : m_hovered                  ? colorForRole(ColorRole::OnHover)
-                                   : colorForRole(ColorRole::OnSurface);
+  const Color labelFg = resolveColorSpec(state.label);
   const float alpha = m_disabled ? 0.55F : 1.0F;
 
-  m_background->setFill(bg);
+  m_background->setFill(state.fill);
   m_glyph->setColor(withAlpha(glyphFg, alpha));
   m_label->setColor(withAlpha(labelFg, alpha));
   markLayoutDirty();

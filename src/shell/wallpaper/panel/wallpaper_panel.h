@@ -83,11 +83,10 @@ private:
   void navigateInto(const std::filesystem::path& dir);
   void navigateUp();
   void applyWallpaperFromEntry(const WallpaperEntry& entry);
-  void applyWallpaperPath(const std::string& path, const WallpaperFavorite* applyTheme);
-  const WallpaperFavorite* favoriteThemeToApply(std::string_view path) const;
-  WallpaperFavorite themeFromControls() const;
+  void applyWallpaperPath(const std::string& path);
   WallpaperFavorite activeThemeSettings() const;
-  void applyThemeFromControls();
+  void applyThemeMode(ThemeMode mode);
+  void applyPaletteFromControls();
   void toggleFavoriteForPath(const std::string& path);
   void syncThemeControls();
   void syncFillModeControl();

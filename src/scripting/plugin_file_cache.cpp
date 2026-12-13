@@ -2,6 +2,7 @@
 
 #include "config/config_types.h"
 #include "core/deferred_call.h"
+#include "core/log.h"
 #include "scripting/plugin_git.h"
 #include "scripting/plugin_id.h"
 #include "scripting/plugin_source_paths.h"
@@ -10,11 +11,23 @@
 #include <filesystem>
 #include <fstream>
 #include <string_view>
+#include <system_error>
 #include <thread>
 
 namespace scripting {
 
   namespace {
+    const Logger kLog{"plugins.files"};
+
+    bool fileExists(const std::filesystem::path& path) {
+      std::error_code ec;
+      const bool exists = std::filesystem::exists(path, ec);
+      if (ec) {
+        kLog.warn("cannot access plugin file '{}': {}", path.string(), ec.message());
+      }
+      return exists;
+    }
+
     // Keyed by revision too: a miss at one commit says nothing about a later one.
     std::string cacheKey(
         const std::string& sourceName, const std::string& revision, const std::string& pluginId,
@@ -95,7 +108,7 @@ namespace scripting {
       const auto materializedRoot = plugin_paths::gitMaterializedRoot(source);
       if (!materializedRoot.empty()) {
         const auto materialized = materializedRoot / *subdir / filename;
-        if (std::filesystem::exists(materialized)) {
+        if (fileExists(materialized)) {
           return materialized.string();
         }
       }
@@ -105,8 +118,12 @@ namespace scripting {
     // exists() check is cheap and a file added to the directory later (with no restart)
     // must resolve on the next lookup.
     if (source.kind == PluginSourceKind::Path) {
-      const auto path = std::filesystem::path(source.location) / *subdir / filename;
-      if (std::filesystem::exists(path)) {
+      const auto root = plugin_paths::registryRoot(source);
+      if (root.empty()) {
+        return {};
+      }
+      const auto path = root / *subdir / filename;
+      if (fileExists(path)) {
         return path.string();
       }
       return {};
@@ -114,7 +131,7 @@ namespace scripting {
 
     // Git sources: check cache, then background-fetch.
     std::string cached = cacheFilePath(source.name, *subdir, filename);
-    if (!cached.empty() && std::filesystem::exists(cached)) {
+    if (!cached.empty() && fileExists(cached)) {
       return cached;
     }
 
@@ -143,7 +160,7 @@ namespace scripting {
         out.write(result.out.data(), static_cast<std::streamsize>(result.out.size()));
       }
 
-      const std::string resolvedPath = (!ec && std::filesystem::exists(cached)) ? cached : std::string{};
+      const std::string resolvedPath = (!ec && fileExists(cached)) ? cached : std::string{};
 
       DeferredCall::callLater([this, pluginId, filename, resolvedPath, key] {
         {

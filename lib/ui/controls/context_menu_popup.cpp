@@ -396,6 +396,8 @@ void ContextMenuPopup::onKeyboardEvent(const KeyboardEvent& event) {
   if (m_menu == nullptr) {
     return;
   }
+  // A key press may have just entered keyboard modality: redraw so the highlight shows as focus.
+  m_menu->setHighlightedIndex(m_menu->highlightedIndex());
 
   if (KeybindMatcher::matches(KeybindAction::Down, sym, modifiers)) {
     if (m_menu->moveHighlight(1)) {

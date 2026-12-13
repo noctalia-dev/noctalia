@@ -128,7 +128,7 @@ namespace settings {
     std::vector<std::string> m_sources;
     bool m_tagFiltersCollapsed = true;
     std::vector<std::string> m_allTags;
-    SortMode m_sortMode = SortMode::NameAsc;
+    SortMode m_sortMode = SortMode::MostRecommended;
     std::string m_searchQuery;
     // Empty means "all"; both are values rather than indices so a shrinking tag or
     // source list can never leave them pointing at the wrong entry.

@@ -102,6 +102,51 @@ namespace ui {
         control.setAnimationManager(props.animationManager);
       }
     }
+
+    void applyLabelProps(Label& label, LabelProps& props) {
+      if (props.fontSize.has_value()) {
+        label.setFontSize(*props.fontSize);
+      }
+      if (props.fontFamily.has_value()) {
+        label.setFontFamily(std::move(*props.fontFamily));
+      }
+      if (props.fontFeatures.has_value()) {
+        label.setFontFeatures(std::move(*props.fontFeatures));
+      }
+      if (props.color.has_value()) {
+        label.setColor(*props.color);
+      }
+      if (props.minWidth.has_value()) {
+        label.setMinWidth(*props.minWidth);
+      }
+      if (props.maxWidth.has_value()) {
+        label.setMaxWidth(*props.maxWidth);
+      }
+      if (props.maxLines.has_value()) {
+        label.setMaxLines(*props.maxLines);
+      }
+      if (props.fontWeight.has_value()) {
+        label.setFontWeight(*props.fontWeight);
+      }
+      if (props.textAlign.has_value()) {
+        label.setTextAlign(*props.textAlign);
+      }
+      if (props.ellipsize.has_value()) {
+        label.setEllipsize(*props.ellipsize);
+      }
+      if (props.baselineMode.has_value()) {
+        label.setBaselineMode(*props.baselineMode);
+      }
+      if (props.autoScroll.has_value()) {
+        label.setAutoScroll(*props.autoScroll);
+      }
+      if (props.autoScrollSpeed.has_value()) {
+        label.setAutoScrollSpeed(*props.autoScrollSpeed);
+      }
+      if (props.autoScrollOnlyWhenHovered.has_value()) {
+        label.setAutoScrollOnlyWhenHovered(*props.autoScrollOnlyWhenHovered);
+      }
+    }
   } // namespace
 
   std::unique_ptr<Flex> flex(FlexDirection direction, const FlexProps& props) {
@@ -415,51 +460,30 @@ namespace ui {
     if (props.text.has_value()) {
       control->setText(*props.text);
     }
-    if (props.fontSize.has_value()) {
-      control->setFontSize(*props.fontSize);
-    }
-    if (props.fontFamily.has_value()) {
-      control->setFontFamily(std::move(*props.fontFamily));
-    }
-    if (props.fontFeatures.has_value()) {
-      control->setFontFeatures(std::move(*props.fontFeatures));
-    }
-    if (props.color.has_value()) {
-      control->setColor(*props.color);
-    }
-    if (props.minWidth.has_value()) {
-      control->setMinWidth(*props.minWidth);
-    }
-    if (props.maxWidth.has_value()) {
-      control->setMaxWidth(*props.maxWidth);
-    }
-    if (props.maxLines.has_value()) {
-      control->setMaxLines(*props.maxLines);
-    }
-    if (props.fontWeight.has_value()) {
-      control->setFontWeight(*props.fontWeight);
-    }
-    if (props.textAlign.has_value()) {
-      control->setTextAlign(*props.textAlign);
-    }
-    if (props.ellipsize.has_value()) {
-      control->setEllipsize(*props.ellipsize);
-    }
-    if (props.baselineMode.has_value()) {
-      control->setBaselineMode(*props.baselineMode);
-    }
-    if (props.autoScroll.has_value()) {
-      control->setAutoScroll(*props.autoScroll);
-    }
-    if (props.autoScrollSpeed.has_value()) {
-      control->setAutoScrollSpeed(*props.autoScrollSpeed);
-    }
-    if (props.autoScrollOnlyWhenHovered.has_value()) {
-      control->setAutoScrollOnlyWhenHovered(*props.autoScrollOnlyWhenHovered);
-    }
+    applyLabelProps(*control, props);
     applyNodeProps(*control, props);
     if (props.configure) {
       props.configure(*control);
+    }
+    if (props.out != nullptr) {
+      *props.out = control.get();
+    }
+    return control;
+  }
+
+  std::unique_ptr<SelectableLabel> selectableLabel(SelectableLabelProps props) {
+    auto control = std::make_unique<SelectableLabel>();
+    auto& label = control->label();
+    if (props.label.text.has_value()) {
+      control->setText(*props.label.text);
+    }
+    applyLabelProps(label, props.label);
+    applyNodeProps(*control, props.label);
+    if (props.label.configure) {
+      props.label.configure(label);
+    }
+    if (props.label.out != nullptr) {
+      *props.label.out = &label;
     }
     if (props.out != nullptr) {
       *props.out = control.get();

@@ -81,4 +81,5 @@ private:
   float m_surfaceOpacity = 1.0F;
   ColorRole m_surfaceRole = ColorRole::SurfaceContainer;
   bool m_enabled = true;
+  bool m_radiiMirrored = false;
 };

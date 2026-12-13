@@ -502,6 +502,8 @@ void Application::initInputDispatch() {
   m_wayland.setKeyboardModifiersCallback([this](std::uint32_t modifiers) {
     m_windowSwitcher.onKeyboardModifiers(modifiers);
     m_screenshotService.onModifiersChanged();
+    m_lockscreenWidgetsController.onKeyboardModifiers(modifiers);
+    m_desktopWidgetsController.onKeyboardModifiers(modifiers);
   });
   m_wayland.setKeyboardEventCallback([this](const KeyboardEvent& event) {
     if (m_lockScreen.isActive()) {
@@ -535,12 +537,10 @@ void Application::initInputDispatch() {
     if (m_screenshotService.onKeyboardEvent(event)) {
       return;
     }
-    if (m_lockscreenWidgetsController.isEditing()) {
-      m_lockscreenWidgetsController.onKeyboardEvent(event);
+    if (m_lockscreenWidgetsController.onKeyboardEvent(event)) {
       return;
     }
-    if (m_desktopWidgetsController.isEditing()) {
-      m_desktopWidgetsController.onKeyboardEvent(event);
+    if (m_desktopWidgetsController.onKeyboardEvent(event)) {
       return;
     }
     if (m_pluginLayerHost.onKeyboardEvent(event)) {
