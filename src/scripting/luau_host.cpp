@@ -2,7 +2,6 @@
 
 #include "compositors/compositor_detect.h"
 #include "compositors/compositor_event_subscriptions.h"
-#include "compositors/compositor_platform.h"
 #include "compositors/umbriel/umbriel_runtime.h"
 #include "core/deferred_call.h"
 #include "core/log.h"
@@ -393,19 +392,14 @@ namespace {
       return 1;
     }
 
-    if (host->platform() == nullptr) {
+    // Runs on a script worker: read the main thread's published copy, never live Wayland state.
+    const std::string name = host->api().focusedOutputName();
+    if (name.empty()) {
       lua_pushnil(L);
       return 1;
     }
 
-    wl_output* output = host->platform()->preferredInteractiveOutput();
-    const auto* info = host->platform()->findOutputByWl(output);
-    if (info == nullptr || info->connectorName.empty()) {
-      lua_pushnil(L);
-      return 1;
-    }
-
-    lua_pushlstring(L, info->connectorName.data(), info->connectorName.size());
+    lua_pushlstring(L, name.data(), name.size());
     return 1;
   }
 
@@ -2655,8 +2649,8 @@ void* LuauHost::allocate(void* ud, void* ptr, std::size_t osize, std::size_t nsi
   return result;
 }
 
-LuauHost::LuauHost(scripting::ScriptApiContext& api, std::string runtimeName, CompositorPlatform* platform)
-    : m_api(api), m_platform(platform), m_runtimeName(std::move(runtimeName)) {
+LuauHost::LuauHost(scripting::ScriptApiContext& api, std::string runtimeName)
+    : m_api(api), m_runtimeName(std::move(runtimeName)) {
   // Enforced in every build: a host with a non-canonical id would log anonymously and
   // scope its state store to a bogus plugin. Callers resolve ids from the registry, so
   // this only fires on an internal bug.

@@ -705,6 +705,8 @@ void Application::initStyleThemeAndWayland() {
       });
       wallpaperPaths.insert_or_assign(out.connectorName, m_configService.getWallpaperPath(out.connectorName));
     }
+    const auto* focusedInfo = m_compositorPlatform.findOutputByWl(focused);
+    m_scriptApi.setFocusedOutputName(focusedInfo != nullptr ? focusedInfo->connectorName : std::string{});
     m_scriptApi.setOutputs(std::move(infos));
     m_scriptApi.setWallpaperPaths(std::move(wallpaperPaths));
   };
@@ -975,11 +977,15 @@ void Application::initWaylandCallbacks() {
     // Clear alerts for the workspace the user just switched to. Limit to the
     // focused output so activity on one monitor doesn't dismiss alerts on
     // another; fall back to all outputs when no focused output is known.
-    if (wl_output* output = m_compositorPlatform.preferredInteractiveOutput(); output != nullptr) {
+    wl_output* const output = m_compositorPlatform.preferredInteractiveOutput();
+    if (output != nullptr) {
       m_compositorPlatform.clearActiveWorkspaceAlerts(output);
     } else {
       m_compositorPlatform.clearActiveWorkspaceAlerts();
     }
+    // Workspace switches follow focus moves across outputs; reuse the lookup for scripts.
+    const auto* focusedInfo = m_compositorPlatform.findOutputByWl(output);
+    m_scriptApi.setFocusedOutputName(focusedInfo != nullptr ? focusedInfo->connectorName : std::string{});
     m_bar.onWorkspaceChanged();
     m_dock.onWorkspaceChanged();
     m_bar.refresh();

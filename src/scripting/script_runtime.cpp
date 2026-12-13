@@ -672,6 +672,7 @@ namespace scripting {
       event.functionName = std::move(functionName);
       event.args = std::move(args);
       event.snapshot.activationToken = std::move(activationToken);
+      event.hostOriginated = true;
       event.budget = kCallBudget;
       event.coalesceKey = event.functionName;
       return enqueue(std::move(event));
@@ -920,7 +921,12 @@ namespace scripting {
         return collectResult(event, "onConfigChanged", ok);
       }
 
-      bindingContext.beginCall(event.snapshot);
+      if (event.hostOriginated) {
+        bindingContext.beginCallback();
+        bindingContext.snapshot.activationToken = event.snapshot.activationToken;
+      } else {
+        bindingContext.beginCall(event.snapshot);
+      }
       bool ok = false;
       switch (event.kind) {
       case ScriptEventKind::Update:
