@@ -364,5 +364,11 @@
     "noctaliaVersion": null,
     "feature": "ui-glyph-object",
     "introduced": "The `glyph` prop of `ui.button` and the `glyph` field of `ui.segmented` options also accept a `ui.glyph` or `ui.image` node: a rotated glyph (`rotation`, degrees) in the control, or a custom image in the glyph slot (`path`, `width`, `height`)."
+  },
+  {
+    "level": 64,
+    "noctaliaVersion": null,
+    "feature": "clipboard-history",
+    "introduced": "`noctalia.clipboardHistory()` and `noctalia.clipboardEntryText(id, cb)` for reading the shell's clipboard history."
   }
 ]

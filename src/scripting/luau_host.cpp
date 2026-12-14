@@ -1068,6 +1068,64 @@ namespace {
     return 1;
   }
 
+  // clipboardHistory() -> the clipboard history in panel order (pinned first, then
+  // newest first), or nil while history retention is disabled.
+  //
+  //   { { id, mimeType, preview, byteSize, capturedAtMs, isImage, pinned }, ... }
+  //
+  // Metadata only: payloads are encrypted at rest and decrypted lazily, so `preview` is the short list
+  // preview. Fetch the full text of one entry with clipboardEntryText(id, cb). Read-only by design.
+  int luau_clipboardHistory(lua_State* L) {
+    auto* host = hostForState(L);
+    const auto entries = host == nullptr ? nullptr : host->api().clipboardHistory();
+    if (entries == nullptr) {
+      lua_pushnil(L);
+      return 1;
+    }
+
+    lua_createtable(L, static_cast<int>(entries->size()), 0);
+    int index = 1;
+    for (const auto& entry : *entries) {
+      lua_createtable(L, 0, 7);
+      setTableString(L, "id", entry.id);
+      setTableString(L, "mimeType", entry.mimeType);
+      setTableString(L, "preview", entry.preview);
+      setTableNumber(L, "byteSize", entry.byteSize);
+      setTableNumber(L, "capturedAtMs", entry.capturedAtMs);
+      setTableBool(L, "isImage", entry.isImage);
+      setTableBool(L, "pinned", entry.pinned);
+      lua_rawseti(L, -2, index);
+      ++index;
+    }
+    return 1;
+  }
+
+  // clipboardEntryText(id, cb) -> bool. Calls cb(text, nil) or cb(nil, err) once the entry is read on
+  // the main thread. Returns false when the bounded queue is full.
+  int luau_clipboardEntryText(lua_State* L) {
+    size_t idLen = 0;
+    const char* id = luaL_checklstring(L, 1, &idLen);
+    if (idLen == 0) {
+      luaL_argerror(L, 1, "expected a non-empty clipboard entry id");
+      return 0;
+    }
+    luaL_checktype(L, 2, LUA_TFUNCTION);
+
+    auto* host = hostForState(L);
+    if (host == nullptr) {
+      lua_pushboolean(L, 0);
+      return 1;
+    }
+
+    const int callbackRef = lua_ref(L, 2);
+    const bool accepted = host->scriptClipboardEntryText(std::string(id, idLen), callbackRef);
+    if (!accepted) {
+      lua_unref(L, callbackRef);
+    }
+    lua_pushboolean(L, accepted ? 1 : 0);
+    return 1;
+  }
+
   int luau_clipboardText(lua_State* L) {
     auto* host = hostForState(L);
     if (host == nullptr) {
@@ -2547,6 +2605,8 @@ namespace {
       {"revealPath", luau_revealPath},
       {"copyToClipboard", luau_copyToClipboard},
       {"clipboardText", luau_clipboardText},
+      {"clipboardHistory", luau_clipboardHistory},
+      {"clipboardEntryText", luau_clipboardEntryText},
       {"calendarEvents", luau_calendarEvents},
       {"mediaPlayer", luau_mediaPlayer},
       {"getenv", luau_getenv},
@@ -3987,6 +4047,23 @@ bool LuauHost::scriptCopyToClipboard(std::string text, std::string mimeType) {
   }
   m_scriptContext->sideEffects.push_back(
       {.kind = scripting::ScriptSideEffectKind::CopyToClipboard, .title = std::move(text), .body = std::move(mimeType)}
+  );
+  return true;
+}
+
+bool LuauHost::scriptClipboardEntryText(std::string storageId, int callbackRef) {
+  if (m_scriptContext == nullptr
+      || storageId.empty()
+      || callbackRef <= LUA_REFNIL
+      || m_asyncFileCallbackRefs.size() >= kMaxAsyncFileReadsPerHost) {
+    return false;
+  }
+  m_asyncFileCallbackRefs.insert(callbackRef);
+  m_scriptContext->sideEffects.push_back(
+      {.kind = scripting::ScriptSideEffectKind::ClipboardEntryText,
+       .title = std::move(storageId),
+       .hostId = m_hostId,
+       .callbackRef = callbackRef}
   );
   return true;
 }

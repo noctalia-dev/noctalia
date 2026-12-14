@@ -226,6 +226,7 @@ namespace scripting {
     OpenPath,
     RevealPath,
     NightLightTemperature,
+    ClipboardEntryText,
   };
 
   // One deferred action requested by a script, applied on the main thread. Fields are shared between kinds; each
@@ -238,6 +239,7 @@ namespace scripting {
     // (empty = all outputs for SetWallpaper). TogglePanel: the panel id ("author/plugin:panel").
     // OpenPluginSettings: the plugin id ("author/plugin"). LayerCommand: the layer entry id ("author/plugin:entry").
     // LoadSound/PlaySound: the sound's logical name. OpenPath/RevealPath: the resolved absolute path.
+    // ClipboardEntryText: the clipboard entry's storage id.
     std::string title;
     // NotifyInfo/NotifyError: the body. CopyToClipboard: the MIME type. ShowOsd: the value text.
     // SetWallpaper: the image path. SetWallpaperMask: the mask path. LoadSound: the resolved sound path.
@@ -249,7 +251,7 @@ namespace scripting {
     // The plugin script host that owns the request: sound bank, wallpaper mask owner, watch/subscription owner, or
     // night-light temperature owner.
     std::uint64_t hostId = 0;
-    // LoadSound: the completion callback. IdleWatch/IdleUnwatch, NightLightWatch/NightLightUnwatch,
+    // LoadSound, ClipboardEntryText: the completion callback. IdleWatch/IdleUnwatch, NightLightWatch/NightLightUnwatch,
     // CompositorSubscribe/CompositorUnsubscribe: the callback, which also serves as the watch or subscription id.
     int callbackRef = 0;
     // IdleWatch: the idle timeout.
