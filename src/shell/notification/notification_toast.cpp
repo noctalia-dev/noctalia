@@ -1,5 +1,6 @@
 #include "shell/notification/notification_toast.h"
 
+#include "app/xdg_paths.h"
 #include "compositors/compositor_platform.h"
 #include "config/config_service.h"
 #include "config/config_types.h"
@@ -601,10 +602,11 @@ namespace {
     return margins;
   }
 
-  std::filesystem::path remoteIconCachePath(std::string_view url) {
-    const std::filesystem::path cacheDir = std::filesystem::path("/tmp") / "noctalia-notification-icons";
-    const std::size_t hash = std::hash<std::string_view>{}(url);
-    return cacheDir / (std::to_string(hash) + ".img");
+  std::optional<std::filesystem::path> remoteIconCachePath(std::string_view url) {
+    return xdg_paths::cacheDir().transform([&](const auto& cacheDir) {
+      const std::size_t hash = std::hash<std::string_view>{}(url);
+      return cacheDir / "notification-icons" / (std::to_string(hash) + ".img");
+    });
   }
 
 } // namespace
@@ -3372,7 +3374,12 @@ std::string NotificationToast::resolveNotificationIconPath(const PopupEntry& ent
       return {};
     }
 
-    const auto cached = remoteIconCachePath(iconValue);
+    const auto ocached = remoteIconCachePath(iconValue);
+    if (!ocached) {
+      return {};
+    }
+
+    const auto& cached = *ocached;
     std::error_code ec;
     if (std::filesystem::exists(cached, ec) && std::filesystem::file_size(cached, ec) > 0) {
       const std::string cachedPath = cached.string();
