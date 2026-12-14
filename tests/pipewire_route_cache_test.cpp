@@ -305,11 +305,13 @@ namespace {
     service.setApplicationVolumeSinks({sink.name});
     TEST_CHECK(outputs.size() == 2); // Physical sinks are never grouped.
 
-    const spa_dict_item props[] = {{PW_KEY_NODE_VIRTUAL, "true"}};
-    spa_dict dict = SPA_DICT_INIT_ARRAY(props);
-    pw_node_info info{};
-    info.props = &dict;
-    service.onNodeInfo(kOutputId, &info);
+    auto updateProperty = [&](std::uint32_t id, const char* key, const char* value) {
+      const spa_dict_item props[] = {{key, value}};
+      spa_dict dict = SPA_DICT_INIT_ARRAY(props);
+      pw_node_info info{.change_mask = PW_NODE_CHANGE_MASK_PROPS, .props = &dict};
+      service.onNodeInfo(id, &info);
+    };
+    updateProperty(kOutputId, PW_KEY_NODE_VIRTUAL, "true");
     TEST_CHECK(outputs.size() == 1 && outputs.front().id == kOutputId);
     service.onMixerVolumeChanged(kOutputId, 0.4F, true);
     TEST_CHECK(outputs.front() == *service.defaultSink());
@@ -322,13 +324,22 @@ namespace {
     service.m_links[62] = {62, 50, 99};
     service.rebuildState();
     TEST_CHECK(outputs.size() == 2 && outputs.front().id == 50);
-    service.m_links.erase(62);
-    service.m_nodes.at(51)->clientId = 11;
-    service.rebuildState();
+    service.onRegistryGlobalRemove(62);
+    TEST_CHECK(outputs.size() == 1 && outputs.front().id == kOutputId);
+    updateProperty(51, PW_KEY_CLIENT_ID, "11");
     TEST_CHECK(outputs.size() == 2 && outputs.front().id == 50);
+
+    // A drag can still send the old row's pending value after a second client joins.
+    NodeProxy sinkProxy;
+    sink.proxy = sinkProxy.handle();
+    service.setProgramOutputVolume(kOutputId, 0.8F);
+    service.setProgramOutputMuted(kOutputId, false);
+    sink.proxy = nullptr;
+    TEST_CHECK(sink.volume == 0.4F && sink.muted && sinkProxy.muteWrites.empty());
+
     service.onRegistryGlobalRemove(51);
     TEST_CHECK(outputs.size() == 1 && outputs.front().id == kOutputId);
-    service.setApplicationVolumeSinks({"unrelated-sink"});
+    updateProperty(kOutputId, PW_KEY_NODE_NAME, "unrelated-sink");
     TEST_CHECK(outputs.size() == 1 && outputs.front().id == 50);
     service.setApplicationVolumeSinks({sink.name});
     TEST_CHECK(outputs.size() == 1 && outputs.front().id == kOutputId);

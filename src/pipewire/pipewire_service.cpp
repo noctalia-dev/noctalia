@@ -1448,6 +1448,7 @@ void PipeWireService::onNodeInfo(std::uint32_t id, const pw_node_info* info) {
   const bool wasProgramStream = isProgramStreamClass(nd.mediaClass);
   const bool wasPrivacyCandidate = isPrivacyCandidateClass(nd.mediaClass);
   bool filterPropsChanged = false;
+  bool groupingKeyChanged = false;
   bool profileDeviceChanged = false;
 
   if (info->props != nullptr) {
@@ -1462,6 +1463,7 @@ void PipeWireService::onNodeInfo(std::uint32_t id, const pw_node_info* info) {
     }
     std::string name = dictGet(info->props, PW_KEY_NODE_NAME);
     if (!name.empty()) {
+      groupingKeyChanged = nd.mediaClass == "Audio/Sink" && nd.name != name;
       nd.name = name;
     }
     std::string appName = dictGet(info->props, "application.name");
@@ -1479,7 +1481,8 @@ void PipeWireService::onNodeInfo(std::uint32_t id, const pw_node_info* info) {
       nd.applicationId = appId;
     }
     const std::uint32_t clientId = parseUint32Or(dictGet(info->props, "client.id"), nd.clientId);
-    if (clientId != 0) {
+    if (clientId != 0 && clientId != nd.clientId) {
+      groupingKeyChanged = groupingKeyChanged || wasProgramStream;
       nd.clientId = clientId;
     }
     const std::uint32_t deviceId = parseUint32Or(dictGet(info->props, "device.id"), nd.deviceId);
@@ -1534,7 +1537,8 @@ void PipeWireService::onNodeInfo(std::uint32_t id, const pw_node_info* info) {
   }
   if (profileDeviceChanged
       || (isStream && (!wasStreamReady || filterPropsChanged))
-      || (!m_applicationVolumeSinks.empty() && nd.mediaClass == "Audio/Sink" && filterPropsChanged)
+      || (!m_applicationVolumeSinks.empty()
+          && (groupingKeyChanged || (nd.mediaClass == "Audio/Sink" && filterPropsChanged)))
       || wasProgramStream != isStream
       || wasPrivacyCandidate
       || isPrivacyCandidate) {
@@ -2445,8 +2449,18 @@ void PipeWireService::setSourceVolume(std::uint32_t id, float volume) {
 void PipeWireService::setSourceMuted(std::uint32_t id, bool muted) { setNodeMuted(id, muted); }
 void PipeWireService::setDefaultSource(std::uint32_t id) { setDefaultNode(id, "default.audio.source"); }
 
-void PipeWireService::setProgramOutputVolume(std::uint32_t id, float volume) { setNodeVolume(id, volume); }
-void PipeWireService::setProgramOutputMuted(std::uint32_t id, bool muted) { setNodeMuted(id, muted); }
+// A pending slider write can outlive a grouped row when its sink becomes shared.
+void PipeWireService::setProgramOutputVolume(std::uint32_t id, float volume) {
+  if (std::ranges::contains(m_state.programOutputs, id, &AudioNode::id)) {
+    setNodeVolume(id, volume);
+  }
+}
+
+void PipeWireService::setProgramOutputMuted(std::uint32_t id, bool muted) {
+  if (std::ranges::contains(m_state.programOutputs, id, &AudioNode::id)) {
+    setNodeMuted(id, muted);
+  }
+}
 
 void PipeWireService::setDefaultNode(std::uint32_t id, const char* key) {
   const auto it = m_nodes.find(id);
@@ -2539,8 +2553,8 @@ void PipeWireService::moveProgramOutput(std::uint32_t programStreamId, std::uint
     return;
   }
 
-  const auto stream = m_nodes.find(programStreamId);
-  if (stream == m_nodes.end() || !isProgramStreamClass(stream->second->mediaClass)) {
+  const auto stream = std::ranges::find(m_state.programOutputs, programStreamId, &AudioNode::id);
+  if (stream == m_state.programOutputs.end() || !isProgramStreamClass(stream->mediaClass)) {
     kLog.warn("moveProgramOutput: unknown program stream id {}", programStreamId);
     return;
   }
