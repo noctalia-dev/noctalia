@@ -194,7 +194,6 @@ namespace {
     NodeProxy input;
     DeviceProxy card;
 
-  private:
     void addNode(std::uint32_t id, std::string name, std::string mediaClass, std::int32_t profile, pw_node* proxy) {
       auto node = std::make_unique<PipeWireService::NodeData>();
       node->service = &service;
@@ -281,6 +280,37 @@ namespace {
     fixture.route(false, 7, kOldInputRoute);
     fixture.nodeInfo(std::nullopt);
     TEST_CHECK(!fixture.inputMuted());
+  }
+
+  void verifyApplicationVolumeTargetCollision() {
+    Fixture fixture;
+    auto& service = fixture.service;
+    const auto& outputs = service.state().programOutputs;
+    auto& sink = *service.m_nodes.at(kOutputId);
+    sink.nodeVirtual = true;
+    sink.serial = 52;
+    service.setApplicationVolumeSinks({sink.name});
+    fixture.addNode(52, "other-output", "Audio/Sink", 0, nullptr);
+    auto& other = *service.m_nodes.at(52);
+    other.nodeVirtual = true;
+    fixture.addNode(50, "player", "Stream/Output/Audio", 0, nullptr);
+    service.m_links[60] = {60, 50, 52};
+
+    auto setTarget = [&](const char* key) {
+      const spa_dict_item props[] = {{PW_KEY_CLIENT_ID, "10"}, {PW_KEY_APP_NAME, "Player"}, {key, "52"}};
+      spa_dict dict = SPA_DICT_INIT_ARRAY(props);
+      pw_node_info info{.change_mask = PW_NODE_CHANGE_MASK_PROPS, .props = &dict};
+      service.onNodeInfo(50, &info);
+    };
+    // The same number identifies different sinks depending on which property supplied it.
+    setTarget("node.target");
+    TEST_CHECK(outputs.size() == 1 && outputs.front().id == 50);
+    service.onRegistryGlobalRemove(60);
+    TEST_CHECK(outputs.size() == 1 && outputs.front().id == 50);
+    service.setApplicationVolumeSinks({sink.name, other.name});
+    TEST_CHECK(outputs.size() == 1 && outputs.front().id == other.id);
+    setTarget(PW_KEY_TARGET_OBJECT);
+    TEST_CHECK(outputs.size() == 1 && outputs.front().id == kOutputId);
   }
 
   void verifyApplicationVolumeSink() {
@@ -375,6 +405,7 @@ int main() {
     const EnvironmentVariable remote("PIPEWIRE_REMOTE", std::string(directory.data()) + "/absent");
     verifyDeviceRoutes();
     verifyNodeRoutes();
+    verifyApplicationVolumeTargetCollision();
     verifyApplicationVolumeSink();
   }
   TEST_CHECK(std::filesystem::remove(directory.data()));

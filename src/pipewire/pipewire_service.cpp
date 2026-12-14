@@ -315,19 +315,8 @@ namespace {
     };
 
     updateStringField(nd.linkGroup, PW_KEY_NODE_LINK_GROUP);
-
-    const bool hasTargetObject = dictHas(props, PW_KEY_TARGET_OBJECT);
-    const bool hasNodeTarget = dictHas(props, "node.target");
-    if (!mergeOnly || hasTargetObject || hasNodeTarget) {
-      std::string target = dictGet(props, PW_KEY_TARGET_OBJECT);
-      if (target.empty()) {
-        target = dictGet(props, "node.target");
-      }
-      if (nd.targetObject != target) {
-        nd.targetObject = std::move(target);
-        changed = true;
-      }
-    }
+    updateStringField(nd.targetObject, PW_KEY_TARGET_OBJECT);
+    updateStringField(nd.nodeTarget, "node.target");
 
     auto updateBoolField = [&](bool& field, const char* key) {
       if (mergeOnly && !dictHas(props, key)) {
@@ -770,7 +759,7 @@ namespace {
     if (!nd.linkGroup.empty() || nd.nodePassive) {
       return false;
     }
-    if (!nd.targetObject.empty() && !hasProgramStreamIdentity(nd)) {
+    if (!nd.requestedTarget().empty() && !hasProgramStreamIdentity(nd)) {
       return false;
     }
     return true;
@@ -1904,7 +1893,8 @@ void PipeWireService::refreshNodeIdentity(NodeData& nd) {
   // target.object is populated and would otherwise pin applicationName to "QEMU" for the stream's
   // lifetime; onNodeInfo fills target.object in later.
   if (isQemuStreamNode(nd)) {
-    const std::string renameTo = nd.targetObject.empty() ? std::string{"QEMU"} : nd.targetObject;
+    const auto& target = nd.requestedTarget();
+    const std::string renameTo = target.empty() ? std::string{"QEMU"} : target;
     nd.applicationName = renameTo;
     // Slugify the free-form VM name into a lowercase-hyphenated reverse-DNS suffix.
     std::string idSuffix;
@@ -2034,7 +2024,7 @@ void PipeWireService::rebuildState() {
       continue;
     }
     stream.routePinned = true;
-    stream.routeSinkId = resolveTargetObjectSink(targetIt->second);
+    stream.routeSinkId = resolveTargetSink(targetIt->second, NumericTarget::ObjectSerial);
   }
 
   if (!m_applicationVolumeSinks.empty()) {
@@ -2111,8 +2101,10 @@ void PipeWireService::groupApplicationVolumeSinks(AudioState& state) const {
     }
     if (m_metadataTargetObjects.contains(stream.id)) {
       targets.emplace(stream.id, stream.routeSinkId);
-    } else if (const auto& target = m_nodes.at(stream.id)->targetObject; !target.empty()) {
-      targets.emplace(stream.id, resolveTargetObjectSink(target));
+    } else if (const auto& node = *m_nodes.at(stream.id); !node.targetObject.empty()) {
+      targets.emplace(stream.id, resolveTargetSink(node.targetObject, NumericTarget::ObjectSerial));
+    } else if (!node.nodeTarget.empty()) {
+      targets.emplace(stream.id, resolveTargetSink(node.nodeTarget, NumericTarget::NodeId));
     }
   }
 
@@ -2153,14 +2145,15 @@ void PipeWireService::groupApplicationVolumeSinks(AudioState& state) const {
   }
 }
 
-std::uint32_t PipeWireService::resolveTargetObjectSink(const std::string& target) const {
-  // Numeric values are object.serial, anything else is a node.name.
-  const std::uint64_t serial = parseUint64Or(target);
+std::uint32_t PipeWireService::resolveTargetSink(const std::string& target, NumericTarget numericTarget) const {
+  // Both properties accept names, but numeric node.target and target.object use different identifiers.
+  const std::uint64_t number = parseUint64Or(target);
   for (const auto& [id, nd] : m_nodes) {
     if (nd->mediaClass != "Audio/Sink") {
       continue;
     }
-    if (serial != 0 ? nd->serial == serial : nd->name == target) {
+    const auto identifier = numericTarget == NumericTarget::NodeId ? id : nd->serial;
+    if (number != 0 ? identifier == number : nd->name == target) {
       return id;
     }
   }

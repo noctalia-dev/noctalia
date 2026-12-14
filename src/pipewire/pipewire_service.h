@@ -170,6 +170,7 @@ public:
     std::string mediaClass;
     std::string linkGroup;
     std::string targetObject;
+    std::string nodeTarget;
     bool nodePassive = false;
     bool nodeVirtual = false;
     bool streamCaptureSink = false;
@@ -200,6 +201,8 @@ public:
     std::chrono::steady_clock::time_point volumeWriteGuardUntil;
     struct pw_node* proxy = nullptr;
     spa_hook* listener = nullptr;
+
+    const std::string& requestedTarget() const { return targetObject.empty() ? nodeTarget : targetObject; }
   };
   struct ClientData {
     PipeWireService* service = nullptr;
@@ -257,8 +260,8 @@ private:
   void groupApplicationVolumeSinks(AudioState& state) const;
   void requestCameraScan(std::chrono::steady_clock::time_point now);
   void pollCameraApps();
-  // Resolves a metadata "target.object" value to a sink node id, or 0 when no sink matches.
-  std::uint32_t resolveTargetObjectSink(const std::string& target) const;
+  enum class NumericTarget : std::uint8_t { ObjectSerial, NodeId };
+  std::uint32_t resolveTargetSink(const std::string& target, NumericTarget numericTarget) const;
   void refreshNodeIdentity(NodeData& nd);
   void applyVolumePropsFromDict(NodeData& nd, const spa_dict* props, bool applyMixerFieldsFromDict = true);
   void recomputeEffectiveMute(NodeData& nd);
@@ -314,7 +317,7 @@ private:
   std::vector<std::string> m_applicationVolumeSinks;
   // Explicit stream routes from the "default" metadata, keyed by subject node id. Held here rather
   // than on NodeData: the metadata is authoritative and independent of node registration order,
-  // while NodeData::targetObject is the node's own creation-time target property.
+  // while targetObject and nodeTarget are the node's own creation-time properties.
   std::unordered_map<std::uint32_t, std::string> m_metadataTargetObjects;
   std::vector<std::function<void()>> m_metadataCleanups;
   std::string m_defaultSinkName;
