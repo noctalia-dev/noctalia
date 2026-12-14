@@ -225,12 +225,12 @@ namespace mpris {
     if (!path.empty() || !isRemoteArtUrl(artUrl) || httpClient == nullptr) {
       return path;
     }
-    const std::string key(artUrl);
-    if (!pending.insert(key).second) {
-      return {};
-    }
     const auto ocached = artCachePath(artUrl);
     if (!ocached) {
+      return {};
+    }
+    const std::string key(artUrl);
+    if (!pending.insert(key).second) {
       return {};
     }
 
