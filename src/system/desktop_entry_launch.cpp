@@ -5,6 +5,7 @@
 #include "system/process.h"
 #include "system/terminal_launch.h"
 #include "util/file_utils.h"
+#include "util/string_utils.h"
 
 #include <algorithm>
 #include <cctype>
@@ -107,45 +108,6 @@ namespace {
     return result;
   }
 
-  std::vector<std::string> tokenize(std::string_view cmd) {
-    std::vector<std::string> args;
-    std::string current;
-    bool inSingle = false;
-    bool inDouble = false;
-
-    for (std::size_t i = 0; i < cmd.size(); ++i) {
-      const char c = cmd[i];
-      if (c == '\\' && inDouble && i + 1 < cmd.size()) {
-        const char next = cmd[i + 1];
-        if (next == '"' || next == '`' || next == '$' || next == '\\') {
-          current += next;
-          ++i;
-          continue;
-        }
-      }
-      if (c == '\'' && !inDouble) {
-        inSingle = !inSingle;
-        continue;
-      }
-      if (c == '"' && !inSingle) {
-        inDouble = !inDouble;
-        continue;
-      }
-      if (c == ' ' && !inSingle && !inDouble) {
-        if (!current.empty()) {
-          args.push_back(std::move(current));
-          current.clear();
-        }
-        continue;
-      }
-      current += c;
-    }
-    if (!current.empty()) {
-      args.push_back(std::move(current));
-    }
-    return args;
-  }
-
   bool isEnvAssignment(std::string_view arg) {
     const auto eq = arg.find('=');
     if (eq == std::string_view::npos || eq == 0 || std::isdigit(static_cast<unsigned char>(arg.front())) != 0) {
@@ -154,30 +116,23 @@ namespace {
     return std::ranges::all_of(arg.substr(0, eq), [](unsigned char c) { return std::isalnum(c) != 0 || c == '_'; });
   }
 
-  std::string expandExecutablePath(std::string_view binary) {
-    if (binary.empty() || binary.front() != '~') {
-      return std::string(binary);
-    }
-    return FileUtils::expandUserPath(std::string(binary)).string();
-  }
-
   std::string appNameOrDefault(std::string_view appName) {
     return appName.empty() ? "desktop-entry" : std::string(appName);
   }
 
-  std::string parseCustomCommand(const std::string& exec, const std::string& customCommand) {
-    if (customCommand.empty()) {
-      return exec;
+  // Expands `~` in the program path and prefixes `env` when the argv starts with VAR=value.
+  std::optional<desktop_entry_launch::PreparedCommand> finalizeArgs(std::vector<std::string> args) {
+    const auto program = std::ranges::find_if_not(args, isEnvAssignment);
+    if (program == args.end()) {
+      return std::nullopt;
     }
-    constexpr std::string_view kPlaceholder = "$CMD";
-    if (!customCommand.contains(kPlaceholder)) {
-      kLog.warn("Custom command does not contain '$CMD': '{}'", customCommand);
+    if (program->contains('/')) {
+      *program = FileUtils::expandUserPath(*program).string();
     }
-    std::string command = customCommand;
-    for (std::size_t pos = 0; (pos = command.find(kPlaceholder, pos)) != std::string::npos; pos += exec.length()) {
-      command.replace(pos, kPlaceholder.size(), exec);
+    if (program != args.begin()) {
+      args.insert(args.begin(), "env");
     }
-    return command;
+    return desktop_entry_launch::PreparedCommand{std::move(args)};
   }
 
   // Resolves whether this launch really goes through systemd, warning once when the option is set
@@ -304,20 +259,75 @@ namespace desktop_entry_launch {
       }
       args = std::move(*prepared);
     } else {
-      args = tokenize(cleanExec);
+      args = StringUtils::splitExecWords(cleanExec);
+    }
+    return finalizeArgs(std::move(args));
+  }
+
+  std::optional<PreparedCommand> wrapCommand(std::string_view customCommand, const std::vector<std::string>& args) {
+    constexpr std::string_view kPlaceholder = "$CMD";
+    constexpr char kSplice = '\x01';
+    if (!customCommand.contains(kPlaceholder)) {
+      kLog.warn("Custom command does not contain '$CMD': '{}'", customCommand);
     }
 
-    const auto program = std::ranges::find_if_not(args, isEnvAssignment);
-    if (program == args.end()) {
-      return std::nullopt;
+    // Unquoted `$CMD` becomes a marker spliced as argv below; a quoted one becomes a shell-quoted
+    // string, escaped for the quote it sits in so splitExecWords() hands it back unchanged.
+    std::string joined;
+    for (const auto& arg : args) {
+      if (!joined.empty()) {
+        joined += ' ';
+      }
+      joined += StringUtils::shellQuote(arg);
     }
-    if (program->contains('/')) {
-      *program = expandExecutablePath(*program);
+    std::string command;
+    bool inSingle = false;
+    bool inDouble = false;
+    for (std::size_t i = 0; i < customCommand.size(); ++i) {
+      const char c = customCommand[i];
+      if (customCommand.substr(i).starts_with(kPlaceholder)) {
+        if (inSingle) {
+          for (const char j : joined) {
+            command += j == '\'' ? std::string_view(R"('"'"')") : std::string_view(&j, 1);
+          }
+        } else if (inDouble) {
+          for (const char j : joined) {
+            if (j == '"' || j == '`' || j == '$' || j == '\\') {
+              command += '\\';
+            }
+            command += j;
+          }
+        } else {
+          command += kSplice;
+        }
+        i += kPlaceholder.size() - 1;
+        continue;
+      }
+      if (c == '\\' && inDouble && i + 1 < customCommand.size()) {
+        command += c;
+        command += customCommand[++i];
+        continue;
+      }
+      if (c == '\'' && !inDouble) {
+        inSingle = !inSingle;
+      } else if (c == '"' && !inSingle) {
+        inDouble = !inDouble;
+      }
+      command += c;
     }
-    if (program != args.begin()) {
-      args.insert(args.begin(), "env");
+
+    std::vector<std::string> wrapped;
+    for (auto& token : StringUtils::splitExecWords(command)) {
+      if (token == std::string_view(&kSplice, 1)) {
+        wrapped.insert(wrapped.end(), args.begin(), args.end());
+        continue;
+      }
+      for (std::size_t pos = 0; (pos = token.find(kSplice, pos)) != std::string::npos; pos += joined.size()) {
+        token.replace(pos, 1, joined);
+      }
+      wrapped.push_back(std::move(token));
     }
-    return PreparedCommand{std::move(args)};
+    return finalizeArgs(std::move(wrapped));
   }
 
   bool launchDefaultForMimeType(std::string_view mimeType) {
@@ -344,6 +354,20 @@ namespace desktop_entry_launch {
     return launched;
   }
 
+  namespace {
+
+    // The custom command wraps the terminal, not the app inside it, so wrappers that hand the
+    // process off (e.g. `niri msg action spawn -- $CMD`) still give the app a TTY.
+    std::optional<PreparedCommand> prepareLaunch(std::string_view exec, bool terminal, std::string_view customCommand) {
+      auto inner = prepareCommand(exec, terminal);
+      if (!inner.has_value() || customCommand.empty()) {
+        return inner;
+      }
+      return wrapCommand(customCommand, inner->args);
+    }
+
+  } // namespace
+
   bool launchEntry(const DesktopEntry& entry, const LaunchOptions& options) {
     LaunchOptions resolved = options;
     if (resolved.dbusAppId.empty()) {
@@ -366,8 +390,7 @@ namespace desktop_entry_launch {
       );
     }
     const std::string customCommand = runAsSystemdService ? "" : resolved.customCommand;
-    const std::string command = parseCustomCommand(entry.exec, customCommand);
-    auto prepared = prepareCommand(command, entry.terminal);
+    auto prepared = prepareLaunch(entry.exec, entry.terminal, customCommand);
 
     if (!prepared.has_value()) {
       kLog.warn("Failed to prepare launch command for desktop entry '{}'", entry.id.empty() ? entry.name : entry.id);
@@ -400,8 +423,7 @@ namespace desktop_entry_launch {
       );
     }
     const std::string customCommand = runAsSystemdService ? "" : resolved.customCommand;
-    const std::string command = parseCustomCommand(action.exec, customCommand);
-    auto prepared = prepareCommand(command, terminal);
+    auto prepared = prepareLaunch(action.exec, terminal, customCommand);
     if (!prepared.has_value()) {
       kLog.warn(
           "Failed to prepare launch command for desktop action '{}'", action.id.empty() ? action.name : action.id

@@ -162,18 +162,14 @@ void FileEntryRow::setVisualState(bool selected, bool hovered, bool disabled) {
 }
 
 void FileEntryRow::applyVisualState() {
-  const Color bg = m_selected ? colorForRole(ColorRole::Primary)
-      : m_hovered             ? colorForRole(ColorRole::Hover)
-                              : clearColor();
-  const Color fg = m_selected ? colorForRole(ColorRole::OnPrimary)
-      : m_hovered             ? colorForRole(ColorRole::OnHover)
-                              : colorForRole(ColorRole::OnSurface);
-  const Color sub = m_selected ? colorForRole(ColorRole::OnPrimary)
-      : m_hovered              ? colorForRole(ColorRole::OnHover)
-                               : colorForRole(ColorRole::OnSurfaceVariant);
+  // A click picks the file and Open acts on it, so the highlight is chosen; arrow keys move that choice.
+  const auto state =
+      itemStateColors(m_selected, m_hovered, {clearColorSpec(), colorSpecFromRole(ColorRole::OnSurface)});
+  const Color fg = resolveColorSpec(state.label);
+  const Color sub = m_selected || m_hovered ? fg : colorForRole(ColorRole::OnSurfaceVariant);
   const float alpha = m_disabled ? 0.55F : 1.0F;
 
-  m_background->setFill(bg);
+  m_background->setFill(state.fill);
   m_icon->setColor(withAlpha(fg, alpha));
   m_name->setColor(withAlpha(fg, alpha));
   m_size->setColor(withAlpha(sub, alpha));

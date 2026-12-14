@@ -1,5 +1,7 @@
 #include "dbus/bluetooth/bluetooth_uuid_names.h"
 
+#include "util/string_utils.h"
+
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -199,12 +201,6 @@ namespace {
       {"d0611e78-bbb4-4591-a5f8-487910ae4366", "Apple Continuity"},
   });
 
-  std::string toLower(std::string_view uuid) {
-    std::string out(uuid);
-    std::ranges::transform(out, out.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return out;
-  }
-
   std::optional<std::uint16_t> parseHex16(std::string_view text) {
     std::uint16_t value = 0;
     for (const char c : text) {
@@ -224,7 +220,7 @@ namespace {
 } // namespace
 
 std::optional<std::uint16_t> bluetoothUuidShortId(std::string_view uuid) {
-  const std::string lower = toLower(uuid);
+  const std::string lower = StringUtils::toLower(uuid);
 
   // BlueZ always sends the 128-bit form; SDP records and config files also use the
   // bare 16-bit form.
@@ -250,7 +246,7 @@ std::optional<std::string_view> bluetoothServiceName(std::string_view uuid) {
     return std::nullopt;
   }
 
-  const std::string lower = toLower(uuid);
+  const std::string lower = StringUtils::toLower(uuid);
   for (const auto& [vendorUuid, name] : kVendorNames) {
     if (lower == vendorUuid) {
       return name;
@@ -271,5 +267,5 @@ std::string bluetoothServiceLabel(std::string_view uuid) {
     std::snprintf(buf, sizeof(buf), "0x%04x", *shortId);
     return buf;
   }
-  return toLower(uuid);
+  return StringUtils::toLower(uuid);
 }

@@ -187,6 +187,7 @@ void InputArea::setOnKeyDown(KeyCallback callback) { m_onKeyDown = std::move(cal
 void InputArea::setOnKeyUp(KeyCallback callback) { m_onKeyUp = std::move(callback); }
 void InputArea::setOnFocusGain(VoidCallback callback) { m_onFocusGain = std::move(callback); }
 void InputArea::setOnFocusLoss(VoidCallback callback) { m_onFocusLoss = std::move(callback); }
+void InputArea::setOnKeyboardModalityChange(VoidCallback callback) { m_onKeyboardModalityChange = std::move(callback); }
 void InputArea::setTextInputClient(TextInputClient* client) { m_textInputClient = client; }
 void InputArea::setRetainsFocusOnPointerRelease(bool retain) { m_retainsFocusOnPointerRelease = retain; }
 
@@ -394,5 +395,11 @@ void InputArea::dispatchFocusLoss() {
   m_focused = false;
   if (m_onFocusLoss) {
     m_onFocusLoss();
+  }
+}
+
+void InputArea::dispatchKeyboardModalityChange() {
+  if (m_onKeyboardModalityChange) {
+    m_onKeyboardModalityChange();
   }
 }

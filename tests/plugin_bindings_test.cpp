@@ -167,6 +167,90 @@ order = ["a", "b"]
   TEST_CHECK(context.patch.uiTree.has_value());
   TEST_CHECK(!context.patch.uiTree->props.contains("options"));
 
+  // Object-form button glyphs: a table carrying a string `type` in the `glyph`
+  // prop is read back as an inline node, not an array; a bare name stays a
+  // plain string.
+  context.patch = {};
+  TEST_CHECK(runLuau(
+      state, "=button-glyph-object",
+      "panel.render(ui.button({ glyph = ui.glyph({ name = 'picture-in-picture', rotation = 90 }) }))"
+  ));
+  TEST_CHECK(context.patch.uiTree.has_value());
+  const auto glyphObjectProp = context.patch.uiTree->props.find("glyph");
+  TEST_CHECK(glyphObjectProp != context.patch.uiTree->props.end());
+  if (glyphObjectProp != context.patch.uiTree->props.end()) {
+    const auto* glyphNode = std::get_if<ui::UiTreeNode>(&glyphObjectProp->second);
+    TEST_CHECK(glyphNode != nullptr && glyphNode->type == "glyph");
+    if (glyphNode != nullptr) {
+      const auto name = glyphNode->props.find("name");
+      TEST_CHECK(
+          name != glyphNode->props.end()
+          && std::get_if<std::string>(&name->second) != nullptr
+          && *std::get_if<std::string>(&name->second) == "picture-in-picture"
+      );
+      const auto rotation = glyphNode->props.find("rotation");
+      TEST_CHECK(
+          rotation != glyphNode->props.end()
+          && std::get_if<double>(&rotation->second) != nullptr
+          && *std::get_if<double>(&rotation->second) == 90.0
+      );
+    }
+  }
+
+  context.patch = {};
+  TEST_CHECK(runLuau(state, "=button-glyph-string", "panel.render(ui.button({ glyph = 'close' }))"));
+  TEST_CHECK(context.patch.uiTree.has_value());
+  const auto glyphStringProp = context.patch.uiTree->props.find("glyph");
+  TEST_CHECK(
+      glyphStringProp != context.patch.uiTree->props.end()
+      && std::get_if<std::string>(&glyphStringProp->second) != nullptr
+      && *std::get_if<std::string>(&glyphStringProp->second) == "close"
+  );
+
+  // Object-form option glyphs: a ui.glyph or ui.image node as the option's
+  // `glyph` field reads back as the option's glyph node, props included; a node
+  // of another type is rejected loudly.
+  context.patch = {};
+  TEST_CHECK(runLuau(
+      state, "=segmented-option-glyph-object",
+      "panel.render(ui.segmented({ options = { { label = 'a', glyph = ui.glyph({ name = 'arrow-up', rotation = 90 }) "
+      "}, "
+      "{ glyph = ui.image({ path = 'icon.svg', width = 12 }), value = 'b', tooltip = 't' } } }))"
+  ));
+  TEST_CHECK(context.patch.uiTree.has_value());
+  const auto objectOptionsProp = context.patch.uiTree->props.find("options");
+  TEST_CHECK(objectOptionsProp != context.patch.uiTree->props.end());
+  const auto* objectOptions = std::get_if<std::vector<ui::UiOption>>(&objectOptionsProp->second);
+  TEST_CHECK(objectOptions != nullptr && objectOptions->size() == 2);
+  if (objectOptions != nullptr && objectOptions->size() == 2) {
+    const auto& glyphNode = (*objectOptions)[0].glyphNode;
+    TEST_CHECK(
+        glyphNode.has_value()
+        && glyphNode->type == "glyph"
+        && glyphNode->props.at("name") == ui::UiTreeValue(std::string("arrow-up"))
+        && glyphNode->props.at("rotation") == ui::UiTreeValue(90.0)
+    );
+    const auto& imageNode = (*objectOptions)[1].glyphNode;
+    TEST_CHECK(
+        imageNode.has_value()
+        && imageNode->type == "image"
+        && imageNode->props.at("path") == ui::UiTreeValue(std::string("icon.svg"))
+        && imageNode->props.at("width") == ui::UiTreeValue(12.0)
+        && !imageNode->props.contains("height")
+        && (*objectOptions)[1].value == "b"
+        && (*objectOptions)[1].tooltip == "t"
+    );
+  }
+
+  // A node that is neither a glyph nor an image is rejected loudly.
+  context.patch = {};
+  TEST_CHECK(runLuau(
+      state, "=segmented-option-glyph-bad-node",
+      "panel.render(ui.segmented({ options = { { label = 'a', glyph = ui.label({ text = 'x' }) } } }))"
+  ));
+  TEST_CHECK(context.patch.uiTree.has_value());
+  TEST_CHECK(!context.patch.uiTree->props.contains("options"));
+
   // `key` is lifted out of the props into the node's identity, and only a string
   // counts as one. It is read ahead of the other props now that it names the
   // node's handlers, so the outcome is pinned here.

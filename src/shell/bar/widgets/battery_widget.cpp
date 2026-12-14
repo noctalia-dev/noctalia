@@ -136,11 +136,12 @@ void BatteryWidget::createGraphicMode() {
       })
   );
 
-  container->addChild(
-      ui::box({
-          .out = &m_fillRect,
-      })
-  );
+  // The fill is a body-shaped box clipped to the charge level, so both ends follow the body's rounded corners.
+  auto fillClip = ui::box({.out = &m_fillClip});
+  m_fillClip->clearFill();
+  m_fillClip->setClipChildren(true);
+  m_fillClip->addChild(ui::box({.out = &m_fillRect}));
+  container->addChild(std::move(fillClip));
 
   container->addChild(
       ui::box({
@@ -291,16 +292,20 @@ void BatteryWidget::layoutGraphicMode(Renderer& renderer) {
   m_bodyBg->setPosition(bodyX, bodyY);
   m_bodyBg->setSize(batteryW, batteryH);
 
-  m_terminalNub->setRadius(cornerR * 0.5F);
+  // Square where the nub meets the body so it seats flush; only the outer corners round.
+  const float nubR = cornerR * 0.5F;
   if (m_isVertical) {
+    m_terminalNub->setRadii(Radii{nubR, nubR, 0.0F, 0.0F});
     m_terminalNub->setPosition(bodyX + std::round((batteryW - termH) * 0.5F), 0.0F);
     m_terminalNub->setSize(termH, termW);
   } else {
+    m_terminalNub->setRadii(Radii{0.0F, nubR, nubR, 0.0F});
     m_terminalNub->setPosition(batteryW, bodyY + std::round((batteryH - termH) * 0.5F));
     m_terminalNub->setSize(termW, termH);
   }
 
   m_fillRect->setRadius(cornerR);
+  m_fillRect->setSize(batteryW, batteryH);
   updateFillGeometry();
 
   if (showLabel) {
@@ -350,24 +355,23 @@ void BatteryWidget::layoutLabelOnlyMode(Renderer& renderer, float /*containerWid
 }
 
 void BatteryWidget::updateFillGeometry() {
-  if (m_fillRect == nullptr || m_bodyBg == nullptr) {
+  if (m_fillClip == nullptr || m_fillRect == nullptr || m_bodyBg == nullptr) {
     return;
   }
 
   const float fraction = std::clamp(m_animatedPct / 100.0F, 0.0F, 1.0F);
+  const float bodyW = m_bodyBg->width();
+  const float bodyH = m_bodyBg->height();
 
   if (m_isVertical) {
-    const float bodyW = m_bodyBg->width();
-    const float bodyH = m_bodyBg->height();
     const float fillH = bodyH * fraction;
-    m_fillRect->setPosition(m_bodyBg->x(), m_bodyBg->y() + bodyH - fillH);
-    m_fillRect->setSize(bodyW, fillH);
+    m_fillClip->setPosition(m_bodyBg->x(), m_bodyBg->y() + bodyH - fillH);
+    m_fillClip->setSize(bodyW, fillH);
+    m_fillRect->setPosition(0.0F, fillH - bodyH);
   } else {
-    const float bodyW = m_bodyBg->width();
-    const float bodyH = m_bodyBg->height();
-    const float fillW = bodyW * fraction;
-    m_fillRect->setPosition(m_bodyBg->x(), m_bodyBg->y());
-    m_fillRect->setSize(fillW, bodyH);
+    m_fillClip->setPosition(m_bodyBg->x(), m_bodyBg->y());
+    m_fillClip->setSize(bodyW * fraction, bodyH);
+    m_fillRect->setPosition(0.0F, 0.0F);
   }
 }
 
@@ -378,6 +382,8 @@ void BatteryWidget::syncPalette() {
       && std::round(m_lastPct) <= m_warningThreshold
       && !batteryStatePlugged(m_lastState).value_or(false);
   const ColorSpec foreground = isWarning ? m_warningColor : normalFg;
+  // A full battery lights the nub too, so 100% reads distinct from 99%.
+  const bool full = std::round(m_lastPct) >= 100.0;
 
   if (m_showLabel) {
     // Same light-on-dark body as the unlabelled battery, so it matches neighbouring glyphs. The track stays opaque and
@@ -386,12 +392,12 @@ void BatteryWidget::syncPalette() {
     const Color track = lerpColor(fg, colorForRole(ColorRole::Surface), 0.35F);
     m_bodyBg->setFill(track);
     m_fillRect->setFill(foreground);
-    m_terminalNub->setFill(foreground);
+    m_terminalNub->setFill(full ? fg : track);
     m_overlayLabel->setColor(colorSpecFromRole(ColorRole::Surface));
   } else {
     m_bodyBg->setFill(scaleAlpha(foreground, 0.3F));
     m_fillRect->setFill(foreground);
-    m_terminalNub->setFill(scaleAlpha(foreground, 0.3F));
+    m_terminalNub->setFill(full ? foreground : scaleAlpha(foreground, 0.3F));
   }
   m_overlayGlyph->setColor(foreground);
 }

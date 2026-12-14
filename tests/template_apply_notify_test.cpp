@@ -117,6 +117,46 @@ namespace {
     checkOutput(gatedOutput, "generated theme");
   }
 
+  // A held service queues and coalesces requests; releasing the hold applies the newest once.
+  void testHoldDefersApplication(const std::filesystem::path& root) {
+    const auto fixture = root / "hold";
+    std::filesystem::create_directories(fixture);
+    const auto input = fixture / "input.tmpl";
+    const auto output = fixture / "theme.out";
+    writeFile(input, "held theme\n");
+    writeFile(
+        root / "config" / "noctalia" / "config.toml",
+        "[theme.templates]\n"
+        "enable_builtin_templates = false\n"
+        "enable_community_templates = false\n"
+        "[theme.templates.user.held]\n"
+        "input_path = \""
+            + input.string()
+            + "\"\n"
+              "output_path = \""
+            + output.string()
+            + "\"\n"
+    );
+
+    ConfigService config;
+    int applications = 0;
+    TemplateApplyService service(config);
+    service.setAfterApplyCallback([&](std::string_view, bool) { ++applications; });
+
+    service.setHeld(true);
+    service.apply(paletteWith(0x666666), "dark", /*force=*/true, /*paletteChanged=*/false);
+    service.apply(paletteWith(0x777777), "dark", /*force=*/true, /*paletteChanged=*/false);
+    settle();
+    TEST_CHECK(applications == 0);
+    TEST_CHECK(!std::filesystem::exists(output));
+
+    service.setHeld(false);
+    waitFor([&] { return applications == 1; });
+    TEST_CHECK(std::filesystem::exists(output));
+    settle();
+    TEST_CHECK(applications == 1);
+  }
+
   void testHookWarnings(const std::filesystem::path& root, bool async) {
     const auto fixture = root / (async ? "async" : "inline");
     std::filesystem::create_directories(fixture);
@@ -331,6 +371,7 @@ int main() {
   testHookWarnings(root, /*async=*/true);
   testHookWarnings(root, /*async=*/false);
   testUserTemplateRequiresPath(root);
+  testHoldDefersApplication(root);
 
   ::unsetenv("NOCTALIA_CONFIG_HOME");
   ::unsetenv("NOCTALIA_STATE_HOME");

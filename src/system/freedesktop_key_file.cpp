@@ -1,5 +1,7 @@
 #include "system/freedesktop_key_file.h"
 
+#include "util/string_utils.h"
+
 #include <cctype>
 #include <format>
 #include <fstream>
@@ -7,16 +9,6 @@
 #include <string_view>
 
 namespace {
-
-  std::string_view trimView(std::string_view value) {
-    while (!value.empty() && std::isspace(static_cast<unsigned char>(value.front())) != 0) {
-      value.remove_prefix(1);
-    }
-    while (!value.empty() && std::isspace(static_cast<unsigned char>(value.back())) != 0) {
-      value.remove_suffix(1);
-    }
-    return value;
-  }
 
   bool isContinuation(unsigned char value) { return (value & 0xC0U) == 0x80U; }
 
@@ -132,7 +124,7 @@ namespace freedesktop {
         );
       }
 
-      const std::string_view trimmed = trimView(line);
+      const std::string_view trimmed = StringUtils::trimView(line);
       if (trimmed.empty() || trimmed.front() == '#') {
         continue;
       }
@@ -143,7 +135,7 @@ namespace freedesktop {
           currentSection.clear();
           continue;
         }
-        const std::string_view sectionName = trimView(trimmed.substr(1, trimmed.size() - 2));
+        const std::string_view sectionName = StringUtils::trimView(trimmed.substr(1, trimmed.size() - 2));
         if (sectionName.empty()) {
           result.diagnostics.push_back({lineNumber, "empty section name"});
           currentSection.clear();
@@ -169,12 +161,12 @@ namespace freedesktop {
         continue;
       }
 
-      const std::string key(trimView(trimmed.substr(0, equals)));
+      const std::string key(StringUtils::trimView(trimmed.substr(0, equals)));
       if (key.empty()) {
         result.diagnostics.push_back({lineNumber, "empty key"});
         continue;
       }
-      const std::string value(trimView(trimmed.substr(equals + 1)));
+      const std::string value(StringUtils::trimView(trimmed.substr(equals + 1)));
       auto& values = result.file.m_sections.at(currentSection);
       const auto [it, inserted] = values.insert_or_assign(key, value);
       if (!inserted) {

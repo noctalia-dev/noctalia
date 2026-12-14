@@ -463,26 +463,30 @@ namespace {
         return;
       }
 
+      // The selected entry is the keyboard cursor (Enter or a click on it pastes): highlighted fill under the ring.
+      const ItemStateColors colors = m_selected
+          ? highlightedItemColors()
+          : itemStateColors(
+                false, m_hovered,
+                {m_listItemBackground.value_or(clearColorSpec()), colorSpecFromRole(ColorRole::OnSurface)}
+            );
+      m_background->setFill(colors.fill);
       if (m_selected) {
-        m_background->setFill(colorSpecFromRole(ColorRole::Primary));
-      } else if (m_hovered) {
-        m_background->setFill(colorSpecFromRole(ColorRole::Hover));
+        m_background->setBorder(focusRingColorSpec(), Style::focusRingWidth);
       } else {
-        m_background->setFill(m_listItemBackground.value_or(clearColorSpec()));
+        m_background->clearBorder();
       }
 
-      const auto activeRole = m_selected ? ColorRole::OnPrimary : ColorRole::OnHover;
       const bool active = m_selected || m_hovered;
       m_glyph->setColor(
-          active ? colorSpecFromRole(activeRole)
-                 : colorSpecFromRole(m_isImage ? ColorRole::Secondary : ColorRole::Primary)
+          active ? colors.label : colorSpecFromRole(m_isImage ? ColorRole::Tertiary : ColorRole::Primary)
       );
-      m_title->setColor(colorSpecFromRole(active ? activeRole : ColorRole::OnSurface));
-      m_meta->setColor(active ? colorSpecFromRole(activeRole, 0.7F) : colorSpecFromRole(ColorRole::OnSurfaceVariant));
+      m_title->setColor(colors.label);
+      m_meta->setColor(active ? scaleAlpha(colors.label, 0.7F) : colorSpecFromRole(ColorRole::OnSurfaceVariant));
       if (m_pinGlyph != nullptr) {
         m_pinGlyph->setVisible(m_pinned);
         m_pinGlyph->setParticipatesInLayout(m_pinned);
-        m_pinGlyph->setColor(colorSpecFromRole(active ? activeRole : ColorRole::Primary));
+        m_pinGlyph->setColor(active ? colors.label : colorSpecFromRole(ColorRole::Primary));
       }
     }
 

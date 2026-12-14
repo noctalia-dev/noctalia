@@ -12,10 +12,10 @@ struct KeyChord {
   bool operator==(const KeyChord&) const = default;
 };
 
-// Throws std::runtime_error if spec contains a Super-family modifier.
+// Throws std::runtime_error for a Super-family modifier unless explicitly allowed.
 // Bare printable keys (e.g. "1", "a") are accepted — UI-level policy is
 // enforced by KeybindRecorder's ModifierPolicy, not here.
-std::optional<KeyChord> parseKeyChordSpec(std::string_view spec);
+std::optional<KeyChord> parseKeyChordSpec(std::string_view spec, bool allowSuper = false);
 std::string keyChordToString(const KeyChord& chord);
 std::string keyChordDisplayLabel(const KeyChord& chord);
 bool keyChordMatches(const KeyChord& chord, std::uint32_t sym, std::uint32_t modifiers) noexcept;

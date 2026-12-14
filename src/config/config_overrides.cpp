@@ -2268,64 +2268,54 @@ void ConfigService::setWallpaperChangeCallback(ChangeCallback callback) {
   m_wallpaperChangeCallback = std::move(callback);
 }
 
-void ConfigService::setWallpaperPath(const std::optional<std::string>& connectorName, const std::string& path) {
-  if (m_overridesPath.empty()) {
-    return;
-  }
-
-  bool changed = false;
-  if (connectorName.has_value()) {
-    auto it = m_monitorWallpaperPaths.find(*connectorName);
-    if (it == m_monitorWallpaperPaths.end() || it->second != path) {
-      m_monitorWallpaperPaths[*connectorName] = path;
-      changed = true;
-    }
-  } else {
-    if (m_defaultWallpaperPath != path) {
-      m_defaultWallpaperPath = path;
-      changed = true;
-    }
-  }
-
-  // Track the most recently applied wallpaper so palette generation still has a usable image
-  // when wallpaper management is only used on a subset of displays (no default path set).
-  const bool lastChanged = (m_lastWallpaperPath != path);
-  if (lastChanged) {
-    m_lastWallpaperPath = path;
-    changed = true;
-  }
-
-  if (!changed) {
-    return;
-  }
-
-  // Mirror the change into the overrides table so writeOverridesToFile() serializes it.
-  auto* wallpaperTbl = ensureTable(m_overridesTable, "wallpaper");
-  if (connectorName.has_value()) {
-    auto* monitorsTbl = ensureTable(*wallpaperTbl, "monitors");
-    auto* monTbl = ensureTable(*monitorsTbl, *connectorName);
-    monTbl->insert_or_assign("path", path);
-  } else {
-    auto* defaultTbl = ensureTable(*wallpaperTbl, "default");
-    defaultTbl->insert_or_assign("path", path);
-  }
-  if (lastChanged) {
-    auto* lastTbl = ensureTable(*wallpaperTbl, "last");
-    lastTbl->insert_or_assign("path", path);
-  }
-
-  if (!writeOverridesToFile()) {
-    kLog.warn("failed to write {}", m_overridesPath);
-    return;
-  }
-
+void ConfigService::notifyWallpaperChange() {
   if (m_wallpaperBatchDepth > 0) {
     m_wallpaperBatchDirty = true;
     return;
   }
+  m_activeTheme = themeForWallpaper(getPaletteWallpaperPath());
   if (m_wallpaperChangeCallback) {
     m_wallpaperChangeCallback();
   }
+}
+
+ThemeConfig ConfigService::themeForWallpaper(std::string_view path) const {
+  ThemeConfig theme = m_config.theme;
+  const auto* favorite = wallpaperFavorite(path);
+  if (favorite == nullptr) {
+    return theme;
+  }
+  if (favorite->themeMode.has_value()) {
+    theme.mode = *favorite->themeMode;
+  }
+  if (!favorite->paletteSource.has_value()) {
+    return theme;
+  }
+
+  theme.source = *favorite->paletteSource;
+  switch (theme.source) {
+  case PaletteSource::Builtin:
+    if (!favorite->builtinPalette.empty()) {
+      theme.builtinPalette = favorite->builtinPalette;
+    }
+    break;
+  case PaletteSource::Wallpaper:
+    if (!favorite->wallpaperScheme.empty()) {
+      theme.wallpaperScheme = favorite->wallpaperScheme;
+    }
+    break;
+  case PaletteSource::Community:
+    if (!favorite->communityPalette.empty()) {
+      theme.communityPalette = favorite->communityPalette;
+    }
+    break;
+  case PaletteSource::Custom:
+    if (!favorite->customPalette.empty()) {
+      theme.customPalette = favorite->customPalette;
+    }
+    break;
+  }
+  return theme;
 }
 
 void ConfigService::extractWallpaperFromOverrides() { extractWallpaperFromTable(m_overridesTable); }
@@ -2396,13 +2386,8 @@ void ConfigService::extractWallpaperFromTable(const toml::table& table) {
   }
 }
 
-void ConfigService::syncWallpaperFavoritesToOverridesTable() {
+void ConfigService::saveWallpaperFavorites() {
   auto* wallpaperTbl = ensureTable(m_overridesTable, "wallpaper");
-  if (m_wallpaperFavorites.empty()) {
-    wallpaperTbl->erase("favorite");
-    return;
-  }
-
   toml::array favoritesArray;
   favoritesArray.reserve(m_wallpaperFavorites.size());
   for (const auto& favorite : m_wallpaperFavorites) {
@@ -2438,7 +2423,17 @@ void ConfigService::syncWallpaperFavoritesToOverridesTable() {
     }
     favoritesArray.push_back(std::move(entry));
   }
+  // An empty array also clears the last favorite inherited from a config file.
   wallpaperTbl->insert_or_assign("favorite", std::move(favoritesArray));
+  if (!writeOverridesToFile()) {
+    kLog.warn("failed to write {}", m_overridesPath);
+    loadAll();
+    return;
+  }
+  if (m_activeTheme != themeForWallpaper(getPaletteWallpaperPath())) {
+    loadAll();
+    fireReloadCallbacks();
+  }
 }
 
 const std::vector<WallpaperFavorite>& ConfigService::wallpaperFavorites() const noexcept {
@@ -2460,7 +2455,7 @@ const WallpaperFavorite* ConfigService::wallpaperFavorite(std::string_view path)
   return nullptr;
 }
 
-void ConfigService::addWallpaperFavorite(std::string path, const std::optional<WallpaperFavorite>& preset) {
+void ConfigService::setWallpaperFavorite(std::string path, const std::optional<WallpaperFavorite>& preset) {
   if (m_overridesPath.empty()) {
     return;
   }
@@ -2470,16 +2465,16 @@ void ConfigService::addWallpaperFavorite(std::string path, const std::optional<W
     return;
   }
 
-  std::erase_if(m_wallpaperFavorites, [&](const WallpaperFavorite& favorite) { return favorite.path == path; });
+  const auto it = std::ranges::find(m_wallpaperFavorites, path, &WallpaperFavorite::path);
   WallpaperFavorite favorite = preset.value_or(WallpaperFavorite{});
   favorite.path = std::move(path);
-  m_wallpaperFavorites.push_back(std::move(favorite));
-
-  syncWallpaperFavoritesToOverridesTable();
-  if (!writeOverridesToFile()) {
-    kLog.warn("failed to write {}", m_overridesPath);
-    return;
+  if (it == m_wallpaperFavorites.end()) {
+    m_wallpaperFavorites.push_back(std::move(favorite));
+  } else {
+    favorite.configuredPath = it->configuredPath;
+    *it = std::move(favorite);
   }
+  saveWallpaperFavorites();
 }
 
 void ConfigService::removeWallpaperFavorite(std::string_view path) {
@@ -2494,254 +2489,68 @@ void ConfigService::removeWallpaperFavorite(std::string_view path) {
     return;
   }
 
-  syncWallpaperFavoritesToOverridesTable();
-  if (!writeOverridesToFile()) {
-    kLog.warn("failed to write {}", m_overridesPath);
-    return;
-  }
+  saveWallpaperFavorites();
 }
 
-void ConfigService::setWallpaperFavoriteThemeMode(std::string_view path, ThemeMode themeMode) {
-  if (m_overridesPath.empty()) {
-    return;
-  }
-
-  const std::string normalized = FileUtils::normalizeWallpaperPath(path);
-  bool changed = false;
-  for (auto& favorite : m_wallpaperFavorites) {
-    if (favorite.path != normalized) {
-      continue;
-    }
-    if (favorite.themeMode != themeMode) {
-      favorite.themeMode = themeMode;
-      changed = true;
-    }
-    break;
-  }
-  if (!changed) {
-    return;
-  }
-
-  syncWallpaperFavoritesToOverridesTable();
-  if (!writeOverridesToFile()) {
-    kLog.warn("failed to write {}", m_overridesPath);
-    return;
-  }
-}
-
-void ConfigService::setWallpaperFavoritePaletteSource(std::string_view path, std::optional<PaletteSource> source) {
-  if (m_overridesPath.empty()) {
-    return;
-  }
-
-  const std::string normalized = FileUtils::normalizeWallpaperPath(path);
-  bool changed = false;
-  for (auto& favorite : m_wallpaperFavorites) {
-    if (favorite.path != normalized) {
-      continue;
-    }
-    if (favorite.paletteSource != source) {
-      favorite.paletteSource = source;
-      changed = true;
-    }
-    if (source.has_value()) {
-      switch (*source) {
-      case PaletteSource::Builtin:
-        if (favorite.builtinPalette.empty()) {
-          favorite.builtinPalette = m_config.theme.builtinPalette;
-          changed = true;
-        }
-        break;
-      case PaletteSource::Wallpaper:
-        if (favorite.wallpaperScheme.empty()) {
-          favorite.wallpaperScheme = m_config.theme.wallpaperScheme;
-          changed = true;
-        }
-        break;
-      case PaletteSource::Community:
-        if (favorite.communityPalette.empty()) {
-          favorite.communityPalette = m_config.theme.communityPalette;
-          changed = true;
-        }
-        break;
-      case PaletteSource::Custom:
-        if (favorite.customPalette.empty()) {
-          favorite.customPalette = m_config.theme.customPalette;
-          changed = true;
-        }
-        break;
-      }
-    }
-    break;
-  }
-  if (!changed) {
-    return;
-  }
-
-  syncWallpaperFavoritesToOverridesTable();
-  if (!writeOverridesToFile()) {
-    kLog.warn("failed to write {}", m_overridesPath);
-    return;
-  }
-}
-
-void ConfigService::setWallpaperFavoritePaletteSelection(std::string_view path, std::string_view value) {
-  if (m_overridesPath.empty()) {
-    return;
-  }
-
-  const std::string normalized = FileUtils::normalizeWallpaperPath(path);
-  const std::string selection(value);
-  bool changed = false;
-  for (auto& favorite : m_wallpaperFavorites) {
-    if (favorite.path != normalized || !favorite.paletteSource.has_value()) {
-      continue;
-    }
-    switch (*favorite.paletteSource) {
-    case PaletteSource::Builtin:
-      if (favorite.builtinPalette != selection) {
-        favorite.builtinPalette = selection;
-        changed = true;
-      }
-      break;
-    case PaletteSource::Wallpaper:
-      if (favorite.wallpaperScheme != selection) {
-        favorite.wallpaperScheme = selection;
-        changed = true;
-      }
-      break;
-    case PaletteSource::Community:
-      if (favorite.communityPalette != selection) {
-        favorite.communityPalette = selection;
-        changed = true;
-      }
-      break;
-    case PaletteSource::Custom:
-      if (favorite.customPalette != selection) {
-        favorite.customPalette = selection;
-        changed = true;
-      }
-      break;
-    }
-    break;
-  }
-  if (!changed) {
-    return;
-  }
-
-  syncWallpaperFavoritesToOverridesTable();
-  if (!writeOverridesToFile()) {
-    kLog.warn("failed to write {}", m_overridesPath);
-    return;
-  }
-}
-
-void ConfigService::applyWallpaperSelection(
-    const std::optional<std::string>& connectorName, const std::string& path, const WallpaperFavorite* applyTheme,
+void ConfigService::setWallpaperPath(
+    const std::optional<std::string>& connectorName, const std::string& path,
     const std::vector<std::string>& allConnectors
 ) {
-  if (m_overridesPath.empty()) {
+  if (m_overridesPath.empty() || (connectorName.has_value() && connectorName->empty())) {
     return;
-  }
-
-  bool changed = false;
-
-  if (applyTheme != nullptr) {
-    auto* themeTbl = ensureTable(m_overridesTable, "theme");
-    if (applyTheme->themeMode.has_value() && m_config.theme.mode != *applyTheme->themeMode) {
-      themeTbl->insert_or_assign("mode", std::string(enumToKey(kThemeModes, *applyTheme->themeMode)));
-      changed = true;
-    }
-
-    if (applyTheme->paletteSource.has_value()) {
-      const PaletteSource source = *applyTheme->paletteSource;
-      if (m_config.theme.source != source) {
-        themeTbl->insert_or_assign("source", std::string(enumToKey(kPaletteSources, source)));
-        changed = true;
-      }
-      switch (source) {
-      case PaletteSource::Builtin:
-        if (!applyTheme->builtinPalette.empty() && m_config.theme.builtinPalette != applyTheme->builtinPalette) {
-          themeTbl->insert_or_assign("builtin", applyTheme->builtinPalette);
-          changed = true;
-        }
-        break;
-      case PaletteSource::Wallpaper:
-        if (!applyTheme->wallpaperScheme.empty() && m_config.theme.wallpaperScheme != applyTheme->wallpaperScheme) {
-          themeTbl->insert_or_assign("wallpaper_scheme", applyTheme->wallpaperScheme);
-          changed = true;
-        }
-        break;
-      case PaletteSource::Community:
-        if (!applyTheme->communityPalette.empty() && m_config.theme.communityPalette != applyTheme->communityPalette) {
-          themeTbl->insert_or_assign("community_palette", applyTheme->communityPalette);
-          changed = true;
-        }
-        break;
-      case PaletteSource::Custom:
-        if (!applyTheme->customPalette.empty() && m_config.theme.customPalette != applyTheme->customPalette) {
-          themeTbl->insert_or_assign("custom_palette", applyTheme->customPalette);
-          changed = true;
-        }
-        break;
-      }
-    }
   }
 
   auto* wallpaperTbl = ensureTable(m_overridesTable, "wallpaper");
-
-  if (connectorName.has_value() && !connectorName->empty()) {
-    auto it = m_monitorWallpaperPaths.find(*connectorName);
-    if (it == m_monitorWallpaperPaths.end() || it->second != path) {
-      m_monitorWallpaperPaths[*connectorName] = path;
-      changed = true;
+  const auto setMonitor = [&](const std::string& connector) {
+    if (connector.empty()) {
+      return false;
     }
-    auto* monitorsTbl = ensureTable(*wallpaperTbl, "monitors");
-    auto* monTbl = ensureTable(*monitorsTbl, *connectorName);
-    monTbl->insert_or_assign("path", path);
+    const auto it = m_monitorWallpaperPaths.find(connector);
+    if (it != m_monitorWallpaperPaths.end() && it->second == path) {
+      return false;
+    }
+    auto* monitors = ensureTable(*wallpaperTbl, "monitors");
+    ensureTable(*monitors, connector)->insert_or_assign("path", path);
+    return true;
+  };
+
+  bool changed = false;
+  if (connectorName.has_value()) {
+    changed = setMonitor(*connectorName);
   } else {
     for (const auto& connector : allConnectors) {
-      if (connector.empty()) {
-        continue;
-      }
-      auto it = m_monitorWallpaperPaths.find(connector);
-      if (it == m_monitorWallpaperPaths.end() || it->second != path) {
-        m_monitorWallpaperPaths[connector] = path;
-        changed = true;
-      }
-      auto* monitorsTbl = ensureTable(*wallpaperTbl, "monitors");
-      auto* monTbl = ensureTable(*monitorsTbl, connector);
-      monTbl->insert_or_assign("path", path);
+      changed |= setMonitor(connector);
     }
     if (m_defaultWallpaperPath != path) {
-      m_defaultWallpaperPath = path;
+      ensureTable(*wallpaperTbl, "default")->insert_or_assign("path", path);
       changed = true;
     }
-    auto* defaultTbl = ensureTable(*wallpaperTbl, "default");
-    defaultTbl->insert_or_assign("path", path);
   }
-
   if (m_lastWallpaperPath != path) {
-    m_lastWallpaperPath = path;
+    ensureTable(*wallpaperTbl, "last")->insert_or_assign("path", path);
     changed = true;
-    auto* lastTbl = ensureTable(*wallpaperTbl, "last");
-    lastTbl->insert_or_assign("path", path);
   }
 
   if (!changed) {
     return;
   }
-
   if (!writeOverridesToFile()) {
     kLog.warn("failed to write {}", m_overridesPath);
     return;
   }
 
-  loadAll();
-  fireReloadCallbacks();
-  if (m_wallpaperChangeCallback) {
-    m_wallpaperChangeCallback();
+  if (connectorName.has_value()) {
+    m_monitorWallpaperPaths[*connectorName] = path;
+  } else {
+    for (const auto& connector : allConnectors) {
+      if (!connector.empty()) {
+        m_monitorWallpaperPaths[connector] = path;
+      }
+    }
+    m_defaultWallpaperPath = path;
   }
+  m_lastWallpaperPath = path;
+  notifyWallpaperChange();
 }
 
 bool ConfigService::writeOverridesToFile(const OverrideDiagnostics& known) {
