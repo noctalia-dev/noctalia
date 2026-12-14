@@ -249,10 +249,12 @@ namespace {
   constexpr auto kMetadataTargetNodeKey = "target.node";
 
   int onMetadataProperty(void* data, std::uint32_t subject, const char* key, const char*, const char* value) {
+    auto* md = static_cast<MetadataData*>(data);
     if (key == nullptr) {
+      // PipeWire cleared every key for this subject, including target.object.
+      md->service->onTargetObjectMetadata(subject, {});
       return 0;
     }
-    auto* md = static_cast<MetadataData*>(data);
 
     if (std::strcmp(key, "default.audio.sink") == 0 || std::strcmp(key, "default.audio.source") == 0) {
       if (value == nullptr) {
@@ -1855,7 +1857,12 @@ void PipeWireService::onMixerVolumeChanged(std::uint32_t id, float volume, bool 
 }
 
 void PipeWireService::onTargetObjectMetadata(std::uint32_t subject, const std::string& target) {
-  if (target.empty()) {
+  if (target.empty() && subject == PW_ID_ANY) {
+    if (m_metadataTargetObjects.empty()) {
+      return;
+    }
+    m_metadataTargetObjects.clear();
+  } else if (target.empty()) {
     if (m_metadataTargetObjects.erase(subject) == 0) {
       return;
     }

@@ -325,6 +325,10 @@ namespace {
     TEST_CHECK(outputs.size() == 2 && outputs.back().id == 51);
     service.onTargetObjectMetadata(51, "1234");
     TEST_CHECK(outputs.size() == 1);
+    service.onTargetObjectMetadata(51, "-1");
+    TEST_CHECK(outputs.size() == 2);
+    service.onTargetObjectMetadata(PW_ID_ANY, {});
+    TEST_CHECK(outputs.size() == 1 && outputs.front().id == kOutputId);
     service.m_links[62] = {62, 50, 99};
     service.rebuildState();
     TEST_CHECK(outputs.size() == 2 && outputs.front().id == 50);
