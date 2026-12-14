@@ -1509,8 +1509,10 @@ std::unique_ptr<Flex> SettingsWindow::buildBody(
           .createBar = createBar,
           .openMonitorOverrideCreate = openMonitorOverrideCreate,
           .openDockMonitorOverrideCreate = openDockMonitorOverrideCreate,
+          .requestCreateBarFocus = [this] { m_focusCreateBarInputOnRebuild = true; },
           .scrollSidebarNodeIntoView = [this](const Node* node) { scrollSidebarNodeIntoView(node); },
           .outNav = &m_sidebarNav,
+          .outCreateBarInput = &m_createBarInput,
       }
   );
   m_sidebarScrollView = dynamic_cast<ScrollView*>(sidebar.get());
@@ -2211,6 +2213,7 @@ void SettingsWindow::buildScene(std::uint32_t width, std::uint32_t height) {
   m_sidebarScrollView = nullptr;
   m_sidebarNav = nullptr;
   m_settingsSearchInput = nullptr;
+  m_createBarInput = nullptr;
 
   const Config fallbackCfg{};
   const Config& cfg = m_config != nullptr ? m_config->config() : fallbackCfg;

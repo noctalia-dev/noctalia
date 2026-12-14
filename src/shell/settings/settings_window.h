@@ -345,6 +345,8 @@ private:
   bool m_deferredRebuildEditorSheet = false;
   bool m_focusSearchOnRebuild = false;
   Input* m_settingsSearchInput = nullptr;
+  bool m_focusCreateBarInputOnRebuild = false;
+  Input* m_createBarInput = nullptr;
   bool m_scrollToPendingContentTarget = false;
   // While restoring focus after a content rebuild, defer scroll-into-view until the scene is laid
   // out; applying it against un-positioned nodes would collapse the scroll offset to the top.

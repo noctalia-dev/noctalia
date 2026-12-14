@@ -1220,6 +1220,7 @@ if build_tests
     'input_paste',
     'input_readline_shortcuts',
     'log',
+    'roving_list_nav',
     'string_utils',
     'virtual_grid_view_gesture',
     'virtual_grid_view_contract',
@@ -1361,6 +1362,7 @@ if build_tests
     'secret_store',
     'security_primitives',
     'settings_search',
+    'settings_sidebar_nav',
     'smart_auto_hide',
     'state_store',
     'surface_blur_region',
@@ -1419,7 +1421,7 @@ if build_tests
         test_args = [meson.project_source_root() / 'assets']
       elif test_name == 'i18n_supported_languages'
         test_args = [meson.project_source_root() / 'assets' / 'translations']
-      elif test_name == 'settings_search'
+      elif test_name in ['settings_search', 'settings_sidebar_nav']
         test_args = [meson.project_source_root() / 'assets']
       endif
       test(test_name, test_exe, args: test_args)

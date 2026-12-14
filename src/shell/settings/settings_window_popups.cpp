@@ -611,8 +611,14 @@ void SettingsWindow::openMonitorOverrideCreateDialog(std::optional<std::string> 
   if (!outputs.empty()) {
     *matchState = outputs.front().value;
   }
+  auto initialFocusTarget = std::make_shared<InputArea*>(nullptr);
+  auto customInputTarget = std::make_shared<InputArea*>(nullptr);
 
-  auto populate = [this, scale, outputs, existingMatches, barName, matchState](Flex& body) {
+  auto populate = [this, scale, outputs, existingMatches, barName, matchState, initialFocusTarget,
+                   customInputTarget](Flex& body) {
+    *initialFocusTarget = nullptr;
+    *customInputTarget = nullptr;
+
     // Derive the selected segment and whether the free-text input is shown from the current value.
     // A detected connector match selects its segment and hides the input; anything else (an empty or
     // free-text value) selects the trailing "Custom" segment and shows the input.
@@ -638,6 +644,7 @@ void SettingsWindow::openMonitorOverrideCreateDialog(std::optional<std::string> 
         .visible = customSelected ? std::nullopt : std::optional<bool>{false},
         .participatesInLayout = customSelected ? std::nullopt : std::optional<bool>{false},
     });
+    *customInputTarget = inputPtr->inputArea();
     inputPtr->setOnChange([this, matchState, inputPtr](const std::string& value) {
       *matchState = value;
       inputPtr->setInvalid(false);
@@ -687,8 +694,10 @@ void SettingsWindow::openMonitorOverrideCreateDialog(std::optional<std::string> 
       );
 
       const auto addPill = [&](std::string text, std::string tooltip, bool selected, std::function<void()> onSelect) {
+        Button* pillPtr = nullptr;
         pickerRow->addChild(
             ui::button({
+                .out = &pillPtr,
                 .text = std::move(text),
                 .fontSize = Style::fontSizeBody * scale,
                 .variant = selected ? ButtonVariant::Primary : ButtonVariant::Default,
@@ -701,31 +710,42 @@ void SettingsWindow::openMonitorOverrideCreateDialog(std::optional<std::string> 
                 .onClick = std::move(onSelect),
             })
         );
+        return pillPtr;
       };
 
       for (std::size_t i = 0; i < outputs.size(); ++i) {
         // Connector name only on the pill (e.g. "DP-1"); the fuller "DP-1 (description)" label is the
         // tooltip and would make the pills too wide.
-        addPill(
-            outputs[i].value, outputs[i].label, !customSelected && i == selectedOutput,
-            [this, matchState, value = outputs[i].value] {
+        const bool isSelected = !customSelected && i == selectedOutput;
+        Button* pillPtr =
+            addPill(outputs[i].value, outputs[i].label, isSelected, [this, matchState, value = outputs[i].value] {
               *matchState = value;
               if (m_editorSheetModal != nullptr) {
                 m_editorSheetModal->clearStatusMessage();
                 m_editorSheetModal->rebuildBody();
               }
-            }
-        );
+            });
+        if (isSelected) {
+          *initialFocusTarget = pillPtr->inputArea();
+        }
       }
       // Trailing "Custom": clear the match so the free-text input takes over. Rebuild re-derives the
-      // selection and the input's visibility.
-      addPill(i18n::tr("settings.entities.monitor-override.custom"), {}, customSelected, [this, matchState] {
-        matchState->clear();
-        if (m_editorSheetModal != nullptr) {
-          m_editorSheetModal->clearStatusMessage();
-          m_editorSheetModal->rebuildBody();
-        }
-      });
+      // selection and the input's visibility, then focuses the revealed field for immediate typing.
+      Button* customPill = addPill(
+          i18n::tr("settings.entities.monitor-override.custom"), {}, customSelected,
+          [this, matchState, customInputTarget] {
+            matchState->clear();
+            if (m_editorSheetModal != nullptr) {
+              m_editorSheetModal->clearStatusMessage();
+              m_editorSheetModal->rebuildBody([customInputTarget] { return *customInputTarget; });
+            }
+          }
+      );
+      if (customSelected && *initialFocusTarget == nullptr) {
+        *initialFocusTarget = customPill->inputArea();
+      }
+    } else {
+      *initialFocusTarget = inputPtr->inputArea();
     }
 
     body.addChild(std::move(input));
@@ -772,6 +792,7 @@ void SettingsWindow::openMonitorOverrideCreateDialog(std::optional<std::string> 
           .sheetTitle = i18n::tr("settings.entities.monitor-override.new-title"),
           .populateSheetBody = std::move(populate),
           .scale = scale,
+          .initialFocusArea = [initialFocusTarget] { return *initialFocusTarget; },
       }
   );
 }
