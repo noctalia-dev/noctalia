@@ -1088,12 +1088,20 @@ secret_prompt_client = static_library('secret_prompt_client',
   sources: files(
     'src/secret_prompt/askpass_plan.cpp',
     'src/secret_prompt/assuan_session.cpp',
+    'src/secret_prompt/keyring.cpp',
+    'src/secret_prompt/process.cpp',
     'src/secret_prompt/prompt_bridge.cpp',
-    'src/secret_prompt/secure_io.cpp',
     'src/secret_prompt/sk_helper.cpp',
+    'src/secret_prompt/ssh_key.cpp',
   ),
   include_directories: include_directories('src'),
-  cpp_args: ['-DNOCTALIA_VERSION="' + meson.project_version() + '"'],
+  cpp_args: [
+    '-DNOCTALIA_VERSION="' + meson.project_version() + '"',
+    # Saved passphrases: libsecret's secret-tool reads and writes the keyring, ssh-keygen checks
+    # one against its key. $NOCTALIA_SECRET_TOOL and $NOCTALIA_SSH_KEYGEN override them.
+    '-DSECRET_TOOL_PATH="@0@"'.format(get_option('secret_tool')),
+    '-DSSH_KEYGEN_PATH="@0@"'.format(get_option('ssh_keygen')),
+  ],
 )
 
 noctalia_pinentry_exe = executable('noctalia-pinentry',
@@ -1477,6 +1485,7 @@ if build_tests
     'secret_prompt_assuan',
     'secret_prompt_bridge',
     'secret_prompt_sk_helper',
+    'secret_prompt_ssh_key',
   ]
     test(_secret_prompt_test, executable(_secret_prompt_test + '_test',
       sources: files('tests' / (_secret_prompt_test + '_test.cpp')),
@@ -1494,6 +1503,11 @@ if build_tests
     test('secret_prompt_clients', _secret_prompt_python,
       args: [files('tests/secret_prompt_clients_test.py'), noctalia_askpass_exe],
       timeout: 60,
+    )
+    # Against a fake secret-tool: never the user's keyring.
+    test('secret_prompt_keyring', _secret_prompt_python,
+      args: [files('tests/secret_prompt_keyring_test.py'), noctalia_pinentry_exe, noctalia_askpass_exe],
+      timeout: 120,
     )
   endif
 

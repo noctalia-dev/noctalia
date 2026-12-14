@@ -26,6 +26,7 @@ namespace secret_prompt {
   struct BridgeAnswer {
     BridgeStatus status = BridgeStatus::Unreachable;
     std::string value; // wipe() after use
+    bool save = false; // the user asked to save the value in the keyring
   };
 
   // True when the shell answers on its IPC socket and knows the secret prompt commands.
@@ -39,7 +40,7 @@ namespace secret_prompt {
 
   // Exposed for tests.
   [[nodiscard]] std::string requestJson(const PromptRequest& request, std::string_view id);
-  void parseReply(std::string_view reply, BridgeAnswer& answer);
+  void parseReply(const PromptRequest& request, std::string_view reply, BridgeAnswer& answer);
   [[nodiscard]] std::string jsonEscape(std::string_view text);
 
 } // namespace secret_prompt

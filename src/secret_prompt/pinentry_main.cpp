@@ -1,11 +1,13 @@
 // noctalia-pinentry: gpg-agent's pinentry-program. Speaks the pinentry Assuan protocol with the
 // agent on stdin/stdout and shows each GETPIN/CONFIRM/MESSAGE in the shell's secret prompt panel.
+// Key passphrases can be saved in, and then come from, the user's keyring.
 // Without a reachable shell (TTY, SSH session, Noctalia not running) it execs
 // $NOCTALIA_PINENTRY_FALLBACK with the same arguments, e.g. pinentry-curses.
 
 #include "secret_prompt/assuan_session.h"
+#include "secret_prompt/keyring.h"
+#include "secret_prompt/process.h"
 #include "secret_prompt/prompt_bridge.h"
-#include "secret_prompt/secure_io.h"
 
 #include <cerrno>
 #include <csignal>
@@ -45,14 +47,22 @@ namespace {
   }
 
   // Shows the waiting request and answers it in `out`. False when the agent went away.
-  bool prompt(secret_prompt::AssuanSession& session, std::string& out) {
+  bool prompt(secret_prompt::AssuanSession& session, secret_prompt::Keyring& keyring, std::string& out) {
     using secret_prompt::BridgeStatus;
-    auto answer = secret_prompt::askShell(session.request(), STDIN_FILENO);
+    if (std::string saved;
+        session.startLookup() && keyring.lookup(secret_prompt::gpgKeyringItem(session.keyringKey()), saved)) {
+      session.answerFromKeyring(saved, out);
+      return true;
+    }
+    auto request = session.request();
+    request.offerSave =
+        request.kind == secret_prompt::PromptKind::Pin && keyring.enabled() && !session.keyringKey().empty();
+    auto answer = secret_prompt::askShell(request, STDIN_FILENO);
     bool alive = true;
     switch (answer.status) {
     case BridgeStatus::Ok:
       if (session.request().kind == secret_prompt::PromptKind::Pin) {
-        session.answerPin(answer.value, out);
+        session.answerPin(answer.value, out, answer.save);
       } else {
         session.answerConfirm(true, out);
       }
@@ -87,6 +97,7 @@ int main(int /*argc*/, char** argv) {
   }
 
   AssuanSession session(secret_prompt::PromptOrigin::Gpg);
+  auto keyring = secret_prompt::Keyring::fromEnv();
   if (!secret_prompt::writeAll(STDOUT_FILENO, AssuanSession::greeting())) {
     return 1;
   }
@@ -115,8 +126,16 @@ int main(int /*argc*/, char** argv) {
 
     out.clear();
     const auto action = session.feedLine(line, out);
-    if (action == AssuanSession::Action::Prompt && !prompt(session, out)) {
+    if (action == AssuanSession::Action::Prompt && !prompt(session, keyring, out)) {
       return 1;
+    }
+    if (action == AssuanSession::Action::Forget) {
+      session.answerForget(keyring.clear(secret_prompt::gpgKeyringItem(session.forgetKey())), out);
+    }
+    if (std::string key, secret; action == AssuanSession::Action::Close && session.takePendingSave(key, secret)) {
+      // Before answering BYE: the agent may kill us right after it.
+      keyring.store(secret_prompt::gpgKeyringItem(key), secret);
+      secret_prompt::wipe(secret);
     }
     const bool written = secret_prompt::writeAll(STDOUT_FILENO, out);
     secret_prompt::wipe(out);

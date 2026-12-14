@@ -312,16 +312,23 @@ namespace secret_prompt {
     out += str("repeat_error", r.repeatError) + ",";
     out += boolean("one_button", r.oneButton) + ",";
     out += boolean("visible", r.visibleInput) + ",";
-    out += boolean("no_buttons", r.noButtons);
+    out += boolean("no_buttons", r.noButtons) + ",";
+    out += boolean("save", r.offerSave) + ",";
+    out += str("save_label", r.saveLabel);
     out += '}';
     return out;
   }
 
-  void parseReply(std::string_view reply, BridgeAnswer& answer) {
+  void parseReply(const PromptRequest& request, std::string_view reply, BridgeAnswer& answer) {
     constexpr std::string_view kOk = "ok\n";
+    constexpr std::string_view kOkSave = "ok save\n";
     if (reply.starts_with(kOk) || reply == "ok") {
       answer.status = BridgeStatus::Ok;
       answer.value = reply.substr(std::min(kOk.size(), reply.size()));
+    } else if (reply.starts_with(kOkSave) && request.offerSave) {
+      answer.status = BridgeStatus::Ok;
+      answer.value = reply.substr(kOkSave.size());
+      answer.save = true;
     } else if (reply.starts_with("notok")) {
       answer.status = BridgeStatus::NotOk;
     } else {
@@ -378,7 +385,7 @@ namespace secret_prompt {
         acked = ack == Take::Whole;
       }
       if (const Take reply = takeFile(replyPath, contents); reply == Take::Whole) {
-        parseReply(contents, answer);
+        parseReply(request, contents, answer);
         wipe(contents);
         break;
       } else if (reply == Take::Bad) {

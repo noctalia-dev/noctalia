@@ -46,6 +46,7 @@
       "pin-then-touch": "Enter your security key's PIN, then touch it",
       "repeat-pin-placeholder": "Repeat PIN",
       "repeat-placeholder": "Repeat passphrase",
+      "save": "Save in keyring",
       "set-passphrase": "Set Passphrase",
       "set-pin": "Set PIN",
       "ssh-login": "Log In over SSH",

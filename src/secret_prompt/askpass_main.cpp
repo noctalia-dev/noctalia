@@ -1,13 +1,16 @@
 // noctalia-askpass: SSH_ASKPASS for ssh, ssh-add and git. The prompt comes in argv[1] and
 // SSH_ASKPASS_PROMPT selects the kind ("confirm", "none" or a secret). The prompt is shown in the
 // shell's secret prompt panel; answers are printed on stdout and cancelling exits with status 1.
+// The passphrase of a key file can be saved in, and then comes from, the user's keyring.
 // Without a reachable shell it runs $NOCTALIA_ASKPASS_FALLBACK, or fails.
 
 #include "secret_prompt/askpass_plan.h"
 #include "secret_prompt/assuan_session.h"
+#include "secret_prompt/keyring.h"
+#include "secret_prompt/process.h"
 #include "secret_prompt/prompt_bridge.h"
-#include "secret_prompt/secure_io.h"
 #include "secret_prompt/sk_helper.h"
+#include "secret_prompt/ssh_key.h"
 
 #include <cerrno>
 #include <charconv>
@@ -32,6 +35,15 @@ namespace {
 
   bool printSecret(const std::string& secret) {
     return secret_prompt::writeAll(STDOUT_FILENO, secret) && secret_prompt::writeAll(STDOUT_FILENO, "\n");
+  }
+
+  // Run by ssh-keygen while unlocksKey() tries a passphrase.
+  int relay() {
+    std::string secret;
+    const bool ok = secret_prompt::readSecret(STDIN_FILENO, secret, secret_prompt::kSavedSecretMax)
+        && secret_prompt::writeAll(STDOUT_FILENO, secret);
+    secret_prompt::wipe(secret);
+    return ok ? 0 : 1;
   }
 
   // How long the agent (or ssh) may take, once it has the PIN, to start the ssh-sk-helper that
@@ -127,12 +139,33 @@ int main(int argc, char** argv) {
 
   std::signal(SIGPIPE, SIG_IGN);
   secret_prompt::forbidCoreDumps();
+  if (std::getenv(secret_prompt::kAskpassRelayVar) != nullptr) {
+    return relay();
+  }
   const std::string prompt = argc > 1 ? argv[1] : "";
   if (const char* agent = std::getenv(kTouchAgentVar); agent != nullptr) {
     ::unsetenv(kTouchAgentVar);
     return touchNotice(prompt, agent);
   }
   const secret_prompt::AskpassPlan plan = secret_prompt::planAskpass(prompt, std::getenv("SSH_ASKPASS_PROMPT"));
+
+  // ssh repeats the same prompt after a wrong passphrase, so a wrong one from the keyring would
+  // be tried until it gave up, without a panel. Hence a passphrase is only saved, and only used,
+  // after it unlocks the key.
+  auto keyring = secret_prompt::Keyring::fromEnv();
+  std::optional<secret_prompt::SshKey> key;
+  if (keyring.enabled() && plan.mode == AskpassMode::Secret && !secret_prompt::askpassWantsVisibleInput(prompt)) {
+    key = secret_prompt::keyFromPrompt(prompt);
+  }
+  if (std::string saved; key && !key->retry && keyring.lookup(secret_prompt::sshKeyringItem(key->path), saved)) {
+    const bool good = secret_prompt::unlocksKey(*key, saved);
+    const bool printed = good && printSecret(saved);
+    secret_prompt::wipe(saved);
+    if (good) {
+      return printed ? 0 : 1;
+    }
+    std::println(stderr, "noctalia-askpass: the saved passphrase doesn't unlock this key");
+  }
 
   if (!secret_prompt::shellReachable()) {
     if (const char* program = std::getenv("NOCTALIA_ASKPASS_FALLBACK"); program != nullptr && program[0] != '\0') {
@@ -163,12 +196,19 @@ int main(int argc, char** argv) {
     return 1;
   }
 
-  auto answer = secret_prompt::askShell(session.request(), -1);
+  auto request = session.request();
+  request.offerSave = key.has_value() && keyring.enabled();
+  auto answer = secret_prompt::askShell(request, -1);
   int status = answer.status == BridgeStatus::Ok ? 0 : 1;
   switch (plan.mode) {
   case AskpassMode::Secret:
-    if (status == 0 && !printSecret(answer.value)) {
-      status = 1;
+    if (status == 0) {
+      if (!printSecret(answer.value)) {
+        status = 1;
+      } else if (answer.save && secret_prompt::unlocksKey(*key, answer.value)) {
+        // ssh waits for us to exit. A wrong passphrase is not saved; ssh asks again.
+        keyring.store(secret_prompt::sshKeyringItem(key->path), answer.value);
+      }
     }
     break;
   case AskpassMode::Confirm:

@@ -13,7 +13,9 @@
 //
 //   $XDG_RUNTIME_DIR/noctalia-secret-prompts/<id>/   0700, made by the client
 //     ack     written by the shell as soon as the request is queued
-//     reply   "ok\n<value>", "notok" or "cancel": a new 0600 file, renamed into place
+//     reply   "ok\n<value>", "ok save\n<value>" (the client also saves the value in the keyring;
+//             only for a request that offers it), "notok" or "cancel": a new 0600 file, renamed
+//             into place
 //
 // The client reads the reply and removes the directory.
 namespace secret_prompt {
@@ -41,6 +43,13 @@ namespace secret_prompt {
     std::string okLabel;
     std::string cancelLabel;
     std::string notOkLabel;
+    // SETKEYINFO, checked: the key a passphrase is for, as gpg-agent names it. Empty when it may
+    // not be saved (smartcard PINs, for one). Never sent to the shell.
+    std::string keyInfo;
+    // Offer to save the passphrase in the keyring. Set by the client, not by the session.
+    bool offerSave = false;
+    // gpg-agent's translated label for that option; the panel has its own when empty.
+    std::string saveLabel;
     // SETREPEAT: ask the secret twice; the panel checks the match before answering.
     bool wantsRepeat = false;
     std::string repeatPrompt;

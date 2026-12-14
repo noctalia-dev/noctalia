@@ -1,5 +1,6 @@
 #include "secret_prompt/assuan_session.h"
 
+#include <algorithm>
 #include <charconv>
 #include <cstring>
 #include <format>
@@ -127,15 +128,40 @@ namespace secret_prompt {
     text.clear();
   }
 
+  std::string parseKeyInfo(std::string_view text) {
+    constexpr std::size_t kMax = 200; // a key's is 42 bytes
+    while (!text.empty() && text.back() == ' ') {
+      text.remove_suffix(1);
+    }
+    const bool known = text.starts_with("n/") || text.starts_with("s/") || text.starts_with("u/");
+    if (!known || text.size() <= 2 || text.size() > kMax) {
+      return {};
+    }
+    if (std::ranges::any_of(text, [](char ch) { return ch <= 0x20 || ch >= 0x7f; })) {
+      return {};
+    }
+    return std::string(text);
+  }
+
   AssuanSession::AssuanSession(PromptOrigin origin) : m_origin(origin) { resetRequest(); }
 
+  AssuanSession::~AssuanSession() { dropPendingSave(); }
+
   void AssuanSession::resetRequest() {
+    // RESET forgets the texts and the key, but not the options.
+    std::string saveLabel = std::move(m_request.saveLabel);
     m_request = PromptRequest{};
+    m_request.saveLabel = std::move(saveLabel);
+    dropPendingSave();
     m_request.origin = m_origin;
     m_waiting = false;
   }
 
   void AssuanSession::beginPrompt(PromptKind kind) {
+    if (kind == PromptKind::Pin) {
+      // Being asked again means the last answer was not good.
+      dropPendingSave();
+    }
     m_request.kind = kind;
     m_waiting = true;
   }
@@ -145,6 +171,39 @@ namespace secret_prompt {
     // pinentry shows an error once: the next GETPIN starts clean unless SETERROR comes again.
     m_request.error.clear();
     m_request.oneButton = false;
+  }
+
+  void AssuanSession::dropPendingSave() noexcept {
+    m_pendingKey.clear();
+    wipe(m_pendingSecret);
+  }
+
+  std::string_view AssuanSession::keyringKey() const noexcept {
+    return m_allowKeyring ? std::string_view(m_request.keyInfo) : std::string_view();
+  }
+
+  bool AssuanSession::startLookup() noexcept {
+    if (!m_waiting
+        || m_request.kind != PromptKind::Pin
+        || m_lookedUp
+        || m_request.wantsRepeat
+        || !m_request.error.empty()
+        || keyringKey().empty()) {
+      return false;
+    }
+    m_lookedUp = true;
+    return true;
+  }
+
+  bool AssuanSession::takePendingSave(std::string& key, std::string& secret) {
+    if (m_pendingSecret.empty()) {
+      return false;
+    }
+    // Copied, not moved: a move may leave a short secret behind.
+    key = m_pendingKey;
+    secret = m_pendingSecret;
+    dropPendingSave();
+    return true;
   }
 
   AssuanSession::Action AssuanSession::feedLine(std::string_view line, std::string& out) {
@@ -196,6 +255,13 @@ namespace secret_prompt {
         } else if (args == "noctalia-no-buttons") {
           m_request.noButtons = true;
         }
+      } else {
+        constexpr std::string_view kSaveLabel = "default-pwmngr=";
+        if (args == "allow-external-password-cache") {
+          m_allowKeyring = true;
+        } else if (args.starts_with(kSaveLabel)) {
+          m_request.saveLabel = stripMnemonic(percentDecode(args.substr(kSaveLabel.size())));
+        }
       }
       ok(out);
       return Action::None;
@@ -227,11 +293,18 @@ namespace secret_prompt {
       ok(out);
       return Action::None;
     }
-    // Nothing is cached here: the key a passphrase is for doesn't matter, and there is nothing to
-    // forget.
-    if (command == "SETKEYINFO" || command == "CLEARPASSPHRASE") {
+    if (command == "SETKEYINFO") {
+      m_request.keyInfo = parseKeyInfo(args);
       ok(out);
       return Action::None;
+    }
+    if (command == "CLEARPASSPHRASE") {
+      m_forgetKey = parseKeyInfo(args);
+      if (m_forgetKey.empty()) {
+        err(out, kErrInvalidValue, "Invalid key");
+        return Action::None;
+      }
+      return Action::Forget;
     }
     if (command == "SETREPEAT") {
       m_request.wantsRepeat = true;
@@ -284,7 +357,7 @@ namespace secret_prompt {
     return Action::None;
   }
 
-  void AssuanSession::answerPin(std::string& pin, std::string& out) {
+  void AssuanSession::answerPin(std::string& pin, std::string& out, bool save) {
     if (!m_waiting || m_request.kind != PromptKind::Pin) {
       wipe(pin);
       return;
@@ -292,12 +365,39 @@ namespace secret_prompt {
     if (m_request.wantsRepeat) {
       out += "S PIN_REPEATED\n";
     }
+    if (save && !pin.empty() && !keyringKey().empty()) {
+      m_pendingKey = keyringKey();
+      m_pendingSecret = pin;
+    }
     std::string encoded = percentEncode(pin);
     appendData(out, encoded);
     wipe(encoded);
     wipe(pin);
     ok(out);
     finishPrompt();
+  }
+
+  void AssuanSession::answerFromKeyring(std::string& pin, std::string& out) {
+    if (m_waiting && m_request.kind == PromptKind::Pin) {
+      // gpg-agent clears the saved passphrase when this one turns out wrong.
+      out += "S PASSWORD_FROM_CACHE\n";
+    }
+    answerPin(pin, out);
+  }
+
+  void AssuanSession::answerForget(Keyring::Cleared result, std::string& out) {
+    m_forgetKey.clear();
+    switch (result) {
+    case Keyring::Cleared::Yes:
+      ok(out);
+      break;
+    case Keyring::Cleared::NotFound:
+      err(out, kErrInvalidValue, "No saved passphrase");
+      break;
+    case Keyring::Cleared::Failed:
+      err(out, kErrGeneral, "Keyring error");
+      break;
+    }
   }
 
   void AssuanSession::answerConfirm(bool confirmed, std::string& out) {

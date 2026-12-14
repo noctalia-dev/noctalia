@@ -102,6 +102,31 @@ namespace {
     TEST_CHECK(PromptQueue::parseRequest(spoof, prompt));
     TEST_CHECK(prompt.request.title == "Host moc.buhtig");
     TEST_CHECK(prompt.request.description == "Line1\nEvil");
+
+    // Only a masked secret may be saved in the keyring.
+    TEST_CHECK(PromptQueue::parseRequest(request(kIdA, R"(,"save":true,"save_label":"Keep")"), prompt));
+    TEST_CHECK(prompt.request.offerSave && prompt.request.saveLabel == "Keep");
+    const std::string visible =
+        std::string(R"({"id":")") + kIdA + R"(","origin":"ssh","kind":"pin","visible":true,"save":true})";
+    TEST_CHECK(PromptQueue::parseRequest(visible, prompt) && !prompt.request.offerSave);
+    const std::string confirmSave = std::string(R"({"id":")") + kIdA + R"(","kind":"confirm","save":true})";
+    TEST_CHECK(PromptQueue::parseRequest(confirmSave, prompt) && !prompt.request.offerSave);
+  }
+
+  void testSave() {
+    const TempDir base;
+    PromptQueue queue(base.path().string());
+    // "Save" only goes back for a request that offered it.
+    const fs::path offered = makeClientDir(base, kIdA);
+    TEST_CHECK(queue.onRequest(request(kIdA, R"(,"save":true)")) == "ok\n");
+    std::string value = "x";
+    queue.answer(value, true);
+    TEST_CHECK(readFile(offered / "reply") == "ok save\nx");
+    const fs::path plain = makeClientDir(base, kIdB);
+    TEST_CHECK(queue.onRequest(request(kIdB)) == "ok\n");
+    value = "y";
+    queue.answer(value, true);
+    TEST_CHECK(readFile(plain / "reply") == "ok\ny");
   }
 
   void testAnswer() {
@@ -279,6 +304,7 @@ int main() {
   testParse();
   testSanitizeDisplayText();
   testAnswer();
+  testSave();
   testConfirmCancelAndOrder();
   testUnsafeDirectories();
   testFullQueueAndPrune();

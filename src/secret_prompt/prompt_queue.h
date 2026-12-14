@@ -55,7 +55,7 @@ namespace secret_prompt {
 
     // Settle the current prompt: a GETPIN answer (wiped from `value`), CONFIRM yes or no (MESSAGE
     // dismissed), or cancel.
-    void answer(std::string& value);
+    void answer(std::string& value, bool save = false);
     void confirm(bool confirmed);
     void cancelCurrent();
 

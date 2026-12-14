@@ -13,3 +13,15 @@ option(
   value: false,
   description: 'Link system Wuffs and Luau instead of the vendored copies in third_party/',
 )
+
+option('secret_tool',
+  type: 'string',
+  value: '/usr/bin/secret-tool',
+  description: 'libsecret\'s secret-tool, with which noctalia-pinentry and noctalia-askpass save passphrases in the keyring; empty turns that off',
+)
+
+option('ssh_keygen',
+  type: 'string',
+  value: '/usr/bin/ssh-keygen',
+  description: 'OpenSSH\'s ssh-keygen, with which noctalia-askpass checks a passphrase before saving or using it',
+)

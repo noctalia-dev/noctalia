@@ -160,6 +160,8 @@ namespace secret_prompt {
     request.oneButton = boolField(raw, "one_button");
     request.visibleInput = boolField(raw, "visible");
     request.noButtons = boolField(raw, "no_buttons");
+    request.offerSave = boolField(raw, "save");
+    request.saveLabel = stringField(raw, "save_label");
     // A GnuPG secret is always masked and always has buttons, whatever the request says.
     if (request.origin == PromptOrigin::Gpg) {
       request.visibleInput = false;
@@ -168,6 +170,10 @@ namespace secret_prompt {
     // Only a secret is asked twice.
     if (request.kind != PromptKind::Pin) {
       request.wantsRepeat = false;
+    }
+    // Only a masked secret can be saved in the keyring.
+    if (request.kind != PromptKind::Pin || request.visibleInput) {
+      request.offerSave = false;
     }
     return true;
   }
@@ -296,8 +302,9 @@ namespace secret_prompt {
     notifyChanged();
   }
 
-  void PromptQueue::answer(std::string& value) {
-    std::string reply = "ok\n";
+  void PromptQueue::answer(std::string& value, bool save) {
+    const bool offered = !m_queue.empty() && m_queue.front().request.offerSave;
+    std::string reply = save && offered ? "ok save\n" : "ok\n";
     reply += value;
     wipe(value);
     settle(reply);
