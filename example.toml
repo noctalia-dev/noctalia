@@ -322,6 +322,7 @@ effects         = true              # visual weather effects
 # ── Audio ─────────────────────────────────────────────────────────────────────
 
 [audio]
+application_volume_sinks = []       # dedicated virtual sink node names to group in Application Volumes
 colorize_icons = false             # tint application icons in the Control Center audio mixer
 enable_overdrive = false            # allow volume above 100% (up to 150%)
 enable_sounds = false               # master toggle for shell sounds (plugins unaffected)
