@@ -504,14 +504,15 @@ void WeatherService::notifyChanged() {
 }
 
 void WeatherService::startWeatherFetch() {
-  auto cache_dir = xdg_paths::cacheDir();
-  if (!cache_dir) {
+  const auto cacheDir = xdg_paths::cacheDir();
+  if (!cacheDir) {
+    scheduleRetryAfterFailure();
     return;
   }
 
   std::error_code ec;
-  std::filesystem::create_directories(*cache_dir, ec);
-  const auto path = *cache_dir / "forecast.json";
+  std::filesystem::create_directories(*cacheDir, ec);
+  const auto path = *cacheDir / "forecast.json";
   const std::string url = std::format(
       "https://api.open-meteo.com/v1/forecast?latitude={}&longitude={}"
       "&current=temperature_2m,apparent_temperature,wind_speed_10m,wind_direction_10m,weather_code,is_day,uv_index,"
