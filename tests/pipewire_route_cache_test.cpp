@@ -5,11 +5,13 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <functional>
 #include <future>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <pipewire/pipewire.h>
@@ -319,7 +321,9 @@ namespace {
     TEST_CHECK(outputs.size() == 1 && outputs.front().id == kOutputId);
     service.onMixerVolumeChanged(kOutputId, 0.4F, true);
     TEST_CHECK(outputs.front() == *service.defaultSink());
-    TEST_CHECK(outputs.front().muted && outputs.front().volume == 0.4F);
+    TEST_CHECK(
+        outputs.front().muted && std::abs(outputs.front().volume - 0.4F) <= std::numeric_limits<float>::epsilon()
+    );
 
     service.onTargetObjectMetadata(51, "other-sink");
     TEST_CHECK(outputs.size() == 2 && outputs.back().id == 51);
@@ -343,7 +347,11 @@ namespace {
     service.setProgramOutputVolume(kOutputId, 0.8F);
     service.setProgramOutputMuted(kOutputId, false);
     sink.proxy = nullptr;
-    TEST_CHECK(sink.volume == 0.4F && sink.muted && sinkProxy.muteWrites.empty());
+    TEST_CHECK(
+        std::abs(sink.volume - 0.4F) <= std::numeric_limits<float>::epsilon()
+        && sink.muted
+        && sinkProxy.muteWrites.empty()
+    );
 
     service.onRegistryGlobalRemove(51);
     TEST_CHECK(outputs.size() == 1 && outputs.front().id == kOutputId);
