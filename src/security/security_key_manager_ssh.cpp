@@ -163,6 +163,7 @@ void SecurityKeyManager::loadSsh() {
         case security_hw::DropInKind::Ours:
           key.hostState = std::ranges::contains(found.names, name) && included ? HostState::On : HostState::Off;
           key.persistMinutes = found.minutes.value_or(0);
+          key.agent = found.agent;
           break;
         }
       }
@@ -207,12 +208,14 @@ void SecurityKeyManager::clearSshReplaceCandidate() {
 }
 
 SecurityKeyManager::HostPlan SecurityKeyManager::planHost(
-    const std::string& name, const security_hw::GitRemote& remote, bool enable, std::optional<int> minutes
+    const std::string& name, const security_hw::GitRemote& remote, bool enable, std::optional<int> minutes,
+    std::optional<security_hw::AgentMode> agent
 ) const {
   const auto found = dropIn(remote.host);
   const std::string shown = "~/.ssh/config.d/" + remote.host + ".conf";
   const auto path = sshDir() / "config.d" / (remote.host + ".conf");
   const int wanted = minutes.has_value() ? *minutes : found.minutes.value_or(0);
+  const auto wantedAgent = agent.value_or(found.agent);
   const bool listed = std::ranges::contains(found.names, name);
   if (!enable) {
     if (found.kind == security_hw::DropInKind::Ours && listed) {
@@ -225,7 +228,9 @@ SecurityKeyManager::HostPlan SecurityKeyManager::planHost(
       if (rest.empty()) {
         return {.change = HostChange{.path = path, .text = std::nullopt}};
       }
-      return {.change = HostChange{.path = path, .text = security_hw::dropInText(rest, found.remote, wanted)}};
+      return {
+          .change = HostChange{.path = path, .text = security_hw::dropInText(rest, found.remote, wanted, wantedAgent)}
+      };
     }
     if (found.kind == security_hw::DropInKind::Edited && listed) {
       return {.code = "ssh-config-edited", .detail = shown};
@@ -246,10 +251,10 @@ SecurityKeyManager::HostPlan SecurityKeyManager::planHost(
   if (!listed) {
     names.push_back(name);
   }
-  const std::string text = security_hw::dropInText(names, remote, wanted);
+  const std::string text = security_hw::dropInText(names, remote, wanted, wantedAgent);
   if (found.kind == security_hw::DropInKind::Ours
       && listed
-      && text == security_hw::dropInText(found.names, found.remote, found.minutes)) {
+      && text == security_hw::dropInText(found.names, found.remote, found.minutes, found.agent)) {
     return {};
   }
   return {.change = HostChange{.path = path, .text = text}};
@@ -771,6 +776,47 @@ void SecurityKeyManager::setSshHost(const std::string& name, bool enable) {
             remote->host
         )
     );
+  }
+  loadSsh();
+  finishOp();
+}
+
+std::string SecurityKeyManager::agentModeLabel(security_hw::AgentMode agent) {
+  switch (agent) {
+  case security_hw::AgentMode::Use:
+    return i18n::tr("settings.security-keys.ssh.agent-use");
+  case security_hw::AgentMode::Load:
+    return i18n::tr("settings.security-keys.ssh.agent-load");
+  case security_hw::AgentMode::Bypass:
+    break;
+  }
+  return i18n::tr("settings.security-keys.ssh.agent-bypass");
+}
+
+void SecurityKeyManager::setSshAgent(const std::string& name, security_hw::AgentMode agent) {
+  if (!beginOp(Op::SshAgent, Area::Ssh)) {
+    return;
+  }
+  loadSsh();
+  const auto it = std::ranges::find_if(m_sshKeys, [&](const SshKey& k) { return k.name == name; });
+  const auto remote = it != m_sshKeys.end() ? security_hw::gitRemote(it->application) : std::nullopt;
+  if (!remote || it->hostState != HostState::On) {
+    fail(Area::Ssh, "generic", name);
+  } else {
+    const auto plan = planHost(name, *remote, true, std::nullopt, agent);
+    std::string detail = plan.detail;
+    std::string code = plan.code;
+    if (code.empty()) {
+      code = applyHost(plan.change, detail);
+    }
+    if (!code.empty()) {
+      fail(Area::Ssh, code, detail);
+    } else {
+      succeed(
+          Area::Ssh,
+          i18n::tr("settings.security-keys.ssh.agent-set", "host", remote->host, "mode", agentModeLabel(agent))
+      );
+    }
   }
   loadSsh();
   finishOp();

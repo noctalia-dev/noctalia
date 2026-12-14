@@ -322,6 +322,33 @@ namespace {
     parsed = parseDropIn(withPort);
     ok = expect(parsed.kind == DropInKind::Ours && parsed.remote.port == "2222" && parsed.minutes == 0, "port") && ok;
 
+    ok = expect(parsed.agent == AgentMode::Bypass, "existing drop-ins bypass the agent") && ok;
+
+    // The agent modes: IdentitiesOnly in all of them; IdentityAgent none only without the agent,
+    // AddKeysToAgent yes only when loading; each one reads back as itself, as ours.
+    const std::string bypass = dropInText(names, github, 30, AgentMode::Bypass);
+    ok = expect(bypass == reuse, "bypass is the default") && ok;
+    const std::string use = dropInText(names, github, 30, AgentMode::Use);
+    ok = expect(use.contains("    IdentitiesOnly yes\n"), "use: identities only") && ok;
+    ok = expect(!use.contains("IdentityAgent") && !use.contains("AddKeysToAgent"), "use: agent lines") && ok;
+    const std::string load = dropInText(names, github, 30, AgentMode::Load);
+    ok = expect(load.contains("    IdentitiesOnly yes\n    AddKeysToAgent yes\n"), "load: lines") && ok;
+    ok = expect(!load.contains("IdentityAgent"), "load: no IdentityAgent") && ok;
+    for (const auto mode : {AgentMode::Bypass, AgentMode::Use, AgentMode::Load}) {
+      const auto back = parseDropIn(dropInText(names, github, 30, mode));
+      ok = expect(back.kind == DropInKind::Ours && back.agent == mode && back.minutes == 30, "agent round trip") && ok;
+    }
+    // Changing the mode keeps connection reuse.
+    ok = expect(
+             use.contains("    ControlPersist 30m\n") && load.contains("    ControlPersist 30m\n"), "mode keeps reuse"
+         )
+        && ok;
+    // Both agent lines together are no mode of ours.
+    std::string both = load;
+    both.replace(both.find("    AddKeysToAgent yes\n"), 0, "    IdentityAgent none\n");
+    parsed = parseDropIn(both);
+    ok = expect(parsed.kind == DropInKind::Edited && parsed.agent == AgentMode::Bypass, "both agent lines") && ok;
+
     ok = expect(includesDropIns("Host *\n  Include ~/.ssh/config.d/*.conf\n"), "home-manager include") && ok;
     ok = expect(includesDropIns("include config.d/*.conf\n"), "include") && ok;
     ok = expect(!includesDropIns("Host *\n  IdentityFile x\n"), "no include") && ok;

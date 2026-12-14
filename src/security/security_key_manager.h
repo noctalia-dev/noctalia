@@ -53,6 +53,7 @@ public:
     SshDelete,
     SshHost,
     SshPersist,
+    SshAgent,
   };
 
   struct Status {
@@ -89,6 +90,7 @@ public:
     std::string host; // the git host the application names, or ""
     HostState hostState = HostState::None;
     int persistMinutes = 0;
+    security_hw::AgentMode agent = security_hw::AgentMode::Bypass;
   };
   struct SshCreated {
     std::string name;
@@ -187,6 +189,10 @@ public:
   void requestSshDelete(const std::string& name);
   void setSshHost(const std::string& name, bool enable);
   void setSshPersist(const std::string& name, int minutes);
+  // Whether ssh uses the agent for <name>'s git host (security_hw::AgentMode).
+  void setSshAgent(const std::string& name, security_hw::AgentMode agent);
+  // The mode's name, as the settings page shows it.
+  static std::string agentModeLabel(security_hw::AgentMode agent);
 
 private:
   using ResultHandler = std::function<void(const process::RunResult&)>;
@@ -249,8 +255,11 @@ private:
     std::string detail;
     std::optional<HostChange> change;
   };
+  // `minutes` and `agent`, when given, replace the drop-in's; otherwise they are kept (a new
+  // drop-in: no reuse, no agent).
   HostPlan planHost(
-      const std::string& name, const security_hw::GitRemote& remote, bool enable, std::optional<int> minutes
+      const std::string& name, const security_hw::GitRemote& remote, bool enable, std::optional<int> minutes,
+      std::optional<security_hw::AgentMode> agent = std::nullopt
   ) const;
   HostPlan hostChangeFor(const std::string& name, bool enable) const;
   // Returns an error code ("" on success) with its detail.

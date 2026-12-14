@@ -148,15 +148,26 @@ namespace security_hw {
   // well-known forges, or hosts with "git" in a label before the top-level domain.
   std::optional<GitRemote> gitRemote(std::string_view application);
 
+  // How ssh may use the agent for a host's keys. IdentitiesOnly stays on in every mode, so the
+  // agent only offers keys whose IdentityFile the drop-in names.
+  //   Bypass: IdentityAgent none, the copy in ~/.ssh only (PIN and touch every connection).
+  //   Use:    the agent's copy when it holds the key (ssh-add -K), else the one in ~/.ssh.
+  //   Load:   as Use, and AddKeysToAgent yes puts the key in the agent on first use.
+  enum class AgentMode : std::uint8_t { Bypass, Use, Load };
+
   // A drop-in for <remote>'s keys. 0 minutes turns connection reuse off explicitly; a value
   // reuses an authenticated master that long; nullopt leaves the Control lines out.
-  std::string dropInText(const std::vector<std::string>& names, const GitRemote& remote, std::optional<int> minutes);
+  std::string dropInText(
+      const std::vector<std::string>& names, const GitRemote& remote, std::optional<int> minutes,
+      AgentMode agent = AgentMode::Bypass
+  );
   enum class DropInKind : std::uint8_t { Missing, Ours, Edited, Foreign };
   struct DropIn {
     DropInKind kind = DropInKind::Missing;
     std::vector<std::string> names;
     GitRemote remote;
     std::optional<int> minutes;
+    AgentMode agent = AgentMode::Bypass;
   };
   // A drop-in this page wrote: Ours; Edited when it
   // was changed since; Foreign when it isn't one of ours.

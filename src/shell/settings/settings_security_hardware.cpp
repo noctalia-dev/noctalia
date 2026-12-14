@@ -577,6 +577,50 @@ namespace settings {
 
   namespace {
 
+    // Whether ssh uses the agent for <key>'s git host, with what the selected mode means below.
+    void addAgentSelect(
+        Flex& box, SecurityKeyManager& manager, const SecurityKeyManager::SshKey& key, bool enabled, float scale
+    ) {
+      using security_hw::AgentMode;
+      constexpr std::array<AgentMode, 3> kModes{AgentMode::Bypass, AgentMode::Use, AgentMode::Load};
+      std::vector<std::string> options;
+      std::size_t selected = 0;
+      for (std::size_t i = 0; i < kModes.size(); ++i) {
+        options.push_back(SecurityKeyManager::agentModeLabel(kModes[i]));
+        if (kModes[i] == key.agent) {
+          selected = i;
+        }
+      }
+      auto row = ui::row({.align = FlexAlign::Center, .gap = Style::spaceSm * scale, .fillWidth = true});
+      auto label = bodyLabel(i18n::tr("settings.security-keys.ssh.agent-label", "host", key.host), scale);
+      label->setFlexGrow(1.0F);
+      row->addChild(std::move(label));
+      row->addChild(
+          ui::select({
+              .options = std::move(options),
+              .selectedIndex = selected,
+              .fontSize = Style::fontSizeBody * scale,
+              .controlHeight = Style::controlHeightSm * scale,
+              .enabled = enabled,
+              .width = 240.0F * scale,
+              .onSelectionChanged = [&manager, name = key.name, kModes,
+                                     current = key.agent](std::size_t index, std::string_view) {
+                if (index < kModes.size() && kModes[index] != current) {
+                  manager.setSshAgent(name, kModes[index]);
+                }
+              },
+          })
+      );
+      box.addChild(std::move(row));
+      const char* hint = "settings.security-keys.ssh.agent-hint-bypass";
+      if (key.agent == AgentMode::Use) {
+        hint = "settings.security-keys.ssh.agent-hint-use";
+      } else if (key.agent == AgentMode::Load) {
+        hint = "settings.security-keys.ssh.agent-hint-load";
+      }
+      box.addChild(captionLabel(i18n::tr(hint), scale));
+    }
+
     // How long ssh keeps an authenticated connection to <key>'s git host for later ones.
     void addPersistSelect(
         Flex& box, SecurityKeyManager& manager, const SecurityKeyManager::SshKey& key, bool enabled, float scale
@@ -681,8 +725,9 @@ namespace settings {
         box->addChild(bodyLabel(i18n::tr("settings.security-keys.ssh.delete-warning"), scale, ColorRole::Error));
       }
 
-      // Connection reuse for the git host, once ssh uses the key for it.
+      // The agent and connection reuse for the git host, once ssh uses the key for it.
       if (key.hostState == HostState::On) {
+        addAgentSelect(*box, manager, key, !busy, scale);
         addPersistSelect(*box, manager, key, !busy, scale);
       }
 

@@ -142,7 +142,7 @@ namespace security_hw {
 
     std::string dropInWith(
         std::string_view marker, const std::vector<std::string>& names, const GitRemote& remote,
-        std::optional<int> minutes
+        std::optional<int> minutes, AgentMode agent
     ) {
       std::vector<std::string> sorted = names;
       std::ranges::sort(sorted);
@@ -154,7 +154,12 @@ namespace security_hw {
       for (const auto& name : sorted) {
         text += std::string(kIdentity) + name + "\n";
       }
-      text += "    IdentitiesOnly yes\n    IdentityAgent none\n";
+      text += "    IdentitiesOnly yes\n";
+      if (agent == AgentMode::Bypass) {
+        text += "    IdentityAgent none\n";
+      } else if (agent == AgentMode::Load) {
+        text += "    AddKeysToAgent yes\n";
+      }
       if (minutes.has_value() && *minutes != 0) {
         text += "    ControlMaster auto\n    ControlPath ~/.ssh/"
             + std::string(kControlDir)
@@ -704,8 +709,10 @@ namespace security_hw {
     return GitRemote{.login = match[1].matched ? match[1].str() : "git", .host = std::move(host), .port = port};
   }
 
-  std::string dropInText(const std::vector<std::string>& names, const GitRemote& remote, std::optional<int> minutes) {
-    return dropInWith(kDropInMarker, names, remote, minutes);
+  std::string dropInText(
+      const std::vector<std::string>& names, const GitRemote& remote, std::optional<int> minutes, AgentMode agent
+  ) {
+    return dropInWith(kDropInMarker, names, remote, minutes, agent);
   }
 
   bool validPersistMinutes(int minutes) { return minutes >= 0 && minutes <= kMaxPersistMinutes; }
@@ -718,6 +725,8 @@ namespace security_hw {
     static const std::regex kMinutes("([1-9][0-9]{0,3})m");
     DropIn found{.kind = DropInKind::Ours};
     bool invalidMinutes = false;
+    bool bypass = false;
+    bool load = false;
     for (std::size_t i = 1; i < lines.size(); ++i) {
       const std::string_view line = lines[i];
       if (line.starts_with("Host ")) {
@@ -728,6 +737,10 @@ namespace security_hw {
         found.remote.port = line.substr(9);
       } else if (line.starts_with(kIdentity)) {
         found.names.emplace_back(line.substr(kIdentity.size()));
+      } else if (line == "    IdentityAgent none") {
+        bypass = true;
+      } else if (line == "    AddKeysToAgent yes") {
+        load = true;
       } else if (line.starts_with("    ControlPersist ")) {
         const std::string value(line.substr(19));
         std::smatch match;
@@ -740,13 +753,16 @@ namespace security_hw {
         }
       }
     }
+    // Both lines together are no mode of ours: the text below won't match, so Edited.
+    found.agent = bypass ? AgentMode::Bypass : load ? AgentMode::Load : AgentMode::Use;
     if (found.remote.host.empty()
         || found.remote.login.empty()
         || invalidMinutes
         || (found.minutes.has_value() && !validPersistMinutes(*found.minutes))
-        || dropInWith(lines.front(), found.names, found.remote, found.minutes) != text) {
+        || dropInWith(lines.front(), found.names, found.remote, found.minutes, found.agent) != text) {
       found.kind = DropInKind::Edited;
       found.minutes.reset();
+      found.agent = AgentMode::Bypass;
     }
     return found;
   }
