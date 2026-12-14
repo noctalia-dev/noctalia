@@ -218,6 +218,15 @@ void TooltipManager::forceDestroy() {
   destroyPopup();
 }
 
+void TooltipManager::forceDestroyForParent(zwlr_layer_surface_v1* parentLayerSurface) {
+  if (parentLayerSurface == nullptr) {
+    return;
+  }
+  if (m_activeLayerParent == parentLayerSurface || m_pendingLayerParent == parentLayerSurface) {
+    forceDestroy();
+  }
+}
+
 void TooltipManager::shutdown() {
   forceDestroy();
   m_suppressedBarTooltipPanels.clear();

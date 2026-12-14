@@ -2357,8 +2357,10 @@ void NotificationToast::ensureSurfaces() {
   const ToastSurfaceMargins margins = toastSurfaceMargins(position, offX, offY, scale);
   if (!m_instances.empty()
       && (position != m_lastPosition || layer != m_lastLayer || selectedMonitors != m_lastMonitorSelectors)) {
-    TooltipManager::instance().forceDestroy();
     for (auto& inst : m_instances) {
+      if (inst->surface != nullptr) {
+        TooltipManager::instance().forceDestroyForParent(inst->surface->layerSurface());
+      }
       inst->animations.cancelAll();
       inst->inputDispatcher.setSceneRoot(nullptr);
     }
@@ -2388,11 +2390,13 @@ void NotificationToast::ensureSurfaces() {
     }
     return anyConfiguredPresent && !shouldRenderOnOutput(*output);
   };
-  if (std::ranges::any_of(m_instances, staleInstance)) {
-    // A tooltip popup must go before its parent layer surface.
-    TooltipManager::instance().forceDestroy();
-    std::erase_if(m_instances, staleInstance);
+  for (const auto& inst : m_instances) {
+    if (staleInstance(inst) && inst != nullptr && inst->surface != nullptr) {
+      // A tooltip popup must go before its parent layer surface.
+      TooltipManager::instance().forceDestroyForParent(inst->surface->layerSurface());
+    }
   }
+  std::erase_if(m_instances, staleInstance);
 
   for (const auto& output : m_wayland->outputs()) {
     if (!output.done || output.output == nullptr || !output.hasUsableGeometry()) {
@@ -2474,8 +2478,10 @@ void NotificationToast::ensureSurfaces() {
 }
 
 void NotificationToast::destroySurfaces() {
-  TooltipManager::instance().forceDestroy();
   for (auto& inst : m_instances) {
+    if (inst->surface != nullptr) {
+      TooltipManager::instance().forceDestroyForParent(inst->surface->layerSurface());
+    }
     inst->animations.cancelAll();
     inst->inputDispatcher.setSceneRoot(nullptr);
   }
