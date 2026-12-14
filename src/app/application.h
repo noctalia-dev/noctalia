@@ -9,6 +9,7 @@
 #include "capture/screenshot_service.h"
 #include "compositors/compositor_platform.h"
 #include "compositors/keyboard_layout_poll_source.h"
+#include "compositors/niri/niri_cast_backend.h"
 #include "compositors/workspace_alert_service.h"
 #include "compositors/workspace_poll_source.h"
 #include "config/config_poll_source.h"
@@ -351,6 +352,7 @@ private:
   bool m_calendarCredentialAutoRetried = false;
   std::unique_ptr<PipeWireService> m_pipewireService;
   std::unique_ptr<WirePlumberMixer> m_wirePlumberMixer;
+  std::unique_ptr<NiriCastBackend> m_niriCastBackend;
   std::unique_ptr<EasyEffectsService> m_easyEffectsService;
   std::unique_ptr<PipeWireSpectrum> m_pipewireSpectrum;
   std::unique_ptr<compositors::umbriel::UmbrielAudioProvider> m_umbrielAudioProvider;
