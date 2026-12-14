@@ -43,6 +43,9 @@
 #include "util/string_utils.h"
 
 #include <algorithm>
+#include <cctype>
+#include <charconv>
+#include <chrono>
 #include <cstdint>
 #include <limits>
 #include <nlohmann/json.hpp>
@@ -351,6 +354,72 @@ void Application::initIpc() {
     }
     return "ok\n";
   });
+
+  // History dump for scripts (#3947). The list carries metadata and the short preview only, so it
+  // never decrypts payloads; clipboard-get decrypts the one entry asked for.
+  m_ipcService.bind(
+      noctalia::cli::msg::clipboardList,
+      [this](const std::string&) -> std::string {
+        if (!m_configService.config().shell.clipboardEnabled) {
+          return "error: clipboard history is disabled\n";
+        }
+        nlohmann::json entries = nlohmann::json::array();
+        const auto& history = m_clipboardService.history();
+        for (std::size_t i = 0; i < history.size(); ++i) {
+          const ClipboardEntry& entry = history[i];
+          entries.push_back({
+              {"index", i},
+              {"id", entry.storageId},
+              {"mime", entry.dataMimeType},
+              {"bytes", entry.byteSize},
+              {"image", entry.isImage()},
+              {"pinned", entry.pinned},
+              {"capturedAtMs",
+               std::chrono::duration_cast<std::chrono::milliseconds>(entry.capturedAt.time_since_epoch()).count()},
+              {"preview", entry.textPreview},
+          });
+        }
+        // Previews are cut on a UTF-8 boundary, but payloads from arbitrary apps are not guaranteed
+        // to be valid UTF-8: replace rather than throw.
+        return entries.dump(2, ' ', false, nlohmann::json::error_handler_t::replace) + "\n";
+      },
+      IpcService::HandlerOptions{.actionEditorVisibility = IpcService::ActionEditorVisibility::Hidden}
+  );
+
+  m_ipcService.bind(
+      noctalia::cli::msg::clipboardGet, // The response is the entry payload itself, so it carries no trailing newline.
+      [this](const std::string& args) -> std::string {
+        if (!m_configService.config().shell.clipboardEnabled) {
+          return "error: clipboard history is disabled\n";
+        }
+        const std::string key = StringUtils::trim(args);
+        if (key.empty()) {
+          return "error: clipboard-get requires <entry>\n";
+        }
+        std::optional<std::size_t> index;
+        if (std::ranges::all_of(key, [](unsigned char ch) { return std::isdigit(ch) != 0; })) {
+          std::size_t parsed = 0;
+          const auto [end, ec] = std::from_chars(key.data(), key.data() + key.size(), parsed);
+          if (ec == std::errc{} && end == key.data() + key.size()) {
+            index = parsed;
+          }
+        } else {
+          index = m_clipboardService.indexOfStorageId(key);
+        }
+        if (!index.has_value() || *index >= m_clipboardService.history().size()) {
+          return "error: no clipboard entry " + key + "\n";
+        }
+        if (m_clipboardService.history()[*index].isImage()) {
+          return "error: clipboard entry " + key + " is an image\n";
+        }
+        auto text = m_clipboardService.entryText(*index);
+        if (!text.has_value()) {
+          return "error: failed to read clipboard entry " + key + "\n";
+        }
+        return std::move(*text);
+      },
+      IpcService::HandlerOptions{.actionEditorVisibility = IpcService::ActionEditorVisibility::Hidden}
+  );
 
   m_ipcService.bind(
       noctalia::cli::msg::clipboardText, // The response is the clipboard payload itself, so it carries no trailing

@@ -52,11 +52,24 @@ Supported JSON fields:
 
 ## Clipboard
 
-| Action                  | Command                                        | Description                                                                                                                                                                                                                                   |
-| ----------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Clear clipboard history | <IpcCommand command="clipboard-clear" />       | Clear clipboard history without opening the panel. Pinned entries survive, so with nothing pinned this clears everything. Does not ask for confirmation. The live selection is untouched; pasting still works until something else is copied. |
-| Copy text to clipboard  | <IpcCommand command="clipboard-copy <text>" /> | Set the clipboard selection to `<text>`. Everything after the verb is the payload, so spaces and newlines are kept verbatim. Payloads are capped at 64 KiB by the IPC transport.                                                              |
-| Print clipboard text    | <IpcCommand command="clipboard-text" />        | Print the most recent clipboard text on stdout with no trailing newline. Pinned entries and images are skipped, so this matches what pasting into a Noctalia input would insert. Prints nothing when the history holds no text.               |
+| Action                  | Command                                        | Description                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ----------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Clear clipboard history | <IpcCommand command="clipboard-clear" />       | Clear clipboard history without opening the panel. Pinned entries survive, so with nothing pinned this clears everything. Does not ask for confirmation. The live selection is untouched; pasting still works until something else is copied.                                                                                                                                                                                                 |
+| Copy text to clipboard  | <IpcCommand command="clipboard-copy <text>" /> | Set the clipboard selection to `<text>`. Everything after the verb is the payload, so spaces and newlines are kept verbatim. Payloads are capped at 64 KiB by the IPC transport.                                                                                                                                                                                                                                                              |
+| Print clipboard text    | <IpcCommand command="clipboard-text" />        | Print the most recent clipboard text on stdout with no trailing newline. Pinned entries and images are skipped, so this matches what pasting into a Noctalia input would insert. Prints nothing when the history holds no text.                                                                                                                                                                                                               |
+| List clipboard history  | <IpcCommand command="clipboard-list" />        | Print the clipboard history as a JSON array, in clipboard panel order (pinned entries first, then the rest newest first). Each entry has `index`, `id`, `mime`, `bytes`, `image`, `pinned`, `capturedAtMs` and `preview` (the first 200 bytes of text on one line, with newlines and tabs shown as spaces; empty for images). Payloads are not decrypted, so this is cheap even for long histories. Fails when clipboard history is disabled. |
+| Print a history entry   | <IpcCommand command="clipboard-get <entry>" /> | Print the full text of one history entry on stdout with no trailing newline. `<entry>` is an `index` or an `id` from `clipboard-list`; ids stay valid while new copies, pins and removals shift the indexes. Fails for images and unknown entries. Like `clipboard-text`, it exits with status 1 when the text itself starts with `error:`, because the IPC client reads that prefix as a failure.                                            |
+
+To dump every text entry, for example to a file:
+
+```sh
+noctalia msg clipboard-list | jq -r '.[] | select(.image | not) | .id' |
+  while read -r id; do noctalia msg clipboard-get "$id"; printf '\n'; done
+```
+
+Clipboard history is encrypted at rest; these commands hand its plaintext to anything that can reach the IPC socket, the same as `clipboard-text`. Copies marked by a password manager never enter history, so they are not listed.
+
+The dump above checks no exit status on purpose: an entry whose text starts with `error:` makes `clipboard-get` exit with status 1 even though it printed the entry, so do not run it under `set -e`.
 
 ## Media
 

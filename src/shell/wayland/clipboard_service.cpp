@@ -15,6 +15,7 @@
 #include <fcntl.h>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <nlohmann/json.hpp>
@@ -739,6 +740,33 @@ bool ClipboardService::ensureEntryLoaded(std::size_t index) {
     return false;
   }
   return loadEntryPayload(m_history[index]);
+}
+
+std::optional<std::string> ClipboardService::entryText(std::size_t index) {
+  if (index >= m_history.size() || m_history[index].isImage()) {
+    return std::nullopt;
+  }
+  ClipboardEntry& entry = m_history[index];
+  const bool wasLoaded = entry.payloadLoaded;
+  if (!loadEntryPayload(entry)) {
+    return std::nullopt;
+  }
+  std::string text(entry.data.begin(), entry.data.end());
+  if (!wasLoaded) {
+    evictPayloadData(entry);
+  }
+  return text;
+}
+
+std::optional<std::size_t> ClipboardService::indexOfStorageId(std::string_view storageId) const {
+  if (storageId.empty()) {
+    return std::nullopt;
+  }
+  const auto it = std::ranges::find(m_history, storageId, &ClipboardEntry::storageId);
+  if (it == m_history.end()) {
+    return std::nullopt;
+  }
+  return static_cast<std::size_t>(std::distance(m_history.begin(), it));
 }
 
 std::optional<std::string> ClipboardService::imageDataUri(std::size_t index) {
