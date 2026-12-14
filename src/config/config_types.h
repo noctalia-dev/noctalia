@@ -1556,6 +1556,7 @@ struct SystemConfig {
 };
 
 struct AudioConfig {
+  std::vector<std::string> applicationVolumeSinks;
   bool colorizeIcons = false;
   bool enableOverdrive = false;
   bool enableSounds = true;

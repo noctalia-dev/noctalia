@@ -281,6 +281,61 @@ namespace {
     TEST_CHECK(!fixture.inputMuted());
   }
 
+  void verifyApplicationVolumeSink() {
+    Fixture fixture;
+    auto& service = fixture.service;
+    const auto& outputs = service.state().programOutputs;
+    auto& sink = *service.m_nodes.at(kOutputId);
+    sink.serial = 1234;
+    for (const auto id : {50U, 51U}) {
+      auto stream = std::make_unique<PipeWireService::NodeData>();
+      stream->id = id;
+      stream->clientId = 10;
+      stream->applicationName = "Player";
+      stream->mediaClass = "Stream/Output/Audio";
+      stream->streamClassificationReady = true;
+      stream->targetObject = sink.name;
+      service.m_nodes.emplace(id, std::move(stream));
+    }
+    // Stereo playback plus a suspended sibling with only a requested target.
+    service.m_links[60] = {60, 50, kOutputId};
+    service.m_links[61] = {61, 50, kOutputId};
+    service.rebuildState();
+    TEST_CHECK(outputs.size() == 2);
+    service.setApplicationVolumeSinks({sink.name});
+    TEST_CHECK(outputs.size() == 2); // Physical sinks are never grouped.
+
+    const spa_dict_item props[] = {{PW_KEY_NODE_VIRTUAL, "true"}};
+    spa_dict dict = SPA_DICT_INIT_ARRAY(props);
+    pw_node_info info{};
+    info.props = &dict;
+    service.onNodeInfo(kOutputId, &info);
+    TEST_CHECK(outputs.size() == 1 && outputs.front().id == kOutputId);
+    service.onMixerVolumeChanged(kOutputId, 0.4F, true);
+    TEST_CHECK(outputs.front() == *service.defaultSink());
+    TEST_CHECK(outputs.front().muted && outputs.front().volume == 0.4F);
+
+    service.onTargetObjectMetadata(51, "other-sink");
+    TEST_CHECK(outputs.size() == 2 && outputs.back().id == 51);
+    service.onTargetObjectMetadata(51, "1234");
+    TEST_CHECK(outputs.size() == 1);
+    service.m_links[62] = {62, 50, 99};
+    service.rebuildState();
+    TEST_CHECK(outputs.size() == 2 && outputs.front().id == 50);
+    service.m_links.erase(62);
+    service.m_nodes.at(51)->clientId = 11;
+    service.rebuildState();
+    TEST_CHECK(outputs.size() == 2 && outputs.front().id == 50);
+    service.onRegistryGlobalRemove(51);
+    TEST_CHECK(outputs.size() == 1 && outputs.front().id == kOutputId);
+    service.setApplicationVolumeSinks({"unrelated-sink"});
+    TEST_CHECK(outputs.size() == 1 && outputs.front().id == 50);
+    service.setApplicationVolumeSinks({sink.name});
+    TEST_CHECK(outputs.size() == 1 && outputs.front().id == kOutputId);
+    service.setApplicationVolumeSinks({});
+    TEST_CHECK(outputs.size() == 1 && outputs.front().id == 50);
+  }
+
 } // namespace
 
 int main() {
@@ -293,6 +348,7 @@ int main() {
     const EnvironmentVariable remote("PIPEWIRE_REMOTE", std::string(directory.data()) + "/absent");
     verifyDeviceRoutes();
     verifyNodeRoutes();
+    verifyApplicationVolumeSink();
   }
   TEST_CHECK(std::filesystem::remove(directory.data()));
 }
