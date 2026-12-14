@@ -34,7 +34,7 @@ spectrum_frame_rate        = 60     # audio visualizer updates per second (30 - 
 
 To control a dedicated virtual sink from **Application Volumes**, set `application_volume_sinks = ["Game Audio"]` under `[audio]` using its exact PipeWire `node.name`. Leave the list empty to keep individual stream controls.
 
-When one client feeds a listed sink marked `node.virtual = true`, its streams share one row. Volume and mute control the same sink as **Output Devices**. The original stream levels stay separate, and the grouped row cannot reroute individual streams. Shared or ambiguous routes keep their individual controls.
+Noctalia recognizes sinks marked `node.virtual = true` and native `support.null-audio-sink` adapters that omit this property. When one client feeds a listed virtual sink, its streams share one row. Volume and mute control the same sink as **Output Devices**. The original stream levels stay separate, and the grouped row cannot reroute individual streams. Shared or ambiguous routes keep their individual controls.
 
 Noctalia reconnects automatically if the PipeWire daemon restarts or is temporarily unavailable. Audio devices and controls disappear while the daemon is offline and repopulate after PipeWire and its session manager are ready again.
 

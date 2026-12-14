@@ -340,7 +340,13 @@ namespace {
     updateBoolField(nd.nodePassive, PW_KEY_NODE_PASSIVE);
     updateBoolField(nd.streamCaptureSink, "stream.capture.sink");
     if (nd.mediaClass == "Audio/Sink") {
-      updateBoolField(nd.nodeVirtual, PW_KEY_NODE_VIRTUAL);
+      // Native null adapters can omit node.virtual. Honor an explicit value either way.
+      if (dictHas(props, PW_KEY_NODE_VIRTUAL)) {
+        updateBoolField(nd.nodeVirtual, PW_KEY_NODE_VIRTUAL);
+      } else if (!nd.nodeVirtual && dictGet(props, PW_KEY_FACTORY_NAME) == "support.null-audio-sink") {
+        nd.nodeVirtual = true;
+        changed = true;
+      }
     }
     return changed;
   }

@@ -311,6 +311,10 @@ namespace {
       pw_node_info info{.change_mask = PW_NODE_CHANGE_MASK_PROPS, .props = &dict};
       service.onNodeInfo(id, &info);
     };
+    updateProperty(kOutputId, PW_KEY_FACTORY_NAME, "support.null-audio-sink");
+    TEST_CHECK(outputs.size() == 1 && outputs.front().id == kOutputId);
+    updateProperty(kOutputId, PW_KEY_NODE_VIRTUAL, "false");
+    TEST_CHECK(outputs.size() == 2);
     updateProperty(kOutputId, PW_KEY_NODE_VIRTUAL, "true");
     TEST_CHECK(outputs.size() == 1 && outputs.front().id == kOutputId);
     service.onMixerVolumeChanged(kOutputId, 0.4F, true);
