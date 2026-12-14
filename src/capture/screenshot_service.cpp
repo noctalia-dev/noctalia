@@ -50,6 +50,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <gio/gio.h>
 #include <nlohmann/json.hpp>
 #include <sstream>
 #include <sys/wait.h>
@@ -2384,6 +2385,8 @@ bool ScreenshotService::finishDelivery(
 
   bool delivered = false;
   std::string failureMessage;
+  std::optional<std::filesystem::path> savedPath;
+  std::optional<ClipboardFingerprint> clipboardCopy;
 
   if (destPath.has_value()) {
     std::error_code ec;
@@ -2409,7 +2412,7 @@ bool ScreenshotService::finishDelivery(
         kLog.warn("screenshot write failed: {}", destPath->string());
         failureMessage = "Failed to save screenshot";
       } else {
-        notifySaved(*destPath);
+        savedPath = *destPath;
         delivered = true;
       }
     }
@@ -2423,12 +2426,17 @@ bool ScreenshotService::finishDelivery(
       }
     } else if (m_clipboard->copyImagePng(png)) {
       delivered = true;
+      clipboardCopy = ClipboardFingerprint::of(png);
     } else {
       kLog.warn("screenshot clipboard copy failed");
       if (failureMessage.empty()) {
         failureMessage = "Failed to copy screenshot to clipboard";
       }
     }
+  }
+
+  if (savedPath.has_value()) {
+    notifySaved(*savedPath, image.width, image.height, clipboardCopy);
   }
 
   if (pipe) {
@@ -2484,25 +2492,80 @@ ScreenshotService::makeScreenshotPath(const OutputOptions& options, const std::s
   return dir / filename;
 }
 
-void ScreenshotService::notifySaved(const std::filesystem::path& path) {
+void ScreenshotService::notifySaved(
+    const std::filesystem::path& path, int width, int height, std::optional<ClipboardFingerprint> clipboardCopy
+) {
+  std::optional<NotificationPreview> preview;
+  if (width > 0 && height > 0) {
+    preview = NotificationPreview{.path = path.string(), .width = width, .height = height};
+  }
   m_notifications.addOrReplace(
       NotificationRequest{
           .appName = "Noctalia",
           .summary = "Screenshot saved",
-          .body = path.string(),
+          .body = path.filename().string(),
           .origin = NotificationOrigin::Internal,
           .actions =
-              {"open", i18n::tr("notifications.actions.open"), "reveal",
-               i18n::tr("notifications.actions.show-in-folder")},
-          .actionHandler = [path](const std::string& actionKey, const std::string& activationToken) {
-            if (actionKey == "open") {
-              (void)net::openFile(path, activationToken);
-            } else if (actionKey == "reveal") {
-              (void)net::revealFile(path, activationToken);
-            }
-          },
+              {"default", i18n::tr("notifications.actions.open"), "photo", i18n::tr("notifications.actions.open"),
+               "folder-open", i18n::tr("notifications.actions.show-in-folder"), "pencil",
+               i18n::tr("notifications.actions.annotate"), "trash", i18n::tr("notifications.actions.delete")},
+          .actionHandler =
+              [this, path, clipboardCopy](const std::string& actionKey, const std::string& activationToken) {
+                if (actionKey == "default" || actionKey == "photo") {
+                  (void)net::openFile(path, activationToken);
+                } else if (actionKey == "folder-open") {
+                  (void)net::revealFile(path, activationToken);
+                } else if (actionKey == "pencil") {
+                  annotateSavedScreenshot(path);
+                } else if (actionKey == "trash") {
+                  deleteSavedScreenshot(path, clipboardCopy);
+                }
+              },
+          .icon = std::string("noctalia-glyph:screenshot"),
+          .actionIcons = true,
+          .preview = std::move(preview),
       }
   );
+}
+
+void ScreenshotService::annotateSavedScreenshot(const std::filesystem::path& path) {
+  if (overlayBusy()) {
+    notifyError("A screenshot overlay is already active");
+    return;
+  }
+  auto* renderContext = PanelManager::instance().renderContext();
+  if (renderContext == nullptr) {
+    notifyError("Render context unavailable");
+    return;
+  }
+  if (const auto started =
+          beginImageFileAnnotation(*renderContext, path.string(), outputOptionsFromConfig(m_configService.config()));
+      !started) {
+    notifyError(started.error());
+  }
+}
+
+void ScreenshotService::deleteSavedScreenshot(
+    const std::filesystem::path& path, const std::optional<ClipboardFingerprint>& clipboardCopy
+) {
+  GFile* file = g_file_new_for_path(path.c_str());
+  GError* error = nullptr;
+  const bool trashed = g_file_trash(file, nullptr, &error) != FALSE;
+  g_object_unref(file);
+  if (!trashed) {
+    const std::string message = error != nullptr ? error->message : "Failed to move screenshot to trash";
+    if (error != nullptr) {
+      g_error_free(error);
+    }
+    kLog.warn("screenshot trash failed for {}: {}", path.string(), message);
+    notifyError(message);
+    return;
+  }
+  if (clipboardCopy.has_value()
+      && m_clipboard != nullptr
+      && m_configService.config().shell.screenshot.deleteClearsClipboard) {
+    (void)m_clipboard->forgetData(*clipboardCopy);
+  }
 }
 
 void ScreenshotService::notifyError(const std::string& message) {

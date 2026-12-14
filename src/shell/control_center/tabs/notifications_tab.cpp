@@ -77,7 +77,7 @@ namespace {
   }
 
   float measureHistoryActionsRowHeight(
-      Renderer& renderer, const std::vector<std::string>& actions, float cardTextWidth, float scale
+      Renderer& renderer, const std::vector<std::string>& actions, bool actionIcons, float cardTextWidth, float scale
   ) {
     if (actions.empty()) {
       return 0.0F;
@@ -91,7 +91,7 @@ namespace {
     const std::size_t limit = std::min(actions.size(), kMaxNotificationActions * 2);
     for (std::size_t i = 0; i + 1 < limit; i += 2) {
       const std::string& actionKey = actions[i];
-      if (actionKey.empty()) {
+      if (actionKey.empty() || (actionIcons && actionKey == "default")) {
         continue;
       }
       buttons.push_back(
@@ -323,7 +323,9 @@ namespace {
           );
 
     const float actionsRowHeight = showHistoryActions
-        ? measureHistoryActionsRowHeight(renderer, entry.notification.actions, metrics.cardTextWidth, scale)
+        ? measureHistoryActionsRowHeight(
+              renderer, entry.notification.actions, entry.notification.actionIcons, metrics.cardTextWidth, scale
+          )
         : 0.0F;
 
     int visibleSegments = 2;
@@ -596,7 +598,7 @@ namespace {
         const std::size_t limit = std::min(entry.notification.actions.size(), kMaxNotificationActions * 2);
         for (std::size_t i = 0; i + 1 < limit; i += 2) {
           const std::string& actionKey = entry.notification.actions[i];
-          if (actionKey.empty()) {
+          if (actionKey.empty() || (entry.notification.actionIcons && actionKey == "default")) {
             continue;
           }
           auto button = ui::button({

@@ -1282,6 +1282,7 @@ struct ShellConfig {
   struct ScreenshotConfig {
     bool saveToFile = true;
     bool copyToClipboard = true;
+    bool deleteClearsClipboard = true;
     bool freezeScreen = true;
     bool confirmRegion = false;
     bool rememberLastRegion = false;
