@@ -1,4 +1,4 @@
-#include "xdg_paths.h"
+#include "app/xdg_paths.h"
 
 #include "core/log.h"
 
@@ -11,32 +11,32 @@ namespace xdg_paths {
   constexpr Logger kLog("app");
 
   std::optional<std::filesystem::path> cacheDir() {
-    static bool relative_xdg_cache_home_warning = false;
+    static bool relativeXdgCacheHomeWarned = false;
     if (const char* xdg = std::getenv("XDG_CACHE_HOME"); xdg != nullptr && xdg[0] != '\0') {
       if (xdg[0] == '/') {
         return std::filesystem::path(xdg) / "noctalia";
       }
-      if (!relative_xdg_cache_home_warning) {
+      if (!relativeXdgCacheHomeWarned) {
         kLog.warn("XDG_CACHE_HOME is not an absolute path, ignoring value");
-        relative_xdg_cache_home_warning = true;
+        relativeXdgCacheHomeWarned = true;
       }
     }
 
-    static bool relative_home_warning = false;
+    static bool relativeHomeWarned = false;
     if (const char* home = std::getenv("HOME"); home != nullptr && home[0] != '\0') {
       if (home[0] == '/') {
         return std::filesystem::path(home) / ".cache" / "noctalia";
       }
-      if (!relative_home_warning) {
+      if (!relativeHomeWarned) {
         kLog.warn("HOME is not an absolute path, ignoring value");
-        relative_home_warning = true;
+        relativeHomeWarned = true;
       }
     }
 
-    static bool no_cache_warning = false;
-    if (!no_cache_warning) {
+    static bool noCacheWarned = false;
+    if (!noCacheWarned) {
       kLog.warn("No valid cache directory, disabling functionality");
-      no_cache_warning = true;
+      noCacheWarned = true;
     }
 
     return std::nullopt;
