@@ -41,9 +41,16 @@ namespace shell::panel_surface {
   }
 
   inline float backgroundOpacity(const ConfigService* configService) noexcept {
-    const auto mode =
-        configService != nullptr ? configService->config().shell.panel.transparencyMode : PanelTransparencyMode::Solid;
-    return detachedPanelBackgroundOpacityForTransparencyMode(mode);
+    if (configService == nullptr) {
+      return detachedPanelBackgroundOpacityForTransparencyMode(PanelTransparencyMode::Solid);
+    }
+    const auto& panel = configService->config().shell.panel;
+    return panel.backgroundOpacity.value_or(detachedPanelBackgroundOpacityForTransparencyMode(panel.transparencyMode));
+  }
+
+  inline float attachedBackgroundOpacity(const ConfigService* configService, float barOpacity) noexcept {
+    return configService != nullptr ? configService->config().shell.panel.attachedBackgroundOpacity.value_or(barOpacity)
+                                    : barOpacity;
   }
 
   inline ColorSpec borderColor(const ConfigService* configService, float panelBackgroundOpacity) noexcept {
