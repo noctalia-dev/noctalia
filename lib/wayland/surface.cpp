@@ -620,14 +620,21 @@ void Surface::applyViewportSource(std::uint32_t bufferWidth, std::uint32_t buffe
       static_cast<double>(effectiveScaleNumerator()) / static_cast<double>(kFractionalScaleDenominator);
   const auto maxSrcW = static_cast<double>(bufferWidth);
   const auto maxSrcH = static_cast<double>(bufferHeight);
+  const wl_fixed_t maxFixedW = wl_fixed_from_int(static_cast<int>(bufferWidth));
+  const wl_fixed_t maxFixedH = wl_fixed_from_int(static_cast<int>(bufferHeight));
   const wl_fixed_t srcW = std::clamp(
       wl_fixed_from_double(std::min(static_cast<double>(m_width) * exactScale, maxSrcW)), wl_fixed_from_int(1),
-      wl_fixed_from_int(static_cast<int>(bufferWidth))
+      maxFixedW
   );
   const wl_fixed_t srcH = std::clamp(
       wl_fixed_from_double(std::min(static_cast<double>(m_height) * exactScale, maxSrcH)), wl_fixed_from_int(1),
-      wl_fixed_from_int(static_cast<int>(bufferHeight))
+      maxFixedH
   );
+  // Unset the source rect when it covers the full buffer.
+  if (srcW == maxFixedW && srcH == maxFixedH) {
+    clearViewportSource();
+    return;
+  }
   if (srcW == m_viewportSourceWidth && srcH == m_viewportSourceHeight) {
     return;
   }
