@@ -1729,7 +1729,8 @@
         },
         "launcher-layout": {
           "full": "Full",
-          "simple": "Simple"
+          "simple": "Simple",
+          "startmenu": "Start Menu"
         },
         "launcher-search-position": {
           "bottom": "Bottom",
@@ -2881,7 +2882,7 @@
           "label": "Show Categories"
         },
         "launcher-category-icons-only": {
-          "description": "Show only icons for application and provider categories, with full names in hover tooltips",
+          "description": "Show only icons in category filters and the Start Menu sidebar. Hover to see names",
           "label": "Category Icons Only"
         },
         "launcher-compact": {
@@ -2933,7 +2934,7 @@
           "label": "Panels Ignored"
         },
         "launcher-layout": {
-          "description": "Full adds view tabs and a toolbar with your profile and shortcuts; Simple shows a search field, optional category chips, and results",
+          "description": "Full uses tabs, Simple puts search first, and Start Menu pairs pinned apps with a category sidebar",
           "label": "Layout"
         },
         "launcher-pinned-apps": {
