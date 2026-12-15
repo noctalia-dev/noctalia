@@ -91,6 +91,14 @@ namespace settings {
         .horizontalPadding = Style::spaceSm * scale,
     });
 
+    Button* applyButton = nullptr;
+    const auto refreshApply = [&row, matchPtr, matchContentPtr, &applyButton] {
+      applyButton->setEnabled(
+          !normalizeNotificationMatchToken(matchPtr->value()).empty()
+          || !StringUtils::trim(matchContentPtr->value()).empty()
+          || !row.matchUrgencies.empty()
+      );
+    };
     const auto flushMatchContentFromInput = [&row, matchContentPtr] {
       row.matchContent = StringUtils::trim(matchContentPtr->value());
       matchContentPtr->setValue(row.matchContent);
@@ -140,7 +148,7 @@ namespace settings {
       const auto urgencyEnabled = [&values](std::string_view level) {
         return values.empty() || std::ranges::contains(values, level);
       };
-      const auto setUrgency = [&values, persistDraft](std::string_view level, bool enabled) {
+      const auto setUrgency = [&values, persistDraft, &refreshApply](std::string_view level, bool enabled) {
         std::vector<std::string> selected;
         if (values.empty()) {
           selected = {"low", "normal", "critical"};
@@ -158,6 +166,7 @@ namespace settings {
         }
         values = normalizeFilterAllowedUrgencyStrings(selected);
         persistDraft();
+        refreshApply();
       };
       auto block = ui::column(
           {.align = FlexAlign::Stretch, .gap = Style::spaceSm * scale},
@@ -277,7 +286,6 @@ namespace settings {
 
     parent.addChild(std::move(body));
 
-    Button* applyButton = nullptr;
     auto actions = ui::row(
         {.align = FlexAlign::Center, .gap = Style::spaceSm * scale, .fillWidth = true},
         ui::button({
@@ -286,8 +294,9 @@ namespace settings {
             .glyph = "check",
             .fontSize = Style::fontSizeBody * scale,
             .glyphSize = Style::fontSizeBody * scale,
-            .enabled =
-                !normalizeNotificationMatchToken(row.match).empty() || !StringUtils::trim(row.matchContent).empty(),
+            .enabled = !normalizeNotificationMatchToken(row.match).empty()
+                || !StringUtils::trim(row.matchContent).empty()
+                || !row.matchUrgencies.empty(),
             .variant = ButtonVariant::Default,
             .minHeight = Style::controlHeight * scale,
             .paddingV = Style::spaceSm * scale,
@@ -307,12 +316,6 @@ namespace settings {
             },
         })
     );
-    const auto refreshApply = [matchPtr, matchContentPtr, applyButton] {
-      applyButton->setEnabled(
-          !normalizeNotificationMatchToken(matchPtr->value()).empty()
-          || !StringUtils::trim(matchContentPtr->value()).empty()
-      );
-    };
     matchPtr->setOnChange([matchPtr, refreshApply](const std::string& /*text*/) {
       matchPtr->setInvalid(false);
       refreshApply();
