@@ -26,9 +26,9 @@ namespace {
     rgba.resize(pixelCount);
   }
 
-  bool allOpaque(const std::vector<std::uint8_t>& rgba) {
+  template <typename Sample> bool allOpaque(const std::vector<Sample>& rgba) {
     for (std::size_t index = 3; index < rgba.size(); index += 4) {
-      if (rgba[index] != 0xFF) {
+      if (rgba[index] != std::numeric_limits<Sample>::max()) {
         return false;
       }
     }
@@ -50,22 +50,22 @@ namespace {
   // One mip step: each output pixel averages a 2x2 block, the box filter glGenerateMipmap uses. An odd last row or
   // column is dropped, matching the floor(size / 2) level dimensions. Runs in place: every write lands at or before
   // the block being read, and only on bytes no later block reads.
-  void halveInPlace(std::vector<std::uint8_t>& pixels, int& width, int& height, int channels) {
+  template <typename Sample> void halveInPlace(std::vector<Sample>& pixels, int& width, int& height, int channels) {
     const int halfWidth = width / 2;
     const int halfHeight = height / 2;
     const auto channelCount = static_cast<std::size_t>(channels);
     const std::size_t stride = static_cast<std::size_t>(width) * channelCount;
-    std::uint8_t* data = pixels.data();
+    Sample* data = pixels.data();
     for (int y = 0; y < halfHeight; ++y) {
-      const std::uint8_t* top = data + (static_cast<std::size_t>(y) * 2U * stride);
-      const std::uint8_t* bottom = top + stride;
-      std::uint8_t* out = data + (static_cast<std::size_t>(y) * static_cast<std::size_t>(halfWidth) * channelCount);
+      const Sample* top = data + (static_cast<std::size_t>(y) * 2U * stride);
+      const Sample* bottom = top + stride;
+      Sample* out = data + (static_cast<std::size_t>(y) * static_cast<std::size_t>(halfWidth) * channelCount);
       for (int x = 0; x < halfWidth; ++x) {
         const std::size_t left = static_cast<std::size_t>(x) * 2U * channelCount;
         for (std::size_t c = 0; c < channelCount; ++c) {
           const std::size_t s = left + c;
           const unsigned sum = top[s] + top[s + channelCount] + bottom[s] + bottom[s + channelCount] + 2U;
-          out[(static_cast<std::size_t>(x) * channelCount) + c] = static_cast<std::uint8_t>(sum >> 2U);
+          out[(static_cast<std::size_t>(x) * channelCount) + c] = static_cast<Sample>(sum >> 2U);
         }
       }
     }
@@ -615,7 +615,7 @@ void SharedTextureCache::upload(
   }
   uploadPixels(
       key, entry, image.pixels.data(), image.width, image.height, image.sourceWidth, image.sourceHeight, image.opaque,
-      image.mipmap
+      image.mipmap, image.pixels16.empty() ? nullptr : image.pixels16.data()
   );
   if (entry.state != EntryState::Ready || !entry.mipmapped) {
     return;
@@ -652,16 +652,21 @@ void SharedTextureCache::upload(
 
 void SharedTextureCache::uploadPixels(
     const EntryKey& key, Entry& entry, const std::uint8_t* pixels, int width, int height, int sourceWidth,
-    int sourceHeight, bool opaque, bool mipmap
+    int sourceHeight, bool opaque, bool mipmap, const std::uint16_t* pixels16
 ) {
   if (!makeCurrentFor(key)) {
     return;
   }
   TextureManager* manager = textureManagerFor(key);
   const bool mask = !key.prepared && key.request.kind == SharedTextureKind::AlphaMask;
-  TextureHandle handle = mask
-      ? manager->loadFromPixels(pixels, width, height, TextureDataFormat::Alpha, TextureFilter::Linear, mipmap)
-      : manager->loadFromRgba(pixels, width, height, mipmap);
+  TextureHandle handle;
+  if (pixels16 != nullptr) {
+    handle = manager->loadFromRgba16(pixels16, width, height, mipmap);
+  } else if (mask) {
+    handle = manager->loadFromPixels(pixels, width, height, TextureDataFormat::Alpha, TextureFilter::Linear, mipmap);
+  } else {
+    handle = manager->loadFromRgba(pixels, width, height, mipmap);
+  }
   if (!handle.valid()) {
     if (key.prepared) {
       kLog.warn("failed to upload prepared image ({}x{})", width, height);
@@ -680,7 +685,9 @@ void SharedTextureCache::uploadPixels(
   entry.residentBytes = 0;
   int w = width, h = height;
   do {
-    entry.residentBytes += static_cast<std::size_t>(w) * static_cast<std::size_t>(h) * (mask ? 1U : 4U);
+    entry.residentBytes += static_cast<std::size_t>(w)
+        * static_cast<std::size_t>(h)
+        * (mask ? 1U : (pixels16 != nullptr && manager->storesRgba16() ? 8U : 4U));
     if (!mipmap || !TextureManager::globalMipmapsEnabled() || (w == 1 && h == 1)) {
       break;
     }
@@ -753,7 +760,9 @@ void SharedTextureCache::workerLoop() {
     }
 
     const std::string& path = batch.front().path;
-    auto loaded = loadImageFile(path);
+    // Colour images keep more than 8 bits per channel where the file has them (16-bit PNG, JPEG XL); masks are 8-bit.
+    const bool alphaMask = batch.front().kind == SharedTextureKind::AlphaMask;
+    auto loaded = alphaMask ? loadImageFile(path) : loadImageFileHighPrecision(path);
     if (!loaded) {
       kLog.warn("failed to decode {} ({})", ImageSourceLog::describe(path), loaded.error());
       pushResult(DecodedImage{.requests = std::move(batch), .failed = true});
@@ -762,12 +771,12 @@ void SharedTextureCache::workerLoop() {
 
     const int sourceWidth = loaded->width;
     const int sourceHeight = loaded->height;
-    const bool alphaMask = batch.front().kind == SharedTextureKind::AlphaMask;
+    const bool highPrecision = !loaded->rgba16.empty();
     if (alphaMask) {
       packFirstChannel(loaded->rgba, sourceWidth, sourceHeight);
     }
     // Averaging fully opaque pixels stays fully opaque, so the source answer holds for every reduction.
-    const bool opaque = !alphaMask && allOpaque(loaded->rgba);
+    const bool opaque = !alphaMask && (highPrecision ? allOpaque(loaded->rgba16) : allOpaque(loaded->rgba));
 
     // Smallest reduction first, so each level is copied out before the buffer is halved further. Requests that reduce
     // to the same level share one result and one upload.
@@ -776,6 +785,7 @@ void SharedTextureCache::workerLoop() {
     };
     std::ranges::sort(batch, {}, levelOf);
     std::vector<std::uint8_t> pixels = std::move(loaded->rgba);
+    std::vector<std::uint16_t> pixels16 = std::move(loaded->rgba16);
     int width = sourceWidth;
     int height = sourceHeight;
     int level = 0;
@@ -786,7 +796,11 @@ void SharedTextureCache::workerLoop() {
         ++end;
       }
       for (; level < target; ++level) {
-        halveInPlace(pixels, width, height, alphaMask ? 1 : 4);
+        if (highPrecision) {
+          halveInPlace(pixels16, width, height, 4);
+        } else {
+          halveInPlace(pixels, width, height, alphaMask ? 1 : 4);
+        }
       }
       DecodedImage image{
           .width = width,
@@ -805,10 +819,12 @@ void SharedTextureCache::workerLoop() {
       begin = end;
       if (begin < batch.size()) {
         image.pixels = pixels;
+        image.pixels16 = pixels16;
         pushResult(std::move(image));
         continue;
       }
       image.pixels = std::move(pixels);
+      image.pixels16 = std::move(pixels16);
       pushResult(std::move(image));
       break;
     }

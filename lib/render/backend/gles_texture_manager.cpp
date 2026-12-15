@@ -18,6 +18,10 @@ namespace {
   constexpr GLenum GL_BGRA_EXT = 0x80E1;
 #endif
 
+#ifndef GL_RGBA16_EXT
+  constexpr GLenum GL_RGBA16_EXT = 0x805B;
+#endif
+
   GLuint toGlesTexture(TextureId id) noexcept { return static_cast<GLuint>(id.value()); }
 
   GLenum toGlesFormat(TextureDataFormat format) noexcept {
@@ -72,6 +76,23 @@ TextureHandle GlesTextureManager::loadFromRgba(const std::uint8_t* data, int wid
     return {};
   }
   return uploadRgba(data, width, height, mipmap);
+}
+
+TextureHandle GlesTextureManager::loadFromRgba16(const std::uint16_t* data, int width, int height, bool mipmap) {
+  if (data == nullptr || width <= 0 || height <= 0) {
+    return {};
+  }
+  if (!m_extensionsProbed) {
+    // The shared cache's manager is never probed by a render context; a context is current for every upload.
+    probeExtensions();
+  }
+  if (m_hasNorm16Ext) {
+    if (TextureHandle handle = uploadRgba16(data, width, height, mipmap); handle.valid()) {
+      return handle;
+    }
+  }
+  // No 16-bit textures, or the driver refused them: round to RGBA8.
+  return TextureManager::loadFromRgba16(data, width, height, mipmap);
 }
 
 TextureHandle GlesTextureManager::loadFromPixels(
@@ -254,10 +275,57 @@ void GlesTextureManager::abandonGpuResources() noexcept {
 }
 
 void GlesTextureManager::probeExtensions() {
+  m_extensionsProbed = true;
   const char* ext = reinterpret_cast<const char*>(glGetString(GL_EXTENSIONS));
   if (ext != nullptr && std::strstr(ext, "GL_EXT_texture_format_BGRA8888") != nullptr) {
     m_hasBgraExt = true;
   }
+  // GL_EXT_texture_norm16 makes RGBA16 a filterable, renderable (mipmap-capable) sized format; it only exists in
+  // contexts that also have sized internal formats, so the extension string alone is the gate.
+  m_hasNorm16Ext = ext != nullptr && std::strstr(ext, "GL_EXT_texture_norm16") != nullptr;
+}
+
+TextureHandle GlesTextureManager::uploadRgba16(const std::uint16_t* data, int width, int height, bool mipmap) {
+  mipmap = mipmap && globalMipmapsEnabled();
+  GLuint tex = 0;
+  glGenTextures(1, &tex);
+  if (tex == 0) {
+    kLog.warn("glGenTextures failed for {}x{} RGBA16 texture", width, height);
+    return {};
+  }
+  glBindTexture(GL_TEXTURE_2D, tex);
+  glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+  clearGlErrors();
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16_EXT, width, height, 0, GL_RGBA, GL_UNSIGNED_SHORT, data);
+  if (const GLenum err = glGetError(); err != GL_NO_ERROR) {
+    kLog.warn("glTexImage2D failed for {}x{} RGBA16 texture: 0x{:x}", width, height, err);
+    glDeleteTextures(1, &tex);
+    return {};
+  }
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  if (mipmap) {
+    glGenerateMipmap(GL_TEXTURE_2D);
+    if (const GLenum err = glGetError(); err != GL_NO_ERROR) {
+      kLog.warn("glGenerateMipmap failed for {}x{} RGBA16 texture: 0x{:x}", width, height, err);
+      glDeleteTextures(1, &tex);
+      return {};
+    }
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+  } else {
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+  }
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+
+  m_textures.emplace_back(tex);
+  return TextureHandle{
+      .id = TextureId{tex},
+      .width = width,
+      .height = height,
+      .sourceWidth = width,
+      .sourceHeight = height,
+      .generation = m_generation,
+  };
 }
 
 TextureHandle GlesTextureManager::uploadBgra(const std::uint8_t* data, int width, int height, bool mipmap) {

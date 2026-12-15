@@ -190,6 +190,8 @@ private:
     // Every request of the batch that reduces to this size; they share one upload.
     std::vector<SharedTextureRequest> requests;
     std::vector<std::uint8_t> pixels;
+    // RGBA16 instead of `pixels` for sources with more than 8 bits per channel.
+    std::vector<std::uint16_t> pixels16;
     int width = 0;
     int height = 0;
     int sourceWidth = 0;
@@ -227,7 +229,7 @@ private:
   void upload(const EntryKey& key, Entry& entry, const DecodedImage& image, std::vector<EntryKey>& changed);
   void uploadPixels(
       const EntryKey& key, Entry& entry, const std::uint8_t* pixels, int width, int height, int sourceWidth,
-      int sourceHeight, bool opaque, bool mipmap
+      int sourceHeight, bool opaque, bool mipmap, const std::uint16_t* pixels16 = nullptr
   );
   void unloadEntry(const EntryKey& key, Entry& entry);
   TextureManager* textureManagerFor(const EntryKey& key) const;

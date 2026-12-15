@@ -22,6 +22,14 @@ namespace codecs {
   std::expected<LoadedImageFile, std::string>
   loadImageFile(const std::string& path, int targetSize = 0, bool centerSquareCrop = false);
 
+  // Same as decodeRasterImage(), but a 16-bit PNG or a JPEG XL image with more than 8 bits per sample comes back in
+  // `pixels16` (RGBA16, straight alpha) instead of `pixels`. Everything else stays RGBA8.
+  std::expected<DecodedRasterImage, std::string>
+  decodeRasterImageHighPrecision(const std::uint8_t* data, std::size_t size, std::size_t maxPixels = 0);
+
+  // Full-size loadImageFile() that keeps high-precision sources in `rgba16`.
+  std::expected<LoadedImageFile, std::string> loadImageFileHighPrecision(const std::string& path);
+
   struct DecodedRasterFrame {
     std::vector<std::uint8_t> rgba; // canvas-size, RGBA8 non-premul
     std::uint32_t durationMs = 0;
