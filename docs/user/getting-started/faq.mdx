@@ -113,7 +113,7 @@ Find answers to common setup and troubleshooting questions for Noctalia.
 </FaqItem>
 
 <FaqItem question="How does Noctalia resolve application icons?">
-  Noctalia resolves application icons through GTK's icon-theme support. The dock, taskbar, launcher, and other shell surfaces use the active GTK icon theme; configuring an icon theme only in a Qt control center does not change Noctalia's application icons.
+  By default, Noctalia resolves application icons through GTK's icon-theme support. The dock, taskbar, launcher, and other shell surfaces use the active GTK icon theme; configuring an icon theme only in a Qt control center does not change Noctalia's application icons. Set [`[theme].icon_theme`](/noctalia/theming/#icon_theme) to use an installed icon theme in Noctalia without changing the GTK theme. Leave it empty to follow the system theme.
 
   Configure and apply the icon theme through your system's GTK settings, for example with `nwg-look`.
 

@@ -378,5 +378,13 @@ int main() {
   // Later-root metadata should not replace the first index.theme directory list.
   TEST_CHECK(resolver.resolveStatusVector("split-root", 16) == (extraStatusDir / "split-root.svg").string());
 
+  const auto systemTheme = IconResolver::activeThemeName();
+  TEST_CHECK(IconResolver::setThemeOverride("noctalia-status-test"));
+  TEST_CHECK(IconResolver::activeThemeName() == "noctalia-status-test");
+  TEST_CHECK(!IconResolver::setThemeOverride("noctalia-status-test"));
+  TEST_CHECK(IconResolver::setThemeOverride("noctalia-not-installed"));
+  TEST_CHECK(IconResolver::activeThemeName() == systemTheme);
+  TEST_CHECK(!IconResolver::setThemeOverride(""));
+
   return 0;
 }

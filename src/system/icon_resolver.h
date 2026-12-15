@@ -54,6 +54,7 @@ public:
   std::string resolveStatusVector(const std::string& iconName, int targetSize);
   void invalidateMissingCache();
 
+  static bool setThemeOverride(std::string name);
   static bool checkThemeChanged();
   static bool checkThemePlanChanged();
   static void invalidateThemeContent();
