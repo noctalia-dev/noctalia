@@ -1297,6 +1297,7 @@ void TaskbarWidget::buildTaskButtons(Renderer& renderer) {
           .fontSize = Style::fontSizeCaption * fontScale(),
           .fontWeight = fontWeight,
           .fontFamily = fontFamily,
+          .color = m_configOptions.windowTitleColor,
           .maxWidth = windowTitleWidth,
           .maxLines = 1,
       });
