@@ -826,7 +826,44 @@ ScreenshotService::ScreenshotService(
     : m_wayland(wayland), m_platform(platform), m_notifications(notifications), m_configService(configService),
       m_clipboard(clipboard), m_capture(wayland), m_toplevelCapture(wayland) {}
 
-ScreenshotService::~ScreenshotService() = default;
+ScreenshotService::~ScreenshotService() {
+  {
+    std::scoped_lock lock(m_deliveryMutex);
+    m_deliveryShutdown = true;
+  }
+  m_deliveryCv.notify_all();
+  // Queued screenshots are still encoded and saved; their main-thread callbacks are dropped via m_lifetime.
+  if (m_deliveryWorker.joinable()) {
+    m_deliveryWorker.join();
+  }
+}
+
+void ScreenshotService::runOnDeliveryWorker(std::function<void()> job) {
+  {
+    std::scoped_lock lock(m_deliveryMutex);
+    m_deliveryJobs.push_back(std::move(job));
+  }
+  if (!m_deliveryWorker.joinable()) {
+    m_deliveryWorker = std::thread([this] { deliveryWorkerLoop(); });
+  }
+  m_deliveryCv.notify_one();
+}
+
+void ScreenshotService::deliveryWorkerLoop() {
+  for (;;) {
+    std::function<void()> job;
+    {
+      std::unique_lock lock(m_deliveryMutex);
+      m_deliveryCv.wait(lock, [this] { return m_deliveryShutdown || !m_deliveryJobs.empty(); });
+      if (m_deliveryJobs.empty()) {
+        return;
+      }
+      job = std::move(m_deliveryJobs.front());
+      m_deliveryJobs.pop_front();
+    }
+    job();
+  }
+}
 
 void ScreenshotService::rememberRegion(const LogicalRect& region) {
   if (region.width < 2 || region.height < 2) {
@@ -1720,6 +1757,9 @@ void ScreenshotService::ensureAnnotationOverlay() {
   // Done applies the policy captured before the editor opened; Copy and Save apply it too, adding their own
   // output. Without one (frozen annotator) Copy and Save deliver only their own output.
   m_annotationOverlay->setExportCallback([this](ScreencopyImage image, capture::AnnotationExport action) {
+    if (m_annotationExportInFlight) {
+      return;
+    }
     OutputOptions options;
     std::optional<std::filesystem::path> destPath;
     if (m_pendingDelivery.has_value()) {
@@ -1746,11 +1786,17 @@ void ScreenshotService::ensureAnnotationOverlay() {
       finishDelivery(std::move(image), options, destPath);
       return;
     }
-    // Failures keep the editor open so the edit is not lost.
-    if (finishDelivery(std::move(image), options, destPath)) {
-      m_pendingDelivery.reset();
-      DeferredCall::callLater([this] { m_annotationOverlay->cancel(); });
-    }
+    // Failures keep the editor open so the edit is not lost; until the result is in, further exports are ignored.
+    m_annotationExportInFlight = true;
+    finishDelivery(std::move(image), options, destPath, [this](bool delivered) {
+      m_annotationExportInFlight = false;
+      if (delivered) {
+        m_pendingDelivery.reset();
+        if (m_annotationOverlay != nullptr) {
+          m_annotationOverlay->cancel();
+        }
+      }
+    });
   });
 }
 
@@ -2360,87 +2406,133 @@ capture::ScreenshotBackdropSettings ScreenshotService::loadScreenshotBackdrop() 
   return backdrop;
 }
 
-bool ScreenshotService::finishDelivery(
-    ScreencopyImage image, const OutputOptions& options, std::optional<std::filesystem::path> destPath
-) {
-  if (options.backdrop.has_value()) {
-    image = capture::applyScreenshotBackdrop(image, *options.backdrop);
-  }
-
-  const bool saveFile = options.saveToFile && destPath.has_value();
-  const bool pipe = options.pipeToCommand && !options.pipeCommand.empty();
-  // Clipboard and pipe consumers always receive PNG; only the saved file uses the configured format.
-  const bool needsPng = options.copyToClipboard || pipe || (saveFile && options.format == ScreenshotFormat::Png);
-
-  std::string encodeError;
+// One capture on its way out: the worker fills size and PNG, the main thread records the clipboard result.
+struct ScreenshotService::DeliveryProgress {
+  int width = 0;
+  int height = 0;
   std::vector<std::uint8_t> png;
-  if (needsPng) {
-    png = encodePng(image.rgba.data(), image.width, image.height, &encodeError);
-    if (png.empty()) {
-      kLog.warn("screenshot encode failed: {}", encodeError);
-      notifyError(encodeError.empty() ? "Failed to encode screenshot" : encodeError);
-      return false;
-    }
-  }
-
-  bool delivered = false;
-  std::string failureMessage;
-  std::optional<std::filesystem::path> savedPath;
   std::optional<ClipboardFingerprint> clipboardCopy;
+  std::string clipboardError;
+};
 
-  if (destPath.has_value()) {
-    std::error_code ec;
-    std::filesystem::create_directories(destPath->parent_path(), ec);
-    if (ec) {
-      kLog.warn("screenshot directory create failed: {}", destPath->parent_path().string());
+void ScreenshotService::finishDelivery(
+    ScreencopyImage image, const OutputOptions& options, std::optional<std::filesystem::path> destPath,
+    std::function<void(bool)> onDone
+) {
+  runOnDeliveryWorker([this, alive = std::weak_ptr<int>(m_lifetime), image = std::move(image), options,
+                       destPath = std::move(destPath), onDone = std::move(onDone)] mutable {
+    if (options.backdrop.has_value()) {
+      image = capture::applyScreenshotBackdrop(image, *options.backdrop);
     }
-  }
 
-  if (saveFile) {
-    std::vector<std::uint8_t> encoded;
-    if (options.format != ScreenshotFormat::Png) {
-      encoded = encodeScreenshotFile(image, options.format, options.quality, &encodeError);
+    const bool saveFile = options.saveToFile && destPath.has_value();
+    const bool pipe = options.pipeToCommand && !options.pipeCommand.empty();
+    // Clipboard and pipe consumers always receive PNG; only the saved file uses the configured format.
+    const bool needsPng = options.copyToClipboard || pipe || (saveFile && options.format == ScreenshotFormat::Png);
+
+    // Written by the worker before each hand-off, read and updated only by the main-thread steps below.
+    auto progress = std::make_shared<DeliveryProgress>();
+    progress->width = image.width;
+    progress->height = image.height;
+
+    if (needsPng) {
+      std::string encodeError;
+      progress->png = encodePng(image.rgba.data(), image.width, image.height, &encodeError);
+      if (progress->png.empty()) {
+        kLog.warn("screenshot encode failed: {}", encodeError);
+        DeferredCall::callLater([this, alive, encodeError = std::move(encodeError), onDone = std::move(onDone)] {
+          if (alive.expired()) {
+            return;
+          }
+          notifyError(encodeError.empty() ? "Failed to encode screenshot" : encodeError);
+          if (onDone) {
+            onDone(false);
+          }
+        });
+        return;
+      }
     }
-    const std::vector<std::uint8_t>& fileBytes = options.format == ScreenshotFormat::Png ? png : encoded;
-    if (fileBytes.empty()) {
-      kLog.warn("screenshot encode failed: {}", encodeError);
-      failureMessage = encodeError.empty() ? "Failed to encode screenshot" : encodeError;
-    } else {
-      std::ofstream out(*destPath, std::ios::binary | std::ios::trunc);
-      out.write(reinterpret_cast<const char*>(fileBytes.data()), static_cast<std::streamsize>(fileBytes.size()));
-      if (!out) {
-        kLog.warn("screenshot write failed: {}", destPath->string());
-        failureMessage = "Failed to save screenshot";
+
+    // Offer the clipboard copy as soon as its PNG exists, before the file is encoded and written.
+    if (options.copyToClipboard) {
+      DeferredCall::callLater([this, alive, progress] {
+        if (!alive.expired()) {
+          copyDeliveryToClipboard(*progress);
+        }
+      });
+    }
+
+    if (destPath.has_value()) {
+      std::error_code ec;
+      std::filesystem::create_directories(destPath->parent_path(), ec);
+      if (ec) {
+        kLog.warn("screenshot directory create failed: {}", destPath->parent_path().string());
+      }
+    }
+
+    std::optional<std::filesystem::path> savedPath;
+    std::string saveError;
+    if (saveFile) {
+      std::string encodeError;
+      std::vector<std::uint8_t> encoded;
+      if (options.format != ScreenshotFormat::Png) {
+        encoded = encodeScreenshotFile(image, options.format, options.quality, &encodeError);
+      }
+      const std::vector<std::uint8_t>& fileBytes = options.format == ScreenshotFormat::Png ? progress->png : encoded;
+      if (fileBytes.empty()) {
+        kLog.warn("screenshot encode failed: {}", encodeError);
+        saveError = encodeError.empty() ? "Failed to encode screenshot" : encodeError;
       } else {
-        savedPath = *destPath;
-        delivered = true;
+        std::ofstream out(*destPath, std::ios::binary | std::ios::trunc);
+        out.write(reinterpret_cast<const char*>(fileBytes.data()), static_cast<std::streamsize>(fileBytes.size()));
+        if (!out) {
+          kLog.warn("screenshot write failed: {}", destPath->string());
+          saveError = "Failed to save screenshot";
+        } else {
+          savedPath = *destPath;
+        }
       }
     }
-  }
 
-  if (options.copyToClipboard) {
-    if (m_clipboard == nullptr || !m_clipboard->isAvailable()) {
-      kLog.warn("screenshot clipboard copy skipped: clipboard unavailable");
-      if (failureMessage.empty()) {
-        failureMessage = "Clipboard is not available";
+    DeferredCall::callLater([this, alive = std::move(alive), progress = std::move(progress), options,
+                             destPath = std::move(destPath), savedPath = std::move(savedPath),
+                             saveError = std::move(saveError), onDone = std::move(onDone)] mutable {
+      if (alive.expired()) {
+        return;
       }
-    } else if (m_clipboard->copyImagePng(png)) {
-      delivered = true;
-      clipboardCopy = ClipboardFingerprint::of(png);
-    } else {
-      kLog.warn("screenshot clipboard copy failed");
-      if (failureMessage.empty()) {
-        failureMessage = "Failed to copy screenshot to clipboard";
+      const bool delivered = completeDelivery(*progress, options, destPath, savedPath, saveError);
+      if (onDone) {
+        onDone(delivered);
       }
-    }
+    });
+  });
+}
+
+void ScreenshotService::copyDeliveryToClipboard(DeliveryProgress& progress) {
+  if (m_clipboard == nullptr || !m_clipboard->isAvailable()) {
+    kLog.warn("screenshot clipboard copy skipped: clipboard unavailable");
+    progress.clipboardError = "Clipboard is not available";
+  } else if (m_clipboard->copyImagePng(progress.png)) {
+    progress.clipboardCopy = ClipboardFingerprint::of(progress.png);
+  } else {
+    kLog.warn("screenshot clipboard copy failed");
+    progress.clipboardError = "Failed to copy screenshot to clipboard";
   }
+}
+
+bool ScreenshotService::completeDelivery(
+    DeliveryProgress& progress, const OutputOptions& options, const std::optional<std::filesystem::path>& destPath,
+    const std::optional<std::filesystem::path>& savedPath, const std::string& saveError
+) {
+  bool delivered = savedPath.has_value() || progress.clipboardCopy.has_value();
+  const std::string& failureMessage = saveError.empty() ? progress.clipboardError : saveError;
 
   if (savedPath.has_value()) {
-    notifySaved(*savedPath, image.width, image.height, clipboardCopy);
+    notifySaved(*savedPath, progress.width, progress.height, progress.clipboardCopy);
   }
 
-  if (pipe) {
-    pipePngToCommandAsync(options.pipeCommand, std::move(png), destPath);
+  if (options.pipeToCommand && !options.pipeCommand.empty()) {
+    pipePngToCommandAsync(options.pipeCommand, std::move(progress.png), destPath);
     delivered = true;
   }
 

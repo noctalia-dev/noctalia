@@ -8,13 +8,18 @@
 #include "capture/toplevel_thumbnail_capture.h"
 #include "config/config_types.h"
 
+#include <condition_variable>
 #include <cstdint>
+#include <deque>
 #include <expected>
 #include <filesystem>
+#include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 class ClipboardService;
@@ -144,6 +149,9 @@ private:
     std::optional<std::filesystem::path> destPath;
   };
 
+  // One capture on its way out, defined in the source file.
+  struct DeliveryProgress;
+
   void captureOutput(
       wl_output* output, std::optional<LogicalRect> region, const std::string& labelBase, const OutputOptions& options,
       int pathSuffix = 0
@@ -190,8 +198,20 @@ private:
   void deliverCaptureResult(
       capture::ScreenshotImage image, const OutputOptions& options, std::optional<std::filesystem::path> destPath
   );
-  bool
-  finishDelivery(ScreencopyImage image, const OutputOptions& options, std::optional<std::filesystem::path> destPath);
+  // Encodes on the delivery worker. The clipboard gets the PNG on the main thread as soon as it is encoded; the
+  // file is encoded and saved afterwards, then the notification and the pipe follow on the main thread.
+  // onDone runs on the main thread with whether any output was delivered.
+  void finishDelivery(
+      ScreencopyImage image, const OutputOptions& options, std::optional<std::filesystem::path> destPath,
+      std::function<void(bool)> onDone = {}
+  );
+  void copyDeliveryToClipboard(DeliveryProgress& progress);
+  bool completeDelivery(
+      DeliveryProgress& progress, const OutputOptions& options, const std::optional<std::filesystem::path>& destPath,
+      const std::optional<std::filesystem::path>& savedPath, const std::string& saveError
+  );
+  void runOnDeliveryWorker(std::function<void()> job);
+  void deliveryWorkerLoop();
   void applyEditorBackdrop(OutputOptions& options) const;
   void persistScreenshotBackdrop(const capture::ScreenshotBackdropSettings& backdrop);
   capture::ScreenshotBackdropSettings loadScreenshotBackdrop() const;
@@ -246,6 +266,17 @@ private:
   FreezeTarget m_freezeTarget = FreezeTarget::Region;
   bool m_freezeCaptureActive = false;
   SoundPlayer* m_soundPlayer = nullptr;
+  // A Copy or Save from the annotator is being encoded; further exports are ignored so one edit is not delivered twice.
+  bool m_annotationExportInFlight = false;
+
+  // Encoding a large screenshot takes from a fraction of a second (PNG) to seconds (lossless WebP), so it runs
+  // on one worker in capture order instead of blocking the main loop. Callbacks check m_lifetime.
+  std::shared_ptr<int> m_lifetime = std::make_shared<int>(0);
+  std::mutex m_deliveryMutex;
+  std::condition_variable m_deliveryCv;
+  std::deque<std::function<void()>> m_deliveryJobs;
+  bool m_deliveryShutdown = false;
+  std::thread m_deliveryWorker;
 };
 
 struct ScreenshotIpcRequest {
