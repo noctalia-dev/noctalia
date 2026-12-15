@@ -556,10 +556,10 @@ void Application::syncScriptClipboardHistory() {
         scripting::ScriptClipboardEntry{
             .id = entry.storageId,
             .mimeType = entry.dataMimeType,
-            .preview = entry.isImage() ? std::string{} : entry.textPreview,
+            .preview = entry.hasTextPayload() ? entry.textPreview : std::string{},
             .byteSize = static_cast<double>(entry.byteSize),
             .capturedAtMs = std::chrono::duration<double, std::milli>(entry.capturedAt.time_since_epoch()).count(),
-            .isImage = entry.isImage(),
+            .isImage = !entry.hasTextPayload(),
             .pinned = entry.pinned,
         }
     );

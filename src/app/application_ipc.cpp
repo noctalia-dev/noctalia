@@ -372,11 +372,11 @@ void Application::initIpc() {
               {"id", entry.storageId},
               {"mime", entry.dataMimeType},
               {"bytes", entry.byteSize},
-              {"image", entry.isImage()},
+              {"image", !entry.hasTextPayload()},
               {"pinned", entry.pinned},
               {"capturedAtMs",
                std::chrono::duration_cast<std::chrono::milliseconds>(entry.capturedAt.time_since_epoch()).count()},
-              {"preview", entry.textPreview},
+              {"preview", entry.hasTextPayload() ? entry.textPreview : std::string{}},
           });
         }
         // Previews are cut on a UTF-8 boundary, but payloads from arbitrary apps are not guaranteed
@@ -409,7 +409,7 @@ void Application::initIpc() {
         if (!index.has_value() || *index >= m_clipboardService.history().size()) {
           return "error: no clipboard entry " + key + "\n";
         }
-        if (m_clipboardService.history()[*index].isImage()) {
+        if (!m_clipboardService.history()[*index].hasTextPayload()) {
           return "error: clipboard entry " + key + " is an image\n";
         }
         auto text = m_clipboardService.entryText(*index);

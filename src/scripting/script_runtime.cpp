@@ -245,7 +245,7 @@ namespace scripting {
             asyncFileCompletion(effect.hostId, effect.callbackRef, false, {}, "no such clipboard entry");
             break;
           }
-          if (clipboard->history()[*index].isImage()) {
+          if (!clipboard->history()[*index].hasTextPayload()) {
             asyncFileCompletion(effect.hostId, effect.callbackRef, false, {}, "clipboard entry is an image");
             break;
           }

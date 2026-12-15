@@ -46,6 +46,9 @@ struct ClipboardEntry {
   bool pinned = false;
 
   bool isImage() const;
+  // Whether the stored bytes are text. An entry can advertise an image type and still hold text,
+  // because text is the preferred flavour when a source offers both; isImage() is true there too.
+  bool hasTextPayload() const;
 };
 
 // Identifies clipboard bytes without holding them.

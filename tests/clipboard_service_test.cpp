@@ -515,6 +515,23 @@ int main() {
     TEST_CHECK(!harness.clipboard.indexOfStorageId("").has_value());
   }
 
+  {
+    // Office apps offer an image rendering next to the text. Text is the flavour that gets stored, so
+    // the entry stays readable as text even though it advertises an image type.
+    Harness harness;
+    fake.payload = bytesOf("cell text");
+    fake.written = 0;
+    harness.clipboard.handleDataOffer(&offerIds[0]);
+    harness.clipboard.handleOfferMimeType(&offerIds[0], "image/png");
+    harness.clipboard.handleOfferMimeType(&offerIds[0], "text/plain");
+    harness.clipboard.handleSelection(&offerIds[0]);
+    drainReads(harness.clipboard);
+
+    TEST_CHECK(harness.clipboard.history().size() == 1);
+    TEST_CHECK(harness.clipboard.history().front().dataMimeType == "text/plain");
+    TEST_CHECK(harness.clipboard.entryText(0) == "cell text");
+  }
+
   gFake = nullptr;
   return 0;
 }

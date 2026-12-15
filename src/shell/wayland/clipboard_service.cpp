@@ -533,6 +533,8 @@ bool ClipboardEntry::isImage() const {
   return std::ranges::any_of(mimeTypes, [](const std::string& mimeType) { return mimeType.starts_with("image/"); });
 }
 
+bool ClipboardEntry::hasTextPayload() const { return std::ranges::contains(kTextMimeTypes, dataMimeType); }
+
 bool ClipboardService::bind(void* manager, const DataControlOps* ops, wl_seat* seat) {
   if (manager == nullptr || ops == nullptr || seat == nullptr) {
     cleanup();
@@ -743,7 +745,7 @@ bool ClipboardService::ensureEntryLoaded(std::size_t index) {
 }
 
 std::optional<std::string> ClipboardService::entryText(std::size_t index) {
-  if (index >= m_history.size() || m_history[index].isImage()) {
+  if (index >= m_history.size() || !m_history[index].hasTextPayload()) {
     return std::nullopt;
   }
   ClipboardEntry& entry = m_history[index];
