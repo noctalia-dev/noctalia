@@ -1004,7 +1004,7 @@ public:
     const float glyphSize = Style::fontSizeBody * m_style.scale;
     const float gap = (m_style.compact ? Style::spaceSm : Style::spaceMd) * m_style.scale;
     const float padding = Style::spaceSm * m_style.scale;
-    const float pinnedWidth = (*m_results)[index].pinned ? glyphSize + gap : 0.0F;
+    const float pinnedWidth = (*m_results)[index].pinned && m_style.showPinMarker ? glyphSize + gap : 0.0F;
     const float left = std::max(padding, cellWidth - padding - pinnedWidth - glyphSize);
     const float top = std::max(0.0F, (cellHeight - glyphSize) * 0.5F);
     return TooltipAnchorInsets{
@@ -2170,9 +2170,13 @@ bool LauncherPanel::showingStartMenuPins() const {
 }
 
 bool LauncherPanel::shouldUseAppGrid() const {
-  return (showingStartMenuPins() || (m_config != nullptr && m_config->config().shell.launcher.appGrid))
-      && !m_results.empty()
-      && supportsResultGrid();
+  return m_config != nullptr && m_config->config().shell.launcher.appGrid && !m_results.empty() && supportsResultGrid();
+}
+
+bool LauncherPanel::shouldSortByUsage() const {
+  return m_config != nullptr
+      && m_config->config().shell.launcher.trackUsage
+      && m_config->config().shell.launcher.sortByUsage;
 }
 
 bool LauncherPanel::supportsResultGrid() const {
@@ -2283,7 +2287,10 @@ void LauncherPanel::syncLauncherViewLayout(Renderer* renderer) {
   if (m_launcherSections != nullptr) {
     m_launcherSections->setContentScale(scale);
   }
-  const bool reorderEnabled = m_query.empty() && m_resultProviderId.empty() && m_activeCategoryType == Pinned;
+  const bool reorderEnabled = m_query.empty()
+      && m_resultProviderId.empty()
+      && m_activeCategoryType == Pinned
+      && (m_startMenuSidebar == nullptr || !shouldSortByUsage());
   const bool listReorderEnabledChanged = m_listAdapter->setReorderEnabled(reorderEnabled);
   const bool gridReorderEnabledChanged = m_gridAdapter->setReorderEnabled(reorderEnabled);
   const bool reorderEnabledChanged = listReorderEnabledChanged || gridReorderEnabledChanged;
@@ -2805,7 +2812,7 @@ void LauncherPanel::onInputChanged(const std::string& text) {
   bool hasRecentlyUsed = false;
   bool anyProviderLoading = false;
   const bool trackUsage = m_config == nullptr || m_config->config().shell.launcher.trackUsage;
-  const bool sortByUsage = trackUsage && m_config != nullptr && m_config->config().shell.launcher.sortByUsage;
+  const bool sortByUsage = shouldSortByUsage();
 
   if (!m_scopedProviderId.empty()) {
     m_resultProviderId = m_scopedProviderId;
@@ -3026,7 +3033,11 @@ void LauncherPanel::applyPinnedApplicationOrder() {
     }
   }
 
-  std::ranges::stable_sort(m_results, [&pinnedPaths](const LauncherResult& a, const LauncherResult& b) {
+  const bool sortByUsage = showingStartMenuPins() && shouldSortByUsage();
+  std::ranges::stable_sort(m_results, [&pinnedPaths, sortByUsage](const LauncherResult& a, const LauncherResult& b) {
+    if (sortByUsage && a.score != b.score) {
+      return a.score > b.score;
+    }
     const auto rank = [&pinnedPaths](const LauncherResult& result) {
       if (result.providerId != kApplicationsProviderId) {
         return pinnedPaths.size();
@@ -3463,24 +3474,28 @@ void LauncherPanel::updateLauncherOptionButtons() {
   }
   const auto& launcher = m_config->config().shell.launcher;
   if (m_launcherUsageButton != nullptr) {
+    const bool startMenuPins = showingStartMenuPins();
     const bool orderingAvailable = launcher.trackUsage
         && !m_showingProviderOverview
         && m_launcherProviderViewId.empty()
-        && (!m_query.empty() || m_activeCategoryType == All || m_activeCategoryType == Category);
+        && (!m_query.empty() || m_activeCategoryType == All || m_activeCategoryType == Category || startMenuPins);
     m_launcherUsageButton->setVisible(orderingAvailable);
     m_launcherUsageButton->setParticipatesInLayout(orderingAvailable);
     m_launcherUsageButton->setEnabled(orderingAvailable);
     m_launcherUsageButton->setSelected(false);
-    m_launcherUsageButton->setGlyph(launcher.sortByUsage ? "sort-ascending-letters" : "sort-descending-small-big");
-    m_launcherUsageButton->setTooltip(
-        i18n::tr(
-            launcher.sortByUsage ? "launcher.browser.options.use-default-order"
-                                 : "launcher.browser.options.sort-by-frequency"
-        )
-    );
+    if (!launcher.sortByUsage) {
+      m_launcherUsageButton->setGlyph("sort-descending-small-big");
+      m_launcherUsageButton->setTooltip(i18n::tr("launcher.browser.options.sort-by-frequency"));
+    } else if (startMenuPins) {
+      m_launcherUsageButton->setGlyph("list-numbers");
+      m_launcherUsageButton->setTooltip(i18n::tr("launcher.browser.options.use-pin-order"));
+    } else {
+      m_launcherUsageButton->setGlyph("sort-ascending-letters");
+      m_launcherUsageButton->setTooltip(i18n::tr("launcher.browser.options.use-default-order"));
+    }
   }
   if (m_launcherGridButton != nullptr) {
-    const bool available = !showingStartMenuPins() && supportsResultGrid();
+    const bool available = supportsResultGrid();
     m_launcherGridButton->setVisible(available);
     m_launcherGridButton->setParticipatesInLayout(available);
     m_launcherGridButton->setEnabled(available);

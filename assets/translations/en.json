@@ -818,7 +818,8 @@
         "show-grid": "Show Grid View",
         "show-list": "Show List View",
         "sort-by-frequency": "Prioritize Frequent Results",
-        "use-default-order": "Use Default Ordering"
+        "use-default-order": "Use Default Ordering",
+        "use-pin-order": "Use Manual Pin Order"
       },
       "sections": {
         "all-apps": "All Apps",
@@ -2938,7 +2939,7 @@
           "label": "Layout"
         },
         "launcher-pinned-apps": {
-          "description": "Desktop entry IDs shown in manual order in the Pinned view",
+          "description": "Desktop entry IDs in the default order for the Pinned view",
           "label": "Pinned Apps"
         },
         "launcher-prefix-calculator": {

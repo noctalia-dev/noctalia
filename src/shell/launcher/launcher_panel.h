@@ -133,6 +133,7 @@ private:
   void animateResultsTransition();
   bool shouldUseAppGrid() const;
   bool showingStartMenuPins() const;
+  bool shouldSortByUsage() const;
   bool supportsResultGrid() const;
   bool shouldUseLauncherSections() const;
   void rebuildLauncherSections();
