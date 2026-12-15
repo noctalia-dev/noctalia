@@ -97,7 +97,7 @@ namespace settings {
     };
     const auto flushMatchFromInput = [&row, matchPtr] -> bool {
       row.match = normalizeNotificationMatchToken(matchPtr->value());
-      if (row.match.empty() && row.matchContent.empty()) {
+      if (row.match.empty() && row.matchContent.empty() && row.matchUrgencies.empty()) {
         matchPtr->setInvalid(true);
         return false;
       }
@@ -136,6 +136,50 @@ namespace settings {
     matchContentBlock->addChild(std::move(matchContentInput));
     body->addChild(std::move(matchContentBlock));
 
+    const auto addUrgencyBlock = [&](const std::string& label, std::vector<std::string>& values) {
+      const auto urgencyEnabled = [&values](std::string_view level) {
+        return values.empty() || std::ranges::contains(values, level);
+      };
+      const auto setUrgency = [&values, persistDraft](std::string_view level, bool enabled) {
+        std::vector<std::string> selected;
+        if (values.empty()) {
+          selected = {"low", "normal", "critical"};
+        } else {
+          selected = values;
+        }
+        if (enabled) {
+          if (!std::ranges::contains(selected, level)) {
+            selected.emplace_back(level);
+          }
+        } else if (selected.size() <= 1) {
+          return;
+        } else {
+          std::erase(selected, std::string(level));
+        }
+        values = normalizeFilterAllowedUrgencyStrings(selected);
+        persistDraft();
+      };
+      auto block = ui::column(
+          {.align = FlexAlign::Stretch, .gap = Style::spaceSm * scale},
+          makeLabel(
+              label, Style::fontSizeCaption * scale, colorSpecFromRole(ColorRole::OnSurfaceVariant), FontWeight::Normal
+          )
+      );
+      addToggleRow(
+          *block, scale, i18n::tr("settings.options.notification-urgency.low"), urgencyEnabled("low"),
+          [setUrgency](bool value) { setUrgency("low", value); }
+      );
+      addToggleRow(
+          *block, scale, i18n::tr("settings.options.notification-urgency.normal"), urgencyEnabled("normal"),
+          [setUrgency](bool value) { setUrgency("normal", value); }
+      );
+      addToggleRow(
+          *block, scale, i18n::tr("settings.options.notification-urgency.critical"), urgencyEnabled("critical"),
+          [setUrgency](bool value) { setUrgency("critical", value); }
+      );
+      body->addChild(std::move(block));
+    };
+    addUrgencyBlock(i18n::tr("settings.notifications.filter.match-urgencies-label"), row.matchUrgencies);
     auto flagsBlock = ui::column(
         {.align = FlexAlign::Stretch, .gap = Style::spaceSm * scale},
         makeLabel(
@@ -143,48 +187,7 @@ namespace settings {
             colorSpecFromRole(ColorRole::OnSurfaceVariant), FontWeight::Normal
         )
     );
-    const auto urgencyEnabled = [&row](std::string_view level) {
-      return row.allowedUrgencies.empty() || std::ranges::contains(row.allowedUrgencies, level);
-    };
-    const auto setUrgency = [&row, persistDraft](std::string_view level, bool enabled) {
-      std::vector<std::string> selected;
-      if (row.allowedUrgencies.empty()) {
-        selected = {"low", "normal", "critical"};
-      } else {
-        selected = row.allowedUrgencies;
-      }
-      if (enabled) {
-        if (!std::ranges::contains(selected, level)) {
-          selected.emplace_back(level);
-        }
-      } else if (selected.size() <= 1) {
-        return;
-      } else {
-        std::erase(selected, std::string(level));
-      }
-      row.allowedUrgencies = normalizeFilterAllowedUrgencyStrings(selected);
-      persistDraft();
-    };
-    auto urgenciesBlock = ui::column(
-        {.align = FlexAlign::Stretch, .gap = Style::spaceSm * scale},
-        makeLabel(
-            i18n::tr("settings.notifications.filter.allowed-urgencies-label"), Style::fontSizeCaption * scale,
-            colorSpecFromRole(ColorRole::OnSurfaceVariant), FontWeight::Normal
-        )
-    );
-    addToggleRow(
-        *urgenciesBlock, scale, i18n::tr("settings.options.notification-urgency.low"), urgencyEnabled("low"),
-        [setUrgency](bool value) { setUrgency("low", value); }
-    );
-    addToggleRow(
-        *urgenciesBlock, scale, i18n::tr("settings.options.notification-urgency.normal"), urgencyEnabled("normal"),
-        [setUrgency](bool value) { setUrgency("normal", value); }
-    );
-    addToggleRow(
-        *urgenciesBlock, scale, i18n::tr("settings.options.notification-urgency.critical"), urgencyEnabled("critical"),
-        [setUrgency](bool value) { setUrgency("critical", value); }
-    );
-    body->addChild(std::move(urgenciesBlock));
+    addUrgencyBlock(i18n::tr("settings.notifications.filter.allowed-urgencies-label"), row.allowedUrgencies);
     addToggleRow(
         *flagsBlock, scale, i18n::tr("settings.notifications.filter.show-toast"), row.showToast,
         [&row, persistDraft](bool value) {

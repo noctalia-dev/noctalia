@@ -1570,6 +1570,7 @@
         "flag": {
           "dnd-bypass": "DND bypass",
           "history": "history",
+          "match-urgencies": "urgencies: {urgencies}",
           "permanent": "permanent",
           "sound": "sound",
           "toast": "toast"
@@ -1579,6 +1580,7 @@
         "match-content-placeholder": "Regex pattern to match summary or body…",
         "match-label": "App",
         "match-placeholder": "App name, desktop entry, or category…",
+        "match-urgencies-label": "Match urgencies",
         "override-duration": "Override duration",
         "play-sound": "Play sound",
         "save-history": "Save to history",

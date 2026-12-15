@@ -118,6 +118,7 @@ std::vector<NotificationFilterConfig> normalizeNotificationFilters(std::vector<N
   for (auto& filter : filters) {
     filter.match = normalizeNotificationMatchToken(filter.match);
     filter.allowedUrgencies = normalizeFilterAllowedUrgencyStrings(filter.allowedUrgencies);
+    filter.matchUrgencies = normalizeFilterAllowedUrgencyStrings(filter.matchUrgencies);
   }
   normalizeNotificationFilterNames(filters);
   return filters;
@@ -127,7 +128,10 @@ ResolvedNotificationFilter resolveNotificationFilter(
     const std::vector<NotificationFilterConfig>& filters, const NotificationFilterFields& fields
 ) {
   for (const auto& filter : filters) {
-    if (!filter.enabled || (filter.match.empty() && filter.matchContent.empty())) {
+    if (!filter.enabled || (filter.match.empty() && filter.matchContent.empty() && filter.matchUrgencies.empty())) {
+      continue;
+    }
+    if (!urgencyIsAllowed(normalizeAllowedUrgencies(filter.matchUrgencies), fields.urgency)) {
       continue;
     }
     if (!filter.match.empty() && !notificationMatchesToken(filter.match, fields)) {
