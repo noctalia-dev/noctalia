@@ -325,6 +325,7 @@ TextureHandle GlesTextureManager::uploadRgba16(const std::uint16_t* data, int wi
       .sourceWidth = width,
       .sourceHeight = height,
       .generation = m_generation,
+      .rgba16 = true,
   };
 }
 

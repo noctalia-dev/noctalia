@@ -19,7 +19,6 @@ public:
   loadFromRgba(const std::uint8_t* data, int width, int height, bool mipmap = false) override;
   [[nodiscard]] TextureHandle
   loadFromRgba16(const std::uint16_t* data, int width, int height, bool mipmap = false) override;
-  [[nodiscard]] bool storesRgba16() const override { return m_hasNorm16Ext; }
   [[nodiscard]] TextureHandle loadFromRaw(
       const std::uint8_t* data, std::size_t size, int width, int height, int stride, PixmapFormat format,
       bool mipmap = false

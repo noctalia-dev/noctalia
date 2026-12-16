@@ -685,9 +685,8 @@ void SharedTextureCache::uploadPixels(
   entry.residentBytes = 0;
   int w = width, h = height;
   do {
-    entry.residentBytes += static_cast<std::size_t>(w)
-        * static_cast<std::size_t>(h)
-        * (mask ? 1U : (pixels16 != nullptr && manager->storesRgba16() ? 8U : 4U));
+    entry.residentBytes +=
+        static_cast<std::size_t>(w) * static_cast<std::size_t>(h) * (mask ? 1U : (handle.rgba16 ? 8U : 4U));
     if (!mipmap || !TextureManager::globalMipmapsEnabled() || (w == 1 && h == 1)) {
       break;
     }

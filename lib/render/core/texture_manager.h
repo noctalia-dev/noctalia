@@ -39,7 +39,7 @@ public:
   [[nodiscard]] virtual TextureHandle
   loadFromRgba(const std::uint8_t* data, int width, int height, bool mipmap = false) = 0;
   // RGBA16 (straight alpha, native endian) upload for images that carry more than 8 bits per channel. The default
-  // rounds to RGBA8; a backend with 16-bit textures overrides it and reports that through storesRgba16().
+  // rounds to RGBA8; a backend with 16-bit textures overrides it and marks the handle as rgba16.
   [[nodiscard]] virtual TextureHandle
   loadFromRgba16(const std::uint16_t* data, int width, int height, bool mipmap = false) {
     if (data == nullptr || width <= 0 || height <= 0) {
@@ -51,8 +51,6 @@ public:
     }
     return loadFromRgba(rgba8.data(), width, height, mipmap);
   }
-  // True when loadFromRgba16() keeps 16 bits per channel on the GPU.
-  [[nodiscard]] virtual bool storesRgba16() const { return false; }
   [[nodiscard]] virtual TextureHandle loadFromRaw(
       const std::uint8_t* data, std::size_t size, int width, int height, int stride, PixmapFormat format,
       bool mipmap = false
