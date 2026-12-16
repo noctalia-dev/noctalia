@@ -114,6 +114,7 @@ namespace capture {
     double m_startGlobalY = 0.0;
     double m_currentGlobalX = 0.0;
     double m_currentGlobalY = 0.0;
+    bool m_selectionPending = false;
   };
 
 } // namespace capture
