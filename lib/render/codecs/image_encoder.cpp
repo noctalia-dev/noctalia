@@ -71,6 +71,19 @@ std::vector<std::uint8_t> encodePng(const std::uint8_t* rgba, int width, int hei
   return out;
 }
 
+std::vector<std::uint8_t> encodeBmp(const std::uint8_t* rgba, int width, int height, std::string* errorOut) {
+  if (!validInput(rgba, width, height, errorOut)) {
+    return {};
+  }
+
+  std::vector<std::uint8_t> out;
+  if (stbi_write_bmp_to_func(appendBytes, &out, width, height, 4, rgba) == 0 || out.empty()) {
+    setError(errorOut, "BMP encode failed");
+    return {};
+  }
+  return out;
+}
+
 std::vector<std::uint8_t>
 encodeJpeg(const std::uint8_t* rgba, int width, int height, int quality, std::string* errorOut) {
   if (!validInput(rgba, width, height, errorOut)) {

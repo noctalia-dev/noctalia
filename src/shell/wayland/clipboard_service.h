@@ -193,6 +193,8 @@ private:
     void* source = nullptr;
     std::vector<std::string> mimeTypes;
     std::shared_ptr<const std::vector<std::uint8_t>> data;
+    // image/bmp converted from a PNG payload on first request, then reused.
+    std::shared_ptr<const std::vector<std::uint8_t>> bmpData;
   };
 
   // The payload of the current selection, kept so it can be re-offered when its
@@ -249,6 +251,7 @@ private:
   std::string chooseMimeType(const OfferState& offer) const;
   static bool isTextMimeType(std::string_view mimeType);
   static std::vector<std::string> mimeTypesForPayload(const std::string& dataMimeType);
+  static std::shared_ptr<const std::vector<std::uint8_t>> convertPngToBmp(const std::vector<std::uint8_t>& png);
   static std::size_t maxEntryBytesFor(std::string_view mimeType);
   static bool isEmptyTextPayload(const std::vector<std::uint8_t>& data);
   static std::string buildTextPreview(const std::vector<std::uint8_t>& data);
