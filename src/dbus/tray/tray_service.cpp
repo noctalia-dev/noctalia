@@ -23,6 +23,14 @@ namespace {
   const sdbus::ServiceName kWatcherBusName{"org.kde.StatusNotifierWatcher"};
   const sdbus::ObjectPath kWatcherObjectPath{"/StatusNotifierWatcher"};
   constexpr auto kWatcherInterface = "org.kde.StatusNotifierWatcher";
+  // kded6 claims the watcher name for plasma-workspace's statusnotifierwatcher module
+  // (X-KDE-DBus-ServiceName) but loads that module only on demand, which calls to
+  // /StatusNotifierWatcher do not trigger. Outside Plasma the name is then owned while
+  // nothing serves it, and every item registration fails.
+  const sdbus::ServiceName kKdedBusName{"org.kde.kded6"};
+  const sdbus::ObjectPath kKdedObjectPath{"/kded"};
+  constexpr auto kKdedInterface = "org.kde.kded6";
+  constexpr auto kKdedWatcherModule = "statusnotifierwatcher";
 
   const sdbus::ServiceName kDbusName{"org.freedesktop.DBus"};
   const sdbus::ObjectPath kDbusPath{"/org/freedesktop/DBus"};
@@ -574,6 +582,7 @@ void TrayService::startWithWatcherDetection() {
       .onInterface(kDbusInterface)
       .call([this](const std::string& name, const std::string& old_owner, const std::string& new_owner) {
         if (name == std::string{kWatcherBusName}) {
+          m_dormantWatcherHandled = false;
           if (m_watcherRole == WatcherRole::Client) {
             if (!old_owner.empty()) {
               disconnectExternalWatcher();
@@ -637,6 +646,79 @@ bool TrayService::externalWatcherHasOwner() const {
   } catch (const sdbus::Error& e) {
     kLog.debug("tray watcher NameHasOwner failed: {}", e.what());
     return false;
+  }
+}
+
+std::string TrayService::nameOwner(const std::string& name) const {
+  if (m_dbusProxy == nullptr) {
+    return {};
+  }
+  try {
+    std::string owner;
+    m_dbusProxy->callMethod("GetNameOwner")
+        .onInterface(kDbusInterface)
+        .withTimeout(kWatcherTimeout)
+        .withArguments(name)
+        .storeResultsTo(owner);
+    return owner;
+  } catch (const sdbus::Error& e) {
+    kLog.debug("tray GetNameOwner({}) failed: {}", name, e.what());
+    return {};
+  }
+}
+
+// The external watcher owns the name but serves no watcher object. When that owner is
+// kded6, loading its watcher module brings the object up under the name it already
+// holds; any other owner is reported, since the shell cannot take the name from it.
+void TrayService::handleDormantExternalWatcher() {
+  if (m_watcherRole != WatcherRole::Client || m_dormantWatcherHandled) {
+    return;
+  }
+  m_dormantWatcherHandled = true;
+
+  const std::string watcherOwner = nameOwner(std::string{kWatcherBusName});
+  if (watcherOwner.empty()) {
+    return;
+  }
+  // Compared by unique name: asking org.kde.kded6 when it is not the owner would
+  // D-Bus-activate a kded6 that is not running.
+  if (watcherOwner != nameOwner(std::string{kKdedBusName})) {
+    kLog.warn(
+        "tray: {} is owned by {} (pid {}) without a watcher object; tray items cannot register",
+        std::string{kWatcherBusName}, watcherOwner, connectionPidForBusName(watcherOwner)
+    );
+    return;
+  }
+
+  kLog.info("tray: kded6 owns {} without loading its watcher module, loading it", std::string{kWatcherBusName});
+  try {
+    m_kdedProxy = sdbus::createProxy(m_bus.connection(), kKdedBusName, kKdedObjectPath);
+    m_kdedProxy->callMethodAsync("loadModule")
+        .onInterface(kKdedInterface)
+        .withArguments(std::string{kKdedWatcherModule})
+        // sdbus-c++ recognizes the error parameter only when it is passed by value.
+        .uponReplyInvoke(
+            [this](std::optional<sdbus::Error> error, bool loaded) { // NOLINT(performance-unnecessary-value-param)
+              if (error.has_value() || !loaded) {
+                kLog.warn(
+                    "tray: kded6 could not load {}: {}", kKdedWatcherModule,
+                    error.has_value() ? error->what() : "loadModule returned false"
+                );
+                return;
+              }
+              kLog.info("tray: kded6 watcher module loaded, reconnecting");
+              DeferredCall::callLater([this] {
+                if (m_watcherRole != WatcherRole::Client) {
+                  return;
+                }
+                disconnectExternalWatcher();
+                connectToExternalWatcher();
+              });
+            }
+        );
+  } catch (const sdbus::Error& e) {
+    kLog.warn("tray: asking kded6 to load {} failed: {}", kKdedWatcherModule, e.what());
+    m_kdedProxy.reset();
   }
 }
 
@@ -761,6 +843,13 @@ void TrayService::connectToExternalWatcher() {
         .uponReplyInvoke([this](std::optional<sdbus::Error> error, const sdbus::Variant& value) {
           if (error.has_value()) {
             kLog.debug("tray external watcher item list failed: {}", error->what());
+            const std::string errorName = error->getName();
+            if (errorName == "org.freedesktop.DBus.Error.UnknownObject"
+                || errorName == "org.freedesktop.DBus.Error.UnknownInterface"
+                || errorName == "org.freedesktop.DBus.Error.UnknownMethod"
+                || errorName == "org.freedesktop.DBus.Error.UnknownProperty") {
+              DeferredCall::callLater([this] { handleDormantExternalWatcher(); });
+            }
             return;
           }
           try {

@@ -120,6 +120,8 @@ private:
   void onExternalItemRegistered(const std::string& service);
   void onExternalItemUnregistered(const std::string& service);
   bool externalWatcherHasOwner() const;
+  std::string nameOwner(const std::string& name) const;
+  void handleDormantExternalWatcher();
   void notifyWatcherItemRegistered(const std::string& itemId);
   void notifyWatcherItemUnregistered(const std::string& itemId);
   void removeItemById(const std::string& itemId);
@@ -167,6 +169,10 @@ private:
   std::unordered_set<std::string> m_pathOnlyResolutionsInFlight;
   bool m_hostRegistered = true;
   bool m_externalWatcherConnected = false;
+  // One loadModule attempt per watcher owner: a kded6 that cannot load the module
+  // must not be asked again on every reconnect.
+  bool m_dormantWatcherHandled = false;
+  std::unique_ptr<sdbus::IProxy> m_kdedProxy;
   bool m_started = false;
   ChangeCallback m_changeCallback;
   MenuToggleCallback m_menuToggleCallback;
