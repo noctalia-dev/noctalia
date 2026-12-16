@@ -1,5 +1,6 @@
 #pragma once
 
+#include "compositors/compositor_corner_style.h"
 #include "compositors/keyboard_backend.h"
 #include "compositors/workspace_backend.h"
 #include "shell/wayland/wayland_toplevels.h"
@@ -224,6 +225,13 @@ public:
 
   bool closeOverview() const;
 
+  void setCornerStyleChangeCallback(ChangeCallback callback);
+  void setCornerStyleTrackingEnabled(bool enabled);
+  compositors::ResolvedCornerGeometry resolveScreenCornerGeometry(
+      bool alignWithCompositor, std::int32_t configuredSize, std::uint32_t outputWidth, std::uint32_t outputHeight
+  ) const noexcept;
+  void refreshCompositorCornerStyle(bool notify = true);
+
   compositors::niri::NiriRuntime& niriRuntime() noexcept;
   const compositors::niri::NiriRuntime& niriRuntime() const noexcept;
 
@@ -278,7 +286,16 @@ private:
   ChangeCallback m_workspaceChangeCallback;
   ChangeCallback m_overviewChangeCallback;
   ChangeCallback m_keyboardLayoutChangeCallback;
+  class UmbrielCornerListener;
+  class HyprlandCornerListener;
+
+  void applyCornerStyle(const compositors::CompositorCornerStyle& nextStyle, bool notify);
+
   ChangeCallback m_toplevelChangeCallback;
+  ChangeCallback m_cornerStyleChangeCallback;
+  compositors::CompositorCornerStyle m_cornerStyle;
+  std::unique_ptr<UmbrielCornerListener> m_umbrielCornerListener;
+  std::unique_ptr<HyprlandCornerListener> m_hyprlandCornerListener;
   bool m_toplevelNotifyPending = false;
   std::shared_ptr<int> m_lifetime = std::make_shared<int>(0);
   std::unique_ptr<compositors::hyprland::HyprlandToplevelMapping> m_hyprlandToplevelMapping;
