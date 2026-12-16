@@ -5,9 +5,11 @@
 #include "core/timer_manager.h"
 #include "shell/render/lockscreen_transition_types.h"
 
+#include <condition_variable>
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -148,6 +150,11 @@ private:
   void tryAuthenticate();
   void handleAuthResult(std::uint64_t generation, const PamAuthenticator::Result& result);
   void invalidatePendingAuthentication();
+  // requestConfirmation runs on the authenticating thread and blocks until the user answers.
+  bool requestConfirmation(std::uint64_t generation);
+  void beginConfirmation(std::uint64_t generation);
+  void resolveConfirmation(bool confirmed);
+  void showGazeMessage(std::uint64_t generation, const std::string& token, bool isError);
   void startFingerprint();
   void stopFingerprint();
   void handleFingerprintStatus(const std::string& message, bool isError);
@@ -178,6 +185,11 @@ private:
   bool m_statusIsError = false;
   bool m_authenticating = false;
   std::uint64_t m_authGeneration = 0;
+  bool m_confirmPending = false;
+  enum class ConfirmDecision : std::uint8_t { Idle, Waiting, Confirmed, Declined };
+  std::mutex m_confirmMutex;
+  std::condition_variable m_confirmCv;
+  ConfirmDecision m_confirmDecision = ConfirmDecision::Idle;
   bool m_lockPending = false;
   bool m_locked = false;
   bool m_lockStarting = false;
