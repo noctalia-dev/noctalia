@@ -327,6 +327,7 @@ location = "https://example.invalid/bad"
     c.audio = AudioConfig{
         .applicationVolumeSinks = {"Game Audio", "Music"},
         .enableOverdrive = true,
+        .volumeCurve = VolumeCurve::Logarithmic,
         .enableSounds = true,
         .enableVolumeSounds = false,
         .enableNotificationSounds = false,
@@ -664,6 +665,21 @@ location = "https://example.invalid/bad"
       Diagnostics d;
       readInto(t, a, audioSchema(), "audio", d);
       TEST_CHECK(a.soundVolume == 1.0F);
+    }
+    // volume_curve accepts the logarithmic key; unknown values keep the default.
+    {
+      auto t = toml::parse("volume_curve = \"logarithmic\"");
+      AudioConfig a{};
+      Diagnostics d;
+      readInto(t, a, audioSchema(), "audio", d);
+      TEST_CHECK(a.volumeCurve == VolumeCurve::Logarithmic);
+    }
+    {
+      auto t = toml::parse("volume_curve = \"unknown\"");
+      AudioConfig a{};
+      Diagnostics d;
+      readInto(t, a, audioSchema(), "audio", d);
+      TEST_CHECK(a.volumeCurve == VolumeCurve::Cubic);
     }
     // osd.offset_x has a min-only floor at 0.
     {
