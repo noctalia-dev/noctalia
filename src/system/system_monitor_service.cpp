@@ -1117,9 +1117,11 @@ namespace {
     const auto total = static_cast<double>(sv.f_blocks);
     const auto freeBlks = static_cast<double>(sv.f_bfree);
     const double used = total - freeBlks;
+    // Like df: blocks reserved for root count as neither used nor available.
+    const double usable = used + static_cast<double>(sv.f_bavail);
     const auto frSize = static_cast<std::uint64_t>(sv.f_frsize);
     return DiskStatvfsData{
-        .percent = static_cast<float>(100.0 * used / total),
+        .percent = usable > 0.0 ? static_cast<float>(100.0 * used / usable) : 0.0F,
         .totalBytes = static_cast<std::uint64_t>(sv.f_blocks) * frSize,
         .freeBytes = static_cast<std::uint64_t>(sv.f_bfree) * frSize,
         .availBytes = static_cast<std::uint64_t>(sv.f_bavail) * frSize,

@@ -100,6 +100,7 @@ namespace noctalia::theme {
     void finishTransition(bool deferResolvedCallback);
     void tickTransition();
     void startCommunityDownload(const std::string& name);
+    void setActiveMode(ThemeMode mode);
     void rescheduleAutoTimer();
     bool hasAutoMode() const noexcept;
 

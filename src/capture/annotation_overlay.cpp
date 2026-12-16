@@ -1502,7 +1502,7 @@ namespace capture {
 
     // Editor controls lead the bar, keeping Close well away from Done at the trailing end.
     if (Style::closeButtonsEnabled()) {
-      addGhostButton("x", "bar.annotate.close", [this] { requestClose(); });
+      addGhostButton("x", "bar.annotate.close", [this] { closeOverlay(); });
     }
     addSeparator();
 
@@ -2671,7 +2671,7 @@ namespace capture {
         }
         return true;
       }
-      requestClose();
+      closeOverlay();
       return true;
     }
 
@@ -2920,14 +2920,6 @@ namespace capture {
     if (action == AnnotationExport::Done) {
       closeOverlay();
     }
-  }
-
-  void AnnotationOverlay::requestClose() {
-    if (m_copyOnClose && m_mode != AnnotationMode::Live) {
-      // Closes even when the copy fails; the failure is already notified.
-      requestExport(AnnotationExport::Copy);
-    }
-    closeOverlay();
   }
 
   void AnnotationOverlay::closeOverlay() {

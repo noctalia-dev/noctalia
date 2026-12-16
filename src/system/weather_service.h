@@ -150,8 +150,7 @@ private:
   void saveCache() const;
   bool coordinatesValid() const noexcept;
 
-  static std::filesystem::path transportCacheDir();
-  static std::filesystem::path stateCacheFilePath();
+  static std::optional<std::filesystem::path> stateCacheFilePath();
   static std::string formatCoordinate(double value);
 
   ConfigService& m_configService;

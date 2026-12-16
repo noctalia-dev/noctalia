@@ -70,7 +70,7 @@ The repo also includes `lefthook.yml`. Run `lefthook install` to install the pre
 Code must pass clang-tidy with warnings treated as errors. `just lint` checks the whole tree; while iterating, lint only the `.cpp` files you touched:
 
 ```sh
-clang-tidy -p build-debug --warnings-as-errors='*' <touched .cpp files...>
+just lint <touched .cpp files...>
 ```
 
 Headers are linted through the `.cpp` files that include them. Fix every finding before opening a pull request.
@@ -155,6 +155,28 @@ Do not patch vendored code under `third_party/` or `lib/third_party/` for Noctal
 
 Fills, tints, and borders use a palette role: `surface_container_low` to `surface_container_highest` for raised backgrounds, the `*_container` roles for tinted fills, and `outline_variant` for borders. Do not blend a role with a hardcoded alpha (`colorSpecFromRole(ColorRole::Primary, 0.16F)`) to get a color the palette does not have; if no role fits, propose a new one. Alpha is for real transparency only: shadows, scrims, overlays, disabled content, and hover or pressed state layers, ideally through a named `Style` constant. `just role-alpha-check` (run in CI) counts role-plus-literal-alpha uses and fails when the count goes up; after removing some, run `just role-alpha-update` to lower the baseline.
 
+### State colors
+
+Interactive state uses three roles, each with one meaning:
+
+- `primary`: chosen, applied, or active. A selected tab, the applied wallpaper, the file picked in a dialog, a multi-selection, an enabled toggle.
+- `secondary`: where the keyboard is. A focused control, an arrow-key cursor, the highlighted result in a launcher-style list. Do not use `secondary` for other meanings in panels, dialogs, or applications.
+- `hover`: under the pointer. Never `primary` or `secondary`.
+
+When states overlap, focus beats chosen, and chosen beats hover. A solid `primary` or `secondary` fill only goes behind content drawn in the matching `on_` color, such as a button's label and glyph. Items that show icons, thumbnails, or other colored content use the container role instead, because a folder icon in the primary color would vanish on a `primary` fill. How a state is drawn depends on the kind of item:
+
+| Item                                                                           | Focus                                     | Chosen                                                   | Focus on a chosen item                   |
+| ------------------------------------------------------------------------------ | ----------------------------------------- | -------------------------------------------------------- | ---------------------------------------- |
+| Controls (buttons, tabs, inputs, selects, toggles, checkboxes)                 | `secondary` ring, `Style::focusRingWidth` | `primary` fill, `on_primary` content                     | `secondary` fill, `on_secondary` content |
+| Rows and tiles (file lists, launchers, menus, pickers, clipboard, stores)      | `secondary` ring, `Style::focusRingWidth` | `primary_container` fill, `on_primary_container` content | `secondary` ring over the chosen fill    |
+| Thumbnails and cards shown through their outline (wallpapers, window previews) | `secondary` border                        | `primary` border                                         | `secondary` border                       |
+
+`itemStateColors()` in `ui/palette.h` returns the fill and content colors for rows and tiles; draw focus on top with `focusRingColorSpec()`. `itemStateBorder()` returns the outline for thumbnails and cards.
+
+Whether an item is chosen or only focused depends on what a click does. When a click runs the item (launcher, clipboard, window switcher, menus), the highlight marks where Enter acts: it is focus, always shown, and since nothing else marks it, the row also gets a `secondary_container` fill with `on_secondary_container` content under its ring (`highlightedItemColors()`), unless it is chosen. When a click picks the item and another control acts on it (a file dialog's Open button, a picker's confirm), the highlight is a choice, drawn as chosen.
+
+Focus that code moves, such as a dialog focusing its first control on open, shows only after keyboard input: check `InputDispatcher::keyboardModality()`. Text inputs are the exception and show their ring on any focus.
+
 ## Testing
 
 Unit tests are not required for every change. Choose the verification that exercises the changed behavior most directly, and describe it in the pull request's Testing section.
@@ -214,6 +236,8 @@ This workflow change enforces tag signatures only. It does not create OpenPGP si
 Follow the Conventional Commits style used in the history: `type(scope): summary`, or `type: summary` when no scope helps. Use lowercase types such as `feat`, `fix`, `refactor`, `chore`, `test`, `i18n`, `ui`, or `config`, and a focused subsystem scope when useful, for example `refactor(bar): use widget option structs`. Keep the summary concise, imperative, and specific.
 
 Default to the summary line alone. Add a body only when it carries information a reader would otherwise miss: a non-obvious root cause, a constraint that forced the approach, a behavior change users will notice, or a `Fixes #N` reference. Do not restate the diff or list touched files.
+
+Commits are authored by the person who makes them, and that person is responsible for every line in them. Do not add credit trailers for tools (`Co-authored-by`, `Generated-by`, `Assisted-by`) or "Generated with" footers. Squash merges keep only the PR title and `Co-authored-by` lines, so CI checks those.
 
 ## Pull Request Template
 

@@ -188,6 +188,7 @@ _noctalia_ui_sources = files(
   'ui/controls/scroll_view.cpp',
   'ui/controls/scrollbar.cpp',
   'ui/controls/segmented.cpp',
+  'ui/controls/selectable_label.cpp',
   'ui/controls/select.cpp',
   'ui/controls/select_dropdown_popup.cpp',
   'ui/controls/separator.cpp',

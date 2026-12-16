@@ -4,7 +4,9 @@
 #include "render/animation/animation_manager.h"
 #include "render/core/renderer.h"
 #include "render/scene/input_area.h"
+#include "render/scene/input_dispatcher.h"
 #include "ui/controls/glyph.h"
+#include "ui/controls/image.h"
 #include "ui/controls/label.h"
 #include "ui/palette.h"
 #include "ui/style.h"
@@ -73,8 +75,8 @@ namespace {
       return Button::ButtonPalette{
           .borderWidth = Style::borderWidth,
           .normal = makeState(
-              colorSpecFromRole(ColorRole::Secondary), colorSpecFromRole(ColorRole::OutlineVariant),
-              colorSpecFromRole(ColorRole::OnSecondary)
+              colorSpecFromRole(ColorRole::SecondaryContainer), colorSpecFromRole(ColorRole::OutlineVariant),
+              colorSpecFromRole(ColorRole::OnSecondaryContainer)
           ),
           .hover =
               makeState(colorSpecFromRole(ColorRole::Hover), clearColorSpec(), colorSpecFromRole(ColorRole::OnHover)),
@@ -83,9 +85,9 @@ namespace {
               colorSpecFromRole(ColorRole::OnPrimary)
           ),
           .disabled = makeState(
-              colorSpecFromRole(ColorRole::Secondary, Style::disabledAlpha),
+              colorSpecFromRole(ColorRole::SecondaryContainer, Style::disabledAlpha),
               colorSpecFromRole(ColorRole::OutlineVariant, Style::disabledOutlineAlpha),
-              colorSpecFromRole(ColorRole::OnSecondary)
+              colorSpecFromRole(ColorRole::OnSecondaryContainer)
           ),
           .selected = selectedState(),
       };
@@ -155,27 +157,28 @@ namespace {
           .disabled = makeState(clearColorSpec(), clearColorSpec(), colorSpecFromRole(ColorRole::OnSurface)),
           .selected = std::nullopt,
       };
-    case ButtonVariant::TabActive:
-      return Button::ButtonPalette{
-          .borderWidth = 0.0F,
-          .normal = makeState(
-              colorSpecFromRole(ColorRole::Primary), clearColorSpec(), colorSpecFromRole(ColorRole::OnPrimary)
-          ),
-          .hover = makeState(
-              colorSpecFromRole(ColorRole::Primary), clearColorSpec(), colorSpecFromRole(ColorRole::OnPrimary)
-          ),
-          .pressed = makeState(
-              colorSpecFromRole(ColorRole::Primary), clearColorSpec(), colorSpecFromRole(ColorRole::OnPrimary)
-          ),
-          .disabled = makeState(
-              colorSpecFromRole(ColorRole::Primary, Style::disabledAlpha), clearColorSpec(),
-              colorSpecFromRole(ColorRole::OnPrimary)
-          ),
-          .selected = std::nullopt,
-      };
     }
 
     return {};
+  }
+
+  // A selected tab keeps its look in every state (hover, press, disabled), so selection swaps the
+  // whole palette instead of filling the single `selected` slot.
+  Button::ButtonPalette selectedTabPalette() {
+    return Button::ButtonPalette{
+        .borderWidth = 0.0F,
+        .normal =
+            makeState(colorSpecFromRole(ColorRole::Primary), clearColorSpec(), colorSpecFromRole(ColorRole::OnPrimary)),
+        .hover =
+            makeState(colorSpecFromRole(ColorRole::Primary), clearColorSpec(), colorSpecFromRole(ColorRole::OnPrimary)),
+        .pressed =
+            makeState(colorSpecFromRole(ColorRole::Primary), clearColorSpec(), colorSpecFromRole(ColorRole::OnPrimary)),
+        .disabled = makeState(
+            colorSpecFromRole(ColorRole::Primary, Style::disabledAlpha), clearColorSpec(),
+            colorSpecFromRole(ColorRole::OnPrimary)
+        ),
+        .selected = std::nullopt,
+    };
   }
 
 } // namespace
@@ -230,8 +233,9 @@ Button::Button() {
     }
   });
   area->setFocusable(true);
-  area->setOnFocusGain([this] { applyVisualState(); });
-  area->setOnFocusLoss([this] { applyVisualState(); });
+  area->setOnFocusGain([this] { refreshFocusVisual(); });
+  area->setOnFocusLoss([this] { refreshFocusVisual(); });
+  area->setOnKeyboardModalityChange([this] { refreshFocusVisual(); });
   area->setOnKeyDown([this](const InputArea::KeyData& key) {
     if (!key.pressed || !m_enabled || !m_onClick) {
       return;
@@ -294,6 +298,29 @@ void Button::setFontSize(float size) {
 void Button::setGlyphSize(float size) {
   ensureGlyph();
   m_glyph->setGlyphSize(size);
+}
+
+void Button::setGlyphImageSource(Renderer& renderer, const std::string& path, float width, float height) {
+  ensureGlyphImage();
+  m_glyphImage->setSize(std::max(1.0F, width), std::max(1.0F, height));
+  const int targetSize = static_cast<int>(std::round(std::max(width, height)));
+  m_glyphImage->setSourceFile(renderer, path, {.targetSize = targetSize, .mipmap = true});
+}
+
+void Button::clearGlyphImage() {
+  if (m_glyphImage == nullptr) {
+    return;
+  }
+  removeChild(m_glyphImage);
+  m_glyphImage = nullptr;
+}
+
+void Button::clearGlyph() {
+  if (m_glyph == nullptr) {
+    return;
+  }
+  removeChild(m_glyph);
+  m_glyph = nullptr;
 }
 
 void Button::setControlHeight(float height) {
@@ -427,7 +454,7 @@ void Button::setKeyboardFocusHint(bool hint) {
     return;
   }
   m_keyboardFocusHint = hint;
-  applyVisualState();
+  refreshFocusVisual();
 }
 
 void Button::ensureBadge() {
@@ -476,7 +503,8 @@ void Button::setSelected(bool selected) {
     return;
   }
   m_selected = selected;
-  applyVisualState();
+  // A tab's selection picks its palette, so the palette is re-derived instead of just the state.
+  applyVariant();
   markPaintDirty();
 }
 
@@ -506,12 +534,15 @@ void Button::setSurfaceOpacity(float opacity) {
 }
 
 void Button::applyVariant() {
-  m_palette = m_customPalette.value_or(paletteForVariant(m_variant));
+  m_palette = m_customPalette.value_or(
+      m_variant == ButtonVariant::Tab && m_selected ? selectedTabPalette() : paletteForVariant(m_variant)
+  );
   if (m_surfaceOpacity < 1.0F) {
     m_palette.normal.bg.alpha *= m_surfaceOpacity;
     m_palette.disabled.bg.alpha *= m_surfaceOpacity;
   }
-  setBorder(m_palette.normal.border, effectiveBorderWidth());
+  // Keep the shown border color (a focus ring included); applyVisualState() moves it to the new target.
+  setBorder(m_displayedBorder, effectiveBorderWidth());
 
   // Only seed targets before the first visual state application. Once the
   // button has been painted, applyVisualState() must compare against the
@@ -548,7 +579,7 @@ void Button::ensureLabel() {
   m_label = static_cast<Label*>(addChild(std::move(label)));
   setMinHeight(Style::controlHeight);
   setPadding(Style::spaceSm, Style::spaceMd);
-  if (m_glyph != nullptr) {
+  if (m_glyph != nullptr || m_glyphImage != nullptr) {
     setDirection(FlexDirection::Horizontal);
     setGap(Style::spaceXs);
   }
@@ -583,6 +614,34 @@ void Button::ensureGlyph() {
   applyColors(m_targetBg, m_targetBorder, m_targetLabel);
 }
 
+void Button::ensureGlyphImage() {
+  if (m_glyphImage != nullptr) {
+    return;
+  }
+  // The image lands beside the glyph and before the label, in the children
+  // order Flex iterates to assign layout positions.
+  Node* anchor = m_label != nullptr ? static_cast<Node*>(m_label) : static_cast<Node*>(m_glyph);
+  auto image = std::make_unique<Image>();
+  if (anchor != nullptr) {
+    const auto& kids = children();
+    std::size_t anchorIndex = 0;
+    for (std::size_t i = 0; i < kids.size(); ++i) {
+      if (kids[i].get() == anchor) {
+        anchorIndex = i;
+        break;
+      }
+    }
+    m_glyphImage = static_cast<Image*>(insertChildAt(anchorIndex, std::move(image)));
+  } else {
+    m_glyphImage = static_cast<Image*>(addChild(std::move(image)));
+  }
+  if (anchor != nullptr) {
+    setDirection(FlexDirection::Horizontal);
+    setGap(Style::spaceXs);
+  }
+  applyColors(m_targetBg, m_targetBorder, m_targetLabel);
+}
+
 void Button::applyColors(const Color& bg, const Color& border, const Color& label) {
   m_displayedBg = bg;
   m_displayedBorder = border;
@@ -594,6 +653,10 @@ void Button::applyColors(const Color& bg, const Color& border, const Color& labe
   }
   if (m_glyph != nullptr) {
     m_glyph->setColor(label);
+  }
+  if (m_glyphImage != nullptr) {
+    // Render-time alpha-mask tint, like a font glyph: animation frames never re-decode the file.
+    m_glyphImage->setForegroundTint(fixedColorSpec(label));
   }
   for (const auto& child : children()) {
     if (child.get() == m_label || child.get() == m_glyph || child.get() == m_badge) {
@@ -626,20 +689,31 @@ void Button::applyColors(const Color& bg, const Color& border, const Color& labe
 }
 
 float Button::effectiveBorderWidth() const noexcept {
+  if (showsFocusRing()) {
+    return Style::focusRingWidth;
+  }
   return Style::buttonBordersEnabled() ? m_palette.borderWidth : 0.0F;
 }
 
-void Button::resolveVisualStateColors(Color& targetBg, Color& targetBorder, Color& targetLabel) const {
-  const bool isKeyboardFocused = m_enabled && m_keyboardFocusHint;
-  const bool isInputFocused = m_enabled && m_inputArea != nullptr && m_inputArea->focused();
-  const bool keyboardNavFocus = isKeyboardFocused
-      && (m_variant == ButtonVariant::TabActive
-          || m_variant == ButtonVariant::Tab
-          || m_variant == ButtonVariant::Ghost);
-  bool isHovered = m_enabled && (m_hoveredVisual || (!m_hoverSuppressed && hovered()));
-  if (isInputFocused && !keyboardNavFocus) {
-    isHovered = true;
+bool Button::showsFocus() const noexcept {
+  if (!m_enabled) {
+    return false;
   }
+  const bool tabFocused = m_inputArea != nullptr && m_inputArea->focused() && InputDispatcher::keyboardModality();
+  return m_keyboardFocusHint || tabFocused;
+}
+
+bool Button::showsFocusRing() const noexcept { return showsFocus() && !m_selected; }
+
+void Button::refreshFocusVisual() {
+  applyVisualState();
+  // The ring changes the border width even when the resolved colors match the previous state.
+  setBorder(m_displayedBorder, effectiveBorderWidth());
+}
+
+void Button::resolveVisualStateColors(Color& targetBg, Color& targetBorder, Color& targetLabel) const {
+  const bool keyboardFocused = showsFocus();
+  const bool isHovered = m_enabled && (m_hoveredVisual || (!m_hoverSuppressed && hovered()));
   bool isPressed = m_enabled && (m_pressedVisual || pressed());
   bool isSelected = m_enabled && m_selected;
 
@@ -655,10 +729,6 @@ void Button::resolveVisualStateColors(Color& targetBg, Color& targetBorder, Colo
     targetBg = resolveColorSpec(m_palette.selected->bg);
     targetBorder = resolveColorSpec(m_palette.selected->border);
     targetLabel = resolveColorSpec(m_palette.selected->label);
-  } else if (keyboardNavFocus) {
-    targetBg = resolveColorSpec(colorSpecFromRole(ColorRole::Secondary));
-    targetBorder = resolveColorSpec(clearColorSpec());
-    targetLabel = resolveColorSpec(colorSpecFromRole(ColorRole::OnSecondary));
   } else if (isHovered || isSelected) {
     targetBg = resolveColorSpec(m_palette.hover.bg);
     targetBorder = resolveColorSpec(m_palette.hover.border);
@@ -667,6 +737,14 @@ void Button::resolveVisualStateColors(Color& targetBg, Color& targetBorder, Colo
     targetBg = resolveColorSpec(m_palette.normal.bg);
     targetBorder = resolveColorSpec(m_palette.normal.border);
     targetLabel = resolveColorSpec(m_palette.normal.label);
+  }
+  if (keyboardFocused && isSelected) {
+    // The selected fill is already the accent, so focus swaps it for the focus color instead of a ring.
+    targetBg = resolveColorSpec(focusRingColorSpec());
+    targetBorder = targetBg;
+    targetLabel = resolveColorSpec(colorSpecFromRole(ColorRole::OnSecondary));
+  } else if (keyboardFocused) {
+    targetBorder = resolveColorSpec(focusRingColorSpec());
   }
 }
 
@@ -762,7 +840,7 @@ void Button::doLayout(Renderer& renderer) {
   const float assignedWidth = useCurrentSize ? width() : 0.0F;
   const float assignedHeight = useCurrentSize ? height() : 0.0F;
   const bool hasVisibleLabel = m_label != nullptr && m_label->visible();
-  const bool glyphOnly = m_glyph != nullptr && !hasVisibleLabel;
+  const bool glyphOnly = (m_glyph != nullptr || m_glyphImage != nullptr) && !hasVisibleLabel;
 
   // Measure content before assigning the label's remaining width.
   if (m_glyph != nullptr) {

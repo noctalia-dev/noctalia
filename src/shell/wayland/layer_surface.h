@@ -74,9 +74,11 @@ public:
   void setClickThrough(bool clickThrough);
   void setKeyboardInteractivity(LayerShellKeyboard mode);
   void setClosedCallback(std::function<void()> callback);
-  // Asks the compositor to blur what lies behind rects (surface-local) when it supports blur.
+  // Asks the compositor to blur what lies behind rects (surface-local) when it supports blur. Empty rects mean no
+  // blur while the shell keeps owning it, so compositor blur rules stay out.
   void setBlurRegion(const std::vector<InputRect>& rects);
-  void clearBlurRegion();
+  // Gives blur back to the compositor: its blur rules apply to the surface again. Only for compositor blur turned off.
+  void releaseBlurEffect();
   // True when any rect covers at least one pixel of a `width` x `height` surface.
   // Rects are surface-local, so they may legitimately sit partly or fully outside.
   static bool regionIntersectsBounds(const std::vector<InputRect>& rects, std::uint32_t width, std::uint32_t height);

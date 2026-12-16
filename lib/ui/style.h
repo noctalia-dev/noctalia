@@ -63,6 +63,10 @@ namespace Style {
   // Pointer margin on the content side of the bar, so a thin bar stays an easy grab target.
   inline constexpr float scrollbarHitSlop = 6.0F;
 
+  // Text drop shadow offset (logical px, not content-scaled) for desktop widgets and plugin labels.
+  inline constexpr float textShadowOffsetX = 1.0F;
+  inline constexpr float textShadowOffsetY = 2.0F;
+
   // Growth cap (logical px, before content scale) for menus/dropdowns that size to their content.
   inline constexpr float menuAutoMaxWidth = 420.0F;
 

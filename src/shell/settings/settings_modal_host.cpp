@@ -32,7 +32,7 @@ namespace settings {
         auto dim = ui::box({
             .out = &m_dim,
             .configure = [](Box& box) {
-              box.setFill(colorSpecFromRole(ColorRole::Shadow, 0.38F));
+              box.setFill(colorSpecFromRole(ColorRole::Scrim, 0.38F));
               box.clearBorder();
               box.setRadius(0.0F);
             },

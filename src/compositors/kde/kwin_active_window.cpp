@@ -247,21 +247,6 @@ syncWindows();
 
   std::string jsStringLiteral(const std::string& value) { return nlohmann::json(value).dump(); }
 
-  std::vector<std::string> splitString(std::string_view value, char separator) {
-    std::vector<std::string> parts;
-    std::size_t start = 0;
-    while (start <= value.size()) {
-      const std::size_t end = value.find(separator, start);
-      if (end == std::string_view::npos) {
-        parts.emplace_back(value.substr(start));
-        break;
-      }
-      parts.emplace_back(value.substr(start, end - start));
-      start = end + 1;
-    }
-    return parts;
-  }
-
   bool isNoctaliaShellSurface(const std::string& appId, const std::string& title) {
     const std::string appLower = StringUtils::toLower(appId);
     if (appLower == "noctalia") {
@@ -342,11 +327,14 @@ namespace compositors::kde {
 
   std::optional<ActiveToplevel> KwinActiveWindow::current() const { return m_current; }
 
-  std::vector<std::string> KwinActiveWindow::runningAppIds() const {
+  std::vector<std::string> KwinActiveWindow::runningAppIds(std::string_view outputName) const {
     std::vector<std::string> ids;
     std::unordered_set<std::string> seen;
     ids.reserve(m_trackedWindows.size());
     for (const auto& window : m_trackedWindows) {
+      if (!outputName.empty() && !window.outputName.empty() && window.outputName != outputName) {
+        continue;
+      }
       if (window.appId.empty()
           || isNoctaliaShellSurface(window.appId, window.title)
           || !seen.insert(window.appId).second) {
@@ -357,19 +345,20 @@ namespace compositors::kde {
     return ids;
   }
 
-  std::vector<ToplevelInfo>
-  KwinActiveWindow::windowsForApp(const std::string& idLower, const std::string& wmClassLower) const {
+  std::vector<ToplevelInfo> KwinActiveWindow::windowsForApp(
+      const std::string& idLower, const std::string& wmClassLower, std::string_view outputName
+  ) const {
     std::vector<ToplevelInfo> matched;
     matched.reserve(m_trackedWindows.size());
     std::uint64_t order = 0;
     for (const auto& window : m_trackedWindows) {
+      if (!outputName.empty() && !window.outputName.empty() && window.outputName != outputName) {
+        continue;
+      }
       if (window.appId.empty() || isNoctaliaShellSurface(window.appId, window.title)) {
         continue;
       }
-      std::string appLower = window.appId;
-      for (auto& c : appLower) {
-        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-      }
+      const std::string appLower = StringUtils::toLower(window.appId);
       if (!app_identity::matchesLower(appLower, idLower, wmClassLower, {})) {
         continue;
       }
@@ -764,25 +753,26 @@ for (const window of workspace.windowList()) {{
 
   void KwinActiveWindow::onNotifyWindowList(const std::string& payload) {
     std::vector<TrackedWindow> next;
-    for (const auto& record : splitString(payload, kRecordSeparator)) {
+    for (const auto record : StringUtils::split(payload, kRecordSeparator)) {
       if (record.empty()) {
         continue;
       }
-      const auto fields = splitString(record, kFieldSeparator);
+      const auto fields = StringUtils::split(record, kFieldSeparator);
       if (fields.size() != 7) {
         kLog.warn("window-list snapshot requires exactly seven fields per window");
         continue;
       }
       TrackedWindow window{
-          .uuid = fields[0],
-          .appId = fields[1],
+          .uuid = std::string(fields[0]),
+          .appId = std::string(fields[1]),
           .title = StringUtils::windowTitleSingleLine(fields[2]),
-          .outputName = fields[4],
+          .outputName = std::string(fields[4]),
           .desktopIds = {},
           .minimizeState = std::nullopt,
       };
       if (!fields[3].empty() && fields[3] != "*") {
-        window.desktopIds = splitString(fields[3], ',');
+        const auto desktopIds = StringUtils::split(fields[3], ',');
+        window.desktopIds.assign(desktopIds.begin(), desktopIds.end());
       }
       if ((fields[5] == "true" || fields[5] == "false") && (fields[6] == "true" || fields[6] == "false")) {
         window.minimizeState = WindowMinimizeState{

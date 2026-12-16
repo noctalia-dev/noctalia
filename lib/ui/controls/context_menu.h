@@ -52,6 +52,8 @@ public:
   void setMenuWidth(float width);
   void setContentScale(float scale);
   void setCompact(bool compact);
+  // Body-size labels and glyphs instead of the default caption size.
+  void setBodyText(bool bodyText);
   void setReserveToggleSpace(bool reserve);
   void setSubmenuDirection(ContextSubmenuDirection direction);
   // Defaults to retaining the last highlight, as existing shell menus do.
@@ -61,6 +63,7 @@ public:
   void setRedrawCallback(std::function<void()> redrawCallback);
 
   // entryCount() (or larger) clears the highlight; Down/Up then starts at the first/last action.
+  // The highlight marks where Enter acts; it draws as focus only in keyboard modality.
   void setHighlightedIndex(std::size_t index);
   bool moveHighlight(int delta);
   bool activateHighlighted();
@@ -77,12 +80,12 @@ public:
   // Width that fits the widest entry without elision (label + toggle/submenu slots + padding).
   static float preferredWidth(
       Renderer& renderer, const std::vector<ContextMenuControlEntry>& entries, float scale = 1.0F,
-      bool reserveToggleSpace = false, bool compact = false
+      bool reserveToggleSpace = false, bool compact = false, bool bodyText = false
   );
 
 private:
   struct RowVisual {
-    std::function<void(bool)> apply;
+    std::function<void(bool focused, bool hovered)> apply;
     float y = 0.0F;
     float height = 0.0F;
     bool interactive = false;
@@ -104,7 +107,9 @@ private:
   bool m_needsRebuild = true;
   bool m_reserveToggleSpace = false;
   bool m_compact = false;
+  bool m_bodyText = false;
   bool m_clearHighlightOnLeave = false;
+  std::optional<std::size_t> m_hoveredIndex;
   std::function<void(const ContextMenuControlEntry&)> m_onActivate;
   std::function<void(const ContextMenuControlEntry&, float rowCenterY)> m_onSubmenuOpen;
   std::function<void()> m_redrawCallback;

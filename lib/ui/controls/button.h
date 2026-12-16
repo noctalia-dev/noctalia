@@ -11,8 +11,10 @@
 #include <vector>
 
 class Glyph;
+class Image;
 class InputArea;
 class Label;
+class Renderer;
 
 enum class ButtonContentAlign : std::uint8_t {
   Center,
@@ -28,7 +30,6 @@ enum class ButtonVariant : std::uint8_t {
   Outline,
   Ghost,
   Tab,
-  TabActive,
 };
 
 class Button : public Flex {
@@ -53,6 +54,12 @@ public:
 
   void setText(std::string_view text);
   void setGlyph(std::string_view name);
+  // A file image in the glyph slot (the object form of a button's `glyph` prop):
+  // shown at its own width/height, alpha-mask tinted in the label color like a font glyph.
+  void setGlyphImageSource(Renderer& renderer, const std::string& path, float width, float height);
+  void clearGlyphImage();
+  // Drops the font glyph so a glyph-slot image is the only content beside the label.
+  void clearGlyph();
   void setFontSize(float size);
   void setGlyphSize(float size);
   // Pin the button to an exact height (e.g. Style::controlHeightSm) instead of the content-derived
@@ -94,10 +101,12 @@ public:
 
   Label* label() const noexcept { return m_label; }
   Glyph* glyph() const noexcept { return m_glyph; }
+  Image* glyphImage() const noexcept { return m_glyphImage; }
   InputArea* inputArea() const noexcept { return m_inputArea; }
   bool hovered() const noexcept;
   bool pressed() const noexcept;
   bool enabled() const noexcept { return m_enabled; }
+  bool selected() const noexcept { return m_selected; }
   ButtonVariant variant() const noexcept { return m_variant; }
 
   static ButtonPalette defaultPalette(ButtonVariant variant);
@@ -106,9 +115,13 @@ private:
   void refreshInputAreaEnabled();
   void ensureLabel();
   void ensureGlyph();
+  void ensureGlyphImage();
   void applyVariant();
   void applyVisualState();
   float effectiveBorderWidth() const noexcept;
+  bool showsFocus() const noexcept;
+  bool showsFocusRing() const noexcept;
+  void refreshFocusVisual();
   void resolveVisualStateColors(Color& bg, Color& border, Color& label) const;
   void doLayout(Renderer& renderer) override;
   LayoutSize doMeasure(Renderer& renderer, const LayoutConstraints& constraints) override;
@@ -124,6 +137,7 @@ private:
   void ensureBadge();
 
   Glyph* m_glyph = nullptr;
+  Image* m_glyphImage = nullptr;
   Label* m_label = nullptr;
   Flex* m_badge = nullptr;
   Label* m_badgeLabel = nullptr;
@@ -163,8 +177,6 @@ private:
   Signal<>::ScopedConnection m_buttonBordersConn;
   Signal<>::ScopedConnection m_closeButtonConn;
 };
-
-class Renderer;
 
 // returns rows of buttons packed to fit maxWidth, gap between buttons
 std::vector<std::vector<std::unique_ptr<Button>>>

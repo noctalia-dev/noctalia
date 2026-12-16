@@ -422,6 +422,7 @@
       "password-prompt": "Ange lösenord",
       "password-prompt-for": "Mata in lösenord för {ssid}",
       "phase2-auth": "Intern autentisering",
+      "priority": "Prioritet",
       "saved": "Sparad",
       "unavailable-detail": "Installera och aktivera NetworkManager, wpa_supplicant eller iwd för att hantera nätverk här.",
       "unavailable-title": "Nätverkstjänst otillgänglig",
@@ -977,7 +978,7 @@
       "calendar-google-connect-timeout": "Google-auktoriseringen tog för lång tid. Starta anslutningen igen när du är redo att logga in.",
       "calendar-reminder-catchup-body": "Ytterligare {count} händelser börjar snart.",
       "calendar-reminder-catchup-title": "Fler kommande händelser",
-      "calendar-reminder-in": "Börjar om {minutes} min · {time}",
+      "calendar-reminder-in-duration": "Börjar om {duration} · {time}",
       "calendar-reminder-now": "Börjar nu · {time}",
       "calendar-reminder-open": "Öppna",
       "calendar-reminder-untitled": "Namnlös händelse",
@@ -1329,7 +1330,6 @@
         },
         "picker": {
           "empty": "Inga widgetar hittades",
-          "instance-description": "Namngiven widget för typ \"{type}\"",
           "instance-toggle": "Namngiven widget",
           "placeholder": "Sök widgetar…"
         },
@@ -1717,6 +1717,10 @@
         }
       },
       "shell": {
+        "app-icon-source": {
+          "desktop": "Programpost",
+          "window": "Fönster"
+        },
         "launcher-default-view": {
           "all": "Alla",
           "categories": "Kategorier",
@@ -1969,6 +1973,10 @@
         "app-icon-colorize": {
           "description": "Färgsätt programikoner i skalet så att de matchar den aktiva paletten",
           "label": "Färgsätt programikoner"
+        },
+        "app-icon-source": {
+          "description": "Föredra ikonen från fönstret eller programmets temaanpassade ikon i dockan, aktivitetsfältet och fönsterväxlaren",
+          "label": "Källa för programikon"
         },
         "builtin-palette": {
           "description": "Välj en palett ur den inbyggda katalogen",
@@ -3706,21 +3714,9 @@
           "description": "Lägg till ett suffix för bildtagningsläget, exempelvis -region, -annotated, -window eller -desktop, i sparade filnamn",
           "label": "Lägg till lägessuffix"
         },
-        "screenshot-close-on-copy": {
-          "description": "Stäng efter lyckad kopiering från redigeraren, även när den öppnas direkt",
-          "label": "Stäng redigeraren efter kopiering"
-        },
-        "screenshot-close-on-save": {
-          "description": "Stäng efter att bilden sparats i redigeraren, även när den öppnas direkt",
-          "label": "Stäng redigeraren efter sparande"
-        },
         "screenshot-confirm-region": {
           "description": "När ett område markerats, behåll överlägget öppet tills du bekräftar med Retur eller mellanslag",
           "label": "Bekräfta område"
-        },
-        "screenshot-copy-on-close": {
-          "description": "Kopiera den redigerade bilden till urklipp när redigeraren stängs med avbrytknappen eller stängningsknappen",
-          "label": "Kopiera vid stängning"
         },
         "screenshot-copy-to-clipboard": {
           "description": "Placera den tagna PNG-bilden i urklipp",
@@ -4138,9 +4134,17 @@
             "description": "Ange palettkälla och val i settings.toml (inbyggt namn, genereringsschema för bakgrundsbild, ID från gemenskapen eller mappnamn för eget schema)",
             "label": "Ange färgschema"
           },
+          "config-get": {
+            "description": "Hämta ett konfigurationsvärde",
+            "label": "Hämta konfigurationsvärde"
+          },
           "config-reload": {
             "description": "Läs in konfigurationsfilen på nytt",
             "label": "Läs om konfiguration"
+          },
+          "config-set": {
+            "description": "Ange ett konfigurationsvärde",
+            "label": "Ange konfigurationsvärde"
           },
           "desktop-widgets-edit": {
             "description": "Öppna redigeraren för skrivbordswidgetar",
@@ -4608,6 +4612,7 @@
         "text": "Text",
         "text-only": "Endast text",
         "time": "Tid",
+        "while-playing": "Under uppspelning",
         "workspace-label-centered": "Centrerad",
         "workspace-label-corner": "Hörn",
         "workspace-label-inside": "Inuti markören"
@@ -5514,6 +5519,50 @@
       },
       "glyph-picker": {
         "all-categories": "Alla",
+        "categories": {
+          "animals": "Djur",
+          "arrows": "Pilar",
+          "badges": "Märken",
+          "brand": "Varumärken",
+          "buildings": "Byggnader",
+          "charts": "Diagram",
+          "communication": "Kommunikation",
+          "computers": "Datorer",
+          "currencies": "Valutor",
+          "database": "Databaser",
+          "design": "Design",
+          "development": "Utveckling",
+          "devices": "Enheter",
+          "document": "Dokument",
+          "e-commerce": "E-Handel",
+          "electrical": "Elektrisk",
+          "extensions": "Tillägg",
+          "food": "Mat",
+          "games": "Spel",
+          "gender": "Kön",
+          "gestures": "Gester",
+          "health": "Hälsa",
+          "laundry": "Tvätt",
+          "letters": "Brev",
+          "logic": "Logik",
+          "map": "Karta",
+          "math": "Matematik",
+          "media": "Media",
+          "mood": "Sinnestämningar",
+          "nature": "Natur",
+          "numbers": "Siffror",
+          "photography": "Fotografi",
+          "shapes": "Former",
+          "sport": "Sport",
+          "symbols": "Symboler",
+          "system": "System",
+          "text": "Text",
+          "uncategorized": "Okategoriserad",
+          "vehicles": "Fordon",
+          "version-control": "Versionshantering",
+          "weather": "Väder",
+          "zodiac": "Stjärntecken"
+        },
         "search-placeholder": "Sök efter glyfer…",
         "title": "Välj en glyf"
       }

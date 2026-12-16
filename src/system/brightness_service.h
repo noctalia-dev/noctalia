@@ -1,5 +1,7 @@
 #pragma once
 
+#include "wayland/output_scale.h"
+
 #include <array>
 #include <chrono>
 #include <cstdint>
@@ -24,7 +26,7 @@ struct BrightnessDisplay {
   std::int32_t physicalHeight = 0;
   std::int32_t logicalWidth = 0;
   std::int32_t logicalHeight = 0;
-  std::int32_t scale = 1;
+  std::int32_t scaleNumerator = wayland::kScaleNumeratorBase; // resolved /120 output scale
 
   bool operator==(const BrightnessDisplay&) const = default;
 };

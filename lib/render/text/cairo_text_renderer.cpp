@@ -111,6 +111,24 @@ namespace {
     return false;
   }
 
+  bool containsColorAttribute(PangoLayout* layout) {
+    PangoAttrList* attrs = pango_layout_get_attributes(layout);
+    if (attrs == nullptr) {
+      return false;
+    }
+    PangoAttrIterator* iterator = pango_attr_list_get_iterator(attrs);
+    bool found = false;
+    do {
+      for (const auto type :
+           {PANGO_ATTR_FOREGROUND, PANGO_ATTR_BACKGROUND, PANGO_ATTR_UNDERLINE_COLOR, PANGO_ATTR_STRIKETHROUGH_COLOR,
+            PANGO_ATTR_OVERLINE_COLOR}) {
+        found = found || pango_attr_iterator_get(iterator, type) != nullptr;
+      }
+    } while (!found && pango_attr_iterator_next(iterator));
+    pango_attr_iterator_destroy(iterator);
+    return found;
+  }
+
   struct VerticalExtents {
     float top = 0.0F;
     float bottom = 0.0F;
@@ -174,6 +192,68 @@ namespace {
     pango_layout_iter_free(iter);
     return out;
   }
+
+  class PangoSelectionLayout final : public TextSelectionLayout {
+  public:
+    PangoSelectionLayout(PangoLayout* layout, float scale) : m_layout(layout), m_unit(scale * PANGO_SCALE) {
+      PangoRectangle logical{};
+      pango_layout_get_extents(layout, nullptr, &logical);
+      m_left = logical.x / PANGO_SCALE * PANGO_SCALE;
+      m_baseline = pango_layout_get_baseline(layout);
+    }
+
+    ~PangoSelectionLayout() override { g_object_unref(m_layout); }
+
+    std::string_view text() const override { return pango_layout_get_text(m_layout); }
+
+    std::size_t indexAt(Vec2 point) const override {
+      int index = 0, trailing = 0;
+      pango_layout_xy_to_index(
+          m_layout, m_left + static_cast<int>(point.x * m_unit), m_baseline + static_cast<int>(point.y * m_unit),
+          &index, &trailing
+      );
+      const char* start = pango_layout_get_text(m_layout);
+      return static_cast<std::size_t>(g_utf8_offset_to_pointer(start + index, trailing) - start);
+    }
+
+    std::vector<TextSelectionRect> rects(std::size_t begin, std::size_t end) const override {
+      std::vector<TextSelectionRect> result;
+      if (begin >= end || end > text().size()) {
+        return result;
+      }
+      auto* iterator = pango_layout_get_iter(m_layout);
+      do {
+        auto* line = pango_layout_iter_get_line_readonly(iterator);
+        if (begin >= static_cast<std::size_t>(line->start_index + line->length)
+            || end <= static_cast<std::size_t>(line->start_index)) {
+          continue;
+        }
+        int* ranges = nullptr;
+        int count = 0, top = 0, bottom = 0;
+        pango_layout_line_get_x_ranges(line, static_cast<int>(begin), static_cast<int>(end), &ranges, &count);
+        pango_layout_iter_get_line_yrange(iterator, &top, &bottom);
+        for (int i = 0; i < count; ++i) {
+          const int left = ranges[i * 2];
+          const int right = ranges[i * 2 + 1];
+          if (right > left) {
+            result.push_back(
+                {static_cast<float>(left - m_left) / m_unit, static_cast<float>(top - m_baseline) / m_unit,
+                 static_cast<float>(right - left) / m_unit, static_cast<float>(bottom - top) / m_unit}
+            );
+          }
+        }
+        g_free(ranges);
+      } while (pango_layout_iter_next_line(iterator));
+      pango_layout_iter_free(iterator);
+      return result;
+    }
+
+  private:
+    PangoLayout* m_layout;
+    float m_unit;
+    int m_left = 0;
+    int m_baseline = 0;
+  };
 
 } // namespace
 
@@ -683,6 +763,19 @@ void CairoTextRenderer::measureCursorStopsWrapped(
   g_object_unref(layout);
 }
 
+std::unique_ptr<TextSelectionLayout> CairoTextRenderer::makeTextSelectionLayout(
+    float scale, std::string_view text, float fontSize, const TextFont& font, float maxWidth, int maxLines,
+    TextAlign align, TextEllipsize ellipsize, bool markup
+) {
+  maybeSyncFontConfig();
+  if (m_pangoContext == nullptr || text.empty()) {
+    return nullptr;
+  }
+  return std::make_unique<PangoSelectionLayout>(
+      buildLayout(scale, text, fontSize, font, maxWidth * scale, maxLines, align, ellipsize, markup), scale
+  );
+}
+
 void CairoTextRenderer::measureCharSpans(
     float contentScale, std::string_view text, float fontSize, const std::vector<std::size_t>& byteOffsets,
     std::vector<TextCharSpan>& outSpans, const TextFont& font
@@ -853,7 +946,7 @@ void CairoTextRenderer::rasterizeLayout(
   // color applied in shader (u_tint). Color-independent → one cache entry per
   // string serves every color animation state.
   // Untinted path: CAIRO_FORMAT_ARGB32 with `color` baked in, BGRA->RGBA
-  // swizzle, RGBA upload. Used for COLR color emoji.
+  // swizzle, RGBA upload. Used for color markup and COLR color emoji.
   const int bytesPerPixel = tinted ? 1 : 4;
   const int tightRowBytes = pxWidth * bytesPerPixel;
   std::vector<unsigned char> tight;
@@ -973,7 +1066,7 @@ CairoTextRenderer::CacheEntry* CairoTextRenderer::lookupOrRasterize(
 ) {
   // Tinted (A8 coverage) entries are color-independent: the shader applies
   // u_tint at draw time, so one cache entry serves every color. RGBA entries
-  // (mixed content with COLR emoji) bake non-emoji ink color into the Cairo
+  // (color markup or COLR emoji) bake default ink color into the Cairo
   // surface, so rgb must be part of the key. Alpha is normalized to 1.0 in
   // the key AND in the rasterized source so opacity animations on mixed
   // strings still reuse one entry.
@@ -1002,7 +1095,7 @@ CairoTextRenderer::CacheEntry* CairoTextRenderer::lookupOrRasterize(
 
   PangoLayout* layout =
       buildLayout(contentScale, text, fontSize, font, maxWidth * contentScale, maxLines, align, ellipsize, useMarkup);
-  const bool tinted = !containsColorGlyph(layout);
+  const bool tinted = !(useMarkup && containsColorAttribute(layout)) && !containsColorGlyph(layout);
   if (tinted) {
     key.colorRgba = 0U;
   }

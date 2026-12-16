@@ -46,8 +46,9 @@ namespace i18n {
   } // namespace
 
   Service& Service::instance() {
-    static Service s_instance;
-    return s_instance;
+    // Background workers can still translate errors during process teardown.
+    static auto* s_instance = new Service;
+    return *s_instance;
   }
 
   bool Service::loadCatalog(std::string_view lang, Catalog& out) const {
