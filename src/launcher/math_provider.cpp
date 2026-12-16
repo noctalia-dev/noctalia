@@ -5,6 +5,7 @@
 #include "i18n/i18n.h"
 #include "net/http_client.h"
 #include "shell/wayland/clipboard_service.h"
+#include "util/string_utils.h"
 
 #include <algorithm>
 #include <cctype>
@@ -29,18 +30,6 @@ namespace {
   // like "10 cm to in" or "5 USD to EUR" still reach libqalculate.
   bool looksLikeMath(std::string_view text) {
     return std::ranges::any_of(text, [&](char c) { return c >= '0' && c <= '9'; });
-  }
-
-  std::string trimmed(std::string_view text) {
-    std::size_t begin = 0;
-    std::size_t end = text.size();
-    while (begin < end && std::isspace(static_cast<unsigned char>(text[begin]))) {
-      ++begin;
-    }
-    while (end > begin && std::isspace(static_cast<unsigned char>(text[end - 1]))) {
-      --end;
-    }
-    return std::string(text.substr(begin, end - begin));
   }
 
   bool shouldRefreshExchangeRateSource(std::string_view url) { return !url.contains("nbrb.by"); }
@@ -101,6 +90,12 @@ void MathProvider::rebuildCalculator() const {
   // Destroy the old instance first: ~Calculator clears the global CALCULATOR pointer the new one sets.
   m_calc.reset();
   m_calc = std::make_unique<Calculator>();
+#if QALCULATE_MAJOR_VERSION == 5 && QALCULATE_MINOR_VERSION == 10 && QALCULATE_MICRO_VERSION == 0
+  // 5.10.0 always clears GMP state on destruction and leaves its initialized flag set (Qalculate/libqalculate#951).
+  // Use the library's exported initializer for each instance, including rebuilds after a definitions change.
+  extern void init_randstate();
+  init_randstate();
+#endif
   // Load any cached rates before definitions so currency units pick them up.
   m_calc->loadExchangeRates();
   m_calc->loadGlobalDefinitions();
@@ -174,7 +169,7 @@ std::vector<LauncherResult> MathProvider::query(std::string_view text) const {
 std::vector<LauncherResult> MathProvider::queryPrefixed(std::string_view text) const { return evaluate(text); }
 
 std::vector<LauncherResult> MathProvider::evaluate(std::string_view text) const {
-  const std::string localized = trimmed(text);
+  const std::string localized = StringUtils::trim(text);
   if (localized.empty() || calculator() == nullptr) {
     return {};
   }

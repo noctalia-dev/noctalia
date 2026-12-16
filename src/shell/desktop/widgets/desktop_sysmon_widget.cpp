@@ -179,14 +179,14 @@ void DesktopSysmonWidget::create() {
   }
 
   if (m_showLabel) {
-    const ColorSpec shadow = colorSpecFromRole(ColorRole::Shadow, 0.5F);
+    const ColorSpec shadow = colorSpecFromRole(ColorRole::Shadow, 0.3F);
     auto label = ui::label({
         .out = &m_label,
         .fontWeight = FontWeight::Medium,
         .minWidth = m_labelMinWidth > 0.0F ? std::optional<float>{m_labelMinWidth} : std::nullopt,
     });
     if (m_shadow) {
-      label->setShadow(shadow, 0.0F, 1.0F);
+      label->setShadow(shadow, Style::textShadowOffsetX, Style::textShadowOffsetY);
     }
     rootNode->addChild(std::move(label));
 
@@ -196,7 +196,7 @@ void DesktopSysmonWidget::create() {
           .fontWeight = FontWeight::Medium,
       });
       if (m_shadow) {
-        label2->setShadow(shadow, 0.0F, 1.0F);
+        label2->setShadow(shadow, Style::textShadowOffsetX, Style::textShadowOffsetY);
       }
       rootNode->addChild(std::move(label2));
     }
@@ -346,11 +346,11 @@ bool DesktopSysmonWidget::applySetting(
   if (key == "shadow") {
     if (const auto* v = std::get_if<bool>(&value)) {
       m_shadow = *v;
-      const ColorSpec shadow = colorSpecFromRole(ColorRole::Shadow, 0.5F);
+      const ColorSpec shadow = colorSpecFromRole(ColorRole::Shadow, 0.3F);
       for (Glyph* glyph : {m_glyph, m_glyph2}) {
         if (glyph != nullptr) {
           if (m_shadow) {
-            glyph->setShadow(shadow, 0.0F, 1.0F);
+            glyph->setShadow(shadow, Style::textShadowOffsetX, Style::textShadowOffsetY);
           } else {
             glyph->clearShadow();
           }
@@ -359,7 +359,7 @@ bool DesktopSysmonWidget::applySetting(
       for (Label* label : {m_label, m_label2}) {
         if (label != nullptr) {
           if (m_shadow) {
-            label->setShadow(shadow, 0.0F, 1.0F);
+            label->setShadow(shadow, Style::textShadowOffsetX, Style::textShadowOffsetY);
           } else {
             label->clearShadow();
           }
@@ -395,12 +395,12 @@ void DesktopSysmonWidget::doLayout(Renderer& renderer) {
 void DesktopSysmonWidget::layoutGaugeMode(Renderer& renderer) {
   const float scale = m_contentScale;
   const float gap = Style::spaceXs * scale;
-  const ColorSpec shadow = colorSpecFromRole(ColorRole::Shadow, 0.5F);
+  const ColorSpec shadow = colorSpecFromRole(ColorRole::Shadow, 0.3F);
   const bool stacked = m_gaugeLayout == DesktopSysmonGaugeLayout::Vertical;
 
   m_glyph->setGlyphSize(Style::baseGlyphSize * scale);
   if (m_shadow) {
-    m_glyph->setShadow(shadow, 0.0F, 1.0F);
+    m_glyph->setShadow(shadow, Style::textShadowOffsetX, Style::textShadowOffsetY);
   }
   m_glyph->measure(renderer);
   const float glyphH = m_glyph->height();
@@ -476,7 +476,7 @@ void DesktopSysmonWidget::layoutGraphMode(Renderer& renderer) {
   const float glyphSize = Style::baseGlyphSize * scale;
   const float groupGap = Style::spaceXs * scale;
   const float legendGap = Style::spaceMd * scale;
-  const ColorSpec shadow = colorSpecFromRole(ColorRole::Shadow, 0.5F);
+  const ColorSpec shadow = colorSpecFromRole(ColorRole::Shadow, 0.3F);
 
   m_graph->setColor(m_lineColor);
   if (m_stat2.has_value()) {
@@ -488,7 +488,7 @@ void DesktopSysmonWidget::layoutGraphMode(Renderer& renderer) {
     glyph->setGlyphSize(glyphSize);
     glyph->setColor(color);
     if (m_shadow) {
-      glyph->setShadow(shadow, 0.0F, 1.0F);
+      glyph->setShadow(shadow, Style::textShadowOffsetX, Style::textShadowOffsetY);
     }
     glyph->measure(renderer);
     width = glyph->width();

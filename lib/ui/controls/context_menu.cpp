@@ -2,6 +2,7 @@
 
 #include "core/ui_phase.h"
 #include "render/scene/input_area.h"
+#include "render/scene/input_dispatcher.h"
 #include "ui/builders.h"
 #include "ui/controls/box.h"
 #include "ui/palette.h"
@@ -51,11 +52,10 @@ namespace {
 
   bool hasShortcut(const ContextMenuControlEntry& entry) { return entry.shortcut && !entry.shortcut->empty(); }
 
-  ColorSpec shortcutColor(bool enabled, bool highlighted, bool destructive) {
-    return colorSpecFromRole(
-        destructive ? ColorRole::Error : (highlighted ? ColorRole::OnHover : ColorRole::OnSurface),
-        highlighted ? 0.65F : (enabled ? 0.5F : 0.3F)
-    );
+  // Shortcut text is the row's foreground, dimmed.
+  ColorSpec shortcutColor(ColorSpec foreground, bool enabled, bool highlighted) {
+    foreground.alpha = highlighted ? 0.65F : (enabled ? 0.5F : 0.3F);
+    return foreground;
   }
 
   float submenuSlot(const ContextMenuControlEntry& entry, float scale) {
@@ -211,7 +211,9 @@ std::size_t ContextMenuControl::firstInteractiveIndex() const noexcept {
 void ContextMenuControl::applyHighlightVisuals() {
   for (std::size_t i = 0; i < m_rows.size(); ++i) {
     if (m_rows[i].apply) {
-      m_rows[i].apply(i == m_highlightedIndex && m_rows[i].interactive);
+      // Input modality decides the look, so a highlight restored on rebuild or seeded at open needs no origin.
+      const bool focused = i == m_highlightedIndex && m_rows[i].interactive && InputDispatcher::keyboardModality();
+      m_rows[i].apply(focused, m_hoveredIndex == i && m_rows[i].interactive);
     }
   }
 }
@@ -391,6 +393,7 @@ void ContextMenuControl::rebuildRows(Renderer& renderer) {
   const float highlightRadius = std::max(0.0F, Style::scaledRadiusLg(scale) - menuPadding);
   float currentY = menuPadding;
   m_rows.clear();
+  m_hoveredIndex.reset();
   m_rows.reserve(visibleItems);
 
   for (std::size_t i = 0; i < visibleItems; ++i) {
@@ -524,7 +527,7 @@ void ContextMenuControl::rebuildRows(Renderer& renderer) {
             .out = &shortcutPtr,
             .text = entry.shortcut,
             .fontSize = fontSize,
-            .color = shortcutColor(entry.enabled, false, entry.destructive),
+            .color = shortcutColor(enabledItemColor(entry.destructive), entry.enabled, false),
             .maxWidth = acceleratorWidth,
             .maxLines = 1,
             .textAlign = TextAlign::End,
@@ -589,22 +592,30 @@ void ContextMenuControl::rebuildRows(Renderer& renderer) {
     };
     if (rowBgPtr != nullptr && labelPtr != nullptr) {
       visual.apply = [rowBgPtr, labelPtr, shortcutPtr, togglePtr, iconPtr, chevronPtr, interactive, separator,
-                      header = entry.header, destructive = entry.destructive](bool highlighted) {
-        rowBgPtr->setFill(
-            highlighted
-                ? colorSpecFromRole(destructive ? ColorRole::Error : ColorRole::Hover, destructive ? 0.16F : 1.0F)
-                : clearColorSpec()
-        );
-        const auto foreground = destructive ? (interactive ? enabledItemColor(true) : disabledItemColor(true))
-            : highlighted                   ? colorSpecFromRole(ColorRole::OnHover)
-                                            : (interactive ? enabledItemColor() : disabledItemColor());
+                      header = entry.header, destructive = entry.destructive](bool focused, bool hovered) {
+        const ItemStateColors rest{
+            .fill = clearColorSpec(),
+            .label = interactive ? enabledItemColor(destructive) : disabledItemColor(destructive),
+        };
+        // Destructive rows take the error container pair so their content stays legible on the fill.
+        const ItemStateColors state = destructive && (focused || hovered)
+            ? ItemStateColors{colorSpecFromRole(ColorRole::ErrorContainer), colorSpecFromRole(ColorRole::OnErrorContainer)}
+            : focused ? highlightedItemColors()
+                      : itemStateColors(false, hovered, rest);
+        rowBgPtr->setFill(state.fill);
+        if (focused) {
+          rowBgPtr->setBorder(focusRingColorSpec(), Style::focusRingWidth);
+        } else {
+          rowBgPtr->clearBorder();
+        }
+        const auto foreground = state.label;
         if (separator || header) {
           labelPtr->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
         } else {
           labelPtr->setColor(foreground);
         }
         if (shortcutPtr != nullptr) {
-          shortcutPtr->setColor(shortcutColor(interactive, highlighted, destructive));
+          shortcutPtr->setColor(shortcutColor(foreground, interactive, focused || hovered));
         }
         if (togglePtr != nullptr) {
           togglePtr->setColor(foreground);
@@ -617,8 +628,14 @@ void ContextMenuControl::rebuildRows(Renderer& renderer) {
         }
       };
 
-      row->setOnEnter([this, i](const InputArea::PointerData& /*data*/) { setHighlightedIndex(i); });
-      row->setOnLeave([this] {
+      row->setOnEnter([this, i](const InputArea::PointerData& /*data*/) {
+        m_hoveredIndex = i;
+        setHighlightedIndex(i);
+      });
+      row->setOnLeave([this, i] {
+        if (m_hoveredIndex == i) {
+          m_hoveredIndex.reset();
+        }
         if (m_clearHighlightOnLeave) {
           setHighlightedIndex(m_entries.size());
           return;

@@ -36,8 +36,7 @@ int main() {
   tempRoot = made;
   std::atexit(removeTempRoot);
 
-  const char* home = std::getenv("HOME");
-  TEST_CHECK(home != nullptr);
+  TEST_CHECK(::setenv("HOME", tempRoot.c_str(), 1) == 0);
   const auto sourceRoot = tempRoot / "source";
   const auto thumbnail = sourceRoot / "upbeat/thumbnail.webp";
   writeFile(thumbnail);
@@ -46,7 +45,7 @@ int main() {
   const PluginSourceConfig source{
       .kind = PluginSourceKind::Path,
       .name = "dev",
-      .location = "~/" + sourceRoot.lexically_relative(home).string(),
+      .location = "~/source",
   };
 
   // Browsing uses the same home expansion as catalog and runtime discovery.

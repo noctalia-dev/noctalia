@@ -274,8 +274,8 @@ namespace settings {
     }
     if (monitorExplicit) {
       titleRow->addChild(makeStatusBadge(
-          i18n::tr("settings.badges.monitor"), colorSpecFromRole(ColorRole::SecondaryContainer),
-          colorSpecFromRole(ColorRole::OnSecondaryContainer), false
+          i18n::tr("settings.badges.monitor"), colorSpecFromRole(ColorRole::TertiaryContainer),
+          colorSpecFromRole(ColorRole::OnTertiaryContainer), false
       ));
     } else if (monitorInherited) {
       titleRow->addChild(makeStatusBadge(

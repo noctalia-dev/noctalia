@@ -161,14 +161,13 @@ UmbrielWorkspaceBackend::appIdsByWorkspace(const std::string& outputName) const 
 std::vector<WorkspaceWindow> UmbrielWorkspaceBackend::workspaceWindows(const std::string& outputName) const {
   std::vector<WorkspaceWindow> result;
   result.reserve(m_windows.size());
-  const std::string prefix = outputName.empty() ? std::string{} : outputName + ":";
   for (const auto& [windowId, window] : m_windows) {
     if (window.workspaceId.empty()) {
       // Scratchpad windows carry no workspace and are intentionally hidden in
       // Umbriel's UX.
       continue;
     }
-    if (!prefix.empty() && !window.workspaceId.starts_with(prefix)) {
+    if (!outputName.empty() && window.output != outputName) {
       continue;
     }
     result.push_back(
@@ -179,7 +178,7 @@ std::vector<WorkspaceWindow> UmbrielWorkspaceBackend::workspaceWindows(const std
             .title = window.title,
             .x = window.x,
             .y = window.y,
-            .outputName = {},
+            .outputName = window.output,
             .minimizeState = window.minimizeState,
         }
     );
@@ -290,7 +289,8 @@ void UmbrielWorkspaceBackend::handleEvent(std::string_view event, const nlohmann
       window.visible = entry.value("visible", false);
       window.active = entry.value("active", false);
       window.x = entry.value("x", 0);
-      window.y = entry.value("y", 0);
+      // Every tab of a group reports the group's box, so its place among the tabs breaks the tie.
+      window.y = entry.value("y", 0) + std::max(entry.value("tab_index", -1), 0);
       window.minimizeState = parseMinimizeState(entry);
       if (window.active && !focused.has_value()) {
         focused = id;
@@ -305,6 +305,7 @@ void UmbrielWorkspaceBackend::handleEvent(std::string_view event, const nlohmann
         focused != m_focusedWindowId || !std::ranges::equal(next, m_windows, [](const auto& a, const auto& b) {
           return a.first == b.first
               && a.second.workspaceId == b.second.workspaceId
+              && a.second.output == b.second.output
               && a.second.appId == b.second.appId
               && a.second.title == b.second.title;
         });

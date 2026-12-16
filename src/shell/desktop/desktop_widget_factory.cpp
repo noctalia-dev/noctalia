@@ -170,6 +170,11 @@ namespace {
     return ButtonVariant::Default;
   }
 
+  // Matches the editor, which only offers the shadow toggle when the background card is off.
+  bool getTextShadowSetting(const std::unordered_map<std::string, WidgetSettingValue>& settings) {
+    return getBoolSetting(settings, "shadow", true) && !getBoolSetting(settings, "background", true);
+  }
+
   void applyCommonSettings(
       DesktopWidget& widget, const std::unordered_map<std::string, WidgetSettingValue>& settings,
       bool defaultBackground = true
@@ -218,7 +223,7 @@ std::unique_ptr<DesktopWidget> DesktopWidgetFactory::create(
         .style = style,
         .format = getStringSetting(settings, "format", "{:%H:%M}"),
         .color = getColorSpecSetting(settings, "color", colorSpecFromRole(ColorRole::OnSurface)),
-        .shadow = getBoolSetting(settings, "shadow", true),
+        .shadow = getTextShadowSetting(settings),
         .showCircle = getBoolSetting(settings, "circle", true),
         .showSeconds = getBoolSetting(settings, "show_seconds", true),
         .centerText = getBoolSetting(settings, "center_text", true),
@@ -300,7 +305,7 @@ std::unique_ptr<DesktopWidget> DesktopWidgetFactory::create(
         m_weather,
         DesktopWeatherWidget::Options{
             .color = getColorSpecSetting(settings, "color", colorSpecFromRole(ColorRole::OnSurface)),
-            .shadow = getBoolSetting(settings, "shadow", true),
+            .shadow = getTextShadowSetting(settings),
             .showForecast = getBoolSetting(settings, "show_forecast", false),
             .forecastDays = getIntSetting(settings, "forecast_days", 3),
         }
@@ -320,7 +325,7 @@ std::unique_ptr<DesktopWidget> DesktopWidgetFactory::create(
         DesktopMediaPlayerWidget::Options{
             .vertical = getStringSetting(settings, "layout", "horizontal") == "vertical",
             .color = getColorSpecSetting(settings, "color", colorSpecFromRole(ColorRole::OnSurface)),
-            .shadow = getBoolSetting(settings, "shadow", true),
+            .shadow = getTextShadowSetting(settings),
             .hideWhenNoMedia = getBoolSetting(settings, "hide_when_no_media", false),
             .albumArtBackground = getBoolSetting(settings, "album_art_background", false),
             .albumArtBlur = getIntSetting(settings, "album_art_blur", 24),
@@ -338,7 +343,7 @@ std::unique_ptr<DesktopWidget> DesktopWidgetFactory::create(
         .description = getStringSetting(settings, "description"),
         .color = getColorSpecSetting(settings, "color", colorSpecFromRole(ColorRole::OnSurface)),
         .opacity = std::clamp(getFloatSetting(settings, "opacity", 1.0F), 0.0F, 1.0F),
-        .shadow = getBoolSetting(settings, "shadow", true),
+        .shadow = getTextShadowSetting(settings),
     });
     applyCommonSettings(*widget, settings);
     widget->setContentScale(contentScale);
@@ -434,7 +439,7 @@ std::unique_ptr<DesktopWidget> DesktopWidgetFactory::create(
             ),
             .showLabel = getBoolSetting(settings, "show_label", true),
             .labelMinWidth = getFloatSetting(settings, "label_min_width", 0.0F),
-            .shadow = getBoolSetting(settings, "shadow", true),
+            .shadow = getTextShadowSetting(settings),
             .config = m_scriptDeps.configService,
         }
     );
@@ -456,7 +461,7 @@ std::unique_ptr<DesktopWidget> DesktopWidgetFactory::create(
             .trackColor = getColorSpecSetting(settings, "track_color", colorSpecFromRole(ColorRole::OnSurfaceVariant)),
             .input = getStringSetting(settings, "device", "output") == "input",
             .showDevice = getBoolSetting(settings, "show_device", true),
-            .shadow = getBoolSetting(settings, "shadow", true),
+            .shadow = getTextShadowSetting(settings),
             .scrollStepPercent = getIntSetting(settings, "scroll_step", 5),
             .config = m_scriptDeps.configService,
         }

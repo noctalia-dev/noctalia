@@ -164,31 +164,24 @@ namespace {
       }
     }
 
+    // `highlighted` is the keyboard cursor (a click activates the row), `selected` the current value.
     Colors applyState(bool enabled, bool highlighted, bool selected, bool hovered) {
+      const ColorSpec restLabel = enabled ? colorSpecFromRole(ColorRole::OnSurface)
+                                          : colorSpecFromRole(ColorRole::OnSurface, Style::disabledAlpha);
+      // The current value keeps its chosen fill; otherwise the highlighted row gets the highlight fill.
+      const ItemStateColors colors = highlighted && !selected
+          ? highlightedItemColors()
+          : itemStateColors(selected, hovered, {clearColorSpec(), restLabel});
+      setFill(colors.fill);
       if (highlighted) {
-        setFill(colorSpecFromRole(ColorRole::Primary));
-      } else if (hovered) {
-        setFill(colorSpecFromRole(ColorRole::Hover));
-      } else if (selected) {
-        setFill(colorSpecFromRole(ColorRole::PrimaryContainer));
+        setBorder(focusRingColorSpec(), Style::focusRingWidth);
       } else {
-        setFill(clearColorSpec());
+        clearBorder();
       }
-
-      if (highlighted) {
-        return {colorSpecFromRole(ColorRole::OnPrimary), colorSpecFromRole(ColorRole::OnPrimary)};
+      if (highlighted || selected || hovered) {
+        return {colors.label, colors.label};
       }
-      if (hovered) {
-        return {colorSpecFromRole(ColorRole::OnHover), colorSpecFromRole(ColorRole::OnHover)};
-      }
-      if (selected && enabled) {
-        return {colorSpecFromRole(ColorRole::OnPrimaryContainer), colorSpecFromRole(ColorRole::OnPrimaryContainer)};
-      }
-      return {
-          enabled ? colorSpecFromRole(ColorRole::OnSurface)
-                  : colorSpecFromRole(ColorRole::OnSurface, Style::disabledAlpha),
-          colorSpecFromRole(ColorRole::OnSurfaceVariant, enabled ? 1.0F : Style::disabledAlpha),
-      };
+      return {restLabel, colorSpecFromRole(ColorRole::OnSurfaceVariant, enabled ? 1.0F : Style::disabledAlpha)};
     }
 
     void bindPreview(const ColorSwatchPreview& preview, bool shown) {

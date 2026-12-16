@@ -604,12 +604,11 @@ void WallpaperTile::applyVisualState() {
     outlineWidth = Style::emphasizedBorderWidth;
   }
 
-  ColorSpec borderColor = m_selected ? colorSpecFromRole(ColorRole::Primary)
-      : m_current                    ? colorSpecFromRole(ColorRole::Secondary)
-      : m_hoveredVisual              ? colorSpecFromRole(ColorRole::Hover)
-                                     : colorSpecFromRole(ColorRole::OutlineVariant);
+  // `m_selected` is the keyboard cursor, `m_current` the applied wallpaper. The border stays
+  // emphasized so it reads over a busy thumbnail.
+  const ColorSpec borderColor = itemStateBorder(m_current, m_selected, m_hoveredVisual);
   ColorSpec labelColor =
-      m_current ? colorSpecFromRole(ColorRole::Secondary) : colorSpecFromRole(ColorRole::OnSurfaceVariant);
+      m_current ? colorSpecFromRole(ColorRole::Primary) : colorSpecFromRole(ColorRole::OnSurfaceVariant);
   ColorSpec frameBg = colorSpecFromRole(ColorRole::SurfaceContainer);
   m_label->setColor(labelColor);
 

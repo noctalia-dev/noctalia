@@ -33,7 +33,9 @@ namespace StringUtils {
     return s;
   }
 
-  inline std::string trim(std::string_view s) { return std::string(trimRightView(trimLeftView(s))); }
+  inline std::string_view trimView(std::string_view s) { return trimRightView(trimLeftView(s)); }
+
+  inline std::string trim(std::string_view s) { return std::string(trimView(s)); }
 
   // Window titles may contain embedded newlines, collapse to a single display/match line.
   inline std::string windowTitleSingleLine(std::string_view text) {
@@ -660,6 +662,49 @@ namespace StringUtils {
       words.push_back(std::move(current));
     }
     return words;
+  }
+
+  // Lenient argv split for desktop-entry Exec lines and terminal commands: spaces separate words,
+  // '...' is literal, "..." honours \" \` \$ \\ escapes (Desktop Entry spec) unless
+  // doubleQuoteEscapes is false, which keeps every backslash. Unlike splitShellWords it never
+  // fails: an unterminated quote runs to the end, and empty words are dropped.
+  inline std::vector<std::string> splitExecWords(std::string_view cmd, bool doubleQuoteEscapes = true) {
+    std::vector<std::string> args;
+    std::string current;
+    bool inSingle = false;
+    bool inDouble = false;
+
+    for (std::size_t i = 0; i < cmd.size(); ++i) {
+      const char c = cmd[i];
+      if (doubleQuoteEscapes && c == '\\' && inDouble && i + 1 < cmd.size()) {
+        const char next = cmd[i + 1];
+        if (next == '"' || next == '`' || next == '$' || next == '\\') {
+          current += next;
+          ++i;
+          continue;
+        }
+      }
+      if (c == '\'' && !inDouble) {
+        inSingle = !inSingle;
+        continue;
+      }
+      if (c == '"' && !inSingle) {
+        inDouble = !inDouble;
+        continue;
+      }
+      if (c == ' ' && !inSingle && !inDouble) {
+        if (!current.empty()) {
+          args.push_back(std::move(current));
+          current.clear();
+        }
+        continue;
+      }
+      current += c;
+    }
+    if (!current.empty()) {
+      args.push_back(std::move(current));
+    }
+    return args;
   }
 
   inline std::string quoteDouble(std::string_view text) {

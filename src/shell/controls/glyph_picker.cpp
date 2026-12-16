@@ -84,23 +84,11 @@ public:
     auto* flex = static_cast<Flex*>(&tile);
     auto* glyph = static_cast<Glyph*>(flex->userData());
 
-    if (selected) {
-      flex->setFill(colorSpecFromRole(ColorRole::Primary));
-      if (glyph != nullptr) {
-        glyph->setColor(colorSpecFromRole(ColorRole::OnPrimary));
-      }
-    } else if (hovered) {
-      flex->setFill(colorSpecFromRole(ColorRole::Hover));
-      if (glyph != nullptr) {
-        glyph->setColor(colorSpecFromRole(ColorRole::OnHover));
-      }
-    } else {
-      flex->clearFill();
-      if (glyph != nullptr) {
-        glyph->setColor(colorSpecFromRole(ColorRole::OnSurface));
-      }
-    }
+    // A click picks the glyph and Apply acts on it, so the highlight is chosen; arrow keys move that choice.
+    const auto state = itemStateColors(selected, hovered, {clearColorSpec(), colorSpecFromRole(ColorRole::OnSurface)});
+    flex->setFill(state.fill);
     if (glyph != nullptr) {
+      glyph->setColor(state.label);
       glyph->setGlyph(entry.name);
     }
   }

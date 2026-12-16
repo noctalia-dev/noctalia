@@ -44,8 +44,7 @@ namespace {
 
 namespace {
 
-  constexpr float kShadowAlpha = 0.6F;
-  constexpr float kShadowOffset = 1.5F;
+  constexpr float kShadowAlpha = 0.3F;
 
 } // namespace
 
@@ -689,10 +688,9 @@ void DesktopMediaPlayerWidget::applyShadow() {
     return;
   }
   if (m_shadow) {
-    const float offset = kShadowOffset * contentScale();
     const ColorSpec shadow = colorSpecFromRole(ColorRole::Shadow, kShadowAlpha);
-    m_title->setShadow(shadow, offset, offset);
-    m_artist->setShadow(shadow, offset, offset);
+    m_title->setShadow(shadow, Style::textShadowOffsetX, Style::textShadowOffsetY);
+    m_artist->setShadow(shadow, Style::textShadowOffsetX, Style::textShadowOffsetY);
   } else {
     m_title->clearShadow();
     m_artist->clearShadow();

@@ -684,7 +684,7 @@
         "layout": "Disposition",
         "mirrored": "Miroir",
         "network-speed-compact": "Vitesse de connection compacte",
-        "network-speed-decimal-places": "",
+        "network-speed-decimal-places": "Vitesse du Réseau: nombre de décimales",
         "network-speed-unit": "Limite de vitesse de connection",
         "network-speed-unit-auto": "Auto",
         "network-speed-unit-kilobytes": "kB/s",
@@ -708,12 +708,14 @@
         "show-label": "Afficher l’étiquette",
         "show-login-button": "Bouton de connexion",
         "show-media": "Média",
+        "show-media-controls": "Contrôle Média",
         "show-password-hint": "Indice de mot de passe",
         "show-password-reveal": "Afficher le mot de passe",
         "show-seconds": "Afficher les secondes",
         "show-session-buttons": "Boutons de session",
         "show-unlock-hint": "Indice de déverrouillage",
         "show-vpn-label": "Afficher le libellé VPN",
+        "show-wave": "Afficher Vague",
         "show-weather": "Météo",
         "show-week-numbers": "Afficher les numéros de semaine",
         "show-when-idle": "Afficher si inactif",
@@ -849,7 +851,8 @@
         "objects": "Objets",
         "people": "Personnes",
         "symbols": "Symboles",
-        "travel": "Voyage"
+        "travel": "Voyage",
+        "unicode": "Unicode"
       },
       "recently-used": "Récemment utilisés"
     },
@@ -888,8 +891,11 @@
           "clipboard": "Presse-papiers",
           "control-center": "Centre de contrôle",
           "launcher": "Lanceur",
+          "polkit": "Invite d'Authentification",
           "session": "Session",
+          "setup-wizard": "Assistant de configuration",
           "test": "Panneau de test",
+          "tray-drawer": "Tiroir à plateaux",
           "wallpaper": "Fond d'écran"
         },
         "title": "Panneaux"
@@ -956,8 +962,12 @@
       "bluetooth-connected-title": "{device} connecté",
       "bluetooth-disconnected-title": "{device} déconnecté",
       "calendar": "Calendrier",
+      "calendar-credential-locked-body": "Déverrouiller le trousseau utilisé par Secret Service, ensuite réessayer dans les Paramètres. Avec GNOME Keyring, définir le trousseau par défaut un trousseau qui se déverrouille automatiquement, tel que « Connexion » par défaut. ",
       "calendar-credential-locked-title": "Le trousseau de clés du calendrier est verrouillé ",
+      "calendar-digest-more": "+{count}  en plus",
+      "calendar-digest-title": "Toute la journée d'aujourd'hui",
       "calendar-google-connect-browser-failed": "Aucun navigateur n’a pu être lancé pour l’autorisation Google. Vérifiez le navigateur par défaut ou la configuration de xdg-open.",
+      "calendar-google-connect-credential-store-failed": "L'autorisation est terminée, mais le token de rafraîchissement n'a pas pu être sauvegardé. Déverrouillez ou démarrez Secret Service, ensuite connectez vous à nouveau. ",
       "calendar-google-connect-expired": "L’autorisation Google a expiré avant la fin de la connexion. Relancez la procédure.",
       "calendar-google-connect-failed-title": "Échec de la connexion à Google Agenda",
       "calendar-google-connect-missing-account": "Aucun compte Google Agenda configuré ne correspond à \"{account}\".",
@@ -966,11 +976,14 @@
       "calendar-google-connect-start-failed": "Impossible de démarrer l’autorisation Google. Vérifiez votre connexion réseau et réessayez.",
       "calendar-google-connect-start-http": "Impossible de démarrer l’autorisation Google. Le broker OAuth a renvoyé HTTP {status}.",
       "calendar-google-connect-timeout": "Délai d’attente de l’autorisation Google dépassé. Relancez la connexion lorsque vous êtes prêt à vous connecter.",
-      "calendar-reminder-in": "Commence dans {minutes} min · {time}",
+      "calendar-reminder-catchup-body": "{count} évènements vont bientôt commencer",
+      "calendar-reminder-catchup-title": "Plus évènements à venir  ",
+      "calendar-reminder-in-duration": "Démarre dans {duration} · {time}",
       "calendar-reminder-now": "Commence maintenant · {time}",
       "calendar-reminder-open": "Ouvrir",
       "calendar-reminder-untitled": "Événement sans nom",
       "calendar-reminder-with-location": "{when}\n{location}",
+      "config-migration-body": "Update {path} dans le fichier source. Noctalia applique ce remplacement de manière temporaire. Exécutez la commande noctalia config validate pour lister tous les changements nécessaires.  ",
       "config-migration-title": "Mise à jour de la configuration nécessaire",
       "dbus-disabled": "Notifications DBus désactivées",
       "desktop-widgets-editor": "Éditeur de widgets",
@@ -978,6 +991,7 @@
       "greeter-sync": "Noctalia Greeter",
       "greeter-sync-pending": "En attente de l'approbation de l'administrateur pour écrire dans le greeter.",
       "greeter-sync-pending-console": "En attente de l'autorisation de l'administrateur. Accepte la demande polkit dans Noctalia, sur un TTY ou une console, ou exécute pkexec manuellement.",
+      "greeter-sync-pending-legacy": "Synchronisation via l'assistant hérité authentifié. \nL'approbation d'un administrateur est requise",
       "greeter-sync-pending-manual": "Les fichiers sont prêts. Exécute cette commande dans un terminal : pkexec noctalia-greeter-apply-appearance \"$XDG_RUNTIME_DIR/noctalia-greeter-sync\". Tu peux aussi définir shell.greeter_sync.privilege_command (par exemple ghostty -e pkexec), puis relancer la synchronisation.",
       "greeter-sync-success": "Apparence synchronisée. Les modifications s’appliqueront au prochain écran de connexion.",
       "greeter-sync-timeout": "La synchronisation du greeter est toujours en attente de l'autorisation de l'administrateur. Vérifie si une demande polkit est affichée sur un TTY ou une console, active le polkit agent dans les paramètres de sécurité, ou exécute pkexec manuellement.",
@@ -997,6 +1011,7 @@
       "network-connect-failed-auth": "Le mot de passe a été refusé ou n'a pas été donné.",
       "network-connect-failed-generic": "NetworkManager n'a pas pu terminer la connexion.",
       "network-connect-failed-ip": "Connecté au réseau mais impossible de récupérer une adresse IP.",
+      "network-connect-failed-no-reply": "Pas de réponses du gestionnaire de réseau. Une requête d'autorisation peut être en attente sans agent polkit pour y répondre.  ",
       "network-connect-failed-not-found": "Le réseau est hors de portée.",
       "network-connect-failed-timeout": "Le réseau n'a pas répondu dans les temps.",
       "network-connect-failed-title": "Impossible de se connecter à {ssid}",
@@ -1131,6 +1146,7 @@
       "color-label": "Couleur",
       "credential-source-file": "Fichier de mots de passe",
       "credential-source-keyring": "Keyring",
+      "credential-source-label": "Stockage d'identifiants ",
       "delete-error": "Impossible de supprimer le compte de calendrier.",
       "edit-title": "Modifier le compte de calendrier",
       "ics-url-label": "URL ICS",
@@ -1155,6 +1171,7 @@
       "save": "Sauvegarder",
       "save-connect": "Sauvegarder et se connecter",
       "save-error": "Impossible d’enregistrer le compte de calendrier.",
+      "secret-cleanup-error": "Le compte n'a pas pu être sauvegardé, et les identifiants de son trousseau n'ont pas pu être restaurés ni supprimés. Réessayez après avoir déverrouiller Secret Service.",
       "secret-service-cancelled": "La demande Secret Service a été annulée. Réessayez lorsque vous serez prêt à la déverrouiller.",
       "secret-service-error": "Impossible d'accéder aux identifiants du calendrier dans Secret Service. Réessayez l'opération.",
       "secret-service-locked": "Les identifiants du calendrier sont verrouillés ou l'accès a été refusé. Déverrouillez Secret Service et réessayez.",
@@ -1171,7 +1188,9 @@
         "unset-placeholder": "Cliquez pour associer…"
       },
       "list": {
-        "add-entry-placeholder": "Ajouter une entrée…"
+        "add-entry": "Ajouter une entrée",
+        "add-entry-placeholder": "Ajouter une entrée…",
+        "drag": "Réordonner "
       },
       "path-browse": {
         "file-title": "Choisir un fichier",
@@ -1207,10 +1226,12 @@
         "delete": "Supprimer",
         "delete-confirm-desc": "Cet écran créé via l’interface sera supprimé de settings.toml.",
         "delete-confirm-title": "Supprimer \"{name}\" ?",
+        "exists": "Un recouvrement pour ce moniteur existe déjà. ",
         "label": "Écran : {name}",
         "management": "Remplacement d’écran",
         "match-placeholder": "Correspondance d’écran",
         "new": "Remplacement d’écran",
+        "new-title": "Nouveau Remplacement de moniteur ",
         "rename": "Renommer",
         "rename-save": "Sauvegarder"
       },
@@ -1225,17 +1246,27 @@
         },
         "group": {
           "accordion": "Accordéon",
+          "accordion-delay": "Délai de dépliage",
+          "accordion-delay-description": "Nombre de milliseconde pour passer la souris dessus avant que le groupe commence à se déplier (0 réagit instantanément) ",
           "accordion-description": "Affiche seulement le premier widget ; survolez la capsule pour voir les autres",
           "accordion-direction": "Révéler la Direction",
           "accordion-direction-description": "Côté du premier widget où les widgets masqués se déploient",
+          "accordion-duration": "Temps de dépliement ",
+          "accordion-duration-description": "Nombre de millisecondes que prend le groupe pour déplier au moment où la souris passe dessus (0 est instantané)",
           "action": "Groupe",
           "border": "Contour",
           "border-description": "Rôle de couleur du contour de capsule ; laissez sur Défaut pour aucun contour",
           "border-width": "Largeur de bord",
+          "border-width-description": "Épaisseur des bordures de la capsule en pixels; seulement dessiné quand une couleur de bordure est mise ",
           "clear": "Effacer",
           "deselect": "Désélectionner",
           "drag": "Réorganiser",
+          "drawer-columns": "Colonnes de tiroir ",
+          "drawer-columns-description": "Nombre de widgets par rangée dans le panneau du tiroir",
           "drawer-detached": "Panel détaché",
+          "drawer-detached-description": "Ouvrir le tiroir comme un panneau flottant avec son propre fond à la place de le fusionner avec le tiroir.",
+          "drawer-enabled": "Tiroir ",
+          "drawer-enabled-description": "Bouger un groupe de widgets dans un panneau tiroir activé/désactivé par un bouton",
           "drawer-glyph-closed": "Icon fermé",
           "drawer-glyph-opened": "Icon ouvert",
           "edit": "Modifier le style",
@@ -1265,7 +1296,8 @@
           "style": "Style",
           "title": "Groupe de capsules",
           "ungroup": "Dégrouper",
-          "widget-spacing": "Espacement"
+          "widget-spacing": "Espacement",
+          "widget-spacing-description": "Espacement entre les widgets dans ce groupe, en pixels; l'option Auto hérite de l'espacement des widgets de la barre"
         },
         "inspector": {
           "add-instance-title": "Ajouter un nouveau widget nommé {widget} dans {lane}",
@@ -1293,7 +1325,6 @@
         },
         "picker": {
           "empty": "Pas de widget trouvé",
-          "instance-description": "Widget nommé de type \"{type}\"",
           "instance-toggle": "Widget nommé",
           "placeholder": "Rechercher des widgets…"
         },
@@ -1307,12 +1338,18 @@
           "groups": {
             "actions": "Actions",
             "behavior": "Comportement",
+            "capsule": "Capsule",
             "colors": "Couleurs",
             "content": "Contenu",
             "size-text": "Taille et texte",
             "taskbar": {
               "grouping": "Grouper",
-              "windows": "Fenêtres"
+              "windows": "Fenêtres",
+              "workspace-labels": "Label d'espace de travail"
+            },
+            "tray": {
+              "drawer": "Tiroir",
+              "icon-overrides": "Remplacement d’icônes "
             },
             "widget": "Widget",
             "workspaces": {
@@ -1357,6 +1394,9 @@
       "credentials-blank": "Vide",
       "credentials-keep": "Conserver",
       "credentials-keep-description": "Exporte les identifiants comme configuré. Conservez le fichier de manière sécurisée.",
+      "credentials-omit": "Omettre",
+      "credentials-omit-description": "Laisse les identifiants hors du fichier.",
+      "credentials-title": "Identifiants",
       "export": "Exporter",
       "full-effective-description": "Exporte tous les paramètres actifs, y compris les valeurs par défaut intégrées. Utile pour l’inspection ou le partage d’un instantané, mais fige explicitement les valeurs par défaut actuelles.",
       "full-effective-save-title": "Enregistrer la configuration complète effective",
@@ -1365,6 +1405,7 @@
       "merged-user-save-title": "Enregistrer la configuration utilisateur fusionnée",
       "merged-user-title": "Configuration utilisateur fusionnée (recommandé)",
       "privacy-warning-description": "Les identifiants sont des URLs de serveur de calendrier, des URLs git des sources de plugins, et des paramètres de plugin que le plugin a déclarés secrets. Tout le reste de ce qui a été entré dans la configuration, comme un token dans une commande, est exporté. Relis le fichier avant de le partager. ",
+      "privacy-warning-title": "L'export peut contenir des secrets",
       "title": "Exporter la configuration"
     },
     "idle": {
@@ -1476,7 +1517,8 @@
         "wallpaper": "Fond d'écran",
         "weather": "Météo",
         "widget-list": "Liste des widgets",
-        "widgets": "Widgets"
+        "widgets": "Widgets",
+        "window-switcher": "Échangeur de fenêtre"
       },
       "sections": {
         "accessibility": "Accessibilité",
@@ -1505,6 +1547,7 @@
         "shell": "Shell",
         "system": "Système",
         "templates": "Modèles",
+        "umbriel": "Umbriel",
         "wallpaper": "Fond d'écran"
       }
     },
@@ -2627,7 +2670,7 @@
         },
         "launcher-reset-usage": {
           "button": "Réinitialiser",
-          "description": "Efface les compteurs de lancement et l’historique des éléments récemment utilisés utilisés pour le tri du lanceur",
+          "description": "Efface l'historique du lanceur utilisé par des éléments récemment utilisés pour le tri du lanceur",
           "label": "Réinitialiser les données d’utilisation"
         },
         "launcher-session-search": {
@@ -2639,7 +2682,7 @@
           "label": "Afficher les icônes des applications"
         },
         "launcher-sort-by-usage": {
-          "description": "Remonte les applications fréquemment utilisées en haut de la liste et affiche un filtre “Récemment utilisés”",
+          "description": "Priorise les résultats fréquemment utilisés en navigation normale et recherche. ",
           "label": "Trier par utilisation"
         },
         "list-item-background": {
@@ -3244,7 +3287,7 @@
           "label": "Qualité"
         },
         "screenshot-region-modifier": {
-          "description": "Touche pour déplacer ou redimensionner une sélection: tirer vers la gauche pour déplacer, vers la droite pour redimensionner depuis les tiers extérieurs des bordures (les coins redimensionnent les deux bordures en même temps). « Aucun » (par défaut) préserve le comportement de base « tirer pour ajuster »",
+          "description": "Touche pour déplacer ou redimensionner une sélection: tirer vers la gauche pour déplacer, vers la droite pour redimensionner depuis les tiers extérieurs des bordures (les coins redimensionnent les deux bordures en même temps). « Aucun » (par défaut) préserve le comportement de base « tirer pour ajuster ». Avec Espace, seulement la touche Enter confirme la région",
           "label": "Modificateur de mouvement et redimensionnement"
         },
         "screenshot-remember-last-region": {
@@ -3539,7 +3582,7 @@
           "workspaces-description": "Longueur minimale de la pastille du Workspace actif le long de la Bar, en multiple de l'épaisseur de la pastille ; les labels peuvent dépasser cette taille"
         },
         "album-art-only": {
-          "description": "Afficher uniquement la pochette d'album circulaire, sans le titre de la piste",
+          "description": "Afficher uniquement la pochette d'album, sans le titre de la piste",
           "label": "Pochette d'album uniquement"
         },
         "anchor": {
@@ -3606,6 +3649,9 @@
           "description": "Teinte l'image personnalisée avec le paramètre Icon Color du widget",
           "label": "Coloriser l'image personnalisée"
         },
+        "detached-panel": {
+          "description": "Ouvrir le tiroir comme un panneau flottant au lieu de l'encrer au bord de la bar"
+        },
         "display": {
           "description": "Mode d'affichage pour ce widget",
           "label": "Affichage"
@@ -3615,6 +3661,10 @@
         },
         "drawer": {
           "description": "Afficher un bouton tray dans la bar d'état et ouvrir les élément dans un panneau"
+        },
+        "drawer-background-opacity": {
+          "description": "Opacité du fond d'écran du panneau détaché du tiroir",
+          "label": "Opacité du fond d'Écran du Tiroir"
         },
         "font-family": {
           "description": "Police de caractères pour ce widget ; laisser vide pour hériter de la police de la barre",

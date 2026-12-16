@@ -107,6 +107,30 @@ namespace {
     return field;
   }
 
+  // One render's read state: who is rendering, and the absolute stack index of
+  // the table its function-valued props are registered into.
+  struct UiTreeRead {
+    std::string_view ownerId;
+    int handlers = 0;
+  };
+
+  bool readUiTreeNode(
+      lua_State* L, int index, ui::UiTreeNode& out, int depth, const UiTreeRead& read, std::string_view parentPath,
+      int position
+  );
+
+  // A table carrying a string `type` is an inline ui.* node (the object form of
+  // a button's or segmented option's `glyph`), not an array.
+  bool luaValueIsNode(lua_State* L, int index) {
+    if (!lua_istable(L, index)) {
+      return false;
+    }
+    lua_getfield(L, index, "type");
+    const bool isNode = lua_type(L, -1) == LUA_TSTRING;
+    lua_pop(L, 1);
+    return isNode;
+  }
+
   std::optional<std::string> tableStringField(lua_State* L, int tableIndex, const char* key) {
     lua_getfield(L, tableIndex, key);
     std::optional<std::string> out;
@@ -269,7 +293,7 @@ namespace {
       {nullptr, nullptr},
   };
 
-  // ── shortcut.* — control-center quick-toggle tile presentation ──
+  // ── shortcut.*: control-center quick-toggle tile presentation ──
 
   int luau_shortcut_setLabel(lua_State* L) {
     size_t len = 0;
@@ -321,9 +345,9 @@ namespace {
       {nullptr, nullptr},
   };
 
-  // ── launcher.* — launcher-provider results ──
+  // ── launcher.*: launcher-provider results ──
 
-  // launcher.setResults(query, results) — replaces this provider's result set.
+  // launcher.setResults(query, results): replaces this provider's result set.
   // `query` echoes the text passed to onQuery so late async results map back to the
   // right query. Each result is a table { id, title, subtitle?, glyph?, icon?,
   // badge?, category?, presentation?, score?, query? }. `category` matches a label
@@ -373,7 +397,7 @@ namespace {
     return 0;
   }
 
-  // launcher.setQuery(text) — sets the launcher input to this provider's query.
+  // launcher.setQuery(text): sets the launcher input to this provider's query.
   // The host prepends the provider's resolved prefix, so `text` is the sub-query
   // after the prefix (e.g. setQuery("fruits ")) and the panel stays in this provider
   // regardless of the configured prefix. setQuery("") returns to the provider root.
@@ -392,7 +416,7 @@ namespace {
       {nullptr, nullptr},
   };
 
-  // ── desktopWidget.* — declarative UI tree + tick opt-ins ──
+  // ── desktopWidget.*: declarative UI tree + tick opt-ins ──
 
   constexpr int kUiTreeMaxDepth = 32;
   constexpr int kUiTreeMaxChildren = 256;
@@ -401,9 +425,12 @@ namespace {
   // array (graph data) or a string array (select options) - its element type is
   // decided by the first element and must be uniform; any other shape is
   // rejected. The segmented `options` prop is the one exception: it mixes bare
-  // strings with { label, value?, glyph? } tables in a single array.
-  bool
-  readUiTreeValue(lua_State* L, int index, std::string_view nodeType, std::string_view propName, ui::UiTreeValue& out) {
+  // strings with { label, value?, glyph? } tables in a single array, and an
+  // option's `glyph` may be a ui.glyph/ui.image node, read at `depth` under `path`.
+  bool readUiTreeValue(
+      lua_State* L, int index, std::string_view nodeType, std::string_view propName, ui::UiTreeValue& out,
+      const UiTreeRead& read, std::string_view path, int depth
+  ) {
     switch (lua_type(L, index)) {
     case LUA_TBOOLEAN:
       out = lua_toboolean(L, index) != 0;
@@ -436,20 +463,39 @@ namespace {
           } else if (lua_istable(L, -1)) {
             const auto label = tableOptionField(L, -1, "label");
             const auto valueField = tableOptionField(L, -1, "value");
-            const auto glyph = tableOptionField(L, -1, "glyph");
             const auto tooltip = tableOptionField(L, -1, "tooltip");
-            if (label.invalid || valueField.invalid || glyph.invalid || tooltip.invalid) {
+            bool glyphInvalid = false;
+            lua_getfield(L, -1, "glyph");
+            if (luaValueIsNode(L, -1)) {
+              ui::UiTreeNode glyphNode;
+              std::string glyphPath(path);
+              glyphPath += "#options.";
+              glyphPath += std::to_string(i);
+              glyphInvalid = !readUiTreeNode(L, lua_absindex(L, -1), glyphNode, depth + 1, read, glyphPath, 0)
+                  || (glyphNode.type != "glyph" && glyphNode.type != "image");
+              option.glyphNode = std::move(glyphNode);
+            } else if (lua_type(L, -1) == LUA_TSTRING) {
+              size_t len = 0;
+              const char* glyph = lua_tolstring(L, -1, &len);
+              option.glyph.assign(glyph, len);
+            } else {
+              glyphInvalid = !lua_isnil(L, -1);
+            }
+            lua_pop(L, 1);
+            if (label.invalid || valueField.invalid || glyphInvalid || tooltip.invalid) {
               lua_pop(L, 1);
               return false; // wrong-typed field: reject loudly, never coerce it
             }
             option.label = label.value.value_or(std::string{});
-            option.glyph = glyph.value.value_or(std::string{});
             option.tooltip = tooltip.value.value_or(std::string{});
+            // A node counts as a glyph even without a name (an image), so a
+            // label-less image option is not "neither".
+            const bool hasOptionGlyph = !option.glyph.empty() || option.glyphNode.has_value();
             if (option.label.empty()) {
               // Glyph-only options stay glyph-only (no label backfill) and must
               // carry an explicit value and a tooltip explaining the option;
               // neither label nor glyph is invalid.
-              if (option.glyph.empty()
+              if (!hasOptionGlyph
                   || !valueField.value.has_value()
                   || valueField.value->empty()
                   || option.tooltip.empty()) {
@@ -513,13 +559,6 @@ namespace {
       return false;
     }
   }
-
-  // One render's read state: who is rendering, and the absolute stack index of
-  // the table its function-valued props are registered into.
-  struct UiTreeRead {
-    std::string_view ownerId;
-    int handlers = 0;
-  };
 
   // The identity a node's generated handler names are derived from: the chain of
   // ancestor keys down to this node, using the position for unkeyed nodes. Keyed
@@ -596,9 +635,21 @@ namespace {
           }
           if (lua_isfunction(L, -1)) {
             out.props.emplace(std::string(propName), registerUiHandler(L, read, path, propName));
+          } else if (propName == "glyph" && luaValueIsNode(L, -1)) {
+            ui::UiTreeNode nested;
+            std::string nestedPath(path);
+            nestedPath += '#';
+            nestedPath += propName;
+            if (readUiTreeNode(L, lua_absindex(L, -1), nested, depth + 1, read, nestedPath, 0)) {
+              out.props.emplace(std::string(propName), std::move(nested));
+            } else {
+              kLog.warn(
+                  "plugin {}: ui node '{}' prop '{}' has a malformed inline node", read.ownerId, out.type, propName
+              );
+            }
           } else {
             ui::UiTreeValue value;
-            if (readUiTreeValue(L, -1, out.type, propName, value)) {
+            if (readUiTreeValue(L, -1, out.type, propName, value, read, path, depth)) {
               out.props.emplace(std::string(propName), std::move(value));
             } else {
               kLog.warn(
@@ -637,7 +688,7 @@ namespace {
     return true;
   }
 
-  // render(tree) — replaces the entry's declarative control tree. Shared by
+  // render(tree): replaces the entry's declarative control tree. Shared by
   // barWidget.render, desktopWidget.render, and panel.render.
   int luau_ui_render(lua_State* L) {
     luaL_checktype(L, 1, LUA_TTABLE);
@@ -659,7 +710,7 @@ namespace {
     return 0;
   }
 
-  // setWantsSecondTicks(bool) / setNeedsFrameTick(bool) — shared by
+  // setWantsSecondTicks(bool) / setNeedsFrameTick(bool): shared by
   // desktopWidget.* and panel.*.
   int luau_ui_setWantsSecondTicks(lua_State* L) {
     const bool wants = lua_toboolean(L, 1) != 0;
@@ -694,9 +745,9 @@ namespace {
       {nullptr, nullptr},
   };
 
-  // ── panel.* — declarative UI tree for a [[panel]] entry ──
+  // ── panel.*: declarative UI tree for a [[panel]] entry ──
 
-  // panel.close() — request the host close this panel.
+  // panel.close(): request the host close this panel.
   int luau_panel_close(lua_State* L) {
     if (auto* context = getContext(L)) {
       context->patch.requestClose = true;

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <protocol name="umbriel_toplevel_icon_v1">
   <copyright>
-    Copyright 2026 Umbriel contributors
+    Copyright 2026 Umbriel Authors
     SPDX-License-Identifier: MIT
   </copyright>
   <description summary="expose client-provided toplevel icons to desktop shells">

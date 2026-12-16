@@ -578,10 +578,13 @@ namespace shell::dock {
         areaNode->setSize(cellCross, cellMain);
       }
 
-      std::string iconPath;
+      const bool preferDesktopIcon = deps.model.config.config().shell.appIconSource == AppIconSource::DESKTOP;
+      std::string iconPath = preferDesktopIcon && !model.entry.icon.empty()
+          ? deps.iconResolver.resolve(model.entry.icon, iconDecodeTarget)
+          : std::string{};
       std::optional<LoadedImageFile> source;
       AppIconShape iconShape;
-      if (!model.customIconName.empty()) {
+      if (iconPath.empty() && !model.customIconName.empty()) {
         iconPath = deps.iconResolver.resolve(model.customIconName, iconDecodeTarget);
       }
       if (iconPath.empty() && model.customIconPixels != nullptr && !model.customIconPixels->rgba.empty()) {
@@ -594,7 +597,7 @@ namespace shell::dock {
           iconShape = opaqueAppIconShape(iSize);
         }
       }
-      if (iconPath.empty() && !source.has_value() && !model.entry.icon.empty()) {
+      if (!preferDesktopIcon && iconPath.empty() && !source.has_value() && !model.entry.icon.empty()) {
         iconPath = deps.iconResolver.resolve(model.entry.icon, iconDecodeTarget);
       }
       if (iconPath.empty() && !source.has_value()) {

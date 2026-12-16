@@ -130,33 +130,34 @@ jobs:
     steps:
       - *arch-deps
 
+      # Depth 2 keeps the PR merge commit's first parent: the base tip GitHub merged onto.
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
 
       - name: Check clang-tidy version
         run: |
           clang-tidy --version | grep -q 'version 23\.' || { clang-tidy --version; echo "error: expected clang-tidy 23" >&2; exit 1; }
 
       # Needs only a configured build dir and generated headers, not a build.
-      # A PR that only touches .cpp files (plus docs/assets) tidies just those files;
+      # A PR tidies the changed .cpp files and the sources that include changed headers;
       # anything else, and every push to main, runs the full pass.
       - name: Lint
         env:
           EVENT: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        # pull_request.base.sha goes stale when the base branch advances; HEAD^1 does not.
         run: |
+          files=()
           if [[ "$EVENT" == pull_request ]]; then
             git config --global --add safe.directory "$GITHUB_WORKSPACE"
-            git fetch --depth=1 origin "$BASE_SHA"
-            mapfile -t changed < <(git diff --name-only --diff-filter=d "$BASE_SHA" HEAD)
-            if ! printf '%s\n' "${changed[@]}" | grep -qvE '^(src|lib|tests)/.*\.cpp$|^(docs|assets|\.github)/|\.md$'; then
-              mapfile -t files < <(printf '%s\n' "${changed[@]}" | grep -E '^(src|lib|tests)/.*\.cpp$' || true)
-              if (( ${#files[@]} == 0 )); then echo "No C++ sources changed."; exit 0; fi
-              just _ensure-configured
-              meson compile -C build-debug generated-headers
-              exec clang-tidy -p build-debug -quiet '--warnings-as-errors=*' "${files[@]}"
+            mapfile -t files < <(git diff --name-only --diff-filter=d HEAD^1 HEAD | python3 .github/workflows/scripts/tidy-targets.py src lib tests)
+            if [[ "${files[0]-}" == ALL ]]; then
+              files=()
+            elif (( ${#files[@]} == 0 )); then
+              echo "No C++ sources changed."; exit 0
             fi
           fi
-          just lint
+          just lint "${files[@]}"
 
   build-fedora:
     name: Build (Fedora 44)

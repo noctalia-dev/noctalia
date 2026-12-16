@@ -166,6 +166,45 @@ inline ColorSpec scrollbarTrackColor() noexcept {
 inline ColorSpec scrollbarThumbColor() noexcept { return colorSpecFromRole(ColorRole::OnSurfaceVariant, 0.5F); }
 inline ColorSpec focusRingColorSpec() noexcept { return colorSpecFromRole(ColorRole::Secondary); }
 
+// Item state colors, see CONTRIBUTING.md "State colors".
+struct ItemStateColors {
+  ColorSpec fill;
+  ColorSpec label;
+};
+
+// Fill and label for rows and tiles, whose icons and thumbnails would vanish on a solid accent fill:
+// chosen beats hover, and `rest` is the item's own idle look. Draw keyboard focus on top as a
+// focusRingColorSpec() border at Style::focusRingWidth, so it shows on every fill.
+inline ItemStateColors itemStateColors(bool chosen, bool hovered, ItemStateColors rest) noexcept {
+  if (chosen) {
+    return {colorSpecFromRole(ColorRole::PrimaryContainer), colorSpecFromRole(ColorRole::OnPrimaryContainer)};
+  }
+  if (hovered) {
+    return {colorSpecFromRole(ColorRole::Hover), colorSpecFromRole(ColorRole::OnHover)};
+  }
+  return rest;
+}
+
+// Fill and label for the highlighted row of a list where a click runs the item (launcher, menus):
+// that row marks where Enter acts and has no other mark, so it gets this fill under its focus ring.
+inline ItemStateColors highlightedItemColors() noexcept {
+  return {colorSpecFromRole(ColorRole::SecondaryContainer), colorSpecFromRole(ColorRole::OnSecondaryContainer)};
+}
+
+// Border for thumbnails and cards, which show state through their outline.
+inline ColorSpec itemStateBorder(bool chosen, bool focused, bool hovered) noexcept {
+  if (focused) {
+    return colorSpecFromRole(ColorRole::Secondary);
+  }
+  if (chosen) {
+    return colorSpecFromRole(ColorRole::Primary);
+  }
+  if (hovered) {
+    return colorSpecFromRole(ColorRole::Hover);
+  }
+  return colorSpecFromRole(ColorRole::OutlineVariant);
+}
+
 // Fired after setPalette() writes. Controls subscribe in their constructor
 // and re-apply palette-derived colors to their scene nodes on each emit.
 Signal<>& paletteChanged();
