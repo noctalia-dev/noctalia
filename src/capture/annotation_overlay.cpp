@@ -2914,10 +2914,8 @@ namespace capture {
       }
       return;
     }
-    if (m_onExport) {
-      m_onExport(std::move(image), action);
-    }
-    if (action == AnnotationExport::Done) {
+    const bool accepted = !m_onExport || m_onExport(std::move(image), action);
+    if (accepted && action == AnnotationExport::Done) {
       closeOverlay();
     }
   }

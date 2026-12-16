@@ -1693,7 +1693,10 @@ void ScreenshotService::ensureAnnotationOverlay() {
     m_pendingDelivery.reset();
     notifyError(message);
   });
-  m_annotationOverlay->setClosedCallback([this] { m_pendingDelivery.reset(); });
+  m_annotationOverlay->setClosedCallback([this] {
+    m_pendingDelivery.reset();
+    endAnnotationSession();
+  });
   m_annotationOverlay->setBackdropChangedCallback([this](const capture::ScreenshotBackdropSettings& backdrop) {
     persistScreenshotBackdrop(backdrop);
   });
@@ -1758,7 +1761,7 @@ void ScreenshotService::ensureAnnotationOverlay() {
   // output. Without one (frozen annotator) Copy and Save deliver only their own output.
   m_annotationOverlay->setExportCallback([this](ScreencopyImage image, capture::AnnotationExport action) {
     if (m_annotationExportInFlight) {
-      return;
+      return false;
     }
     OutputOptions options;
     std::optional<std::filesystem::path> destPath;
@@ -1766,7 +1769,7 @@ void ScreenshotService::ensureAnnotationOverlay() {
       options = m_pendingDelivery->options;
       destPath = m_pendingDelivery->destPath;
     } else if (action == capture::AnnotationExport::Done) {
-      return;
+      return true;
     } else {
       options = m_regionOutputOptions;
       options.saveToFile = false;
@@ -1784,11 +1787,15 @@ void ScreenshotService::ensureAnnotationOverlay() {
       // The editor closes itself on Done; drop the policy now so a repeated Enter cannot deliver twice.
       m_pendingDelivery.reset();
       finishDelivery(std::move(image), options, destPath);
-      return;
+      return true;
     }
     // Failures keep the editor open so the edit is not lost; until the result is in, further exports are ignored.
     m_annotationExportInFlight = true;
-    finishDelivery(std::move(image), options, destPath, [this](bool delivered) {
+    finishDelivery(std::move(image), options, destPath, [this, session = m_annotationSession](bool delivered) {
+      // The editor this export came from may be gone; a newer one must stay untouched.
+      if (session != m_annotationSession) {
+        return;
+      }
       m_annotationExportInFlight = false;
       if (delivered) {
         m_pendingDelivery.reset();
@@ -1797,7 +1804,13 @@ void ScreenshotService::ensureAnnotationOverlay() {
         }
       }
     });
+    return true;
   });
+}
+
+void ScreenshotService::endAnnotationSession() {
+  ++m_annotationSession;
+  m_annotationExportInFlight = false;
 }
 
 void ScreenshotService::beginAnnotation(RenderContext& renderContext, const OutputOptions& options, bool freezeFirst) {
@@ -1805,6 +1818,7 @@ void ScreenshotService::beginAnnotation(RenderContext& renderContext, const Outp
   m_regionOutputOptions = options;
   m_regionFullscreenPick = false;
   m_pendingDelivery.reset();
+  endAnnotationSession();
 
   ensureAnnotationOverlay();
   if (m_annotationOverlay == nullptr) {
@@ -1915,6 +1929,7 @@ void ScreenshotService::beginImageAnnotation(
     return;
   }
   m_pendingDelivery = PendingDelivery{.options = options, .destPath = std::move(destPath)};
+  endAnnotationSession();
   m_annotationOverlay->setToolState(loadAnnotationToolState());
   m_annotationOverlay->setCursorVisible(options.showCursor);
   m_annotationOverlay->setScreenshotBackdrop(loadScreenshotBackdrop());
@@ -2419,6 +2434,10 @@ void ScreenshotService::finishDelivery(
     ScreencopyImage image, const OutputOptions& options, std::optional<std::filesystem::path> destPath,
     std::function<void(bool)> onDone
 ) {
+  // The file appears only when the worker writes it; keep makeScreenshotPath() off this name until then.
+  if (destPath.has_value()) {
+    m_pathsInFlight.insert(*destPath);
+  }
   runOnDeliveryWorker([this, alive = std::weak_ptr<int>(m_lifetime), image = std::move(image), options,
                        destPath = std::move(destPath), onDone = std::move(onDone)] mutable {
     if (options.backdrop.has_value()) {
@@ -2440,10 +2459,12 @@ void ScreenshotService::finishDelivery(
       progress->png = encodePng(image.rgba.data(), image.width, image.height, &encodeError);
       if (progress->png.empty()) {
         kLog.warn("screenshot encode failed: {}", encodeError);
-        DeferredCall::callLater([this, alive, encodeError = std::move(encodeError), onDone = std::move(onDone)] {
+        DeferredCall::callLater([this, alive, destPath = std::move(destPath), encodeError = std::move(encodeError),
+                                 onDone = std::move(onDone)] {
           if (alive.expired()) {
             return;
           }
+          releaseScreenshotPath(destPath);
           notifyError(encodeError.empty() ? "Failed to encode screenshot" : encodeError);
           if (onDone) {
             onDone(false);
@@ -2500,12 +2521,22 @@ void ScreenshotService::finishDelivery(
       if (alive.expired()) {
         return;
       }
+      releaseScreenshotPath(destPath);
       const bool delivered = completeDelivery(*progress, options, destPath, savedPath, saveError);
       if (onDone) {
         onDone(delivered);
       }
     });
   });
+}
+
+void ScreenshotService::releaseScreenshotPath(const std::optional<std::filesystem::path>& path) {
+  if (!path.has_value()) {
+    return;
+  }
+  if (const auto it = m_pathsInFlight.find(*path); it != m_pathsInFlight.end()) {
+    m_pathsInFlight.erase(it);
+  }
 }
 
 void ScreenshotService::copyDeliveryToClipboard(DeliveryProgress& progress) {
@@ -2574,7 +2605,7 @@ ScreenshotService::makeScreenshotPath(const OutputOptions& options, const std::s
     filename.append(extension);
     std::filesystem::path path = dir / filename;
     std::error_code ec;
-    if (!std::filesystem::exists(path, ec)) {
+    if (!m_pathsInFlight.contains(path) && !std::filesystem::exists(path, ec)) {
       return path;
     }
   }

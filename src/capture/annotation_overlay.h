@@ -63,7 +63,8 @@ namespace capture {
 
   class AnnotationOverlay {
   public:
-    using ExportCallback = std::function<void(ScreencopyImage image, AnnotationExport action)>;
+    // Returns false when the request was not taken, so Done leaves the editor open.
+    using ExportCallback = std::function<bool(ScreencopyImage image, AnnotationExport action)>;
     using FreezeCallback = std::function<void()>;
     using CaptureRegionCallback = std::function<void()>;
     using CaptureWindowCallback = std::function<void()>;

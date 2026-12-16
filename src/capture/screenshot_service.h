@@ -17,6 +17,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -168,6 +169,9 @@ private:
   void abortFreezeCapture(const std::string& message);
   void cancelRegionCapture();
   void ensureAnnotationOverlay();
+  // Detaches a running export from the editor it was started in.
+  void endAnnotationSession();
+  void releaseScreenshotPath(const std::optional<std::filesystem::path>& path);
   void ensureColorPickerOverlay();
   void deliverPickedColor(const capture::PickedColor& color);
   void beginImageAnnotation(
@@ -268,6 +272,9 @@ private:
   SoundPlayer* m_soundPlayer = nullptr;
   // A Copy or Save from the annotator is being encoded; further exports are ignored so one edit is not delivered twice.
   bool m_annotationExportInFlight = false;
+  std::uint64_t m_annotationSession = 0;
+  // Destinations handed to the delivery worker and not yet reported back.
+  std::multiset<std::filesystem::path> m_pathsInFlight;
 
   // Encoding a large screenshot takes from a fraction of a second (PNG) to seconds (lossless WebP), so it runs
   // on one worker in capture order instead of blocking the main loop. Callbacks check m_lifetime.
