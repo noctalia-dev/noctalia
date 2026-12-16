@@ -20,6 +20,7 @@
     "polkit": {
       "authenticate": "Authentifizieren",
       "authenticating": "Authentifizierung läuft…",
+      "authentication-failed": "Authentifizierung fehlgeschlagen",
       "default-message": "Authentifizierung erforderlich",
       "invalid-password": "Ungültiges Passwort",
       "password-placeholder": "Passwort",
@@ -27,6 +28,35 @@
     }
   },
   "bar": {
+    "annotate": {
+      "backdrop-angle": "WInkel",
+      "backdrop-gradient": "Gradient",
+      "backdrop-padding": "Padding",
+      "backdrop-radius": "Ecken",
+      "backdrop-shadow": "Schatten",
+      "backdrop-shadow-blur": "Unschärfe",
+      "backdrop-shadow-offset-x": "X-Offset",
+      "backdrop-shadow-offset-y": "Y-Offset",
+      "backdrop-shadow-opacity": "Deckkraft",
+      "capture": "Erneut aufnehmen",
+      "capture-new-region": "Neue Region erfassen (Strg+R) · verwirft die aktuelle Bearbeitung",
+      "capture-window": "Das Fenster erfassen, das beim Öffnen des Editors (Strg+W) im Fokus stand · die aktuelle Bearbeitung wird verworfen",
+      "close": "Editor schließen",
+      "color-black": "Schwarz (8)",
+      "color-blue": "Blau (4)",
+      "color-green": "Grün (3)",
+      "color-orange": "Orange (5)",
+      "color-purple": "Violett (6)",
+      "color-red": "Rot (1)",
+      "color-white": "Weiß (7)",
+      "color-yellow": "Gelb (2)",
+      "copy": "Kopiere das mit Anmerkungen versehene Bild (Strg+C)",
+      "cursor": "Zeige den zusammen mit dem Bildschirm erfassten Mauszeiger an (p)"
+    },
+    "color-picker": {
+      "copied": "Farbe kopiert",
+      "copy-failed": "Farbe konnte nicht kopiert werden"
+    },
     "screenshot": {
       "choose-display": "Monitor auswählen",
       "confirm-region": "{copy} zum Kopieren · {save} zum Speichern · Eingabe oder Leertaste für Standards · {cancel} zum Abbrechen · Ziehen zum Neuauswählen",
@@ -60,6 +90,7 @@
       "network": {
         "active": "Aktiv",
         "band": "Frequenzband",
+        "cellular": "Mobilfunk",
         "connected": "Verbunden",
         "connecting": "Verbinden",
         "download": "Empfangen",
@@ -1272,7 +1303,7 @@
         "plugins": "Plugins",
         "popups": "Popups",
         "power": "Energie",
-        "security": "Sicherheit",
+        "security": "Privatsphäre & Sicherheit",
         "services": "Dienste",
         "shell": "Shell",
         "system": "System",
@@ -1477,8 +1508,8 @@
       "browse-store": "Plugins durchsuchen",
       "panels": {
         "open-near-click": {
-          "description": "Wo das Panel platziert wird, wenn es durch Klicken auf das Leisten-Widget geöffnet wird",
-          "label": "An der Leiste"
+          "description": "Wenn das Widget durch Klicken auf die Leiste geöffnet wird, soll das Fenster neben dem Widget geöffnet werden und nicht an dessen Position.",
+          "label": "Das angeklickte Widget öffnen"
         },
         "placement": {
           "description": "Hefte das Panel an die Leiste an oder lasse es in der Nähe des Leistenrands schweben",
@@ -1581,7 +1612,7 @@
           "label": "Animationen"
         },
         "app-icon-color": {
-          "description": "Palettenfarbe, die beim Einfärben von App-Icons verwendet wird",
+          "description": "Gemeinsame Farbpalette für Komponenten, bei denen die Option „App-Symbole einfärben“ aktiviert ist",
           "label": "App-Icon-Farbe"
         },
         "app-icon-colorize": {
@@ -1770,7 +1801,7 @@
           "label": "End-Widgets"
         },
         "ends-margin": {
-          "description": "Verkürzt die Leiste an beiden Enden entlang ihrer Länge; auf 0 px setzen für eine volle Breite oder volle Höhe"
+          "description": "Verkürzt die Leiste an beiden Enden entlang ihrer Länge, entweder in Pixeln oder als Prozentsatz der Bildschirmgröße; setze den Wert auf 0, um eine Leiste in voller Breite oder Höhe zu erhalten"
         },
         "font-family": {
           "description": "Schriftart für die Widgets dieser Leiste; leer lassen, um die globale Schriftart zu übernehmen (eine widget-spezifische Schriftart überschreibt dies)",
@@ -1789,7 +1820,7 @@
           "label": "Hover-Hervorhebung"
         },
         "layer": {
-          "description": "Verwende „Overlay“, um die Leiste über Vollbild-Apps anzuzeigen; angedockte Panels folgen der Leiste",
+          "description": "„Top“ bleibt unter den Vollbild-Apps, „Overlay“ bleibt darüber, und „Auto“ bewegt sich nur dann darüber, solange ein angeheftetes Panel geöffnet ist.",
           "label": "Wayland-Ebene"
         },
         "opposite-edge-margin": {
@@ -2191,7 +2222,7 @@
           "label": "Monitore"
         },
         "tint-intensity": {
-          "description": "Oberflächenfarbige Tönung über dem Hintergrund des Sperrbildschirms",
+          "description": "Intensität der Tönung auf dem Hintergrund des Sperrbildschirms",
           "label": "Tönungsintensität"
         },
         "wallpaper": {
@@ -2421,24 +2452,24 @@
           "label": "Listeneintrag-Hintergrund"
         },
         "open-near-click-clipboard": {
-          "description": "Wo die Zwischenablage platziert wird, wenn sie durch Klicken auf das Leisten-Widget geöffnet wird",
-          "label": "An der Leiste"
+          "description": "Wenn das Widget durch Klicken auf die Leiste geöffnet wird, soll die Zwischenablage neben dem Widget geöffnet werden und nicht an dessen Position.",
+          "label": "Das angeklickte Widget öffnen"
         },
         "open-near-click-control-center": {
-          "description": "Wo das Kontrollzentrum platziert wird, wenn es durch Klicken auf das Leisten-Widget geöffnet wird",
-          "label": "An der Leiste"
+          "description": "Wenn das Widget durch Klicken auf die Leiste geöffnet wird, soll das Kontrollzentrum neben dem Widget geöffnet werden und nicht an dessen Position.",
+          "label": "Das angeklickte Widget öffnen"
         },
         "open-near-click-launcher": {
-          "description": "Wo der Launcher platziert wird, wenn er durch Klicken auf das Leisten-Widget geöffnet wird",
-          "label": "An der Leiste"
+          "description": "Wenn das Widget durch Klicken auf die Leiste geöffnet wird, soll der Launcher neben dem Widget geöffnet werden und nicht an dessen Position.",
+          "label": "Das angeklickte Widget öffnen"
         },
         "open-near-click-session": {
-          "description": "Wo das Sitzungsmenü platziert wird, wenn es durch Klicken auf das Leisten-Widget geöffnet wird",
-          "label": "An der Leiste"
+          "description": "Wenn das Widget durch Klicken auf die Leiste geöffnet wird, soll das Sitzungsmenü neben dem Widget geöffnet werden und nicht an dessen Position. ",
+          "label": "Das angeklickte Widget öffnen"
         },
         "open-near-click-wallpaper": {
-          "description": "Wo die Hintergrundbild-Auswahl platziert wird, wenn sie durch Klicken auf das Leisten-Widget geöffnet wird",
-          "label": "An der Leiste"
+          "description": "Wenn das Widget durch Klicken auf die Leiste geöffnet wird, soll die Hintergrundbild-Auswahl neben dem Widget geöffnet werden und nicht an dessen Position.",
+          "label": "Das angeklickte Widget öffnen"
         },
         "panel-anchor-bar": {
           "description": "Leiste, an der Panels angeheftet werden, wenn sie geöffnet werden; leer lassen, um dem Widget, Tastenkürzel oder Dock zu folgen, das sie geöffnet hat",
@@ -3189,7 +3220,7 @@
     "storage-recovery": {
       "button": "Privaten Speicher zurücksetzen",
       "button-confirm": "Speicher-Zurücksetzung bestätigen",
-      "description": "Lösche den gespeicherten Zwischenablageverlauf und den Kalenderereignis-Cache dauerhaft, dann öffne den privaten Speicher neu (eine konfigurierte Schlüsseldatei wird nie geändert)",
+      "description": "Den gespeicherten Verlauf der Zwischenablage und der Benachrichtigungen, die Benachrichtigungsbilder sowie den Cache für Kalendertermine dauerhaft löschen und anschließend den privaten Speicher erneut öffnen (eine konfigurierte Schlüsseldatei wird dabei niemals geändert)",
       "error-delete": "Einige private Speicherdateien konnten nicht gelöscht werden. Der Speicherschlüssel wurde erhalten.",
       "error-key": "Private Speicherdateien wurden gelöscht, aber der sichere Speicher konnte nicht neu geöffnet werden. Behebe den Zugriff und versuche es erneut.",
       "label": "Privaten Speicher wiederherstellen",
@@ -3489,7 +3520,7 @@
           "volume-description": "Benutzerdefinierte Symbol-Glyphe; leer lassen, um die integrierten dynamischen Icons zu verwenden"
         },
         "glyph-position": {
-          "description": "Positioniere das Symbol oder benutzerdefinierte Bild und die benutzerdefinierte Beschriftung relativ zum Wert oder zur Visualisierung",
+          "description": "Platzieren Sie das Symbol vor oder hinter dem Wert; bei aktivierter „Peek“-Funktion wird der Wert auf der anderen Seite angezeigt.",
           "label": "Symbolposition"
         },
         "group-by-workspace": {
@@ -3607,7 +3638,7 @@
           "label": "Interaktiv"
         },
         "interface": {
-          "description": "Netzwerkschnittstelle zum Überwachen; leer lassen, um die Gesamtsumme über alle Schnittstellen zu verwenden",
+          "description": "Netzwerkschnittstelle zum Überwachen; leer lassen, um den Gesamtwert aller physischen Schnittstellen zu verwenden",
           "label": "Schnittstelle"
         },
         "item-spacing": {

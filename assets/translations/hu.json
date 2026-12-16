@@ -4,22 +4,23 @@
       "disconnected": "Az ujjlenyomat-olvasó nincs csatlakoztatva",
       "error": "Ujjlenyomat-hitelesítési hiba",
       "no-match": "Az ujjlenyomat nem egyezik",
-      "not-centered": "Helyezd középre az ujjad és próbáld ismét",
+      "not-centered": "Helyezd középre az ujjad, és próbáld újra",
       "present": "Ujjlenyomat olvasása…",
       "ready": "Helyezd az ujjad az olvasóra",
-      "remove-and-retry": "Vedd el az ujjad és próbáld ismét",
+      "remove-and-retry": "Vedd el az ujjad, és próbáld újra",
       "retry": "Olvasd be újra az ujjlenyomatodat",
-      "swipe-too-short": "Túl rövid érintés, próbáld ismét",
+      "swipe-too-short": "Túl rövid érintés, próbáld újra",
       "too-many-attempts": "Ujjlenyomat-olvasó letiltva (túl sok próbálkozás)"
     },
     "pam": {
-      "authentication-failed": "A hitelesítés sikertelen",
+      "authentication-failed": "Hitelesítés sikertelen",
       "start-failed": "PAM-indítás sikertelen",
       "user-unavailable": "Nem sikerült feloldani a jelenlegi felhasználót"
     },
     "polkit": {
       "authenticate": "Hitelesítés",
       "authenticating": "Hitelesítés…",
+      "authentication-failed": "Hitelesítés sikertelen",
       "default-message": "Hitelesítés szükséges",
       "invalid-password": "Érvénytelen jelszó",
       "password-placeholder": "Jelszó",
@@ -28,14 +29,57 @@
   },
   "bar": {
     "annotate": {
-      "color-black": "Fekete",
-      "color-blue": "Kék",
-      "color-green": "Zöld",
-      "color-orange": "Narancssárga",
-      "color-purple": "Lila",
-      "color-red": "Piros",
-      "color-white": "Fehér",
-      "color-yellow": "Sárga"
+      "backdrop": "Háttér",
+      "backdrop-angle": "Szög",
+      "backdrop-enabled": "Háttér",
+      "backdrop-gradient": "Színátmenet",
+      "backdrop-padding": "Térköz",
+      "backdrop-radius": "Lekerekítés",
+      "backdrop-shadow": "Árnyék",
+      "backdrop-shadow-blur": "Elmosás",
+      "backdrop-shadow-offset-x": "X eltolás",
+      "backdrop-shadow-offset-y": "Y eltolás",
+      "backdrop-shadow-opacity": "Átlátszatlanság",
+      "capture": "Újra rögzítés",
+      "capture-new-region": "Új terület rögzítése (Ctrl+R) · elveti a jelenlegi szerkesztést",
+      "capture-window": "A szerkesztő megnyitásakor fókuszban lévő ablak rögzítése (Ctrl+W) · elveti a jelenlegi szerkesztést",
+      "close": "Szerkesztő bezárása",
+      "color-black": "Fekete (8)",
+      "color-blue": "Kék (4)",
+      "color-green": "Zöld (3)",
+      "color-orange": "Narancssárga (5)",
+      "color-purple": "Lila (6)",
+      "color-red": "Piros (1)",
+      "color-white": "Fehér (7)",
+      "color-yellow": "Sárga (2)",
+      "copy": "Másold a képet a jegyezetekkel (Ctrl+C)",
+      "cursor": "Mutató mentése a képernyővel együtt (p)",
+      "cursor-capture-failed": "A mutatót ki-be kapcsolása nem elérhető: a kompozitor nyújt külön grafikát a mutatóhoz",
+      "cursor-live": "Előbb rögzítsd a képernyőt, hogy a mutatót megváltoztatásához (Z) ",
+      "cursor-not-captured": "A mutatót ki-be kapcsolása nem elérhető: ez a kompozitor nem támogatja külön a mutató mentését",
+      "done": "Képernyőkép beállítások alkalmazása (Enter)",
+      "fill-off": "Alak kitöltése: ki (f)",
+      "fill-opaque": "Alak kitöltése: átlátszatlan (f)",
+      "fill-semi": "Alak kitöltése: félig áttetsző (f)",
+      "freeze": "Rögzítsd a képernyőt a tinta alatt (z)",
+      "gradient-graphite": "Grafit",
+      "gradient-mint": "Menta",
+      "gradient-paper": "Papír",
+      "gradient-sky": "Égbolt",
+      "gradient-sunset": "Napnyugta",
+      "gradient-theme": "Téma",
+      "gradient-theme-accent": "Téma ékes",
+      "gradient-theme-soft": "Téma lágy",
+      "gradient-theme-subtle": "Téma finom",
+      "move-toolbar": "Húzd az eszköztárt a mozgatáshoz",
+      "redo": "Újra (Ctrl+Shift+Z)",
+      "save": "Mentsd a képet a jegyezetekkel (Ctrl+S)",
+      "size-decrease": "Vékonyabb ([)",
+      "size-increase": "Vastagabb (])",
+      "size-large": "Nagy",
+      "size-medium": "Közepes",
+      "size-small": "Kicsi",
+      "stroke": "Szín és vastagság"
     },
     "screenshot": {
       "choose-display": "Kijelző kiválasztása",
@@ -746,7 +790,7 @@
       "calendar-google-connect-start-failed": "Nem sikerült elindítani a Google-hitelesítést. Ellenőrizd a hálózati kapcsolatodat, majd próbáld újra.",
       "calendar-google-connect-start-http": "Nem sikerült elindítani a Google-hitelesítést. Az OAuth bróker HTTP {status} kóddal tért vissza.",
       "calendar-google-connect-timeout": "A Google-hitelesítés túllépte az időkorlátot. Indítsd újra a kapcsolódást, amikor készen állsz a bejelentkezésre.",
-      "config-migration-body": "A régi konfiguráció átvitel alatt áll a memóriában, beleértve a {path} elemet is. Frissítsd a forráskonfigurációt. A „Beállítások” menüpont és a noctalia beállítások érvényesítése megmutatja, mit kell kicserélni.",
+      "config-migration-body": "Frissítés a {path} fájlban. Noctalia csak ideiglenesen használja ezt a helyettesítést. Futtasd noctalia config validate-et a összes szükséges változtatás listázásához.",
       "config-migration-title": "A beállítások frissítésére van szükség",
       "dbus-disabled": "D-Bus értesítések letiltva",
       "desktop-widgets-editor": "Widget-szerkesztő",
@@ -1238,7 +1282,7 @@
         "plugins": "Bővítmények",
         "popups": "Felugró ablakok",
         "power": "Energiagazdálkodás",
-        "security": "Biztonság",
+        "security": "Adatvédelem és biztonság",
         "services": "Szolgáltatások",
         "shell": "Felület",
         "system": "Rendszer",
@@ -1529,7 +1573,7 @@
           "label": "Animációk"
         },
         "app-icon-color": {
-          "description": "Az alkalmazásikonok színezéséhez használt palettaszín",
+          "description": "Közös palettaszín a komponensekhez amelyeknél az alkalmazásikonok színezése engedélyezett",
           "label": "Alkalmazásikon színe"
         },
         "app-icon-colorize": {
@@ -1711,7 +1755,7 @@
           "label": "Záró widgetek"
         },
         "ends-margin": {
-          "description": "A sáv két végétől mért behúzás a főtengely mentén"
+          "description": "Mindkét irányból rövidíti a sávot a hossza mentén, pixelekben van a képernyő százalékában. Teljes széllességhez vagy magassághoz legyen 0."
         },
         "font-family": {
           "description": "A sáv widgetjeinek betűtípusa; hagyd üresen a globális betűtípus örökléséhez (az egyes widgetek egyedi betűcsalád-beállításai felülbírálják ezt)",
@@ -1726,7 +1770,7 @@
           "label": "Egér allatt megjelenő kiemelés"
         },
         "layer": {
-          "description": "Használj Átfedést, hogy a sávot teljes képernyős alkalmazások felett jelenítsd meg. A rögzített panelek követik a sávot.",
+          "description": "A Top a teljesképenyős appok alatt marad, az Overlay felettük, és az Auto csak addig van felettük amíg a kapcsolódó panel nyitva van",
           "label": "Wayland Réteg"
         },
         "opposite-edge-margin": {
@@ -2115,7 +2159,7 @@
           "label": "Monitorok"
         },
         "tint-intensity": {
-          "description": "Felületszín színezés a képernyőzár háttere felett",
+          "description": "A szinezés ereje a képernyőzár háttere felett",
           "label": "Színezés intenzitása"
         },
         "wallpaper": {
@@ -2265,7 +2309,7 @@
         },
         "launcher-grid": {
           "description": "Ha az eredmények kizárólag alkalmazásokból állnak, akkor jelenítse meg rácsosan az alkalmazásikonokat, alattuk címkével",
-          "label": "Alkalmazásrács-nézet"
+          "label": "Rács nézet"
         },
         "launcher-pinned-apps": {
           "label": "Rögzített alkalmazások"
@@ -2975,7 +3019,7 @@
           "label": "Alkönyvtárak is"
         },
         "directory": {
-          "description": "Háttérképeket tartalmazó mappa",
+          "description": "Háttérképeket tartalmazó mappa. Hagyd üresen a szabvány XDG Képek könyvtárhoz",
           "label": "Háttérkép Könyvtár"
         },
         "directory-dark": {
@@ -3306,7 +3350,7 @@
           "volume-description": "Egyéni szimbólum. Ha üresen hagyod, a beépített dinamikus ikonok kerülnek használatra"
         },
         "glyph-position": {
-          "description": "Milyen sorrendben jelenjen meg a szimbólum a szöveghez/grafikonhoz/mérőhöz képest?",
+          "description": "Helyezd a szimbólumot az érték elé vagy mögé. Rápillantással az érték a túloldalon jelenik meg",
           "label": "A szimbólum pozíciója"
         },
         "group-by-workspace": {
@@ -3412,7 +3456,7 @@
           "label": "Interaktív"
         },
         "interface": {
-          "description": "A figyelni kívánt hálózati kapcsolat; hagyd üresen valamennyi kapcsolat használatához",
+          "description": "A megfigyelni kívánt hálózati kapcsolat; hagyd üresen valamennyi kapcsolat használatához",
           "label": "Felület"
         },
         "label": {
@@ -3447,7 +3491,7 @@
         "max-label-chars": {
           "description": "A munkaterületnevek megjelenítéséhez használható maximális karakterszám",
           "label": "Maximális címkekarakterek",
-          "workspaces-description": "Munkaterület név címkék maximális karakterszáma"
+          "workspaces-description": "Maximális karakterszám a nem számozott munkaterület címkékhez "
         },
         "max-length": {
           "description": "Maximális vezérlőhossz pixelben",
@@ -3692,7 +3736,7 @@
       "export-config": "Konfiguráció exportálása…",
       "export-config-saved": "Konfiguráció exportálása mentve.",
       "filter-overridden": "Felülírva",
-      "legacy-config-warning": "A régi konfiguráció átvitel alatt áll a memóriában: {issue}. Futtasd a noctalia beállítások érvényesítése parancsot a szükséges változtatásokhoz.",
+      "legacy-config-warning": "Régi bállítás: {Issue}. Módosítsd ezt a bejegyzést. Futtasd a noctalia config validate-et a összes szükséges változtatás listázásához.",
       "native-title": "Noctalia Beállítások",
       "no-results": "Nincsenek beállítások",
       "no-results-hint": "Próbálj meg egy másik beállításnevet vagy konfigurációs kulcsot.",

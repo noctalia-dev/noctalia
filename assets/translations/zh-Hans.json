@@ -978,7 +978,6 @@
       "calendar-google-connect-timeout": "Google 授权超时。准备好登录时，请重新发起连接。",
       "calendar-reminder-catchup-body": "另有 {count} 个日程即将开始",
       "calendar-reminder-catchup-title": "更多即将开始的日程",
-      "calendar-reminder-in": "{minutes} 分钟后开始 · {time}",
       "calendar-reminder-now": "现在开始 · {time}",
       "calendar-reminder-open": "打开",
       "calendar-reminder-untitled": "无标题日程",

@@ -179,11 +179,7 @@ namespace noctalia::theme {
 
   void ThemeService::onConfigReload() { resolveAndSet(/*animate=*/true); }
 
-  void ThemeService::onWallpaperChange() {
-    if (m_config.config().theme.source == PaletteSource::Wallpaper) {
-      resolveAndSet(/*animate=*/true);
-    }
-  }
+  void ThemeService::onWallpaperChange() { resolveAndSet(/*animate=*/true); }
 
   void ThemeService::onAutoSchemeChanged() {
     if (hasAutoMode()) {
@@ -208,13 +204,18 @@ namespace noctalia::theme {
     }
   }
 
-  void ThemeService::toggleLightDark() {
-    const auto next = m_isLightMode ? ThemeMode::Dark : ThemeMode::Light;
-    // Persist via ConfigService → StateService. The resulting overrides-change
-    // callback rebuilds the Config and fires the reload callbacks, which call
-    // ThemeService::onConfigReload() to transition to the new palette.
-    m_config.setThemeMode(next);
+  void ThemeService::setActiveMode(ThemeMode mode) {
+    const auto* favorite = m_config.wallpaperFavorite(m_config.getPaletteWallpaperPath());
+    if (favorite != nullptr && favorite->themeMode.has_value()) {
+      WallpaperFavorite preset = *favorite;
+      preset.themeMode = mode;
+      m_config.setWallpaperFavorite(preset.path, preset);
+    } else {
+      m_config.setThemeMode(mode);
+    }
   }
+
+  void ThemeService::toggleLightDark() { setActiveMode(m_isLightMode ? ThemeMode::Dark : ThemeMode::Light); }
 
   void ThemeService::cycleMode() {
     ThemeMode next = ThemeMode::Dark;
@@ -229,10 +230,10 @@ namespace noctalia::theme {
       next = ThemeMode::Dark;
       break;
     }
-    m_config.setThemeMode(next);
+    setActiveMode(next);
   }
 
-  ThemeMode ThemeService::configuredMode() const noexcept { return m_config.config().theme.mode; }
+  ThemeMode ThemeService::configuredMode() const noexcept { return m_config.activeTheme().mode; }
 
   bool ThemeService::isLightMode() const noexcept { return m_isShellLightMode; }
 
@@ -424,14 +425,14 @@ namespace noctalia::theme {
     } else {
       m_wallpaperFailed = key;
     }
-    if (m_config.config().theme.source == PaletteSource::Wallpaper) {
+    if (m_config.activeTheme().source == PaletteSource::Wallpaper) {
       resolveAndSet(/*animate=*/true);
     }
   }
 
   void ThemeService::resolveAndSet(bool animate) {
     profiling::ScopedTimer t(kLog, "theme: resolveAndSet");
-    const auto& cfg = m_config.config().theme;
+    const auto& cfg = m_config.activeTheme();
     // [theme].mode is the app-facing mode; the shell either follows it or runs its own.
     // Both resolve `auto` against one schedule evaluation.
     std::optional<bool> scheduleNight;
@@ -570,7 +571,7 @@ namespace noctalia::theme {
   }
 
   bool ThemeService::hasAutoMode() const noexcept {
-    const auto& theme = m_config.config().theme;
+    const auto& theme = m_config.activeTheme();
     return theme.mode == ThemeMode::Auto || shellThemeMode(theme) == ThemeMode::Auto;
   }
 
@@ -639,6 +640,7 @@ namespace noctalia::theme {
       return false;
     };
 
+    // The Settings export action belongs to the global wallpaper scheme shown in Appearance.
     const auto& cfg = m_config.config().theme;
     if (cfg.source != PaletteSource::Wallpaper) {
       return fail("palette source is not wallpaper");
@@ -697,7 +699,7 @@ namespace noctalia::theme {
     });
     ipc.bind(
         noctalia::cli::msg::colorSchemeGet,
-        [this](const std::string&) -> std::string { return formatColorSchemeLine(m_config.config().theme); },
+        [this](const std::string&) -> std::string { return formatColorSchemeLine(m_config.activeTheme()); },
         IpcService::HandlerOptions{.actionEditorVisibility = IpcService::ActionEditorVisibility::Hidden}
     );
     ipc.bind(noctalia::cli::msg::colorSchemeSet, [this](const std::string& args) -> std::string {
