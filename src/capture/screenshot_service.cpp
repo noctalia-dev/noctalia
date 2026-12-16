@@ -1791,19 +1791,21 @@ void ScreenshotService::ensureAnnotationOverlay() {
     }
     // Failures keep the editor open so the edit is not lost; until the result is in, further exports are ignored.
     m_annotationExportInFlight = true;
-    finishDelivery(std::move(image), options, destPath, [this, session = m_annotationSession](bool delivered) {
-      // The editor this export came from may be gone; a newer one must stay untouched.
-      if (session != m_annotationSession) {
-        return;
-      }
-      m_annotationExportInFlight = false;
-      if (delivered) {
-        m_pendingDelivery.reset();
-        if (m_annotationOverlay != nullptr) {
-          m_annotationOverlay->cancel();
+    finishDelivery(
+        std::move(image), options, destPath,
+        [this, session = m_annotationSession, revision = m_annotationOverlay->contentRevision()](bool delivered) {
+          // The editor this export came from may be gone; a newer one must stay untouched.
+          if (session != m_annotationSession) {
+            return;
+          }
+          m_annotationExportInFlight = false;
+          // Edits made while the export ran keep the editor, and its delivery policy, alive.
+          if (delivered && m_annotationOverlay != nullptr && m_annotationOverlay->contentRevision() == revision) {
+            m_pendingDelivery.reset();
+            m_annotationOverlay->cancel();
+          }
         }
-      }
-    });
+    );
     return true;
   });
 }
@@ -2175,18 +2177,24 @@ void ScreenshotService::captureOutput(
       .output = output,
       .region = region,
       .outputOptions = options,
-      .destPath = needsScreenshotPath(options) ? std::optional(makeScreenshotPath(options, labelBase, pathSuffix))
-                                               : std::nullopt,
+      .labelBase = labelBase,
+      .pathSuffix = pathSuffix,
   };
   if (m_capture.busy()) {
     m_captureQueue.push_back(std::move(pending));
     return;
   }
+  startCapture(pending);
+}
 
+void ScreenshotService::startCapture(const PendingCapture& pending) {
+  auto destPath = needsScreenshotPath(pending.outputOptions)
+      ? std::optional(makeScreenshotPath(pending.outputOptions, pending.labelBase, pending.pathSuffix))
+      : std::nullopt;
   m_capture.capture(
       pending.output, pending.region, pending.outputOptions.showCursor, pending.outputOptions.annotate,
       [this, options = pending.outputOptions,
-       destPath = pending.destPath](std::optional<capture::ScreenshotImage> image, const std::string& error) {
+       destPath = std::move(destPath)](std::optional<capture::ScreenshotImage> image, const std::string& error) {
         onCaptureComplete(std::move(image), error, options, destPath);
       }
   );
@@ -2202,13 +2210,7 @@ void ScreenshotService::startNextQueuedCapture() {
     }
     PendingCapture pending = std::move(m_captureQueue.front());
     m_captureQueue.erase(m_captureQueue.begin());
-    m_capture.capture(
-        pending.output, pending.region, pending.outputOptions.showCursor, pending.outputOptions.annotate,
-        [this, options = pending.outputOptions,
-         destPath = pending.destPath](std::optional<capture::ScreenshotImage> image, const std::string& error) {
-          onCaptureComplete(std::move(image), error, options, destPath);
-        }
-    );
+    startCapture(pending);
   });
 }
 
@@ -2605,7 +2607,9 @@ ScreenshotService::makeScreenshotPath(const OutputOptions& options, const std::s
     filename.append(extension);
     std::filesystem::path path = dir / filename;
     std::error_code ec;
-    if (!m_pathsInFlight.contains(path) && !std::filesystem::exists(path, ec)) {
+    // An open editor still holds the name its Done or Save will write to.
+    const bool heldByEditor = m_pendingDelivery.has_value() && m_pendingDelivery->destPath == path;
+    if (!heldByEditor && !m_pathsInFlight.contains(path) && !std::filesystem::exists(path, ec)) {
       return path;
     }
   }

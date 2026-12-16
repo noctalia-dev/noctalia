@@ -105,7 +105,9 @@ private:
     wl_output* output = nullptr;
     std::optional<LogicalRect> region;
     OutputOptions outputOptions{};
-    std::optional<std::filesystem::path> destPath;
+    // The file name is chosen when the capture starts, so it cannot repeat one an earlier capture took.
+    std::string labelBase;
+    int pathSuffix = 0;
   };
 
   struct AllOutputCaptureTarget {
@@ -191,6 +193,7 @@ private:
   void finishGlobalRegionBatch();
   void cancelGlobalRegionBatch();
   void startNextQueuedCapture();
+  void startCapture(const PendingCapture& pending);
   void captureAllOutputs(const OutputOptions& options);
   void startNextAllOutputsCapture();
   void onAllOutputsFrameCaptured(

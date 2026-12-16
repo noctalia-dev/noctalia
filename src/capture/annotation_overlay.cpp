@@ -620,6 +620,7 @@ namespace capture {
   }
 
   void AnnotationOverlay::setFrozenScreenshots(std::vector<FrozenScreenshot> frozen) {
+    ++m_viewRevision;
     m_frozen = std::move(frozen);
     m_mode = m_frozen.empty() ? AnnotationMode::Live : AnnotationMode::Frozen;
     if (m_mode == AnnotationMode::Live
@@ -924,6 +925,14 @@ namespace capture {
       return "bar.annotate.cursor-not-captured";
     }
     return "bar.annotate.cursor-not-captured";
+  }
+
+  std::uint64_t AnnotationOverlay::contentRevision() const noexcept {
+    std::uint64_t generations = 0;
+    for (const auto& [output, document] : m_documents) {
+      generations += document.generation();
+    }
+    return (m_viewRevision << 32U) + generations;
   }
 
   AnnotationDocument& AnnotationOverlay::documentFor(const Instance& instance) {
@@ -2885,6 +2894,7 @@ namespace capture {
     }
     commitPendingText();
     m_cursorVisible = !m_cursorVisible;
+    ++m_viewRevision;
     requestRedrawAll();
   }
 
@@ -3249,6 +3259,7 @@ namespace capture {
   void AnnotationOverlay::editBackdrop(const std::function<void(BackdropConfig&)>& edit) {
     edit(m_backdrop);
     m_backdropEdited = true;
+    ++m_viewRevision;
     requestRedrawAll();
   }
 

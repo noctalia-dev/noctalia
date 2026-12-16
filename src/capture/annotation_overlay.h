@@ -113,6 +113,8 @@ namespace capture {
     void onOutputChange();
 
     bool isActive() const noexcept { return m_active; }
+    // Changes whenever an export would give a different image than before.
+    [[nodiscard]] std::uint64_t contentRevision() const noexcept;
     AnnotationMode mode() const noexcept { return m_mode; }
     bool onPointerEvent(const PointerEvent& event);
     bool onKeyboardEvent(const KeyboardEvent& event);
@@ -259,6 +261,8 @@ namespace capture {
 
     BackdropConfig m_backdrop;
     bool m_backdropEdited = false;
+    // Export-relevant changes outside the documents: backdrop, cursor, frozen frames.
+    std::uint64_t m_viewRevision = 0;
     bool m_backdropPanelOpen = false;
     // Padding the Image-mode canvas was fitted around. Fixed for the session because the document
     // stores annotations in canvas coordinates, so the canvas must not resize under them.
