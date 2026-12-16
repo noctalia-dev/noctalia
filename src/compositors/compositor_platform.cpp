@@ -4,6 +4,7 @@
 #include "compositors/compositor_event_subscriptions.h"
 #include "compositors/compositor_runtime.h"
 #include "compositors/ext_workspace/ext_workspace_output_backend.h"
+#include "compositors/hyprland/hyprland_event_handler.h"
 #include "compositors/hyprland/hyprland_keyboard_backend.h"
 #include "compositors/hyprland/hyprland_output_backend.h"
 #include "compositors/hyprland/hyprland_runtime.h"
@@ -20,6 +21,7 @@
 #include "compositors/sway/sway_keyboard_backend.h"
 #include "compositors/sway/sway_output_backend.h"
 #include "compositors/sway/sway_runtime.h"
+#include "compositors/umbriel/umbriel_event_handler.h"
 #include "compositors/umbriel/umbriel_keyboard_backend.h"
 #include "compositors/umbriel/umbriel_output_backend.h"
 #include "compositors/umbriel/umbriel_runtime.h"
@@ -616,6 +618,71 @@ namespace {
 
 } // namespace
 
+namespace {
+
+  std::optional<compositors::UmbrielCornerShape> parseUmbrielCornerShape(const std::optional<nlohmann::json>& value) {
+    if (!value.has_value() || !value->is_string()) {
+      return std::nullopt;
+    }
+    if (value->get<std::string_view>() == "circular") {
+      return compositors::UmbrielCornerShape::Circular;
+    }
+    return compositors::UmbrielCornerShape::Smooth;
+  }
+
+  std::optional<float> parseCornerNumber(const nlohmann::json& value) {
+    if (value.is_number()) {
+      const float parsed = value.get<float>();
+      if (std::isfinite(parsed)) {
+        return parsed;
+      }
+    }
+    return std::nullopt;
+  }
+
+} // namespace
+
+class CompositorPlatform::UmbrielCornerListener final : public compositors::umbriel::UmbrielEventHandler {
+public:
+  UmbrielCornerListener(compositors::umbriel::UmbrielRuntime& runtime, CompositorPlatform& owner)
+      : UmbrielEventHandler(runtime), m_owner(owner) {}
+
+  void handleEvent(std::string_view event, const nlohmann::json& data) override {
+    if (event != "theme" || !data.is_object()) {
+      return;
+    }
+    auto next = m_owner.m_cornerStyle;
+    if (const auto it = data.find("corner_radius"); it != data.end()) {
+      if (const auto r = parseCornerNumber(*it); r.has_value()) {
+        next.radius = r;
+      }
+    }
+    if (const auto shape = parseUmbrielCornerShape(m_runtime.requestConfigGet("appearance.corner_shape"));
+        shape.has_value()) {
+      next.umbrielShape = *shape;
+    }
+    m_owner.applyCornerStyle(next, true);
+  }
+
+private:
+  CompositorPlatform& m_owner;
+};
+
+class CompositorPlatform::HyprlandCornerListener final : public compositors::hyprland::HyprlandEventHandler {
+public:
+  HyprlandCornerListener(compositors::hyprland::HyprlandRuntime& runtime, CompositorPlatform& owner)
+      : HyprlandEventHandler(runtime), m_owner(owner) {}
+
+  void handleEvent(std::string_view event, std::string_view /*data*/) override {
+    if (event == "configreloaded") {
+      m_owner.refreshCompositorCornerStyle(true);
+    }
+  }
+
+private:
+  CompositorPlatform& m_owner;
+};
+
 CompositorPlatform::CompositorPlatform(WaylandConnection& wayland)
     : m_wayland(wayland), m_shellGlobals(wayland.extension<ShellGlobals>()),
       m_focusGrab(wayland.extension<FocusGrabService>()), m_toplevels(wayland.extension<ForeignToplevels>()),
@@ -719,10 +786,86 @@ void CompositorPlatform::cleanup() {
   if (m_workspaces != nullptr) {
     m_workspaces->cleanup();
   }
+  m_umbrielCornerListener.reset();
+  m_hyprlandCornerListener.reset();
   m_initialized = false;
 }
 
 wl_display* CompositorPlatform::display() const noexcept { return m_wayland.display(); }
+
+void CompositorPlatform::setCornerStyleChangeCallback(ChangeCallback callback) {
+  m_cornerStyleChangeCallback = std::move(callback);
+  if (!m_cornerStyleChangeCallback) {
+    setCornerStyleTrackingEnabled(false);
+  }
+}
+
+void CompositorPlatform::setCornerStyleTrackingEnabled(bool enabled) {
+  if (enabled) {
+    if (compositors::isUmbriel() && m_umbrielCornerListener == nullptr) {
+      m_umbrielCornerListener = std::make_unique<UmbrielCornerListener>(m_runtimeRegistry->umbriel(), *this);
+    } else if (compositors::isHyprland() && m_hyprlandCornerListener == nullptr) {
+      m_hyprlandCornerListener = std::make_unique<HyprlandCornerListener>(m_runtimeRegistry->hyprland(), *this);
+    }
+    refreshCompositorCornerStyle(false);
+  } else {
+    m_umbrielCornerListener.reset();
+    m_hyprlandCornerListener.reset();
+  }
+}
+
+compositors::ResolvedCornerGeometry CompositorPlatform::resolveScreenCornerGeometry(
+    bool alignWithCompositor, std::int32_t configuredSize, std::uint32_t outputWidth, std::uint32_t outputHeight
+) const noexcept {
+  return compositors::resolveCornerGeometry(
+      alignWithCompositor, configuredSize, compositors::detect(), m_cornerStyle, outputWidth, outputHeight
+  );
+}
+
+void CompositorPlatform::refreshCompositorCornerStyle(bool notify) {
+  auto next = m_cornerStyle;
+  if (compositors::isUmbriel()) {
+    auto& runtime = m_runtimeRegistry->umbriel();
+    if (const auto radiusVal = runtime.requestConfigGet("appearance.corner_radius"); radiusVal.has_value()) {
+      if (const auto r = parseCornerNumber(*radiusVal); r.has_value()) {
+        next.radius = r;
+      }
+    }
+    if (const auto shape = parseUmbrielCornerShape(runtime.requestConfigGet("appearance.corner_shape"));
+        shape.has_value()) {
+      next.umbrielShape = *shape;
+    }
+  } else if (compositors::isHyprland()) {
+    auto& runtime = m_runtimeRegistry->hyprland();
+    if (const auto rounding = runtime.requestJson("j/getoption decoration:rounding");
+        rounding.has_value() && rounding->is_object()) {
+      if (const auto it = rounding->find("int"); it != rounding->end()) {
+        if (const auto r = parseCornerNumber(*it); r.has_value()) {
+          next.radius = r;
+        }
+      }
+    }
+    if (const auto power = runtime.requestJson("j/getoption decoration:rounding_power");
+        power.has_value() && power->is_object()) {
+      if (const auto it = power->find("float"); it != power->end()) {
+        if (const auto p = parseCornerNumber(*it); p.has_value()) {
+          next.exponent = p;
+        }
+      }
+    }
+  }
+  applyCornerStyle(next, notify);
+}
+
+void CompositorPlatform::applyCornerStyle(const compositors::CompositorCornerStyle& nextStyle, bool notify) {
+  if (nextStyle == m_cornerStyle) {
+    return;
+  }
+  m_cornerStyle = nextStyle;
+  if (notify && m_cornerStyleChangeCallback) {
+    m_cornerStyleChangeCallback();
+  }
+}
 
 compositors::niri::NiriRuntime& CompositorPlatform::niriRuntime() noexcept { return m_runtimeRegistry->niri(); }
 

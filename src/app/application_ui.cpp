@@ -1218,7 +1218,8 @@ void Application::initWidgetControllersAndCallbacks() {
   // stacking order live entirely in reconcileOutputSurfaces(): screen corners and
   // the hot-corner trigger zones are built after the bar and dock so they are
   // never occluded by shell chrome on their shared layer.
-  m_screenCorners.initialize(m_wayland, &m_configService, &m_renderContext);
+  m_screenCorners.initialize(m_compositorPlatform, &m_configService, &m_renderContext);
+  m_compositorPlatform.setCornerStyleChangeCallback([this] { m_screenCorners.onCompositorCornerStyleChanged(); });
   m_hotCorners.initialize(m_wayland, &m_configService, &m_renderContext);
 }
 
