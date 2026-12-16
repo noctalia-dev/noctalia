@@ -373,11 +373,7 @@ PamAuthenticator::Result PamAuthenticator::authenticateCurrentUser(
   case pam_helper::Status::StartFailed:
     kLog.error("pam_start failed rc={} ({})", reply.pamRc, pamError != nullptr ? pamError : "");
     return Result{.success = false, .message = messages.startFailed};
-  case pam_helper::Status::ConfirmRequest:
-  case pam_helper::Status::Info:
-  case pam_helper::Status::Error:
-    return fail();
-  case pam_helper::Status::Failed:
+  default:
     break;
   }
 

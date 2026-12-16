@@ -559,7 +559,7 @@ void LockScreen::onKeyboardEvent(const KeyboardEvent& event) {
     return;
   }
 
-  if (m_confirmPending) {
+  if (m_confirmRequest != nullptr) {
     if (KeybindMatcher::matches(KeybindAction::Validate, event.sym, event.modifiers)) {
       resolveConfirmation(true);
     } else if (KeybindMatcher::matches(KeybindAction::Cancel, event.sym, event.modifiers)) {
@@ -1459,55 +1459,54 @@ void LockScreen::onKeyboardLayoutChanged() {
 void LockScreen::invalidatePendingAuthentication() {
   ++m_authGeneration;
   m_authenticating = false;
-  m_confirmPending = false;
   // Release a worker waiting on the user.
-  {
-    const std::scoped_lock lock(m_confirmMutex);
-    if (m_confirmDecision == ConfirmDecision::Waiting) {
-      m_confirmDecision = ConfirmDecision::Declined;
-    }
+  if (m_confirmRequest != nullptr) {
+    answerConfirmation(*m_confirmRequest, false);
+    m_confirmRequest.reset();
   }
-  m_confirmCv.notify_all();
 }
 
 bool LockScreen::requestConfirmation(std::uint64_t generation) {
-  {
-    const std::scoped_lock lock(m_confirmMutex);
-    m_confirmDecision = ConfirmDecision::Waiting;
-  }
-  DeferredCall::callLater([this, generation] { beginConfirmation(generation); });
+  const auto request = std::make_shared<ConfirmRequest>();
+  DeferredCall::callLater([this, generation, request] { beginConfirmation(generation, request); });
 
-  std::unique_lock lock(m_confirmMutex);
-  m_confirmCv.wait(lock, [this] { return m_confirmDecision != ConfirmDecision::Waiting; });
-  const bool confirmed = m_confirmDecision == ConfirmDecision::Confirmed;
-  m_confirmDecision = ConfirmDecision::Idle;
-  return confirmed;
+  std::unique_lock lock(request->mutex);
+  request->cv.wait(lock, [&request] { return request->answered; });
+  return request->confirmed;
 }
 
-void LockScreen::beginConfirmation(std::uint64_t generation) {
+void LockScreen::answerConfirmation(ConfirmRequest& request, bool confirmed) {
+  {
+    const std::scoped_lock lock(request.mutex);
+    request.confirmed = confirmed;
+    request.answered = true;
+  }
+  request.cv.notify_all();
+}
+
+void LockScreen::beginConfirmation(std::uint64_t generation, const std::shared_ptr<ConfirmRequest>& request) {
   if (generation != m_authGeneration || !m_locked) {
+    answerConfirmation(*request, false);
     return;
   }
-  m_confirmPending = true;
+  m_confirmRequest = request;
   m_status = gaze::localize(gaze::kRequireConfirmation);
   m_statusIsError = false;
   updatePromptOnSurfaces();
 }
 
 void LockScreen::resolveConfirmation(bool confirmed) {
-  m_confirmPending = false;
+  const auto request = std::move(m_confirmRequest);
   m_status = confirmed ? i18n::tr("lockscreen.authenticating") : std::string{};
   m_statusIsError = false;
   updatePromptOnSurfaces();
-  {
-    const std::scoped_lock lock(m_confirmMutex);
-    m_confirmDecision = confirmed ? ConfirmDecision::Confirmed : ConfirmDecision::Declined;
+  if (request != nullptr) {
+    answerConfirmation(*request, confirmed);
   }
-  m_confirmCv.notify_all();
 }
 
 void LockScreen::showGazeMessage(std::uint64_t generation, const std::string& token, bool isError) {
-  if (generation != m_authGeneration || !m_locked || m_confirmPending) {
+  if (generation != m_authGeneration || !m_locked || m_confirmRequest != nullptr) {
     return;
   }
   m_status = gaze::localize(token);
