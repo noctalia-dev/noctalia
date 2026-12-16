@@ -23,8 +23,9 @@ namespace {
         true, 32, CompositorKind::Umbriel,
         CompositorCornerStyle{.radius = 10.0F, .umbrielShape = UmbrielCornerShape::Smooth}, 1920, 1080
     );
-    // 10 * 1.8409 = 18.409 -> 18, exponent = 4.0 (circle weight = 0 on 1080p)
-    TEST_CHECK(g.size == 18);
+    // 10 * 1.8409 = 18.409 -> ceil = 19 surface, exact extent = 18.409, exponent = 4.0 (circle weight = 0 on 1080p)
+    TEST_CHECK(g.size == 19);
+    TEST_CHECK(near(g.extent, 18.409F));
     TEST_CHECK(near(g.exponent, 4.0F));
   }
 

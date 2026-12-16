@@ -32,6 +32,7 @@ namespace compositors {
   struct ResolvedCornerGeometry {
     // 0 indicates no corner overlay should be drawn (e.g. compositor radius is 0).
     std::uint32_t size = 0;
+    float extent = 0.0F;
     float exponent = kDefaultScreenCornerExponent;
 
     bool operator==(const ResolvedCornerGeometry&) const = default;
@@ -50,7 +51,11 @@ namespace compositors {
   ) noexcept {
     const auto clampedConfigured = static_cast<std::uint32_t>(std::clamp(configuredSize, 1, 100));
     if (!alignWithCompositor) {
-      return ResolvedCornerGeometry{.size = clampedConfigured, .exponent = kDefaultScreenCornerExponent};
+      return ResolvedCornerGeometry{
+          .size = clampedConfigured,
+          .extent = static_cast<float>(clampedConfigured),
+          .exponent = kDefaultScreenCornerExponent,
+      };
     }
 
     const float halfMin = static_cast<float>(std::min(outputWidth, outputHeight)) * 0.5F;
@@ -58,12 +63,13 @@ namespace compositors {
     if (compositor == CompositorKind::Umbriel) {
       const float radius = style.radius.value_or(static_cast<float>(clampedConfigured));
       if (radius <= 0.0F) {
-        return ResolvedCornerGeometry{.size = 0, .exponent = kCircleScreenCornerExponent};
+        return ResolvedCornerGeometry{.size = 0, .extent = 0.0F, .exponent = kCircleScreenCornerExponent};
       }
       if (style.umbrielShape == UmbrielCornerShape::Circular || halfMin <= 0.0F) {
         const float extent = halfMin > 0.0F ? std::min(radius, halfMin) : std::min(radius, kMaxFallbackCornerExtent);
         return ResolvedCornerGeometry{
-            .size = static_cast<std::uint32_t>(std::max(1L, std::lround(extent))),
+            .size = static_cast<std::uint32_t>(std::max(1L, static_cast<long>(std::ceil(extent)))),
+            .extent = extent,
             .exponent = kCircleScreenCornerExponent,
         };
       }
@@ -76,7 +82,8 @@ namespace compositors {
           circle <= 0.0F ? kUmbrielSmoothCornerExtent : kCircleDiagonalOffset / (1.0F - std::pow(2.0F, -1.0F / p));
       const float extent = std::min(radius * factor, halfMin);
       return ResolvedCornerGeometry{
-          .size = static_cast<std::uint32_t>(std::max(1L, std::lround(extent))),
+          .size = static_cast<std::uint32_t>(std::max(1L, static_cast<long>(std::ceil(extent)))),
+          .extent = extent,
           .exponent = p,
       };
     }
@@ -84,18 +91,23 @@ namespace compositors {
     if (compositor == CompositorKind::Hyprland) {
       const float radius = style.radius.value_or(static_cast<float>(clampedConfigured));
       if (radius <= 0.0F) {
-        return ResolvedCornerGeometry{.size = 0, .exponent = kCircleScreenCornerExponent};
+        return ResolvedCornerGeometry{.size = 0, .extent = 0.0F, .exponent = kCircleScreenCornerExponent};
       }
       const float exponent = std::clamp(style.exponent.value_or(kCircleScreenCornerExponent), 1.0F, 10.0F);
       const float extent = halfMin > 0.0F ? std::min(radius, halfMin) : std::min(radius, kMaxFallbackCornerExtent);
       return ResolvedCornerGeometry{
-          .size = static_cast<std::uint32_t>(std::max(1L, std::lround(extent))),
+          .size = static_cast<std::uint32_t>(std::max(1L, static_cast<long>(std::ceil(extent)))),
+          .extent = extent,
           .exponent = exponent,
       };
     }
 
     // Niri, MangoWC, Labwc, KDE, Sway, Dwl: circular L2 corners, no global radius IPC.
-    return ResolvedCornerGeometry{.size = clampedConfigured, .exponent = kCircleScreenCornerExponent};
+    return ResolvedCornerGeometry{
+        .size = clampedConfigured,
+        .extent = static_cast<float>(clampedConfigured),
+        .exponent = kCircleScreenCornerExponent,
+    };
   }
 
 } // namespace compositors

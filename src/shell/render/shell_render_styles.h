@@ -21,10 +21,18 @@ struct ScreenCornerStyle {
   Color color = rgba(0.0F, 0.0F, 0.0F, 1.0F);
   ScreenCornerPosition position = ScreenCornerPosition::TopLeft;
   float exponent = 4.0F;
+  // Exact curve extent in logical pixels; <= 0 uses the node's full size.
+  float extent = 0.0F;
+  // Outward AA shift in device pixels (toward the screen corner) to avoid darkening coincident window borders.
+  float edgeBiasPx = 0.0F;
 };
 
 constexpr bool operator==(const ScreenCornerStyle& lhs, const ScreenCornerStyle& rhs) noexcept {
-  return lhs.color == rhs.color && lhs.position == rhs.position && lhs.exponent == rhs.exponent;
+  return lhs.color == rhs.color
+      && lhs.position == rhs.position
+      && lhs.exponent == rhs.exponent
+      && lhs.extent == rhs.extent
+      && lhs.edgeBiasPx == rhs.edgeBiasPx;
 }
 
 enum class AudioSpectrumOrientation : std::uint8_t {

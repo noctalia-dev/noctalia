@@ -171,7 +171,9 @@ void ScreenCorners::ensureSurfaces() {
     }
 
     const std::uint32_t size = resolved.size;
+    const float extent = resolved.extent;
     const float exponent = resolved.exponent;
+    const float edgeBiasPx = cfg.alignWithCompositor ? 0.5F : 0.0F;
 
     auto inst = std::make_unique<OutputInstance>();
     inst->output = output.output;
@@ -200,16 +202,19 @@ void ScreenCorners::ensureSurfaces() {
       corner.surface->setConfigureCallback([cornerPtr](std::uint32_t, std::uint32_t) {
         cornerPtr->surface->requestLayout();
       });
-      corner.surface->setPrepareFrameCallback([this, cornerPtr, size, exponent, cornerIndex](bool, bool) {
+      corner.surface->setPrepareFrameCallback([this, cornerPtr, size, exponent, extent, edgeBiasPx,
+                                               cornerIndex](bool, bool) {
         auto& target = cornerPtr->surface->renderTarget();
         const auto width = target.logicalWidth() == 0 ? size : target.logicalWidth();
         const auto height = target.logicalHeight() == 0 ? size : target.logicalHeight();
         if (cornerPtr->sceneRoot == nullptr
             || cornerPtr->builtWidth != width
             || cornerPtr->builtHeight != height
-            || cornerPtr->builtExponent != exponent) {
+            || cornerPtr->builtExponent != exponent
+            || cornerPtr->builtExtent != extent
+            || cornerPtr->builtEdgeBiasPx != edgeBiasPx) {
           UiPhaseScope layoutPhase(UiPhase::Layout);
-          buildCornerScene(*cornerPtr, width, height, cornerIndex, exponent);
+          buildCornerScene(*cornerPtr, width, height, cornerIndex, exponent, extent, edgeBiasPx);
         }
       });
 
@@ -229,7 +234,8 @@ void ScreenCorners::ensureSurfaces() {
 void ScreenCorners::destroySurfaces() { m_instances.clear(); }
 
 void ScreenCorners::buildCornerScene(
-    Corner& corner, std::uint32_t width, std::uint32_t height, int cornerIndex, float exponent
+    Corner& corner, std::uint32_t width, std::uint32_t height, int cornerIndex, float exponent, float extent,
+    float edgeBiasPx
 ) {
   const float logicalWidth = static_cast<float>(std::max<std::uint32_t>(1, width));
   const float logicalHeight = static_cast<float>(std::max<std::uint32_t>(1, height));
@@ -239,10 +245,14 @@ void ScreenCorners::buildCornerScene(
   root->setColor(Color{0.0F, 0.0F, 0.0F, 1.0F});
   root->setCorner(cornerPosition(cornerIndex));
   root->setExponent(exponent);
+  root->setExtent(extent);
+  root->setEdgeBiasPx(edgeBiasPx);
 
   corner.sceneRoot = std::move(root);
   corner.builtWidth = width;
   corner.builtHeight = height;
   corner.builtExponent = exponent;
+  corner.builtExtent = extent;
+  corner.builtEdgeBiasPx = edgeBiasPx;
   corner.surface->setSceneRoot(corner.sceneRoot.get());
 }

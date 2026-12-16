@@ -33,6 +33,8 @@ private:
     std::uint32_t builtWidth = 0;
     std::uint32_t builtHeight = 0;
     float builtExponent = compositors::kDefaultScreenCornerExponent;
+    float builtExtent = 0.0F;
+    float builtEdgeBiasPx = 0.0F;
   };
 
   struct OutputInstance {
@@ -42,7 +44,10 @@ private:
 
   void ensureSurfaces();
   void destroySurfaces();
-  void buildCornerScene(Corner& corner, std::uint32_t width, std::uint32_t height, int cornerIndex, float exponent);
+  void buildCornerScene(
+      Corner& corner, std::uint32_t width, std::uint32_t height, int cornerIndex, float exponent, float extent,
+      float edgeBiasPx
+  );
   void syncCornerStyleTracking(bool enabled, bool alignWithCompositor);
 
   WaylandConnection* m_wayland = nullptr;

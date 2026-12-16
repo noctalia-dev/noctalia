@@ -15,6 +15,8 @@ public:
   void setColor(const Color& color);
   void setCorner(ScreenCornerPosition position);
   void setExponent(float exponent);
+  void setExtent(float extent);
+  void setEdgeBiasPx(float edgeBiasPx);
 
   void setSize(float width, float height) override;
   void setFrameSize(float width, float height);
