@@ -111,6 +111,10 @@ namespace {
       }
     }
     pango_context_set_base_dir(context, PANGO_DIRECTION_LTR);
+    // A right-to-left line that starts partway through a grapheme.
+    checkMatchesPango(context, "\u05d0\U0001f3fd", {.width = 24 * PANGO_SCALE});
+    // Pango ends the text at a NUL.
+    checkMatchesPango(context, std::string_view("ab\0cd", 5), {});
   }
 
   // Text hidden by an ellipsis still has one caret per character, spread across the ellipsis in order.

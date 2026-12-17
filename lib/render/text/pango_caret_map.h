@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cstddef>
-#include <cstdint>
 #include <pango/pango.h>
 #include <string_view>
 #include <vector>
@@ -38,7 +37,6 @@ private:
     int end = 0;
     int x = 0;
     int width = 0;
-    int runsWidth = 0;
     bool rtl = false;
     // Vertical extent of positions no run covers, such as the line end.
     int endY = 0;
@@ -58,15 +56,15 @@ private:
     int run = -1;
   };
 
-  void addRun(const PangoLayoutRun& run, const PangoRectangle& extents, int runX);
+  // `attrs` points at the run's first character.
+  void addRun(PangoLayoutRun& run, const PangoLogAttr* attrs, const PangoRectangle& extents, int runX);
   int clampIndex(std::size_t index) const;
   const Line& lineAt(int index) const;
   CharEdges lineEdges(const Line& line, int index) const;
   int levelAt(int index) const;
 
   std::string_view m_text;
-  std::vector<std::uint8_t> m_caretAllowed; // per byte: a grapheme starts here
-  std::vector<Char> m_chars;                // per byte
+  std::vector<Char> m_chars; // per byte
   std::vector<Line> m_lines;
   std::vector<Run> m_runs;
 };
