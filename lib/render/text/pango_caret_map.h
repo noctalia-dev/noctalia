@@ -18,7 +18,8 @@ public:
     int height = 0;
   };
 
-  // Where a character starts and ends in reading order: trailing < leading for right-to-left text.
+  // Where a character starts and ends in reading order. Right-to-left text has trailing < leading, except
+  // for the rest of a grapheme that began in an earlier run of the line: its edges run left to right.
   struct CharEdges {
     int leading = 0;
     int trailing = 0;

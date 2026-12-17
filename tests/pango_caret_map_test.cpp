@@ -141,6 +141,23 @@ namespace {
     g_object_unref(layout);
   }
 
+  // Pango ends the text at a NUL, but callers still ask about the bytes behind it.
+  void clampsPastNulCase(PangoContext* context) {
+    constexpr std::string_view kText("ab\0cd", 5);
+    constexpr std::size_t kVisible = 2;
+    PangoLayout* layout = makeLayout(context, kText, {});
+    const PangoCaretMap map(layout);
+    const auto end = map.caretAt(kVisible);
+    TEST_CHECK(end.x > 0 && end.height > 0);
+    for (std::size_t offset = kVisible + 1; offset <= kText.size(); ++offset) {
+      const auto caret = map.caretAt(offset);
+      TEST_CHECK(caret.x == end.x && caret.y == end.y && caret.height == end.height);
+      const auto edges = map.charEdgesAt(offset);
+      TEST_CHECK(edges.leading == end.x && edges.trailing == end.x);
+    }
+    g_object_unref(layout);
+  }
+
 } // namespace
 
 int main() {
@@ -149,6 +166,7 @@ int main() {
   matchesPangoCase(context);
   longEllipsizedTextCase(context);
   clampsPastTheEndCase(context);
+  clampsPastNulCase(context);
   g_object_unref(context);
   g_object_unref(fontMap);
   return 0;
