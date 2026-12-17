@@ -21,6 +21,26 @@ namespace day_night_schedule {
     std::chrono::milliseconds sinceBoundary = std::chrono::hours(1);
   };
 
+  // Solar elevations bounding the dawn and dusk fades, as in wlsunset: the fade runs while the sun
+  // climbs from civil twilight to just above the horizon (and back at dusk), so its length follows
+  // latitude and season instead of being fixed.
+  inline constexpr double kTwilightElevation = -6.0;
+  inline constexpr double kDaylightElevation = 3.0;
+
+  struct SolarRamp {
+    // False when the sun misses either elevation on the current day (polar day or night, white
+    // nights); callers then fall back to a fixed fade around the sunrise/sunset boundary.
+    bool available = false;
+    // 0 = night, 1 = day. Set only while inside the dawn or dusk ramp.
+    std::optional<double> daylight;
+    // Length of the ramp in progress, zero outside one.
+    std::chrono::milliseconds duration{0};
+  };
+
+  SolarRamp solarRamp(
+      double latitude, double longitude, std::chrono::system_clock::time_point now = std::chrono::system_clock::now()
+  );
+
   // resolvedLatitude/resolvedLongitude are the coordinates published by LocationService
   // (IP geolocation or geocoded address). When absent, manual latitude/longitude from the
   // config are used. Fixed sunrise/sunset times are used only when
