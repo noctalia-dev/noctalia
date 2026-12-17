@@ -35,8 +35,9 @@ namespace {
   struct PamConversationData {
     const char* password = nullptr;
     bool passwordSent = false;
-    // PAM_ERROR_MSG / PAM_TEXT_INFO texts, joined by spaces. pam_faillock
-    // explains a lockout only here; its return code matches a wrong password.
+    // PAM_ERROR_MSG texts, joined by spaces. pam_faillock explains a lockout
+    // only here; its return code matches a wrong password. PAM_TEXT_INFO is
+    // left out: it carries prompts (e.g. "Place your finger"), not failures.
     std::string messages;
   };
 
@@ -96,13 +97,15 @@ namespace {
         replies[i].resp = ::strdup("");
         break;
       case PAM_ERROR_MSG:
-      case PAM_TEXT_INFO:
         if (msg[i]->msg != nullptr && *msg[i]->msg != '\0' && data->messages.size() < pam_helper::kMaxMessageBytes) {
           if (!data->messages.empty()) {
             data->messages += ' ';
           }
           data->messages += msg[i]->msg;
         }
+        replies[i].resp = nullptr;
+        break;
+      case PAM_TEXT_INFO:
         replies[i].resp = nullptr;
         break;
       default:

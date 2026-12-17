@@ -6,7 +6,7 @@
 // helper -> shell (stdout): u8 version, u8 Status, i32 PAM return code,
 //                           u32 length, message bytes
 //
-// The message carries the PAM_ERROR_MSG / PAM_TEXT_INFO text the stack sent
+// The message carries the PAM_ERROR_MSG text the stack sent
 // (e.g. pam_faillock's lockout notice), at most kMaxMessageBytes.
 //
 // Both sides lead with kProtocolVersion so a running shell and a helper from
