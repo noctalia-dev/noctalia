@@ -3,7 +3,11 @@
 // Wire format between the shell and noctalia-pam-helper.
 //
 // shell -> helper (stdin):  u8 version, u32 length, password bytes
-// helper -> shell (stdout): u8 version, u8 Status, i32 PAM return code
+// helper -> shell (stdout): u8 version, u8 Status, i32 PAM return code,
+//                           u32 length, message bytes
+//
+// The message carries the PAM_ERROR_MSG / PAM_TEXT_INFO text the stack sent
+// (e.g. pam_faillock's lockout notice), at most kMaxMessageBytes.
 //
 // Both sides lead with kProtocolVersion so a running shell and a helper from
 // a newer package fail cleanly instead of misreading each other. On a version
@@ -13,12 +17,14 @@
 #include <cerrno>
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 #include <unistd.h>
 
 namespace pam_helper {
 
-  constexpr std::uint8_t kProtocolVersion = 1;
+  constexpr std::uint8_t kProtocolVersion = 2;
   constexpr std::size_t kMaxPasswordBytes = 64 * 1024;
+  constexpr std::size_t kMaxMessageBytes = 1024;
 
   enum class Status : std::uint8_t {
     Success = 0,
@@ -65,6 +71,23 @@ namespace pam_helper {
       }
     }
     return true;
+  }
+
+  // Cuts at kMaxMessageBytes without splitting a UTF-8 character.
+  [[nodiscard]] inline bool writeReply(int fd, Status status, std::int32_t pamRc, std::string_view message) {
+    std::size_t len = message.size();
+    if (len > kMaxMessageBytes) {
+      len = kMaxMessageBytes;
+      while (len > 0 && (static_cast<std::uint8_t>(message[len]) & 0xC0U) == 0x80U) {
+        --len;
+      }
+    }
+    const auto wireLen = static_cast<std::uint32_t>(len);
+    return writeAll(fd, &kProtocolVersion, sizeof(kProtocolVersion))
+        && writeAll(fd, &status, sizeof(status))
+        && writeAll(fd, &pamRc, sizeof(pamRc))
+        && writeAll(fd, &wireLen, sizeof(wireLen))
+        && (len == 0 || writeAll(fd, message.data(), len));
   }
 
 } // namespace pam_helper

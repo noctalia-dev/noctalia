@@ -17,9 +17,11 @@
 #include <pthread.h>
 #include <pwd.h>
 #include <security/pam_appl.h>
+#include <string>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 #ifndef NOCTALIA_PAM_HELPER
@@ -117,6 +119,7 @@ namespace {
     std::uint8_t version = 0;
     pam_helper::Status status = pam_helper::Status::Failed;
     int pamRc = PAM_SUCCESS;
+    std::string message;
   };
 
   constexpr auto kHelperTimeout = std::chrono::seconds(30);
@@ -167,13 +170,21 @@ namespace {
     }
     std::uint8_t status = 0;
     std::int32_t pamRc = 0;
+    std::uint32_t messageLen = 0;
     if (!readAllBefore(fd, &status, sizeof(status), deadline, timedOut)
         || status > static_cast<std::uint8_t>(pam_helper::kLastStatus)
-        || !readAllBefore(fd, &pamRc, sizeof(pamRc), deadline, timedOut)) {
+        || !readAllBefore(fd, &pamRc, sizeof(pamRc), deadline, timedOut)
+        || !readAllBefore(fd, &messageLen, sizeof(messageLen), deadline, timedOut)
+        || messageLen > pam_helper::kMaxMessageBytes) {
+      return false;
+    }
+    std::string message(messageLen, '\0');
+    if (messageLen > 0 && !readAllBefore(fd, message.data(), messageLen, deadline, timedOut)) {
       return false;
     }
     reply.status = static_cast<pam_helper::Status>(status);
     reply.pamRc = pamRc;
+    reply.message = std::move(message);
     return true;
   }
 
@@ -329,7 +340,14 @@ PamAuthenticator::authenticateCurrentUser(std::string_view password, const Messa
     break;
   }
 
-  kLog.warn("authentication failed rc={} ({})", reply.pamRc, pamError != nullptr ? pamError : "");
+  kLog.warn(
+      "authentication failed rc={} ({}) message=\"{}\"", reply.pamRc, pamError != nullptr ? pamError : "", reply.message
+  );
+  // The stack's own text (e.g. pam_faillock's lockout notice) says more than
+  // the return code, which is the same for a lockout and a wrong password.
+  if (!reply.message.empty()) {
+    return Result{.success = false, .message = std::move(reply.message)};
+  }
   return Result{.success = false, .message = pamError != nullptr ? pamError : messages.authenticationFailed};
 }
 
