@@ -12,6 +12,7 @@
 
 class ConfigService;
 class HttpClient;
+struct NetworkState;
 
 // Coordinates selected from IP geolocation, a geocoded address, or manual configuration.
 struct ResolvedLocation {
@@ -28,11 +29,19 @@ struct ResolvedLocation {
 class LocationService {
 public:
   using ChangeCallback = std::function<void()>;
+  using ClockFn = std::function<std::chrono::system_clock::time_point()>;
 
-  LocationService(ConfigService& configService, HttpClient& httpClient);
+  LocationService(ConfigService& configService, HttpClient& httpClient, ClockFn clockFn = {});
 
   void initialize();
   void addChangeCallback(ChangeCallback callback);
+
+  // Feed every network/VPN state update here. auto_locate resolves against the
+  // public IP, so a changed route (another interface, address, network, or a
+  // VPN tunnel going up or down) schedules a debounced re-resolve. Updates that
+  // leave the route intact are ignored. The first update only records the
+  // current route as the baseline, so startup does not trigger a lookup.
+  void onNetworkChanged(const NetworkState& network);
 
   int pollTimeoutMs() const;
   void tick();
@@ -71,6 +80,7 @@ private:
 
   ConfigService& m_configService;
   HttpClient& m_httpClient;
+  ClockFn m_clock;
   LocationConfig m_config;
   std::vector<ChangeCallback> m_callbacks;
 
@@ -87,4 +97,8 @@ private:
   std::uint64_t m_requestSerial = 0;
   bool m_refreshQueued = false;
   std::chrono::system_clock::time_point m_nextRefreshAt;
+  // Debounced auto_locate re-resolve armed by a network/VPN route change.
+  std::optional<std::chrono::system_clock::time_point> m_networkRefreshAt;
+  std::string m_networkRouteKey;
+  bool m_hasNetworkRouteKey = false;
 };

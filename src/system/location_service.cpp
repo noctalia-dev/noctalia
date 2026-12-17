@@ -2,6 +2,7 @@
 
 #include "config/config_service.h"
 #include "core/log.h"
+#include "dbus/network/network_types.h"
 #include "i18n/i18n.h"
 #include "net/http_client.h"
 #include "util/string_utils.h"
@@ -25,6 +26,22 @@ namespace {
   constexpr auto kRetryInterval = std::chrono::minutes(5);
   // Address geocoding is stable once resolved; idle until the address changes.
   constexpr auto kIdleInterval = std::chrono::hours(24 * 30);
+  // A network or VPN transition changes the public IP auto_locate resolves
+  // against. Wait out a flapping link (VPN reconnects, settling routes) before
+  // querying so one transition does not send several lookups.
+  constexpr auto kNetworkSettleDelay = std::chrono::seconds(3);
+
+  // Identity of the path the public IP is resolved over: another interface,
+  // address, Wi-Fi network or VPN tunnel changes it; signal strength, scan state
+  // and other radio noise do not.
+  std::string networkRouteKey(const NetworkState& network) {
+    if (!network.connected) {
+      return {};
+    }
+    return std::format(
+        "{}|{}|{}|{}", network.interfaceName, network.ipv4, network.ssid, network.vpnConnected ? "vpn" : "direct"
+    );
+  }
 
   double readNumber(const nlohmann::json& json, const char* key) {
     const auto it = json.find(key);
@@ -52,8 +69,9 @@ namespace {
 
 } // namespace
 
-LocationService::LocationService(ConfigService& configService, HttpClient& httpClient)
-    : m_configService(configService), m_httpClient(httpClient) {}
+LocationService::LocationService(ConfigService& configService, HttpClient& httpClient, ClockFn clockFn)
+    : m_configService(configService), m_httpClient(httpClient),
+      m_clock(clockFn ? std::move(clockFn) : [] { return Clock::now(); }) {}
 
 void LocationService::initialize() {
   m_config = m_configService.config().location;
@@ -102,11 +120,15 @@ int LocationService::pollTimeoutMs() const {
   if (!networkResolutionConfigured()) {
     return -1;
   }
-  const auto now = Clock::now();
-  if (m_nextRefreshAt <= now) {
+  const auto now = m_clock();
+  auto deadline = m_nextRefreshAt;
+  if (m_config.autoLocate && m_networkRefreshAt.has_value() && *m_networkRefreshAt < deadline) {
+    deadline = *m_networkRefreshAt;
+  }
+  if (deadline <= now) {
     return 0;
   }
-  return static_cast<int>(std::chrono::ceil<std::chrono::milliseconds>(m_nextRefreshAt - now).count());
+  return static_cast<int>(std::chrono::ceil<std::chrono::milliseconds>(deadline - now).count());
 }
 
 void LocationService::tick() {
@@ -115,6 +137,7 @@ void LocationService::tick() {
   }
   if (!networkResolutionConfigured()) {
     m_refreshQueued = false;
+    m_networkRefreshAt.reset();
     if (m_resolved || !m_error.empty()) {
       clearResolved();
       m_error.clear();
@@ -123,11 +146,18 @@ void LocationService::tick() {
     return;
   }
 
-  const auto now = Clock::now();
-  if (!m_refreshQueued && now < m_nextRefreshAt) {
+  const auto now = m_clock();
+  if (!m_config.autoLocate) {
+    m_networkRefreshAt.reset();
+  }
+  const bool networkRefreshDue = m_networkRefreshAt.has_value() && *m_networkRefreshAt <= now;
+  if (!networkRefreshDue && !m_refreshQueued && now < m_nextRefreshAt) {
     return;
   }
   m_refreshQueued = false;
+  if (networkRefreshDue) {
+    m_networkRefreshAt.reset();
+  }
 
   if (m_config.autoLocate) {
     startGeolocate();
@@ -151,6 +181,7 @@ void LocationService::onConfigReload() {
 
   if (resolutionInputsChanged) {
     m_error.clear();
+    m_networkRefreshAt.reset();
     if (networkResolutionConfigured()) {
       requestRefresh();
     } else {
@@ -162,6 +193,25 @@ void LocationService::onConfigReload() {
   }
 }
 
+void LocationService::onNetworkChanged(const NetworkState& network) {
+  const std::string key = networkRouteKey(network);
+  if (m_hasNetworkRouteKey && key == m_networkRouteKey) {
+    return;
+  }
+  const bool firstRoute = !m_hasNetworkRouteKey;
+  m_hasNetworkRouteKey = true;
+  m_networkRouteKey = key;
+
+  // Disconnected: nothing to resolve against until the next route change.
+  // Address and manual coordinates do not follow the public IP.
+  if (firstRoute || key.empty() || !m_config.autoLocate) {
+    m_networkRefreshAt.reset();
+    return;
+  }
+  m_networkRefreshAt = m_clock() + kNetworkSettleDelay;
+  kLog.info("network changed; scheduling location refresh");
+}
+
 void LocationService::notifyChanged() {
   for (const auto& callback : m_callbacks) {
     callback();
@@ -170,6 +220,7 @@ void LocationService::notifyChanged() {
 
 void LocationService::requestRefresh() {
   m_refreshQueued = true;
+  m_networkRefreshAt.reset();
   m_nextRefreshAt = Clock::time_point{};
 }
 
@@ -232,7 +283,7 @@ void LocationService::handleResponse(
       m_name = autoLocated ? i18n::tr("location.locations.current") : m_config.address;
     }
     m_error.clear();
-    m_nextRefreshAt = Clock::now() + kRefreshInterval;
+    m_nextRefreshAt = m_clock() + kRefreshInterval;
     kLog.info("location resolved");
     saveCache();
     notifyChanged();
@@ -247,7 +298,7 @@ void LocationService::handleResponse(
 
 void LocationService::scheduleRetryAfterFailure() {
   m_refreshQueued = false;
-  m_nextRefreshAt = Clock::now() + kRetryInterval;
+  m_nextRefreshAt = m_clock() + kRetryInterval;
 }
 
 void LocationService::clearResolved() {
@@ -261,6 +312,7 @@ void LocationService::clearResolved() {
   m_latitude = 0.0;
   m_longitude = 0.0;
   m_nextRefreshAt = Clock::time_point{};
+  m_networkRefreshAt.reset();
 }
 
 bool LocationService::resolvedCoordinatesValid() const noexcept { return coordinatesValid(m_latitude, m_longitude); }
@@ -341,7 +393,7 @@ void LocationService::loadCache() {
     m_resolvedAutoLocate = cachedAutoLocate;
     m_resolvedAddress = cachedAddress;
     m_resolved = true;
-    m_nextRefreshAt = Clock::now() + kRefreshInterval;
+    m_nextRefreshAt = m_clock() + kRefreshInterval;
     kLog.info("loaded cached location");
   } catch (const std::exception& e) {
     kLog.warn("failed to load location cache: {}", e.what());
