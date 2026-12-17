@@ -96,7 +96,106 @@ namespace day_night_schedule {
       };
     }
 
+    struct SolarEvents {
+      double dawn = 0.0; // minutes from UTC midnight; may fall outside [0, 1440)
+      double sunrise = 0.0;
+      double sunset = 0.0;
+      double dusk = 0.0;
+    };
+
+    // NOAA solar equations, adapted from wlsunset (license in color_temperature.cpp). The zenith is offset by the
+    // standard 0.833 degrees of refraction and solar disc, so elevation 0 is the conventional sunrise.
+    // https://gml.noaa.gov/grad/solcalc/solareqns.PDF
+    std::optional<SolarEvents> computeSolarEvents(double latitude, double longitude, std::time_t utcDayStart) {
+      std::tm utc{};
+      ::gmtime_r(&utcDayStart, &utc);
+      const int year = utc.tm_year + 1900;
+      const bool leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+
+      constexpr double kPi = std::numbers::pi;
+      const double orbit = 2.0 * kPi / (leap ? 366.0 : 365.0) * utc.tm_yday;
+      const double equationOfTime = 229.18
+          * (0.000075
+             + 0.001868 * std::cos(orbit)
+             - 0.032077 * std::sin(orbit)
+             - 0.014615 * std::cos(2.0 * orbit)
+             - 0.040849 * std::sin(2.0 * orbit));
+      const double declination = 0.006918
+          - 0.399912 * std::cos(orbit)
+          + 0.070257 * std::sin(orbit)
+          - 0.006758 * std::cos(2.0 * orbit)
+          + 0.000907 * std::sin(2.0 * orbit)
+          - 0.002697 * std::cos(3.0 * orbit)
+          + 0.00148 * std::sin(3.0 * orbit);
+
+      const double latRad = latitude * kPi / 180.0;
+      const auto hourAngleMinutes = [&](double elevation) -> std::optional<double> {
+        const double zenith = (90.833 - elevation) * kPi / 180.0;
+        const double arg =
+            std::cos(zenith) / (std::cos(latRad) * std::cos(declination)) - std::tan(latRad) * std::tan(declination);
+        if (arg < -1.0 || arg > 1.0) {
+          return std::nullopt;
+        }
+        return std::acos(arg) * 180.0 / kPi * 4.0;
+      };
+
+      const auto twilight = hourAngleMinutes(kTwilightElevation);
+      const auto daylight = hourAngleMinutes(kDaylightElevation);
+      if (!twilight.has_value() || !daylight.has_value()) {
+        return std::nullopt;
+      }
+
+      const double solarNoon = 720.0 - 4.0 * longitude - equationOfTime;
+      return SolarEvents{
+          .dawn = solarNoon - *twilight,
+          .sunrise = solarNoon - *daylight,
+          .sunset = solarNoon + *daylight,
+          .dusk = solarNoon + *twilight,
+      };
+    }
+
   } // namespace
+
+  SolarRamp solarRamp(double latitude, double longitude, std::chrono::system_clock::time_point now) {
+    using namespace std::chrono;
+    constexpr std::time_t kDaySeconds = 86400;
+    const std::time_t nowSec = system_clock::to_time_t(now);
+    const std::time_t today = nowSec - (((nowSec % kDaySeconds) + kDaySeconds) % kDaySeconds);
+    const double nowMs = static_cast<double>(duration_cast<milliseconds>(now.time_since_epoch()).count());
+
+    SolarRamp result;
+    // A ramp can spill across UTC midnight far from Greenwich, so look at the neighbouring days too.
+    for (const int offset : {0, -1, 1}) {
+      const std::time_t dayStart = today + offset * kDaySeconds;
+      const auto events = computeSolarEvents(latitude, longitude, dayStart);
+      if (!events.has_value()) {
+        if (offset == 0) {
+          return {};
+        }
+        continue;
+      }
+      result.available = true;
+
+      const double base = static_cast<double>(dayStart) * 1000.0;
+      const auto at = [&](double minutes) { return base + minutes * 60000.0; };
+      const auto inside = [&](double from, double to) {
+        if (nowMs < at(from) || nowMs >= at(to)) {
+          return false;
+        }
+        result.duration = milliseconds(std::llround(at(to) - at(from)));
+        return true;
+      };
+      if (inside(events->dawn, events->sunrise)) {
+        result.daylight = (nowMs - at(events->dawn)) / (at(events->sunrise) - at(events->dawn));
+        return result;
+      }
+      if (inside(events->sunset, events->dusk)) {
+        result.daylight = 1.0 - (nowMs - at(events->sunset)) / (at(events->dusk) - at(events->sunset));
+        return result;
+      }
+    }
+    return result;
+  }
 
   std::optional<std::string> normalizedClock(std::string_view value) {
     if (value.size() != 5 || value[2] != ':') {
