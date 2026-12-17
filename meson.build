@@ -1221,6 +1221,7 @@ if build_tests
     'input_paste',
     'input_readline_shortcuts',
     'log',
+    'pango_caret_map',
     'string_utils',
     'virtual_grid_view_gesture',
     'virtual_grid_view_contract',
