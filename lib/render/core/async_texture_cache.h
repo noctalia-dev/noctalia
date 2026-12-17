@@ -43,7 +43,7 @@ struct ImageDecodeRequest {
 
 class AsyncTextureCache : public PollSource {
 public:
-  // Receives the texture once decoded, or an empty handle when the decode failed.
+  // Receives the texture after each decode, or an empty handle when the decode failed.
   using TextureReadyCallback = std::function<void(TextureHandle)>;
 
   class ReadySubscription {
@@ -78,7 +78,7 @@ public:
   void initialize(GlSharedContext* sharedGl);
   void setMakeCurrentCallback(std::function<void()> callback) { m_makeCurrentCallback = std::move(callback); }
 
-  // Settled requests (ready or failed) call back immediately and return an empty subscription.
+  // Settled requests call back immediately. Keep the subscription for replacements during reload.
   [[nodiscard]] ReadySubscription subscribeReady(const ImageDecodeRequest& request, TextureReadyCallback callback);
 
   // Takes a reference and queues the decode; returns the texture when it is already resident.
@@ -115,6 +115,7 @@ private:
 
   struct DecodedJob {
     ImageDecodeRequest request;
+    std::uint64_t reloadSerial = 0;
     std::vector<std::uint8_t> rgba;
     int width = 0;
     int height = 0;
@@ -147,6 +148,7 @@ private:
 
   mutable std::mutex m_queueMutex;
   std::condition_variable m_queueCv;
+  std::uint64_t m_reloadSerial = 0;
   std::deque<ImageDecodeRequest> m_jobQueue;
   std::unordered_set<ImageDecodeRequest, RequestHash> m_inFlight;
   std::unordered_set<ImageDecodeRequest, RequestHash> m_canceled;
