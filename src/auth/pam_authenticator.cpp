@@ -13,6 +13,7 @@
 #include <cstring>
 #include <ctime>
 #include <fcntl.h>
+#include <glib.h>
 #include <poll.h>
 #include <pthread.h>
 #include <pwd.h>
@@ -188,6 +189,29 @@ namespace {
     return true;
   }
 
+  // PAM modules send free text: keep it to one line of valid UTF-8 for the
+  // status label. Returns empty for invalid UTF-8.
+  [[nodiscard]] std::string statusLine(std::string_view text) {
+    if (g_utf8_validate(text.data(), static_cast<gssize>(text.size()), nullptr) == FALSE) {
+      return {};
+    }
+    std::string line;
+    for (const char ch : text) {
+      const auto byte = static_cast<unsigned char>(ch);
+      if (byte < 0x20 || byte == 0x7f) {
+        if (!line.empty() && line.back() != ' ') {
+          line += ' ';
+        }
+      } else {
+        line += ch;
+      }
+    }
+    while (!line.empty() && line.back() == ' ') {
+      line.pop_back();
+    }
+    return line;
+  }
+
   // NOCTALIA_PAM_HELPER_PATH replaces the lookup, so a shell built elsewhere
   // (e.g. by Nix on another distribution) can pair with a helper built against
   // the host's libpam. Otherwise a helper next to the binary (build tree,
@@ -345,8 +369,8 @@ PamAuthenticator::authenticateCurrentUser(std::string_view password, const Messa
   );
   // The stack's own text (e.g. pam_faillock's lockout notice) says more than
   // the return code, which is the same for a lockout and a wrong password.
-  if (!reply.message.empty()) {
-    return Result{.success = false, .message = std::move(reply.message)};
+  if (std::string line = statusLine(reply.message); !line.empty()) {
+    return Result{.success = false, .message = std::move(line)};
   }
   return Result{.success = false, .message = pamError != nullptr ? pamError : messages.authenticationFailed};
 }

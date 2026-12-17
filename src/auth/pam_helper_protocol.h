@@ -7,7 +7,7 @@
 //                           u32 length, message bytes
 //   (written on a private copy of stdout; the helper points fd 1 at /dev/null)
 //
-// The message carries the PAM_ERROR_MSG / PAM_TEXT_INFO text the stack sent
+// The message carries the PAM_ERROR_MSG text the stack sent
 // (e.g. pam_faillock's lockout notice), at most kMaxMessageBytes.
 //
 // Both sides lead with kProtocolVersion so a running shell and a helper from

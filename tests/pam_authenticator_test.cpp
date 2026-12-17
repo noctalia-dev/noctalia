@@ -51,6 +51,16 @@ namespace {
           ? pam_helper::kExitFailure
           : pam_helper::kExitProtocolError;
     }
+    if (scenario == "multiline") {
+      return pam_helper::writeReply(STDOUT_FILENO, pam_helper::Status::Failed, PAM_AUTH_ERR, "Account\nlocked.\t")
+          ? pam_helper::kExitFailure
+          : pam_helper::kExitProtocolError;
+    }
+    if (scenario == "invalid-utf8") {
+      return pam_helper::writeReply(STDOUT_FILENO, pam_helper::Status::Failed, PAM_AUTH_ERR, "locked \xff")
+          ? pam_helper::kExitFailure
+          : pam_helper::kExitProtocolError;
+    }
     if (scenario == "long") {
       // 1023 ASCII bytes, then a 2-byte character that crosses the limit.
       std::string message(pam_helper::kMaxMessageBytes - 1, 'a');
@@ -91,6 +101,18 @@ namespace {
     TEST_CHECK(result.message == "Authentication failure");
   }
 
+  void flattensControlCharacters() {
+    const auto result = authenticateWith("multiline");
+    TEST_CHECK(!result.success);
+    TEST_CHECK(result.message == "Account locked.");
+  }
+
+  void ignoresInvalidUtf8Message() {
+    const auto result = authenticateWith("invalid-utf8");
+    TEST_CHECK(!result.success);
+    TEST_CHECK(result.message == "Authentication failure");
+  }
+
   void cutsLongMessageAtCharacterBoundary() {
     const auto result = authenticateWith("long");
     TEST_CHECK(!result.success);
@@ -117,6 +139,8 @@ int main() {
 
   showsPamMessageForFailure();
   fallsBackToPamErrorWithoutMessage();
+  flattensControlCharacters();
+  ignoresInvalidUtf8Message();
   cutsLongMessageAtCharacterBoundary();
   rejectsOversizedMessage();
   return EXIT_SUCCESS;
