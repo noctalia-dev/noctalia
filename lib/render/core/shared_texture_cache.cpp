@@ -143,7 +143,7 @@ SharedTextureCache::SharedTextureCache() {
   if (m_eventFd < 0) {
     kLog.warn("failed to create eventfd; wallpaper textures will never finish loading");
   }
-  // One worker: wallpapers decode to hundreds of MB each, and they are requested one at a time anyway.
+  // One worker bounds peak memory when decoded images occupy hundreds of MB each.
   m_worker = std::thread([this] { workerLoop(); });
 }
 

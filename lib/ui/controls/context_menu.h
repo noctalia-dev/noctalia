@@ -56,7 +56,7 @@ public:
   void setBodyText(bool bodyText);
   void setReserveToggleSpace(bool reserve);
   void setSubmenuDirection(ContextSubmenuDirection direction);
-  // Defaults to retaining the last highlight, as existing shell menus do.
+  // Defaults to retaining the last highlight.
   void setClearHighlightOnLeave(bool clear);
   void setOnActivate(std::function<void(const ContextMenuControlEntry&)> onActivate);
   void setOnSubmenuOpen(std::function<void(const ContextMenuControlEntry&, float rowCenterY)> onSubmenuOpen);

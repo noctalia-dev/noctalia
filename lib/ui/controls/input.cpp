@@ -1163,7 +1163,7 @@ void Input::doLayout(Renderer& renderer) {
   const bool focused = m_inputArea != nullptr && m_inputArea->focused();
   if (m_multiline) {
     // Only follow the caret when it moved or the text reflowed; any other
-    // relayout (e.g. a plugin re-render) keeps the user's wheel position.
+    // relayout keeps the user's wheel position.
     if (focused && m_revealCursorYPending) {
       ensureCursorVisibleY();
     } else {
