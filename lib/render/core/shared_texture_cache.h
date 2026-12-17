@@ -25,7 +25,7 @@ struct LoadedImageFile;
 
 enum class SharedTextureKind : std::uint8_t {
   Color,
-  // Single-channel texture built from the image's first channel (desktop widget wallpaper masks).
+  // Single-channel texture built from the image's first channel.
   AlphaMask,
 };
 

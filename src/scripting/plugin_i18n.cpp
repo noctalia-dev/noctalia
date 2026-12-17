@@ -45,8 +45,8 @@ namespace scripting {
 
     const std::filesystem::path dir = pluginDir / "translations";
     mergeTranslationFile(dir / "en.json", m_values);
-    if (const std::string_view lang = i18n::Service::instance().language(); !lang.empty() && lang != "en") {
-      mergeTranslationFile(dir / (std::string(lang) + ".json"), m_values);
+    if (const auto lang = i18n::Service::instance().language(); !lang.empty() && lang != "en") {
+      mergeTranslationFile(dir / (lang + ".json"), m_values);
     }
   }
 

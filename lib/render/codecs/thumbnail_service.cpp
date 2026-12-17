@@ -503,65 +503,65 @@ void ThumbnailService::workerLoop() {
       }
       key = std::move(m_jobQueue.front());
       m_jobQueue.pop_front();
+      if (m_canceled.erase(key) != 0) {
+        m_inFlight.erase(key);
+        continue;
+      }
     }
 
-    const std::string& path = key.path;
+    const auto cachePath = cachePathForSource(key.path, key.targetPx);
     DecodedJob result;
-    result.key = key;
-
-    if (const auto cachePath = cachePathForSource(path, key.targetPx); cachePath.has_value()) {
+    if (cachePath) {
       auto cachedBytes = FileUtils::readBinaryFile(cachePath->string());
       if (!cachedBytes.empty()) {
         if (auto cached = codecs::decodeRasterImage(cachedBytes.data(), cachedBytes.size())) {
           result.rgba = std::move(cached->pixels);
           result.width = cached->width;
           result.height = cached->height;
-          pushResult(std::move(result));
-          continue;
+        } else {
+          std::error_code ec;
+          std::filesystem::remove(*cachePath, ec);
         }
-
-        std::error_code ec;
-        std::filesystem::remove(*cachePath, ec);
       }
     }
 
-    auto bytes = FileUtils::readBinaryFile(path);
-    if (bytes.empty()) {
-      result.failed = true;
-      pushResult(std::move(result));
+    const bool cacheHit = !result.rgba.empty();
+    if (!cacheHit) {
+      auto bytes = FileUtils::readBinaryFile(key.path);
+      if (!bytes.empty()) {
+        if (auto decoded = codecs::decodeRasterImage(bytes.data(), bytes.size());
+            decoded && resizeThumbnail(decoded->pixels, decoded->width, decoded->height, key.targetPx)) {
+          result.rgba = std::move(decoded->pixels);
+          result.width = decoded->width;
+          result.height = decoded->height;
+        }
+      }
+      result.failed = result.rgba.empty();
+    }
+
+    // Keep the request in flight, but never publish pixels from a different source revision.
+    if (cachePath != cachePathForSource(key.path, key.targetPx)) {
+      std::scoped_lock lock(m_queueMutex);
+      if (m_canceled.erase(key) != 0) {
+        m_inFlight.erase(key);
+      } else {
+        m_jobQueue.push_back(std::move(key));
+      }
       continue;
     }
 
-    auto decoded = codecs::decodeRasterImage(bytes.data(), bytes.size());
-    if (!decoded) {
-      result.failed = true;
-      pushResult(std::move(result));
-      continue;
-    }
-
-    int w = decoded->width;
-    int h = decoded->height;
-    auto pixels = std::move(decoded->pixels);
-
-    if (!resizeThumbnail(pixels, w, h, key.targetPx)) {
-      result.failed = true;
-      pushResult(std::move(result));
-      continue;
-    }
-
-    if (const auto cachePath = cachePathForSource(path, key.targetPx); cachePath.has_value()) {
-      const auto rgb = rgbaToRgb(pixels);
+    if (!cacheHit && !result.failed && cachePath) {
+      const auto rgb = rgbaToRgb(result.rgba);
       std::uint8_t* encoded = nullptr;
-      const std::size_t encodedSize = WebPEncodeRGB(rgb.data(), w, h, w * 3, kThumbnailWebPQuality, &encoded);
+      const std::size_t encodedSize =
+          WebPEncodeRGB(rgb.data(), result.width, result.height, result.width * 3, kThumbnailWebPQuality, &encoded);
       if (encoded != nullptr && encodedSize > 0) {
         writeFile(*cachePath, encoded, encodedSize);
         WebPFree(encoded);
       }
     }
 
-    result.rgba = std::move(pixels);
-    result.width = w;
-    result.height = h;
+    result.key = std::move(key);
     pushResult(std::move(result));
   }
 }
