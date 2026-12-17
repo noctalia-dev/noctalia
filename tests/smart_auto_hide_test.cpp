@@ -45,12 +45,13 @@ namespace {
 
   OutputContent contentOf(
       std::vector<Workspace> workspaces, std::vector<WorkspaceWindowAssignment> assignments,
-      bool overlayPresented = false
+      bool overlayPresented = false, std::vector<std::string> overlayWorkspaceKeys = {}
   ) {
     return OutputContent{
         .workspaces = std::move(workspaces),
         .assignments = std::move(assignments),
         .overlayPresented = overlayPresented,
+        .overlayWorkspaceKeys = std::move(overlayWorkspaceKeys),
     };
   }
 
@@ -85,6 +86,28 @@ namespace {
     const auto content = contentOf({workspace("1", "1", 1, true, false)}, {}, true);
     TEST_CHECK(outputHasContent(content, kAnyToplevel));
     TEST_CHECK(!wantsPinnedVisible(content, false, kAnyToplevel));
+  }
+
+  // Hyprland keeps the regular workspace active under an open special workspace, so the special's
+  // windows only count through the overlay workspace keys.
+  void testOpenSpecialWorkspaceHidesOnAnEmptyWorkspace() {
+    const auto content =
+        contentOf({workspace("1", "1", 1, true, false)}, {assignment("special:special")}, false, {"special:special"});
+    TEST_CHECK(outputHasContent(content, kAnyToplevel));
+    TEST_CHECK(!wantsPinnedVisible(content, false, kAnyToplevel));
+  }
+
+  void testClosedSpecialWorkspaceLeavesTheWorkspaceEmpty() {
+    const auto content = contentOf({workspace("1", "1", 1, true, false)}, {assignment("special:special")});
+    TEST_CHECK(!outputHasContent(content, kAnyToplevel));
+    TEST_CHECK(wantsPinnedVisible(content, false, kAnyToplevel));
+  }
+
+  void testEmptyOpenSpecialWorkspaceLeavesTheWorkspaceEmpty() {
+    const auto content =
+        contentOf({workspace("1", "1", 1, true, false)}, {assignment("2")}, false, {"special:special"});
+    TEST_CHECK(!outputHasContent(content, kAnyToplevel));
+    TEST_CHECK(wantsPinnedVisible(content, false, kAnyToplevel));
   }
 
   void testOverviewKeepsTheSurfaceVisible() {
@@ -170,6 +193,9 @@ int main() {
   testWindowOnAnotherWorkspaceLeavesThisOneEmpty();
   testMinimizedWindowLeavesTheWorkspaceEmpty();
   testPresentedOverlayHidesOnAnEmptyWorkspace();
+  testOpenSpecialWorkspaceHidesOnAnEmptyWorkspace();
+  testClosedSpecialWorkspaceLeavesTheWorkspaceEmpty();
+  testEmptyOpenSpecialWorkspaceLeavesTheWorkspaceEmpty();
   testOverviewKeepsTheSurfaceVisible();
   testToplevelFallbackWhenTheBackendPublishesNoAssignments();
   testUnknownToplevelStateFallsBackToOccupancy();
