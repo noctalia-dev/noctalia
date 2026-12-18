@@ -32,7 +32,7 @@ enum class LabelBaselineMode : std::uint8_t {
   Pictographic,
 };
 
-// Map a plugin-facing baseline token ("text", "textFixedHeight", "inkCentered",
+// Map a baseline token ("text", "textFixedHeight", "inkCentered",
 // "pictographic") to a mode. Returns nullopt for an unknown token.
 std::optional<LabelBaselineMode> labelBaselineModeFromToken(std::string_view token);
 

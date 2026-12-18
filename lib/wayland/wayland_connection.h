@@ -100,7 +100,7 @@ struct WaylandOutput {
     return static_cast<std::int32_t>(std::ceil(logical * configuredScale()));
   }
 
-  // Displayed (post-transform) pixel size: what a full-output wallpaper buffer covers.
+  // Displayed (post-transform) pixel size of a full-output buffer.
   std::int32_t effectivePixelWidth() const noexcept { return toPixels(static_cast<float>(effectiveLogicalWidth())); }
   std::int32_t effectivePixelHeight() const noexcept { return toPixels(static_cast<float>(effectiveLogicalHeight())); }
 

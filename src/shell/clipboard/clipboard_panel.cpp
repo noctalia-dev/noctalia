@@ -885,11 +885,7 @@ void ClipboardPanel::doLayout(Renderer& renderer, float width, float height) {
     m_listAdapter->setRenderer(&renderer);
   }
 
-  const float rowHeight = listRowHeight(renderer, contentScale());
-  if (std::abs(rowHeight - m_listRowHeight) >= 0.5F) {
-    m_listRowHeight = rowHeight;
-    m_listGrid->setCellHeight(rowHeight);
-  }
+  m_listGrid->setCellHeight(listRowHeight(renderer, contentScale()));
 
   // Flex layout handles all sizing: sidebar title is measured automatically,
   // listGrid fills remaining sidebar height (flexGrow), preview fills

@@ -142,9 +142,8 @@ extern Palette palette;
 const Color& colorForRole(ColorRole role) noexcept;
 Color colorForRole(ColorRole role, float alpha) noexcept;
 std::optional<ColorRole> colorRoleFromToken(std::string_view token);
-// Plugin-facing lookup. Temporarily also accepts the retired `surface_variant` and `outline` roles (as
-// surface_container and outline_variant, warning once per name) so third-party plugins keep working while
-// they migrate. Remove in 5.5.0 and switch callers back to colorRoleFromToken().
+// Maps legacy surface_variant and outline tokens to surface_container and outline_variant, warning once per name.
+// Remove in 5.5.0 and switch callers back to colorRoleFromToken().
 std::optional<ColorRole> colorRoleFromPluginToken(std::string_view token);
 std::string_view colorRoleToken(ColorRole role) noexcept;
 ColorSpec colorSpecFromRole(ColorRole role, float alpha = 1.0F) noexcept;
@@ -157,7 +156,7 @@ void setResolvedThemeLight(bool light) noexcept;
 
 void setPalette(const Palette& p);
 
-// Snapshot accessor safe to call from non-main threads (e.g. plugin script workers).
+// Safe to read from worker threads.
 Color colorForRoleSnapshot(ColorRole role);
 
 inline ColorSpec scrollbarTrackColor() noexcept {
@@ -185,7 +184,7 @@ inline ItemStateColors itemStateColors(bool chosen, bool hovered, ItemStateColor
   return rest;
 }
 
-// Fill and label for the highlighted row of a list where a click runs the item (launcher, menus):
+// Fill and label for the highlighted row of a list where a click runs the item:
 // that row marks where Enter acts and has no other mark, so it gets this fill under its focus ring.
 inline ItemStateColors highlightedItemColors() noexcept {
   return {colorSpecFromRole(ColorRole::SecondaryContainer), colorSpecFromRole(ColorRole::OnSecondaryContainer)};
@@ -214,6 +213,6 @@ Signal<>& paletteChanged();
 Palette lerpPalette(const Palette& a, const Palette& b, float t);
 
 // The stylesheet for icon themes that follow the color scheme (index.theme FollowsColorScheme), as KDE's KIconColors
-// writes it: the ColorScheme-* classes take the roles Noctalia's KColorScheme template gives KDE's Window colors, so
+// writes it: the ColorScheme-* classes use the palette roles corresponding to KDE's Window colors, so
 // icons match KDE apps. Declarations are `!important` so a librsvg user stylesheet wins over the icon's own <style>.
 std::string iconColorSchemeStylesheet(const Palette& colors);
