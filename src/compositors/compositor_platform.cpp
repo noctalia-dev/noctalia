@@ -484,12 +484,12 @@ namespace {
     if (numeric) {
       const auto value = std::stoul(rawKey);
       for (const auto& workspace : workspaces) {
-        if (workspace.index == value) {
+        if (workspace.index.has_value() && *workspace.index == value) {
           return workspace.id;
         }
       }
       for (const auto& workspace : workspaces) {
-        if (workspace.index == value + 1) {
+        if (workspace.index.has_value() && *workspace.index == value + 1) {
           return workspace.id;
         }
       }

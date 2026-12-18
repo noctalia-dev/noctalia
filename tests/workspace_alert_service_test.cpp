@@ -1,6 +1,7 @@
 #include "compositors/workspace_alert_service.h"
 #include "tests/test_check.h"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -14,7 +15,7 @@ namespace {
         Workspace{.id = "1", .name = "1", .index = 1, .active = false, .urgent = false, .occupied = true},
         Workspace{.id = "2", .name = "2", .index = 2, .active = false, .urgent = false, .occupied = true},
         Workspace{.id = "3", .name = "3", .index = 3, .active = true, .urgent = false, .occupied = true},
-        Workspace{.id = "web", .name = "web", .index = 0, .active = false, .urgent = true, .occupied = true},
+        Workspace{.id = "web", .name = "web", .index = std::nullopt, .active = false, .urgent = true, .occupied = true},
         Workspace{.id = "", .name = "", .index = 5, .active = false, .urgent = false, .occupied = true},
     };
   }
