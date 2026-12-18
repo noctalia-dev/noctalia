@@ -120,14 +120,14 @@ AsyncTextureCache::subscribeReady(const ImageDecodeRequest& request, TextureRead
     return {};
   }
 
-  if (auto it = m_entries.find(request); it != m_entries.end() && (it->second.handle.id != 0 || it->second.failed)) {
-    callback(it->second.handle);
-    return {};
-  }
-
   const std::uint64_t id = ++m_nextReadyListenerId;
-  m_readyListeners.emplace(id, ReadyListener{.request = request, .callback = std::move(callback)});
-  return ReadySubscription{this, m_lifetimeToken, id};
+  ReadySubscription subscription{this, m_lifetimeToken, id};
+  auto [listener, inserted] =
+      m_readyListeners.emplace(id, ReadyListener{.request = request, .callback = std::move(callback)});
+  if (auto it = m_entries.find(request); it != m_entries.end() && (it->second.handle.id != 0 || it->second.failed)) {
+    listener->second.callback(it->second.handle);
+  }
+  return subscription;
 }
 
 TextureHandle AsyncTextureCache::acquire(const ImageDecodeRequest& request) {
@@ -238,21 +238,19 @@ void AsyncTextureCache::dispatch(const std::vector<pollfd>& fds, std::size_t sta
   bool madeCurrent = false;
 
   for (auto& job : jobs) {
-    bool dropped = false;
     {
       std::scoped_lock lock(m_queueMutex);
-      m_inFlight.erase(job.request);
-      if (auto canceled = m_canceled.find(job.request); canceled != m_canceled.end()) {
-        m_canceled.erase(canceled);
-        dropped = true;
+      if (job.reloadSerial != m_reloadSerial) {
+        continue;
       }
-    }
-    if (dropped) {
-      continue;
+      m_inFlight.erase(job.request);
+      if (m_canceled.erase(job.request) != 0) {
+        continue;
+      }
     }
 
     auto entryIt = m_entries.find(job.request);
-    if (entryIt == m_entries.end()) {
+    if (entryIt == m_entries.end() || entryIt->second.handle.valid() || entryIt->second.failed) {
       continue;
     }
 
@@ -294,6 +292,15 @@ void AsyncTextureCache::abandonGpuResources() noexcept {
 }
 
 void AsyncTextureCache::reloadResidentTextures() {
+  // The synchronous reload supersedes queued work and results from workers already decoding.
+  {
+    std::scoped_lock lock(m_queueMutex);
+    ++m_reloadSerial;
+    m_jobQueue.clear();
+    m_inFlight.clear();
+    m_canceled.clear();
+  }
+
   if (m_textureManager == nullptr || m_entries.empty()) {
     return;
   }
@@ -396,6 +403,7 @@ AsyncTextureCache::DecodedJob AsyncTextureCache::decode(const ImageDecodeRequest
 void AsyncTextureCache::workerLoop() {
   while (true) {
     ImageDecodeRequest request;
+    std::uint64_t reloadSerial = 0;
     {
       std::unique_lock<std::mutex> lock(m_queueMutex);
       m_queueCv.wait(lock, [this] { return m_shutdown.load() || !m_jobQueue.empty(); });
@@ -404,9 +412,16 @@ void AsyncTextureCache::workerLoop() {
       }
       request = std::move(m_jobQueue.front());
       m_jobQueue.pop_front();
+      if (m_canceled.erase(request) != 0) {
+        m_inFlight.erase(request);
+        continue;
+      }
+      reloadSerial = m_reloadSerial;
     }
 
-    pushResult(decode(request));
+    auto job = decode(request);
+    job.reloadSerial = reloadSerial;
+    pushResult(std::move(job));
   }
 }
 

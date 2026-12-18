@@ -27,6 +27,7 @@ settings_show_advanced = true        # show advanced settings by default in Sett
 settings_expand_all_groups = false   # expand every group on Settings pages by default
 # settings_window_translucent = false  # translucent settings window background
 show_location         = true         # hide weather location text in shell UI when false
+app_icon_source       = "desktop"    # desktop | window; dock, taskbar and window switcher
 # app_icon_color      = "on_surface" # shared ColorSpec tint; enable colorize_icons per component
 clipboard_enabled     = true         # false disables clipboard panel, history, and compositor clipboard hooks
 clipboard_history_max_entries = 100 # unpinned history cap (10–10000); pinned entries are extra
@@ -47,9 +48,7 @@ circular_avatar       = true         # launcher and Control Center avatars; fals
 
 [shell.screenshot]
 skip_annotate_on_copy_save = false  # Ctrl+C / Ctrl+S in the region overlay skip the annotation editor
-close_on_copy = true                # close the annotation editor after Copy or Ctrl+C succeeds
-close_on_save = true                # close the annotation editor after Save or Ctrl+S succeeds
-copy_on_close = false               # Closing the editor copies the annotated image first
+delete_clears_clipboard    = true   # Delete in the saved notification also removes the capture from the clipboard
 
 [shell.privacy]
 mic_filter_regex = ""                # microphone app names to ignore in privacy indicators and OSD
@@ -85,15 +84,15 @@ open_near_click_session        = false # for attached/floating placement, follow
 
 [shell.launcher]
 colorize_icons = false              # tint application icons with shell.app_icon_color
-layout = "full"                          # full | simple; simple is search, optional category chips, and results at 560x500
-width = 760                              # full layout: panel width in pixels (560–1200)
+layout = "full"                          # full | simple | startmenu
+width = 760                              # full and startmenu panel width in pixels (560–1100)
 search_position = "top"                  # full layout: top | bottom; whole launcher toolbar position
 default_view   = "recent"                # full layout: recent | pinned | all | categories
 categories = true                        # simple layout: show the category chip row under the search field
-category_icons_only = false             # hide category labels; keep names in hover tooltips
+category_icons_only = false             # hide category and startmenu sidebar labels, keep tooltips
 show_navigation_labels = true           # full layout: show Recent, Pinned, All, Categories, and Providers labels
-show_settings_button = true              # show the Settings shortcut beside search
-show_session_button = true               # show the session-actions shortcut beside search
+show_settings_button = true              # show the Settings shortcut in full and startmenu
+show_session_button = true               # show the session-actions shortcut in full and startmenu
 show_icons    = true                    # show application icons in launcher results
 show_app_origin_indicator = true        # show package origin indicators on application results
 compact       = false                   # use smaller icons and tighter result rows
@@ -202,7 +201,7 @@ show_app_name      = true
 show_actions       = true           # show action buttons; when false, clicking a toast triggers its default action
 keep_dismissed_in_history = true    # set false to remove history entries when their toasts are dismissed
 group_by_app       = true           # group notifications by application in the history tab
-layer              = "top"          # top | overlay
+layer              = "overlay"      # top | overlay
 scale              = 1.0            # notification size multiplier applied on top of accessibility.ui_scale
 background_opacity = 0.97
 border             = true           # outline around toast cards; set false for a borderless look
@@ -323,6 +322,7 @@ effects         = true              # visual weather effects
 # ── Audio ─────────────────────────────────────────────────────────────────────
 
 [audio]
+application_volume_sinks = []       # dedicated virtual sink node names to group in Application Volumes
 colorize_icons = false             # tint application icons in the Control Center audio mixer
 enable_overdrive = false            # allow volume above 100% (up to 150%)
 enable_sounds = false               # master toggle for shell sounds (plugins unaffected)

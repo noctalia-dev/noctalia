@@ -222,6 +222,8 @@ private:
   void onSecretServiceCollectionChanged();
   void retrySecretServiceConsumers(bool defaultCollectionUnlocked = false);
   void scheduleNotificationShellRefresh();
+  // Holds template application while a wallpaper change is decoding or transitioning.
+  void holdTemplatesForWallpaperChange();
   // Enables the lockscreen DND option when locking and restores the pre-lock state on unlock.
   void syncLockScreenDoNotDisturb();
   void syncPolkitAgent();
@@ -451,6 +453,7 @@ private:
   Timer m_launcherAutoPasteTimer;
   Timer m_pluginAutoUpdateTimer;
   Timer m_graphicsRecoveryTimer;
+  Timer m_templateHoldTimer;
   std::uint64_t m_greeterSyncGeneration = 0;
   int m_graphicsRecoveryAttempts = 0;
   bool m_graphicsRecoveryScheduled = false;

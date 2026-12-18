@@ -330,7 +330,10 @@ namespace settings {
     if (value == "added_at_desc") {
       return SortMode::AddedAtDesc;
     }
-    return SortMode::NameAsc;
+    if (value == "name_asc") {
+      return SortMode::NameAsc;
+    }
+    return SortMode::MostRecommended;
   }
 
   std::string_view PluginStoreContent::sortModeStateValue(SortMode mode) {
@@ -978,7 +981,7 @@ namespace settings {
       ));
     } else if (storeEntry.source == "community") {
       addMetaItem(pill(
-          i18n::tr("settings.badges.community"), ColorRole::Secondary, ColorRole::Secondary, 0.15F, kSourceBadgeMaxWidth
+          i18n::tr("settings.badges.community"), ColorRole::Tertiary, ColorRole::Tertiary, 0.15F, kSourceBadgeMaxWidth
       ));
     } else {
       addMetaItem(pill(storeEntry.source, ColorRole::Tertiary, ColorRole::Tertiary, 0.15F, kSourceBadgeMaxWidth));

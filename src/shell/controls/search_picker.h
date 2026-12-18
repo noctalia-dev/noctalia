@@ -90,6 +90,8 @@ private:
   Input* m_input = nullptr;
   Label* m_emptyLabel = nullptr;
   VirtualListView* m_list = nullptr;
+  // Detached row reused to measure the same content as the visible rows.
+  std::unique_ptr<Flex> m_measurementRow;
   std::vector<SearchPickerOption> m_options;
   std::vector<Group> m_groups;
   std::vector<std::size_t> m_optionGroup;

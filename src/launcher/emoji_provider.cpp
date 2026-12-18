@@ -204,3 +204,9 @@ bool EmojiProvider::activate(const LauncherResult& result) {
   std::string emoji = result.id.substr(6);
   return m_clipboard != nullptr && m_clipboard->copyText(std::move(emoji));
 }
+
+void EmojiProvider::reset() {
+  // Only needed while the launcher is open; the next emoji query reparses the assets.
+  m_entries = {};
+  m_loaded = false;
+}

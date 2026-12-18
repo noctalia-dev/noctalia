@@ -10,6 +10,7 @@
 #include "idle/idle_inhibitor.h"
 #include "ipc/ipc_arg_parse.h"
 #include "ipc/ipc_service.h"
+#include "render/core/render_math.h"
 #include "render/render_context.h"
 #include "render/scene/input_area.h"
 #include "render/text/system_font.h"
@@ -59,7 +60,10 @@ namespace {
         if (!workspace.name.empty()) {
           return workspace.name;
         }
-        return std::to_string(workspace.index);
+        if (workspace.index.has_value()) {
+          return std::to_string(*workspace.index);
+        }
+        return {};
       }
     }
     return {};
@@ -1208,7 +1212,8 @@ namespace {
     const float barMidline = contentMainStart + contentMainSpan * 0.5F;
     const float centerNaturalMain = isVertical ? instance.centerSection->height() : instance.centerSection->width();
 
-    // Sections sit on whole pixels; a fractional origin blurs every widget in the section.
+    // Sections sit on buffer pixels; a subpixel origin blurs every widget in the section.
+    const float pixelScale = renderer.renderScale();
     float centerSlotStart;
     float centerSlotMain;
     float centerSectionOffset; // offset of section origin within its slot along main axis
@@ -1221,18 +1226,23 @@ namespace {
       // Clamp so the section stays within the content area.
       const float maxStart = contentMainEnd - centerNaturalMain;
       desiredSectionStart = std::clamp(
-          std::round(desiredSectionStart), contentMainStart, std::max(contentMainStart, std::floor(maxStart))
+          snapToBufferPixel(desiredSectionStart, pixelScale), contentMainStart,
+          std::max(contentMainStart, floorToBufferPixel(maxStart, pixelScale))
       );
       centerSlotStart = desiredSectionStart;
       centerSlotMain = std::min(centerNaturalMain, contentMainEnd - centerSlotStart);
       centerSectionOffset = 0.0F;
     } else {
       centerSlotMain = std::min(contentMainSpan, centerNaturalMain);
-      centerSlotStart = contentMainStart + std::max(0.0F, std::round((contentMainSpan - centerSlotMain) * 0.5F));
-      centerSectionOffset = std::round((centerSlotMain - centerNaturalMain) * 0.5F);
+      const float maxCenterStart = contentMainEnd - centerSlotMain;
+      centerSlotStart = std::clamp(
+          snapToBufferPixel(contentMainStart + (contentMainSpan - centerSlotMain) * 0.5F, pixelScale), contentMainStart,
+          std::max(contentMainStart, maxCenterStart)
+      );
+      centerSectionOffset = snapToBufferPixel((centerSlotMain - centerNaturalMain) * 0.5F, pixelScale);
     }
-    // Whole pixels for the end slot too: sections can be fractionally wide at bar scales like 1.05.
-    const float centerSlotEnd = std::ceil(centerSlotStart + centerSlotMain);
+    // Buffer pixels for the end slot too: sections can be fractionally wide at bar scales like 1.05.
+    const float centerSlotEnd = ceilToBufferPixel(centerSlotStart + centerSlotMain, pixelScale);
     float startSlotMain;
     float endSlotMain;
     if (!instance.centerWidgets.empty()) {
@@ -1248,14 +1258,14 @@ namespace {
 
       // Prioritize end section, because control center is likely to be there, and we don't
       // want it to be clipped by a super long start section, so the user loses access to settings.
-      endSlotMain = std::min(std::ceil(endNaturalMain), contentMainSpan);
+      endSlotMain = std::min(ceilToBufferPixel(endNaturalMain, pixelScale), contentMainSpan);
       startSlotMain = std::min(startNaturalMain, contentMainSpan - endSlotMain);
       // With no center lane, expanding lanes split what the two leave free.
       const bool startExpands = laneExpands(instance.startSection);
       const bool endExpands = laneExpands(instance.endSection);
       if (startExpands || endExpands) {
         const float spare = std::max(0.0F, contentMainSpan - startSlotMain - endSlotMain);
-        const float share = startExpands && endExpands ? std::floor(spare * 0.5F) : spare;
+        const float share = startExpands && endExpands ? floorToBufferPixel(spare * 0.5F, pixelScale) : spare;
         startSlotMain += startExpands ? share : 0.0F;
         endSlotMain += endExpands ? share : 0.0F;
       }
@@ -1268,22 +1278,26 @@ namespace {
     stretchLaneToSlot(instance.endSection, endSlotMain);
 
     if (isVertical) {
-      instance.startSection->setPosition(std::round((slotCross - instance.startSection->width()) * 0.5F), 0.0F);
+      instance.startSection->setPosition(
+          snapToBufferPixel((slotCross - instance.startSection->width()) * 0.5F, pixelScale), 0.0F
+      );
       instance.centerSection->setPosition(
-          std::round((slotCross - instance.centerSection->width()) * 0.5F), centerSectionOffset
+          snapToBufferPixel((slotCross - instance.centerSection->width()) * 0.5F, pixelScale), centerSectionOffset
       );
       instance.endSection->setPosition(
-          std::round((slotCross - instance.endSection->width()) * 0.5F),
-          std::floor(endSlotMain - instance.endSection->height())
+          snapToBufferPixel((slotCross - instance.endSection->width()) * 0.5F, pixelScale),
+          floorToBufferPixel(endSlotMain - instance.endSection->height(), pixelScale)
       );
     } else {
-      instance.startSection->setPosition(0.0F, std::round((slotCross - instance.startSection->height()) * 0.5F));
+      instance.startSection->setPosition(
+          0.0F, snapToBufferPixel((slotCross - instance.startSection->height()) * 0.5F, pixelScale)
+      );
       instance.centerSection->setPosition(
-          centerSectionOffset, std::round((slotCross - instance.centerSection->height()) * 0.5F)
+          centerSectionOffset, snapToBufferPixel((slotCross - instance.centerSection->height()) * 0.5F, pixelScale)
       );
       instance.endSection->setPosition(
-          std::floor(endSlotMain - instance.endSection->width()),
-          std::round((slotCross - instance.endSection->height()) * 0.5F)
+          floorToBufferPixel(endSlotMain - instance.endSection->width(), pixelScale),
+          snapToBufferPixel((slotCross - instance.endSection->height()) * 0.5F, pixelScale)
       );
     }
 
@@ -1517,10 +1531,15 @@ bool Bar::initialize(const BarServices& services) {
   m_lastBars = m_config->config().bars;
   m_lastWidgets = m_config->config().widgets;
   m_lastShadow = m_config->config().shell.shadow;
+  m_lastAppIconSource = m_config->config().shell.appIconSource;
   m_lastPlugins = m_config->config().plugins;
   m_config->addReloadCallback(
       [this] {
         const auto& cfg = m_config->config();
+        if (cfg.shell.appIconSource != m_lastAppIconSource) {
+          m_lastAppIconSource = cfg.shell.appIconSource;
+          refresh();
+        }
         if (cfg.bars == m_lastBars
             && cfg.widgets == m_lastWidgets
             && cfg.shell.shadow == m_lastShadow
@@ -1585,6 +1604,9 @@ void Bar::onSecondTick() {
 }
 
 void Bar::reload() {
+  if (m_config == nullptr) {
+    return;
+  }
   noctalia::profiling::ScopedTimer t(kLog, "bar: reload (all instances)");
   kLog.info("reloading config");
   const auto previousBars = m_lastBars;
@@ -1837,7 +1859,11 @@ void Bar::applyPendingWorkspaceReveal() {
 
   m_workspacePeekHideTimer.start(kWorkspacePeekHold, [this, peeked = std::move(peeked)] {
     for (BarInstance* instance : peeked) {
-      if (instance == nullptr || !instance->barConfig.isAutoHideEnabled() || instance->pointerInside) {
+      // Instances may have been destroyed (output removal, reload) while the timer was pending.
+      const bool alive = std::ranges::any_of(m_instances, [instance](const std::unique_ptr<BarInstance>& up) {
+        return up.get() == instance;
+      });
+      if (!alive || !instance->barConfig.isAutoHideEnabled() || instance->pointerInside) {
         continue;
       }
       if (instance->barConfig.smartAutoHide && instance->smartAutoHidePinnedVisible) {
@@ -3410,8 +3436,12 @@ void Bar::applyBarCompositorBlur(BarInstance& instance) const {
   if (instance.surface == nullptr) {
     return;
   }
-  if (!instance.barConfig.compositorBlur || !barContentVisuallyShown(instance)) {
-    instance.surface->clearBlurRegion();
+  if (!instance.barConfig.compositorBlur) {
+    instance.surface->releaseBlurEffect();
+    return;
+  }
+  if (!barContentVisuallyShown(instance)) {
+    instance.surface->setBlurRegion({});
     return;
   }
 

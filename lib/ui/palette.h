@@ -142,9 +142,8 @@ extern Palette palette;
 const Color& colorForRole(ColorRole role) noexcept;
 Color colorForRole(ColorRole role, float alpha) noexcept;
 std::optional<ColorRole> colorRoleFromToken(std::string_view token);
-// Plugin-facing lookup. Temporarily also accepts the retired `surface_variant` and `outline` roles (as
-// surface_container and outline_variant, warning once per name) so third-party plugins keep working while
-// they migrate. Remove in 5.5.0 and switch callers back to colorRoleFromToken().
+// Maps legacy surface_variant and outline tokens to surface_container and outline_variant, warning once per name.
+// Remove in 5.5.0 and switch callers back to colorRoleFromToken().
 std::optional<ColorRole> colorRoleFromPluginToken(std::string_view token);
 std::string_view colorRoleToken(ColorRole role) noexcept;
 ColorSpec colorSpecFromRole(ColorRole role, float alpha = 1.0F) noexcept;
@@ -157,7 +156,7 @@ void setResolvedThemeLight(bool light) noexcept;
 
 void setPalette(const Palette& p);
 
-// Snapshot accessor safe to call from non-main threads (e.g. plugin script workers).
+// Safe to read from worker threads.
 Color colorForRoleSnapshot(ColorRole role);
 
 inline ColorSpec scrollbarTrackColor() noexcept {
@@ -165,6 +164,45 @@ inline ColorSpec scrollbarTrackColor() noexcept {
 }
 inline ColorSpec scrollbarThumbColor() noexcept { return colorSpecFromRole(ColorRole::OnSurfaceVariant, 0.5F); }
 inline ColorSpec focusRingColorSpec() noexcept { return colorSpecFromRole(ColorRole::Secondary); }
+
+// Item state colors, see CONTRIBUTING.md "State colors".
+struct ItemStateColors {
+  ColorSpec fill;
+  ColorSpec label;
+};
+
+// Fill and label for rows and tiles, whose icons and thumbnails would vanish on a solid accent fill:
+// chosen beats hover, and `rest` is the item's own idle look. Draw keyboard focus on top as a
+// focusRingColorSpec() border at Style::focusRingWidth, so it shows on every fill.
+inline ItemStateColors itemStateColors(bool chosen, bool hovered, ItemStateColors rest) noexcept {
+  if (chosen) {
+    return {colorSpecFromRole(ColorRole::PrimaryContainer), colorSpecFromRole(ColorRole::OnPrimaryContainer)};
+  }
+  if (hovered) {
+    return {colorSpecFromRole(ColorRole::Hover), colorSpecFromRole(ColorRole::OnHover)};
+  }
+  return rest;
+}
+
+// Fill and label for the highlighted row of a list where a click runs the item:
+// that row marks where Enter acts and has no other mark, so it gets this fill under its focus ring.
+inline ItemStateColors highlightedItemColors() noexcept {
+  return {colorSpecFromRole(ColorRole::SecondaryContainer), colorSpecFromRole(ColorRole::OnSecondaryContainer)};
+}
+
+// Border for thumbnails and cards, which show state through their outline.
+inline ColorSpec itemStateBorder(bool chosen, bool focused, bool hovered) noexcept {
+  if (focused) {
+    return colorSpecFromRole(ColorRole::Secondary);
+  }
+  if (chosen) {
+    return colorSpecFromRole(ColorRole::Primary);
+  }
+  if (hovered) {
+    return colorSpecFromRole(ColorRole::Hover);
+  }
+  return colorSpecFromRole(ColorRole::OutlineVariant);
+}
 
 // Fired after setPalette() writes. Controls subscribe in their constructor
 // and re-apply palette-derived colors to their scene nodes on each emit.
@@ -175,6 +213,6 @@ Signal<>& paletteChanged();
 Palette lerpPalette(const Palette& a, const Palette& b, float t);
 
 // The stylesheet for icon themes that follow the color scheme (index.theme FollowsColorScheme), as KDE's KIconColors
-// writes it: the ColorScheme-* classes take the roles Noctalia's KColorScheme template gives KDE's Window colors, so
+// writes it: the ColorScheme-* classes use the palette roles corresponding to KDE's Window colors, so
 // icons match KDE apps. Declarations are `!important` so a librsvg user stylesheet wins over the icon's own <style>.
 std::string iconColorSchemeStylesheet(const Palette& colors);

@@ -57,6 +57,16 @@ void ScaledRenderer::measureTextCursorStopsWrapped(
   );
 }
 
+std::unique_ptr<TextSelectionLayout> ScaledRenderer::makeTextSelectionLayout(
+    std::string_view text, float fontSize, const TextFont& font, float maxWidth, int maxLines, TextAlign align,
+    TextEllipsize ellipsize, bool markup
+) {
+  assert(m_context != nullptr && "ScaledRenderer selection layout without a bound RenderContext");
+  return m_context->makeTextSelectionLayoutScaled(
+      currentScale(), text, fontSize * currentTextScale(), font, maxWidth, maxLines, align, ellipsize, markup
+  );
+}
+
 void ScaledRenderer::measureTextCharSpans(
     std::string_view text, float fontSize, const std::vector<std::size_t>& byteOffsets,
     std::vector<TextCharSpan>& outSpans, const TextFont& font
@@ -82,20 +92,6 @@ AsyncTextureCache* ScaledRenderer::asyncTextureCache() noexcept {
 }
 
 float ScaledRenderer::renderScale() const noexcept { return currentScale(); }
-
-Vec2 ScaledRenderer::bufferScale() const noexcept {
-  if (m_target == nullptr
-      || m_target->logicalWidth() == 0
-      || m_target->logicalHeight() == 0
-      || m_target->bufferWidth() == 0
-      || m_target->bufferHeight() == 0) {
-    return Renderer::bufferScale();
-  }
-  return {
-      static_cast<float>(m_target->bufferWidth()) / static_cast<float>(m_target->logicalWidth()),
-      static_cast<float>(m_target->bufferHeight()) / static_cast<float>(m_target->logicalHeight())
-  };
-}
 
 std::uint64_t ScaledRenderer::textMetricsGeneration() const noexcept {
   if (m_context == nullptr) {

@@ -209,6 +209,10 @@ namespace scripting {
 
   // Parse a plugin.toml. Returns nullopt and sets `error` on a hard failure:
   // unreadable file, TOML parse error, invalid mandatory metadata, or invalid entries/settings.
-  std::optional<PluginManifest> parsePluginManifest(const std::filesystem::path& manifestPath, std::string* error);
+  // With `problems` (`noctalia plugins lint`), also collects the mistakes the runtime tolerates
+  // silently: unknown keys, wrongly typed values it ignores, skipped entries and settings.
+  std::optional<PluginManifest> parsePluginManifest(
+      const std::filesystem::path& manifestPath, std::string* error, std::vector<std::string>* problems = nullptr
+  );
 
 } // namespace scripting

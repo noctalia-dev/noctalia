@@ -55,7 +55,6 @@ namespace settings {
     bool handleKeyEvent(std::uint32_t sym, std::uint32_t modifiers, bool pressed, bool preedit, InputArea* focused);
 
     void toggleAtFilteredIndex(std::size_t filteredIndex);
-    void setEnabledAtFilteredIndex(std::size_t filteredIndex, bool enabled);
     [[nodiscard]] bool openDocumentationAtFilteredIndex(std::size_t filteredIndex);
 
   private:

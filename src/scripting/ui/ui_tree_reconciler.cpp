@@ -25,6 +25,7 @@
 #include "ui/controls/progress_bar.h"
 #include "ui/controls/ring.h"
 #include "ui/controls/scroll_view.h"
+#include "ui/controls/segmented.h"
 #include "ui/controls/select.h"
 #include "ui/controls/separator.h"
 #include "ui/controls/slider.h"
@@ -76,6 +77,32 @@ namespace ui {
     const std::vector<std::string>* strArrayProp(const UiTreeNode& node, const char* key) {
       const auto it = node.props.find(key);
       return it != node.props.end() ? std::get_if<std::vector<std::string>>(&it->second) : nullptr;
+    }
+
+    const std::vector<UiOption>* optionProp(const UiTreeNode& node, const char* key) {
+      const auto it = node.props.find(key);
+      return it != node.props.end() ? std::get_if<std::vector<UiOption>>(&it->second) : nullptr;
+    }
+
+    // An inline sub-control node (a button's object form of `glyph`).
+    const UiTreeNode* nodeProp(const UiTreeNode& node, const char* key) {
+      const auto it = node.props.find(key);
+      return it != node.props.end() ? std::get_if<UiTreeNode>(&it->second) : nullptr;
+    }
+
+    constexpr float kDegreesToRadians = std::numbers::pi_v<float> / 180.0F;
+
+    // The glyph slot's `rotation` prop, validated the same way as the generic
+    // compositing pass: non-finite values (NaN/inf from a plugin) are warned
+    // about and dropped instead of reaching the child's transform.
+    std::optional<float> validatedRotationProp(const UiTreeNode& node) {
+      if (const double* rotation = numProp(node, "rotation")) {
+        if (std::isfinite(*rotation)) {
+          return static_cast<float>(*rotation) * kDegreesToRadians;
+        }
+        kLog.warn("ui tree: '{}' node prop 'rotation' expects a number of degrees; ignored", node.type);
+      }
+      return std::nullopt;
     }
 
     constexpr std::size_t kDragPayloadMaxBytes = 16 * 1024;
@@ -364,7 +391,7 @@ namespace ui {
     // The Node that a control's children reconcile into. Flex containers host
     // their children directly; a wrapped Flex hosts them in its inner Flex; a
     // ScrollView hosts them in its inner content Flex. Any other control
-    // returns nullptr — it cannot have children.
+    // returns nullptr: it cannot have children.
     Node* childContainer(const std::string& type, Node* node) {
       if (node == nullptr) {
         return nullptr;
@@ -436,7 +463,7 @@ namespace ui {
 
     // A callback prop with an empty name counts as unset. Callback wiring is
     // change-detected against the slot's empty-string default, so an empty
-    // name would never wire a handler — but it WOULD create a wrapper that
+    // name would never wire a handler, but it WOULD create a wrapper that
     // swallows clicks/hover meant for ancestors and sits in tab order dead.
     const std::string* callbackProp(const UiTreeNode& node, const char* key) {
       const std::string* name = strProp(node, key);
@@ -517,7 +544,7 @@ namespace ui {
 
     // Wrapper input handlers deviate from the retain-absent-props default:
     // when onClick/onHover disappears while the other callback keeps the
-    // wrapper alive, the stale handler must go with it — a retained one would
+    // wrapper alive, the stale handler must go with it; a retained one would
     // leave an invisible node that swallows clicks and sits in tab order as a
     // keyboard-activatable ghost.
     void clearWrapperActivation(InputArea* inputArea) {
@@ -541,7 +568,7 @@ namespace ui {
     const std::unordered_set<std::string> kCompositingProps = {"translateX", "translateY", "scale",
                                                                "scaleX",     "scaleY",     "rotation"};
 
-    // Known prop keys per control type — an unknown prop is a loud skip, not a
+    // Known prop keys per control type: an unknown prop is a loud skip, not a
     // silent no-op, so typos in plugin code surface immediately.
     const std::unordered_set<std::string>& knownProps(const std::string& type) {
       static const std::unordered_set<std::string> kCommon = {"width", "height", "flexGrow", "opacity", "visible"};
@@ -564,9 +591,10 @@ namespace ui {
                                                                  "fillProgress"};
       static const std::unordered_set<std::string> kGlyph = {"width",   "height", "flexGrow", "opacity",
                                                              "visible", "name",   "size",     "color"};
-      static const std::unordered_set<std::string> kImage = {"width",   "height",  "flexGrow", "opacity", "visible",
-                                                             "path",    "radius",  "fit",      "border",  "borderWidth",
-                                                             "onClick", "onHover", "tooltip"};
+      static const std::unordered_set<std::string> kImage = {"width",   "height",      "flexGrow", "opacity",
+                                                             "visible", "path",        "radius",   "fit",
+                                                             "border",  "borderWidth", "colorize", "onClick",
+                                                             "onHover", "tooltip"};
       static const std::unordered_set<std::string> kPixelStream = {
           "width",        "height",        "flexGrow",      "opacity",       "visible",     "path",
           "radius",       "fit",           "onPointerMove", "onPointerDown", "onPointerUp", "onPointerCancel",
@@ -593,16 +621,19 @@ namespace ui {
           "width", "height", "flexGrow",  "opacity",     "visible",       "values",        "values2",
           "color", "color2", "lineWidth", "fillOpacity", "onPointerMove", "onPointerLeave"
       };
-      static const std::unordered_set<std::string> kInput = {"width",       "height",   "flexGrow",    "opacity",
-                                                             "visible",     "value",    "placeholder", "fontSize",
-                                                             "enabled",     "password", "multiline",   "focus",
-                                                             "onChange",    "onSubmit", "controlSize", "submitOnEnter",
-                                                             "frameVisible"};
+      static const std::unordered_set<std::string> kInput = {"width",        "height",   "flexGrow",    "opacity",
+                                                             "visible",      "value",    "placeholder", "fontSize",
+                                                             "enabled",      "password", "multiline",   "focus",
+                                                             "onChange",     "onSubmit", "controlSize", "submitOnEnter",
+                                                             "frameVisible", "selectAll"};
       static const std::unordered_set<std::string> kMarkdown = {"width",   "height",  "flexGrow",
                                                                 "opacity", "visible", "text"};
       static const std::unordered_set<std::string> kSelect = {"width",       "height",   "flexGrow",      "opacity",
                                                               "visible",     "options",  "selectedIndex", "enabled",
                                                               "placeholder", "onChange", "controlSize"};
+      static const std::unordered_set<std::string> kSegmented = {"width",         "height",  "flexGrow",
+                                                                 "opacity",       "visible", "options",
+                                                                 "selectedIndex", "enabled", "onChange"};
       static const std::unordered_set<std::string> kSlider = {"width",      "height",  "flexGrow", "opacity",
                                                               "visible",    "min",     "max",      "step",
                                                               "value",      "enabled", "onChange", "onDragEnd",
@@ -675,6 +706,9 @@ namespace ui {
       if (type == "select") {
         return kSelect;
       }
+      if (type == "segmented") {
+        return kSegmented;
+      }
       if (type == "slider") {
         return kSlider;
       }
@@ -719,7 +753,8 @@ namespace ui {
     // select) only re-applies its declared value when it differs from the last
     // applied one, so an async re-render never fights an optimistic local change.
     std::optional<double> lastScalar;
-    bool seeded = false; // an uncontrolled input has had its initial value applied
+    std::vector<UiOption> segmentOptions; // last applied ui.segmented options
+    bool seeded = false;                  // an uncontrolled input has had its initial value applied
     std::vector<Slot> children;
   };
 
@@ -779,7 +814,7 @@ namespace ui {
     // ui.* flex containers default to stretching children across the cross axis
     // (like CSS flexbox), so a column fills its width without every plugin having
     // to say so. Override per node with `align`. (Flex's own C++ default is
-    // Center, which the native shell relies on — only the ui.* layer changes.)
+    // Center, which the native shell relies on; only the ui.* layer changes.)
     if (desired.type == "column") {
       auto flex = std::make_unique<Flex>();
       flex->setDirection(FlexDirection::Vertical);
@@ -867,6 +902,9 @@ namespace ui {
     if (desired.type == "select") {
       return std::make_unique<Select>();
     }
+    if (desired.type == "segmented") {
+      return std::make_unique<Segmented>();
+    }
     if (desired.type == "slider") {
       return std::make_unique<Slider>();
     }
@@ -886,7 +924,7 @@ namespace ui {
   bool UiTreeReconciler::syncChildren(
       Node& parent, std::vector<Slot>& slots, const std::vector<UiTreeNode>& desired, Renderer& renderer
   ) {
-    // Fast path: the (type, key) sequence is unchanged — update props in place.
+    // Fast path: the (type, key) sequence is unchanged, so update props in place.
     bool sequenceMatches = slots.size() == desired.size();
     if (sequenceMatches) {
       for (std::size_t i = 0; i < slots.size(); ++i) {
@@ -1429,6 +1467,45 @@ namespace ui {
     return std::ranges::any_of(slot.children, [&](const Slot& child) { return subtreeOwnsPointer(child); });
   }
 
+  void UiTreeReconciler::applyButtonGlyphNode(
+      Button& button, const UiTreeNode& glyphNode, float defaultGlyphSize, Renderer& renderer
+  ) {
+    if (glyphNode.type == "glyph") {
+      button.clearGlyphImage();
+      if (const std::string* name = strProp(glyphNode, "name")) {
+        button.setGlyph(*name);
+      } else {
+        kLog.warn("ui tree: glyph node without a name, node skipped");
+      }
+      const double* size = numProp(glyphNode, "size");
+      button.setGlyphSize(size != nullptr ? static_cast<float>(*size) * m_scale : defaultGlyphSize);
+      button.glyph()->setRotation(validatedRotationProp(glyphNode).value_or(0.0F));
+    } else if (glyphNode.type == "image") {
+      // An image replaces the font glyph in the slot, and vice versa, so the
+      // slot never shows both at once.
+      button.clearGlyph();
+      if (const std::string* path = strProp(glyphNode, "path")) {
+        const std::string resolved = m_resolver ? m_resolver(*path) : *path;
+        const double* width = numProp(glyphNode, "width");
+        const double* height = numProp(glyphNode, "height");
+        button.setGlyphImageSource(
+            renderer, resolved, width != nullptr ? static_cast<float>(*width) * m_scale : defaultGlyphSize,
+            height != nullptr ? static_cast<float>(*height) * m_scale : defaultGlyphSize
+        );
+        button.glyphImage()->setRotation(validatedRotationProp(glyphNode).value_or(0.0F));
+      } else {
+        kLog.warn("ui tree: image glyph node without a path, node skipped");
+        button.clearGlyphImage();
+      }
+    } else {
+      kLog.warn("ui tree: glyph node of type '{}' is not a glyph or image, skipped", glyphNode.type);
+      // An invalid occupant clears the slot, so the previous glyph or image
+      // does not survive the re-render.
+      button.clearGlyph();
+      button.clearGlyphImage();
+    }
+  }
+
   void UiTreeReconciler::applyLabelProps(Label& label, const UiTreeNode& desired) {
     if (const std::string* fontFamily = strProp(desired, "fontFamily")) {
       label.setFontFamily(*fontFamily);
@@ -1474,10 +1551,9 @@ namespace ui {
     }
     if (shadow != nullptr && *shadow) {
       // Same text shadow as the built-in desktop widgets.
-      constexpr float kShadowAlpha = 0.6F;
-      constexpr float kShadowOffset = 1.5F;
+      constexpr float kShadowAlpha = 0.3F;
       label.setShadow(
-          colorSpecFromRole(ColorRole::Shadow, kShadowAlpha), kShadowOffset * m_scale, kShadowOffset * m_scale
+          colorSpecFromRole(ColorRole::Shadow, kShadowAlpha), Style::textShadowOffsetX, Style::textShadowOffsetY
       );
     } else {
       label.clearShadow();
@@ -1519,6 +1595,18 @@ namespace ui {
     if (const double* grow = numProp(desired, "flexGrow")) {
       node->setFlexGrow(static_cast<float>(*grow));
     }
+    if (const double* rotation = numProp(desired, "rotation")) {
+      if (std::isfinite(*rotation)) {
+        node->setRotation(static_cast<float>(*rotation) * kDegreesToRadians);
+      } else {
+        kLog.warn(
+            "ui tree: '{}' key '{}': prop 'rotation' expects a number of degrees; ignored", desired.type,
+            desired.key.empty() ? "<unkeyed>" : desired.key
+        );
+      }
+    } else {
+      warnMistypedOptionalProp(desired, "rotation", "a number of degrees");
+    }
     const double* translateX = numProp(desired, "translateX");
     const double* translateY = numProp(desired, "translateY");
     if (translateX == nullptr) {
@@ -1552,19 +1640,6 @@ namespace ui {
     applyPositiveScale("scale", [node](float value) { node->setScale(value); });
     applyPositiveScale("scaleX", [node](float value) { node->setScale(value, node->scaleY()); });
     applyPositiveScale("scaleY", [node](float value) { node->setScale(node->scaleX(), value); });
-    if (const double* rotation = numProp(desired, "rotation")) {
-      if (std::isfinite(*rotation)) {
-        constexpr float kDegreesToRadians = std::numbers::pi_v<float> / 180.0F;
-        node->setRotation(static_cast<float>(*rotation) * kDegreesToRadians);
-      } else {
-        kLog.warn(
-            "ui tree: '{}' key '{}': prop 'rotation' expects a number of degrees; ignored", desired.type,
-            desired.key.empty() ? "<unkeyed>" : desired.key
-        );
-      }
-    } else {
-      warnMistypedOptionalProp(desired, "rotation", "a number of degrees");
-    }
     // Only Flex-backed containers own a scriptable clip-children flag; controls
     // such as Label, Image, and Scroll manage clipping themselves.
     if (known.contains("clip")) {
@@ -1963,6 +2038,15 @@ namespace ui {
           image->setSourceFile(renderer, resolved, {.targetSize = targetSize, .mipmap = true});
         }
       }
+      const bool* colorize = boolProp(desired, "colorize");
+      if (colorize == nullptr) {
+        warnMistypedOptionalProp(desired, "colorize", "a boolean");
+      }
+      if (colorize != nullptr && *colorize) {
+        image->setForegroundTint(m_defaultGlyphColor);
+      } else {
+        image->setForegroundTint(std::nullopt);
+      }
       syncWrapperCallbacks(slot, desired, node);
       return;
     }
@@ -2052,12 +2136,13 @@ namespace ui {
       auto* button = static_cast<Button*>(node);
       const std::string* text = strProp(desired, "text");
       const std::string* glyph = strProp(desired, "glyph");
-      if (glyph != nullptr) {
-        button->setGlyph(*glyph);
-      }
+      // `glyph` also accepts a ui.glyph or ui.image node, so one icon can carry a
+      // rotation or a custom image beside the name.
+      const UiTreeNode* glyphNode = nodeProp(desired, "glyph");
+      const bool hasGlyph = glyph != nullptr || glyphNode != nullptr;
       if (text != nullptr) {
         button->setText(*text);
-      } else if (glyph != nullptr) {
+      } else if (hasGlyph) {
         button->setText("");
       }
       if (const double* fontSize = numProp(desired, "fontSize")) {
@@ -2067,10 +2152,16 @@ namespace ui {
         // would flip a glyph-only button to the taller text chrome tier.
         button->setFontSize(Style::fontSizeBody * m_scale * m_fontScale);
       }
-      if (const double* glyphSize = numProp(desired, "glyphSize")) {
-        button->setGlyphSize(scaled(*glyphSize));
-      } else if (glyph != nullptr) {
-        button->setGlyphSize(Style::fontSizeBody * m_scale);
+      // After setFontSize, which also resizes an existing font glyph.
+      const double* glyphSizeProp = numProp(desired, "glyphSize");
+      const float resolvedGlyphSize = glyphSizeProp != nullptr ? scaled(*glyphSizeProp) : Style::fontSizeBody * m_scale;
+      if (glyph != nullptr) {
+        button->clearGlyphImage();
+        button->setGlyph(*glyph);
+        button->setGlyphSize(resolvedGlyphSize);
+        button->glyph()->setRotation(0.0F);
+      } else if (glyphNode != nullptr) {
+        applyButtonGlyphNode(*button, *glyphNode, resolvedGlyphSize, renderer);
       }
       if (auto variant = parseButtonVariant(desired)) {
         button->setVariant(*variant);
@@ -2138,7 +2229,7 @@ namespace ui {
         );
       }
       // Compact hosts (bar widgets): drop the settings-tier control chrome
-      // (min-height, wide padding) and hug the content — a bar capsule is
+      // (min-height, wide padding) and hug the content: a bar capsule is
       // barely one control height tall. Applied after setText/setGlyph, whose
       // label creation re-applies the text-tier chrome. Explicit width/height
       // below still override.
@@ -2310,6 +2401,89 @@ namespace ui {
       return;
     }
 
+    if (desired.type == "segmented") {
+      auto* segmented = static_cast<Segmented*>(node);
+      // Scale before options: buttons pick up their metrics at creation, and
+      // effectiveFontSize applies m_scale itself, so the font is unscaled here
+      // (a pre-scaled font would double-scale) and the chrome follows the
+      // surface scale like every other native segmented control.
+      segmented->setScale(m_scale);
+      segmented->setFontSize(Style::fontSizeBody * m_fontScale);
+      if (m_compactControls) {
+        segmented->setCompact(true);
+      }
+      // Options are identity: a changed set rebuilds the segments and forgets
+      // the selection, which is then re-applied below against the new set.
+      if (const std::vector<UiOption>* options = optionProp(desired, "options");
+          options && *options != slot.segmentOptions) {
+        slot.segmentOptions = *options;
+        slot.lastScalar.reset();
+        slot.callbackName.clear();       // the change handler captures the option values
+        segmented->setOnChange(nullptr); // drop the stale handler if onChange is absent
+        segmented->clearOptions();
+        for (std::size_t i = 0; i < options->size(); ++i) {
+          const UiOption& option = (*options)[i];
+          if (option.glyphNode.has_value()) {
+            segmented->addOption(option.label); // the glyph slot is filled below
+          } else {
+            segmented->addOption(option.label, option.glyph);
+          }
+          segmented->setOptionTooltip(i, option.tooltip);
+        }
+      }
+      // Object-form glyphs take the segment's glyph slot like a ui.button's.
+      // Reapplied every render: setScale/setFontSize above reset glyph sizes.
+      for (std::size_t i = 0; i < slot.segmentOptions.size(); ++i) {
+        const UiOption& option = slot.segmentOptions[i];
+        Button* segment = segmented->segmentButton(i);
+        if (option.glyphNode.has_value() && segment != nullptr) {
+          applyButtonGlyphNode(*segment, *option.glyphNode, segmented->glyphSize(), renderer);
+        }
+      }
+      // Like a select's selectedIndex: applied only when it changed, and
+      // silently, so a render never fires the callback for its own value.
+      if (const double* index = numProp(desired, "selectedIndex");
+          index && std::isfinite(*index) && (!slot.lastScalar.has_value() || *slot.lastScalar != *index)) {
+        slot.lastScalar = *index;
+        segmented->setSelectedIndexSilently(static_cast<std::size_t>(std::max(0.0, *index)));
+      }
+      if (const bool* enabled = boolProp(desired, "enabled")) {
+        segmented->setEnabled(*enabled);
+      }
+      // setEnabled re-dims the whole control and would clobber the opacity the
+      // common props pass applied above; an explicit opacity wins over the dim.
+      if (const double* opacity = numProp(desired, "opacity")) {
+        segmented->setOpacity(std::clamp(static_cast<float>(*opacity), 0.0F, 1.0F));
+      }
+      const std::string* onChange = strProp(desired, "onChange");
+      const std::string changeName = onChange != nullptr ? *onChange : std::string{};
+      if (changeName != slot.callbackName) {
+        slot.callbackName = changeName;
+        segmented->setOnChange(
+            changeName.empty() ? std::function<void(std::size_t)>{}
+                               : [this, changeName, options = slot.segmentOptions](std::size_t index) {
+                                   if (m_sink) {
+                                     const std::string value =
+                                         index < options.size() ? options[index].value : std::string{};
+                                     m_sink(ControlCallback{changeName, std::format("{}", index), value});
+                                   }
+                                 }
+        );
+      }
+      if (width != nullptr) {
+        const float w = scaled(*width);
+        segmented->setMinWidth(w);
+        if (const double* grow = numProp(desired, "flexGrow"); grow == nullptr || *grow <= 0.0) {
+          segmented->setMaxWidth(w);
+        }
+      }
+      if (height != nullptr) {
+        segmented->setMinHeight(scaled(*height));
+        segmented->setMaxHeight(scaled(*height));
+      }
+      return;
+    }
+
     if (desired.type == "input") {
       auto* input = static_cast<Input*>(node);
       // Uncontrolled: the host owns the text buffer/cursor. `value` seeds the
@@ -2319,8 +2493,13 @@ namespace ui {
         if (const std::string* value = strProp(desired, "value")) {
           input->setValue(*value);
         }
+        // `selectAll` selects the seeded text once, at creation, so the first
+        // keystroke replaces it (a rename dialog) instead of appending.
+        if (const bool* selectAll = boolProp(desired, "selectAll"); selectAll != nullptr && *selectAll) {
+          input->selectAll();
+        }
         // `focus` requests keyboard focus once, when the control is created
-        // (a fresh key makes a new control) — never on later re-renders.
+        // (a fresh key makes a new control), never on later re-renders.
         if (const bool* focus = boolProp(desired, "focus"); focus != nullptr && *focus && m_focusSink) {
           m_focusSink(input->inputArea());
         }

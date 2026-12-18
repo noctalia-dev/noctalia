@@ -79,11 +79,12 @@ public:
   virtual LayerShellLayer layer() const { return LayerShellLayer::Top; }
   virtual std::string_view panelLayerToken() const { return {}; }
   // Keyboard focus policy. `None` means the panel never takes keyboard focus, so the
-  // app the user is typing into keeps it — that also rules out outside-click
+  // app the user is typing into keeps it; that also rules out outside-click
   // dismissal, which needs either the click shield (it would swallow the click meant
   // for the app) or a compositor focus grab (it takes the keyboard). OnDemand vs
-  // Exclusive only decides whether the panel takes focus on open, and only on the
-  // detached path of a compositor without focus-grab support; see
+  // Exclusive decides whether the panel takes focus on open on the detached path of
+  // a compositor without focus-grab support, and whether it releases the keyboard
+  // when no focus grab is active on a compositor with one; see
   // resolvePanelKeyboardPlan in panel_manager.cpp.
   virtual LayerShellKeyboard keyboardMode() const { return LayerShellKeyboard::OnDemand; }
   virtual InputArea* initialFocusArea() const { return nullptr; }
@@ -104,7 +105,7 @@ public:
   virtual std::string_view preferredAttachedBarPosition() const noexcept { return "top"; }
   // For attached panels: when true (default), the panel's background opacity tracks the
   // host bar's `backgroundOpacity` config and updates live. When false, the panel uses
-  // attachedBackgroundOpacityOverride() instead — useful for panels whose contents need
+  // attachedBackgroundOpacityOverride() instead, useful for panels whose contents need
   // a fixed alpha for legibility (e.g. wallpaper thumbnails).
   virtual bool inheritsBarBackgroundOpacity() const noexcept { return true; }
   virtual float attachedBackgroundOpacityOverride() const noexcept { return 1.0F; }

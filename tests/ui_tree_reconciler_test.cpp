@@ -17,11 +17,13 @@
 #include "ui/controls/drop_zone.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/glyph.h"
+#include "ui/controls/image.h"
 #include "ui/controls/input.h"
 #include "ui/controls/label.h"
 #include "ui/controls/progress_bar.h"
 #include "ui/controls/ring.h"
 #include "ui/controls/scroll_view.h"
+#include "ui/controls/segmented.h"
 #include "ui/controls/select.h"
 #include "ui/controls/separator.h"
 #include "ui/controls/slider.h"
@@ -32,6 +34,7 @@
 #include "ui/scroll_into_view.h"
 #include "ui/style.h"
 
+#include <cmath>
 #include <cstdlib>
 #include <limits>
 #include <optional>
@@ -42,7 +45,7 @@
 #include <wayland-client-protocol.h>
 
 // Satisfies the AsyncTextureCache link dependency pulled in by the Image
-// control; never invoked — this test exercises no GPU path.
+// control; never invoked, since this test exercises no GPU path.
 std::unique_ptr<TextureManager> createDefaultTextureManager() { return nullptr; }
 
 namespace {
@@ -485,8 +488,8 @@ int main() {
     }
 
     // Hover-only wrappers start with an empty button mask and never take
-    // focus. (The retained-node route to the same state — onClick removed
-    // while onHover stays — is covered by the clearing test above.)
+    // focus. (The retained-node route to the same state, onClick removed
+    // while onHover stays, is covered by the clearing test above.)
     {
       ui::UiTreeReconciler reconciler;
       Flex host;
@@ -530,7 +533,7 @@ int main() {
 
       // onClick emptied while onHover keeps the wrapper alive: wrapper input
       // handlers clear on removal (deviating from the retain-absent-props
-      // default) — a retained one would leave an invisible click-swallowing,
+      // default): a retained one would leave an invisible click-swallowing,
       // keyboard-activatable node. The wrapper drops mask, focus, and handler.
       tree.props["onClick"] = std::string();
       tree.props.emplace("onHover", std::string("h"));
@@ -550,7 +553,7 @@ int main() {
     }
 
     // An empty callback name is "unset": wiring is change-detected against the
-    // slot's empty default, so it could never fire — wrapping anyway would
+    // slot's empty default, so it could never fire; wrapping anyway would
     // swallow ancestor clicks/hover and add a dead tab stop.
     {
       ui::UiTreeReconciler reconciler;
@@ -836,6 +839,232 @@ int main() {
     TEST_CHECK(callbackName.empty() && callbackIndex.empty() && callbackText.empty());
   }
 
+  // Segmented: options are strings or { label, value?, glyph? } tables; selectedIndex
+  // is applied silently (a render must never fire the callback for its own value);
+  // onChange reports the 0-based index and the option's value (a bare string's
+  // value is the string itself); a changed option set rebuilds the retained
+  // control's segments in place and re-wires the callback against the new values.
+  {
+    ui::UiTreeReconciler reconciler;
+    Flex host;
+    std::string callbackName;
+    std::string callbackIndex;
+    std::string callbackText;
+    reconciler.setCallbackSink([&](const ui::UiTreeReconciler::ControlCallback& cb) {
+      callbackName = cb.fn;
+      callbackIndex = cb.arg1;
+      callbackText = cb.arg2;
+    });
+
+    ui::UiTreeNode tree = makeNode("segmented");
+    tree.key = "mode";
+    tree.props.emplace(
+        "options",
+        std::vector<ui::UiOption>{
+            {.label = "Thunderbolt", .glyph = {}, .value = "thunderbolt"},
+            {.label = "HDMI", .glyph = "hdmi", .value = "hdmi"},
+            {.label = "DP", .glyph = {}, .value = "DP"},
+        }
+    );
+    tree.props.emplace("selectedIndex", 1.0);
+    tree.props.emplace("onChange", std::string("onMode"));
+    TEST_CHECK(reconciler.reconcile(host, tree, renderer));
+    auto* seg = dynamic_cast<Segmented*>(host.children().front().get());
+    TEST_CHECK(seg != nullptr && seg->selectedIndex() == 1);
+    TEST_CHECK(callbackName.empty() && callbackIndex.empty() && callbackText.empty());
+
+    // A glyph option renders its glyph in the segment button; others do not.
+    Button* buttons[2] = {nullptr, nullptr};
+    if (seg != nullptr) {
+      std::size_t found = 0;
+      for (const auto& child : seg->children()) {
+        if (auto* button = dynamic_cast<Button*>(child.get()); button != nullptr && found < 2) {
+          buttons[found++] = button;
+        }
+      }
+    }
+    TEST_CHECK(buttons[0] != nullptr && buttons[1] != nullptr);
+    TEST_CHECK(buttons[0] != nullptr && buttons[0]->glyph() == nullptr);
+    TEST_CHECK(buttons[1] != nullptr && buttons[1]->glyph() != nullptr);
+
+    // A user click fires onChange with the index and the option's value.
+    seg->setSelectedIndex(2);
+    TEST_CHECK(callbackName == "onMode");
+    TEST_CHECK(callbackIndex == "2");
+    TEST_CHECK(callbackText == "DP");
+
+    // A declared selection re-applies silently.
+    callbackName.clear();
+    callbackIndex.clear();
+    callbackText.clear();
+    tree.props["selectedIndex"] = 0.0;
+    TEST_CHECK(!reconciler.reconcile(host, tree, renderer));
+    TEST_CHECK(seg->selectedIndex() == 0);
+    TEST_CHECK(callbackName.empty() && callbackIndex.empty() && callbackText.empty());
+
+    // A changed option set (bare strings included) rebuilds the segments in
+    // place; an unchanged re-render keeps them, and the callback reports the
+    // new option's value.
+    tree.props["options"] = std::vector<ui::UiOption>{
+        {.label = "dark", .glyph = {}, .value = "dark"},
+        {.label = "auto", .glyph = {}, .value = "auto"},
+    };
+    TEST_CHECK(!reconciler.reconcile(host, tree, renderer));
+    TEST_CHECK(host.children().front().get() == seg);
+    TEST_CHECK(seg->selectedIndex() == 0);
+    Button* rebuilt = seg != nullptr ? findFirst<Button>(*seg) : nullptr;
+    TEST_CHECK(rebuilt != nullptr && rebuilt != buttons[0]);
+    TEST_CHECK(!reconciler.reconcile(host, tree, renderer));
+    TEST_CHECK(findFirst<Button>(*seg) == rebuilt);
+    seg->setSelectedIndex(1);
+    TEST_CHECK(callbackText == "auto");
+
+    // A glyph-only option (no label) stays glyph-only: its tooltip lands on
+    // the segment button and onChange reports its explicit value.
+    tree.props["options"] = std::vector<ui::UiOption>{
+        {.label = "auto", .glyph = {}, .value = "auto"},
+        {.label = {}, .glyph = "moon", .value = "night", .tooltip = "Night mode"},
+    };
+    TEST_CHECK(!reconciler.reconcile(host, tree, renderer));
+    TEST_CHECK(seg->selectedIndex() == 0);
+    Button* glyphOnly = nullptr;
+    if (seg != nullptr) {
+      for (const auto& child : seg->children()) {
+        if (auto* button = dynamic_cast<Button*>(child.get()); button != nullptr && button->glyph() != nullptr) {
+          glyphOnly = button;
+        }
+      }
+    }
+    TEST_CHECK(glyphOnly != nullptr && glyphOnly->inputArea() != nullptr && glyphOnly->inputArea()->hasTooltip());
+    seg->setSelectedIndex(1);
+    TEST_CHECK(callbackText == "night");
+
+    // An explicit opacity wins over the enabled dim: Segmented::setEnabled
+    // re-dims the whole control and, without the re-application below it, an
+    // enabled toggle would clobber the declared opacity (re-enable reset it to 1).
+    tree.props["opacity"] = 0.2;
+    tree.props["enabled"] = false;
+    TEST_CHECK(!reconciler.reconcile(host, tree, renderer));
+    TEST_CHECK(seg->opacity() == 0.2F);
+    tree.props["enabled"] = true;
+    TEST_CHECK(!reconciler.reconcile(host, tree, renderer));
+    TEST_CHECK(seg->opacity() == 0.2F);
+  }
+
+  // Object-form button glyphs: a ui.glyph or ui.image node in the `glyph` prop.
+  // The glyph node rotates its icon in place (the button stays upright); the
+  // image node takes over the slot, and switching occupants across renders
+  // never leaves both children behind.
+  {
+    ui::UiTreeReconciler reconciler;
+    Flex host;
+
+    ui::UiTreeNode glyphNode = makeNode("glyph");
+    glyphNode.props.emplace("name", std::string("picture-in-picture"));
+    glyphNode.props.emplace("rotation", 90.0);
+    ui::UiTreeNode tree = makeNode("button");
+    tree.key = "pip";
+    tree.props.emplace("glyph", std::move(glyphNode));
+    TEST_CHECK(reconciler.reconcile(host, tree, renderer));
+    auto* button = dynamic_cast<Button*>(host.children().front().get());
+    TEST_CHECK(button != nullptr && button->glyph() != nullptr);
+    TEST_CHECK(button->glyphImage() == nullptr);
+    TEST_CHECK(button->rotation() == 0.0F);
+    TEST_CHECK(button->glyph() != nullptr && std::fabs(button->glyph()->rotation() - 1.5708F) < 0.001F);
+
+    // An image node takes over the slot and clears the font glyph.
+    ui::UiTreeNode imageNode = makeNode("image");
+    imageNode.props.emplace("path", std::string("corner.svg"));
+    imageNode.props.emplace("rotation", 45.0);
+    tree.props["glyph"] = std::move(imageNode);
+    TEST_CHECK(!reconciler.reconcile(host, tree, renderer));
+    TEST_CHECK(button != nullptr && host.children().front().get() == static_cast<Node*>(button));
+    TEST_CHECK(button->glyph() == nullptr);
+    TEST_CHECK(button->glyphImage() != nullptr && std::fabs(button->glyphImage()->rotation() - 0.7854F) < 0.001F);
+
+    // A bare name takes the slot back, dropping the image and the rotation.
+    tree.props["glyph"] = std::string("close");
+    TEST_CHECK(!reconciler.reconcile(host, tree, renderer));
+    TEST_CHECK(button->glyph() != nullptr && button->glyphImage() == nullptr);
+    TEST_CHECK(button->glyph()->rotation() == 0.0F);
+
+    // A nested node of another type is a loud skip that clears the slot,
+    // so the previous glyph does not survive the re-render.
+    tree.props["glyph"] = makeNode("label");
+    TEST_CHECK(!reconciler.reconcile(host, tree, renderer));
+    TEST_CHECK(button->glyph() == nullptr && button->glyphImage() == nullptr);
+
+    // A non-finite slot rotation is warned about and dropped, like the generic
+    // compositing pass, instead of reaching the child's transform.
+    ui::UiTreeNode nanNode = makeNode("glyph");
+    nanNode.props.emplace("name", std::string("close"));
+    nanNode.props.emplace("rotation", std::numeric_limits<double>::quiet_NaN());
+    tree.props["glyph"] = std::move(nanNode);
+    TEST_CHECK(!reconciler.reconcile(host, tree, renderer));
+    TEST_CHECK(button->glyph() != nullptr && button->glyph()->rotation() == 0.0F);
+  }
+
+  // Segmented object-form option glyphs: a ui.glyph node rotates the segment's
+  // icon (the segment button stays upright) and a ui.image node takes the
+  // segment's glyph slot; a changed option set rebuilds the segments with the
+  // new occupants.
+  {
+    ui::UiTreeReconciler reconciler;
+    Flex host;
+
+    ui::UiOption glyphOption;
+    glyphOption.label = "up";
+    glyphOption.value = "up";
+    glyphOption.glyphNode = makeNode("glyph");
+    glyphOption.glyphNode->props.emplace("name", std::string("arrow-up"));
+    glyphOption.glyphNode->props.emplace("rotation", 90.0);
+    glyphOption.glyphNode->props.emplace("size", 20.0);
+    ui::UiOption imageOption;
+    imageOption.label = "pic";
+    imageOption.value = "pic";
+    imageOption.glyphNode = makeNode("image");
+    imageOption.glyphNode->props.emplace("path", std::string("icon.svg"));
+    ui::UiTreeNode tree = makeNode("segmented");
+    tree.key = "mode";
+    tree.props.emplace("options", std::vector<ui::UiOption>{glyphOption, imageOption});
+    TEST_CHECK(reconciler.reconcile(host, tree, renderer));
+    auto* seg = dynamic_cast<Segmented*>(host.children().front().get());
+    TEST_CHECK(seg != nullptr);
+    Button* upButton = seg != nullptr ? seg->segmentButton(0) : nullptr;
+    Button* picButton = seg != nullptr ? seg->segmentButton(1) : nullptr;
+    TEST_CHECK(
+        upButton != nullptr
+        && upButton->glyph() != nullptr
+        && std::fabs(upButton->glyph()->rotation() - 1.5708F) < 0.001F
+    );
+    TEST_CHECK(upButton != nullptr && upButton->rotation() == 0.0F);
+    TEST_CHECK(picButton != nullptr && picButton->glyphImage() != nullptr && picButton->glyph() == nullptr);
+
+    // An unchanged re-render resets segment metrics; the node's glyph size
+    // survives it and the image segment does not grow a font glyph.
+    TEST_CHECK(!reconciler.reconcile(host, tree, renderer));
+    host.layout(renderer);
+    TEST_CHECK(upButton != nullptr && upButton->glyph() != nullptr && upButton->glyph()->width() == 20.0F);
+    TEST_CHECK(picButton != nullptr && picButton->glyph() == nullptr);
+
+    // A changed option set rebuilds the segments, dropping the old occupants.
+    ui::UiOption stringOption;
+    stringOption.label = "a";
+    stringOption.glyph = "moon";
+    stringOption.value = "a";
+    tree.props["options"] = std::vector<ui::UiOption>{stringOption};
+    TEST_CHECK(!reconciler.reconcile(host, tree, renderer));
+    TEST_CHECK(seg != nullptr && host.children().front().get() == static_cast<Node*>(seg));
+    Button* rebuilt = seg != nullptr ? seg->segmentButton(0) : nullptr;
+    TEST_CHECK(
+        rebuilt != nullptr
+        && rebuilt != upButton
+        && rebuilt->glyph() != nullptr
+        && rebuilt->glyphImage() == nullptr
+        && rebuilt->glyph()->rotation() == 0.0F
+    );
+  }
+
   // Input is uncontrolled: `value` seeds once and later renders never overwrite it.
   {
     ui::UiTreeReconciler reconciler;
@@ -853,7 +1082,7 @@ int main() {
     TEST_CHECK(in != nullptr && in->value() == "seed");
     Node* inputBefore = in;
 
-    // Re-render with a different declared value — the host-owned buffer is kept.
+    // Re-render with a different declared value; the host-owned buffer is kept.
     tree.children[0].props["value"] = std::string("changed");
     reconciler.reconcile(host, tree, renderer);
     if (column != nullptr) {

@@ -620,6 +620,7 @@ namespace capture {
   }
 
   void AnnotationOverlay::setFrozenScreenshots(std::vector<FrozenScreenshot> frozen) {
+    ++m_viewRevision;
     m_frozen = std::move(frozen);
     m_mode = m_frozen.empty() ? AnnotationMode::Live : AnnotationMode::Frozen;
     if (m_mode == AnnotationMode::Live
@@ -924,6 +925,14 @@ namespace capture {
       return "bar.annotate.cursor-not-captured";
     }
     return "bar.annotate.cursor-not-captured";
+  }
+
+  std::uint64_t AnnotationOverlay::contentRevision() const noexcept {
+    std::uint64_t generations = 0;
+    for (const auto& [output, document] : m_documents) {
+      generations += document.generation();
+    }
+    return (m_viewRevision << 32U) + generations;
   }
 
   AnnotationDocument& AnnotationOverlay::documentFor(const Instance& instance) {
@@ -1502,7 +1511,7 @@ namespace capture {
 
     // Editor controls lead the bar, keeping Close well away from Done at the trailing end.
     if (Style::closeButtonsEnabled()) {
-      addGhostButton("x", "bar.annotate.close", [this] { requestClose(); });
+      addGhostButton("x", "bar.annotate.close", [this] { closeOverlay(); });
     }
     addSeparator();
 
@@ -2671,7 +2680,7 @@ namespace capture {
         }
         return true;
       }
-      requestClose();
+      closeOverlay();
       return true;
     }
 
@@ -2885,6 +2894,7 @@ namespace capture {
     }
     commitPendingText();
     m_cursorVisible = !m_cursorVisible;
+    ++m_viewRevision;
     requestRedrawAll();
   }
 
@@ -2914,20 +2924,10 @@ namespace capture {
       }
       return;
     }
-    if (m_onExport) {
-      m_onExport(std::move(image), action);
-    }
-    if (action == AnnotationExport::Done) {
+    const bool accepted = !m_onExport || m_onExport(std::move(image), action);
+    if (accepted && action == AnnotationExport::Done) {
       closeOverlay();
     }
-  }
-
-  void AnnotationOverlay::requestClose() {
-    if (m_copyOnClose && m_mode != AnnotationMode::Live) {
-      // Closes even when the copy fails; the failure is already notified.
-      requestExport(AnnotationExport::Copy);
-    }
-    closeOverlay();
   }
 
   void AnnotationOverlay::closeOverlay() {
@@ -3259,6 +3259,7 @@ namespace capture {
   void AnnotationOverlay::editBackdrop(const std::function<void(BackdropConfig&)>& edit) {
     edit(m_backdrop);
     m_backdropEdited = true;
+    ++m_viewRevision;
     requestRedrawAll();
   }
 

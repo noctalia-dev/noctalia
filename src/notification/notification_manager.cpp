@@ -5,6 +5,7 @@
 #include "notification/notification_display_name.h"
 #include "notification/notification_filter.h"
 #include "notification/notification_history_store.h"
+#include "notification/notification_image.h"
 #include "pipewire/sound_player.h"
 #include "util/file_utils.h"
 #include "util/string_utils.h"
@@ -19,6 +20,8 @@ namespace {
   constexpr auto kImplicitDuplicateWindow = std::chrono::seconds(1);
   // Bounds memory and the per-Notify duplicate scan against senders that flood never-expiring notifications.
   constexpr std::size_t kMaxLiveNotifications = 100;
+  // Toasts draw image-data at most 45 logical px and history rows at 36, so 256 covers combined scales up to ~5.
+  constexpr int kMaxLiveImageSide = 256;
   constexpr std::string_view urgencyStr(Urgency u) noexcept {
     switch (u) {
     case Urgency::Low:
@@ -279,6 +282,10 @@ uint32_t NotificationManager::addOrReplace(NotificationRequest request) {
   auto& actions = request.actions;
   auto& icon = request.icon;
   auto& imageData = request.imageData;
+  if (request.origin != NotificationOrigin::Internal) {
+    request.actionIcons = false;
+    request.preview.reset();
+  }
   auto& category = request.category;
   auto& desktopEntry = request.desktopEntry;
   const auto& forcedId = request.forcedId;
@@ -289,6 +296,11 @@ uint32_t NotificationManager::addOrReplace(NotificationRequest request) {
         kMaxNotificationActions
     );
     actions.resize(kMaxNotificationActions * 2);
+  }
+
+  // Live notifications keep image-data only at display size; unusable metadata cannot be drawn at all.
+  if (imageData.has_value() && !shrinkNotificationImage(*imageData, kMaxLiveImageSide)) {
+    imageData.reset();
   }
 
   // Apps that send no icon may still name their desktop entry; use its Icon= as the app icon.
@@ -305,7 +317,7 @@ uint32_t NotificationManager::addOrReplace(NotificationRequest request) {
   const auto now = Clock::now();
   const auto wallNow = WallClock::now();
 
-  // Never log summary/body — they may contain sensitive user content (e.g. message previews).
+  // Never log summary/body: they may contain sensitive user content (e.g. message previews).
   auto logNotification = [](const Notification& n, std::string_view action) {
     kLog.debug(
         "notification {} #{} origin={} from=\"{}\" urgency={} timeout={}ms", action, n.id, originStr(n.origin),
@@ -356,6 +368,8 @@ uint32_t NotificationManager::addOrReplace(NotificationRequest request) {
            || n.icon != icon
            || n.iconIsAppIcon != request.iconIsAppIcon
            || n.imageData != imageData
+           || n.actionIcons != request.actionIcons
+           || n.preview != request.preview
            || n.category != category
            || n.desktopEntry != desktopEntry);
 
@@ -375,6 +389,8 @@ uint32_t NotificationManager::addOrReplace(NotificationRequest request) {
       n.icon = std::move(icon);
       n.iconIsAppIcon = request.iconIsAppIcon;
       n.imageData = std::move(imageData);
+      n.actionIcons = request.actionIcons;
+      n.preview = std::move(request.preview);
       n.category = std::move(category);
       n.desktopEntry = std::move(desktopEntry);
       n.receivedTime = now;
@@ -449,6 +465,8 @@ uint32_t NotificationManager::addOrReplace(NotificationRequest request) {
           .icon = std::move(icon),
           .iconIsAppIcon = request.iconIsAppIcon,
           .imageData = std::move(imageData),
+          .actionIcons = request.actionIcons,
+          .preview = std::move(request.preview),
           .category = std::move(category),
           .desktopEntry = std::move(desktopEntry),
           .receivedTime = now,

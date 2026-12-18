@@ -59,6 +59,9 @@ namespace settings::registry {
     const SettingVisibility launcherFull = [](const Config& c) {
       return c.shell.launcher.layout == ShellConfig::LauncherLayout::Full;
     };
+    const SettingVisibility launcherBrowser = [](const Config& c) {
+      return c.shell.launcher.layout != ShellConfig::LauncherLayout::Simple;
+    };
     const SettingVisibility launcherSimple = [](const Config& c) {
       return c.shell.launcher.layout == ShellConfig::LauncherLayout::Simple;
     };
@@ -66,7 +69,7 @@ namespace settings::registry {
         SettingsSection::Launcher, "launcher", tr("settings.schema.panels.launcher-layout.label"),
         tr("settings.schema.panels.launcher-layout.description"), {"shell", "launcher", "layout"},
         asSegmented(enumSelect(ShellConfig::kLauncherLayouts, cfg.shell.launcher.layout)),
-        "launcher layout simple full classic minimal compact toolbar tabs"
+        "launcher layout simple full startmenu start menu sidebar classic minimal compact toolbar tabs"
     ));
     {
       auto width = sliderFor(cfg.shell.launcher.width, noctalia::config::schema::kLauncherWidthRange, true);
@@ -76,7 +79,7 @@ namespace settings::registry {
           tr("settings.schema.panels.launcher-width.description"), {"shell", "launcher", "width"}, std::move(width),
           "launcher panel width size"
       );
-      e.visibleWhen = launcherFull;
+      e.visibleWhen = launcherBrowser;
       entries.push_back(std::move(e));
     }
     {
@@ -131,7 +134,7 @@ namespace settings::registry {
           {"shell", "launcher", "show_settings_button"}, ToggleSetting{cfg.shell.launcher.showSettingsButton},
           "launcher settings shortcut button"
       );
-      e.visibleWhen = launcherFull;
+      e.visibleWhen = launcherBrowser;
       entries.push_back(std::move(e));
     }
     {
@@ -141,7 +144,7 @@ namespace settings::registry {
           {"shell", "launcher", "show_session_button"}, ToggleSetting{cfg.shell.launcher.showSessionButton},
           "launcher session power shortcut button"
       );
-      e.visibleWhen = launcherFull;
+      e.visibleWhen = launcherBrowser;
       entries.push_back(std::move(e));
     }
     entries.push_back(makeEntry(

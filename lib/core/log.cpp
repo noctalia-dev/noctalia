@@ -221,7 +221,7 @@ namespace {
       return;
     }
 
-    // "e" sets O_CLOEXEC so the log stays out of every process the shell spawns.
+    // "e" sets O_CLOEXEC so child processes do not inherit the log.
     gLogFile = std::fopen(gLogPath.c_str(), "ae");
     gLogSizeBytes = gLogFile == nullptr ? 0 : currentLogFileSizeUnlocked();
     gBufferedFileLogLines = 0;

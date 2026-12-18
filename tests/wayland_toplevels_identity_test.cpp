@@ -193,5 +193,38 @@ int main() {
   TEST_CHECK(changeCount == 5);
   TEST_CHECK(!extToplevels.m_handles.contains(pendingHandle));
 
+  // Icon pixel conversion: opaque ARGB8888, translucent premultiplied ARGB8888, zero-alpha ARGB8888, and XRGB8888.
+  constexpr std::uint32_t kDrmFormatArgb8888 = 0x34325241U;
+  constexpr std::uint32_t kDrmFormatXrgb8888 = 0x34325258U;
+  // Little-endian BGRA pixels:
+  // 0: opaque (R=0x11, G=0x22, B=0x33, A=0xFF)
+  // 1: half-transparent red premultiplied (R=128, G=0, B=0, A=128) -> straight (255, 0, 0, 128)
+  // 2: half-transparent 50% gray premultiplied (R=64, G=64, B=64, A=128) -> straight (128, 128, 128, 128)
+  // 3: zero alpha with non-zero channels (R=100, G=50, B=25, A=0) -> straight (0, 0, 0, 0)
+  const std::vector<std::uint8_t> argbRow = {
+      0x33, 0x22, 0x11, 0xFF, // pixel 0
+      0x00, 0x00, 0x80, 0x80, // pixel 1
+      0x40, 0x40, 0x40, 0x80, // pixel 2
+      0x19, 0x32, 0x64, 0x00, // pixel 3
+  };
+  const auto argbOut = convertToplevelIconPixelsToStraightRgba(argbRow, 4, 1, 16, kDrmFormatArgb8888);
+  const std::vector<std::uint8_t> expectedArgb = {
+      0x11, 0x22, 0x33, 0xFF, // pixel 0
+      0xFF, 0x00, 0x00, 0x80, // pixel 1
+      0x80, 0x80, 0x80, 0x80, // pixel 2
+      0x00, 0x00, 0x00, 0x00, // pixel 3
+  };
+  TEST_CHECK(argbOut == expectedArgb);
+
+  const std::vector<std::uint8_t> xrgbRow = {
+      0x33,
+      0x22,
+      0x11,
+      0x00, // X byte ignored, alpha forced opaque
+  };
+  const auto xrgbOut = convertToplevelIconPixelsToStraightRgba(xrgbRow, 1, 1, 4, kDrmFormatXrgb8888);
+  const std::vector<std::uint8_t> expectedXrgb = {0x11, 0x22, 0x33, 0xFF};
+  TEST_CHECK(xrgbOut == expectedXrgb);
+
   return 0;
 }

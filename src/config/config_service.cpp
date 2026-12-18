@@ -168,7 +168,7 @@ namespace {
   }
 
   // Returns true if `key` is a color-typed setting for `widget`, per the widget
-  // setting schema (the single source — not a hand-maintained key list).
+  // setting schema (the single source, not a hand-maintained key list).
   const schema::WidgetSettingField* findColorField(const schema::WidgetSettingSchema& fields, std::string_view key) {
     const auto it = std::ranges::find(fields, key, &schema::WidgetSettingField::key);
     if (it == fields.end() || it->type != schema::WidgetSettingType::Color) {
@@ -606,9 +606,7 @@ ConfigService::WallpaperBatch::~WallpaperBatch() {
   --m_config.m_wallpaperBatchDepth;
   if (m_config.m_wallpaperBatchDepth == 0 && m_config.m_wallpaperBatchDirty) {
     m_config.m_wallpaperBatchDirty = false;
-    if (m_config.m_wallpaperChangeCallback) {
-      m_config.m_wallpaperChangeCallback();
-    }
+    m_config.notifyWallpaperChange();
   }
 }
 
@@ -1286,7 +1284,7 @@ void ConfigService::setupWatch() {
     }
     const auto realDir = real.parent_path().string();
     const auto realName = real.filename().string();
-    // inotify.watch is idempotent per inode — if realDir == m_configDir the
+    // inotify.watch is idempotent per inode: if realDir == m_configDir the
     // existing watch descriptor is returned and we simply record the extra name.
     const auto wd = m_inotify.watch(realDir.c_str(), inotifyMask);
     if (wd.has_value()) {
@@ -1378,7 +1376,7 @@ void ConfigService::refreshIncludeWatches() {
     }
     // inotify_add_watch is idempotent per inode: if this dir is already watched by
     // the config/overrides/symlink-target watches, the existing wd comes back. Do
-    // not record it (and never remove it) — its original owner manages its lifetime.
+    // not record it (and never remove it); its original owner manages its lifetime.
     if (wd == m_configWatchWd || wd == m_overridesWatchWd || m_symlinkDirWds.contains(*wd)) {
       continue;
     }
@@ -1705,6 +1703,8 @@ void ConfigService::loadAll() {
     m_defaultWallpaperPath.clear();
     m_lastWallpaperPath.clear();
     m_monitorWallpaperPaths.clear();
+    m_wallpaperFavorites.clear();
+    m_activeTheme = m_config.theme;
     updateLegacyConfigIssues({});
     setConfigParseError(m_overridesParseError);
     m_configTable = std::make_shared<const toml::table>(config_export::serialize(m_config));
@@ -1763,6 +1763,9 @@ void ConfigService::loadAll() {
     m_configFileDockMonitorOverrideNames = std::move(configFileDockMonitorOverrideNames);
     m_configFileCalendarAccountNames = std::move(configFileCalendarAccountNames);
     extractWallpaperFromTable(merged);
+    ThemeConfig activeTheme = themeForWallpaper(getPaletteWallpaperPath());
+    m_lastChange.theme = m_lastChange.theme || m_activeTheme != activeTheme;
+    m_activeTheme = std::move(activeTheme);
     updateLegacyConfigIssues(std::move(legacyIssues));
 
     if (sidecarNeedsPersist) {
@@ -1783,8 +1786,10 @@ void ConfigService::loadAll() {
     m_defaultWallpaperPath.clear();
     m_lastWallpaperPath.clear();
     m_monitorWallpaperPaths.clear();
+    m_wallpaperFavorites.clear();
+    m_activeTheme = m_config.theme;
   } else {
-    // Parse error with a usable previous config retained — fan out conservatively.
+    // Parse error with a usable previous config retained: fan out conservatively.
     m_lastChange = ConfigChangeSet{};
   }
 
@@ -1792,7 +1797,7 @@ void ConfigService::loadAll() {
   setConfigParseError(!semanticError.empty() ? std::move(semanticError) : std::move(diagnosticError));
 
   // Included files may live in subdirectories or absolute paths outside the config
-  // dir, and the include set can change on every reload — reconcile their watches.
+  // dir, and the include set can change on every reload, so reconcile their watches.
   refreshIncludeWatches();
 
   m_configTable = std::make_shared<const toml::table>(config_export::serialize(m_config));
@@ -1823,7 +1828,7 @@ void ConfigService::parseConfigTable(
       }
       readConfigSection(*barTbl, bar, schema::barFieldsSchema(), "bar." + bar.name, schemaDiag);
 
-      // Parse [bar.<name>.monitor.*] overrides — insertion order preserved by toml++.
+      // Parse [bar.<name>.monitor.*] overrides; toml++ preserves insertion order.
       if (const auto* monTblMap = (*barTbl)["monitor"].as_table()) {
         for (const auto& [monName, monNode] : *monTblMap) {
           const auto* monTbl = monNode.as_table();
@@ -1866,7 +1871,7 @@ void ConfigService::parseConfigTable(
     }
   }
 
-  // Parse [widget.*] — named widget instances with per-widget settings
+  // Parse [widget.*]: named widget instances with per-widget settings
   if (const auto* widgetTbl = tbl["widget"].as_table()) {
     for (const auto& [name, node] : *widgetTbl) {
       const auto* entryTbl = node.as_table();
@@ -2007,7 +2012,7 @@ void ConfigService::parseConfigTable(
     );
   }
 
-  // Parse [plugin_settings."author/plugin"] — open-ended per-plugin setting maps,
+  // Parse [plugin_settings."author/plugin"]: open-ended per-plugin setting maps,
   // validated against the manifest schema (not the static pluginsSchema). Keys may
   // contain '/', so this is a top-level table rather than nested under [plugins].
   if (const auto* pluginSettingsTbl = tbl["plugin_settings"].as_table()) {

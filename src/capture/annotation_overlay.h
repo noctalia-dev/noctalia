@@ -63,7 +63,8 @@ namespace capture {
 
   class AnnotationOverlay {
   public:
-    using ExportCallback = std::function<void(ScreencopyImage image, AnnotationExport action)>;
+    // Returns false when the request was not taken, so Done leaves the editor open.
+    using ExportCallback = std::function<bool(ScreencopyImage image, AnnotationExport action)>;
     using FreezeCallback = std::function<void()>;
     using CaptureRegionCallback = std::function<void()>;
     using CaptureWindowCallback = std::function<void()>;
@@ -102,7 +103,6 @@ namespace capture {
     void setFrozenScreenshots(std::vector<FrozenScreenshot> frozen);
     void setCursorVisible(bool visible);
     bool cursorVisible() const noexcept;
-    void setCopyOnClose(bool copy) noexcept { m_copyOnClose = copy; }
 
     void begin();
     void beginImage(ScreenshotImage image, wl_output* target);
@@ -113,6 +113,8 @@ namespace capture {
     void onOutputChange();
 
     bool isActive() const noexcept { return m_active; }
+    // Changes whenever an export would give a different image than before.
+    [[nodiscard]] std::uint64_t contentRevision() const noexcept;
     AnnotationMode mode() const noexcept { return m_mode; }
     bool onPointerEvent(const PointerEvent& event);
     bool onKeyboardEvent(const KeyboardEvent& event);
@@ -193,7 +195,6 @@ namespace capture {
     void requestCaptureRegion();
     void requestCaptureWindow();
     void toggleCursor(Instance* instance = nullptr);
-    void requestClose();
     void closeOverlay();
     void persistToolState();
 
@@ -223,7 +224,6 @@ namespace capture {
     AnnotationToolState m_tools = defaultAnnotationToolState();
     bool m_active = false;
     bool m_cursorVisible = false;
-    bool m_copyOnClose = false;
 
     // One gesture at a time, owned by the instance the press landed on.
     Instance* m_gestureInstance = nullptr;
@@ -261,6 +261,8 @@ namespace capture {
 
     BackdropConfig m_backdrop;
     bool m_backdropEdited = false;
+    // Export-relevant changes outside the documents: backdrop, cursor, frozen frames.
+    std::uint64_t m_viewRevision = 0;
     bool m_backdropPanelOpen = false;
     // Padding the Image-mode canvas was fitted around. Fixed for the session because the document
     // stores annotations in canvas coordinates, so the canvas must not resize under them.

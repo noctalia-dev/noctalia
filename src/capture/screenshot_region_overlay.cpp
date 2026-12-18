@@ -314,6 +314,7 @@ namespace capture {
     m_confirming = false;
     m_active = true;
     m_dragging = false;
+    m_selectionPending = false;
     m_spaceHeld = false;
     if (!fullscreenPick && initialRegion.has_value() && initialRegion->width >= 2 && initialRegion->height >= 2) {
       m_startGlobalX = static_cast<double>(initialRegion->x);
@@ -337,6 +338,7 @@ namespace capture {
   void ScreenshotRegionOverlay::cancel() {
     m_active = false;
     m_dragging = false;
+    m_selectionPending = false;
     m_confirming = false;
     m_freezeScreen = false;
     m_fullscreenPick = false;
@@ -513,7 +515,6 @@ namespace capture {
         .acceptedButtons =
             modifierMode() ? InputArea::buttonMask({BTN_LEFT, BTN_RIGHT}) : InputArea::buttonMask(BTN_LEFT),
         .cursorShape = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_CROSSHAIR,
-        .focusable = true,
     });
 
     if (m_fullscreenPick) {
@@ -550,7 +551,7 @@ namespace capture {
           return;
         }
 
-        if (m_dragging) {
+        if (m_dragging || m_selectionPending) {
           return;
         }
 
@@ -580,6 +581,7 @@ namespace capture {
         }
 
         m_dragging = true;
+        m_selectionPending = true;
         m_dragButton = data.button;
         m_dragMode = pressMode;
 
@@ -724,33 +726,6 @@ namespace capture {
       });
     }
 
-    input->setOnKeyDown([this](const InputArea::KeyData& key) {
-      if (!key.pressed) {
-        return;
-      }
-      if (KeybindMatcher::matches(KeybindAction::Cancel, key.sym, key.modifiers)) {
-        cancelSelection();
-        return;
-      }
-      if (m_confirming) {
-        if (KeybindMatcher::matches(KeybindAction::Copy, key.sym, key.modifiers)) {
-          DeferredCall::callLater([this] { confirmPendingSelection(ConfirmAction::ForceClipboard); });
-          return;
-        }
-        if (KeybindMatcher::matches(KeybindAction::Save, key.sym, key.modifiers)) {
-          DeferredCall::callLater([this] { confirmPendingSelection(ConfirmAction::ForceSave); });
-          return;
-        }
-        if (isRegionConfirmKey(key.sym, m_regionModifierSpace)) {
-          DeferredCall::callLater([this] { confirmPendingSelection(ConfirmAction::None); });
-          return;
-        }
-      }
-      if (KeybindMatcher::matches(KeybindAction::SelectAll, key.sym, key.modifiers)) {
-        DeferredCall::callLater([this] { selectEntireDesktop(); });
-      }
-    });
-
     const auto* frozen = m_freezeScreen ? frozenImageForOutput(m_frozenScreenshots, inst.output) : nullptr;
     if (frozen != nullptr) {
       auto backdrop = ui::image({
@@ -841,9 +816,6 @@ namespace capture {
         m_wayland->setCursorShape(serial, shape);
       }
     });
-    if (inst.input != nullptr) {
-      inst.inputDispatcher.setFocus(inst.input);
-    }
 
     updateSelectionVisuals();
   }
@@ -1195,6 +1167,7 @@ namespace capture {
 
   void ScreenshotRegionOverlay::completeSelection() {
     m_dragging = false;
+    m_selectionPending = false;
     const int globalX0 = static_cast<int>(std::floor(std::min(m_startGlobalX, m_currentGlobalX)));
     const int globalY0 = static_cast<int>(std::floor(std::min(m_startGlobalY, m_currentGlobalY)));
     const int globalX1 = static_cast<int>(std::ceil(std::max(m_startGlobalX, m_currentGlobalX)));

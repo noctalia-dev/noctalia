@@ -20,6 +20,7 @@ struct IconSearchDir {
 };
 
 struct IconDirIndex;
+struct IconThemePlan;
 
 struct IconThemeWatchPaths {
   std::vector<std::string> baseDirs;
@@ -72,11 +73,10 @@ private:
   std::unordered_map<std::string, std::string> m_cache;
   std::unordered_map<std::string, ResolvedIcon> m_symbolicPreferredCache;
   std::unordered_set<std::string> m_missingCache;
-  // This resolver's references to the shared indexes, parallel to m_searchDirs.
+  // This resolver's references to the shared indexes, parallel to m_plan->searchDirs.
   mutable std::vector<std::shared_ptr<const IconDirIndex>> m_dirIndexes;
-  std::vector<std::string> m_baseDirs;     // XDG icon base dirs: theme roots and unthemed fallback
-  std::vector<IconSearchDir> m_searchDirs; // Ordered list of concrete theme dirs to search
-  std::vector<std::string> m_pixmapDirs;   // XDG pixmap fallback roots
+  // Shared, immutable search plan of m_generation: XDG base dirs, ordered theme dirs and pixmap fallbacks.
+  std::shared_ptr<const IconThemePlan> m_plan;
   std::string m_empty;
   std::uint64_t m_generation = 0;
   bool m_cacheMissing = false;

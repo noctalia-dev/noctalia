@@ -32,15 +32,15 @@ ContextMenuPopup* ContextMenuPopup::s_openMenu = nullptr;
 ContextMenuPopup::ContextMenuPopup(WaylandConnection& wayland, RenderContext& renderContext)
     : m_wayland(wayland), m_renderContext(renderContext) {}
 
-ContextMenuPopup::~ContextMenuPopup() {
-  if (m_alive != nullptr) {
-    *m_alive = false;
-  }
-  close();
-}
+ContextMenuPopup::~ContextMenuPopup() { close(); }
 
 void ContextMenuPopup::open(ContextMenuPopupRequest request) {
+  const auto generation = m_generation;
+  const auto opening = *generation + 1;
   close();
+  if (*generation != opening) {
+    return;
+  }
 
   // maxVisible caps the popup viewport; all entries remain reachable via scroll.
   const std::size_t maxVisible =
@@ -195,7 +195,13 @@ void ContextMenuPopup::open(ContextMenuPopupRequest request) {
     self->m_surface->setSceneRoot(self->m_sceneRoot.get());
   });
 
-  m_surface->setDismissedCallback([self] { self->deferClose(); });
+  m_surface->setDismissedCallback([self] {
+    if (self->m_wlSurface == nullptr) {
+      self->m_dismissedDuringOpen = true;
+    } else {
+      self->deferClose();
+    }
+  });
 
   // A parent that refuses keyboard focus (a bar) must accept it before the grabbing popup maps,
   // or the popup gets no keyboard focus and ESC cannot reach it.
@@ -206,6 +212,14 @@ void ContextMenuPopup::open(ContextMenuPopupRequest request) {
   const bool initialized = request.parent.xdgSurface != nullptr
       ? m_surface->initializeAsChild(request.parent.xdgSurface, request.parent.output, popupCfg)
       : m_surface->initialize(request.parent.attach, request.parent.output, popupCfg);
+  // The initial roundtrip can dispatch input that closes or replaces this menu.
+  if (*generation != opening) {
+    return;
+  }
+  if (m_dismissedDuringOpen) {
+    close();
+    return;
+  }
   if (!initialized) {
     kLog.warn("failed to create context menu popup");
     restoreParentKeyboardInteractivity();
@@ -220,6 +234,8 @@ void ContextMenuPopup::open(ContextMenuPopupRequest request) {
 }
 
 void ContextMenuPopup::close() {
+  ++*m_generation;
+  m_dismissedDuringOpen = false;
   const bool wasOpen = m_surface != nullptr;
   if (s_openMenu == this) {
     s_openMenu = nullptr;
@@ -241,11 +257,10 @@ bool ContextMenuPopup::isOpen() const noexcept { return m_surface != nullptr; }
 
 void ContextMenuPopup::deferActivation(ContextMenuControlEntry entry) {
   auto* self = this;
-  const std::weak_ptr<bool> alive = m_alive;
-  auto onActivate = m_onActivate;
-  DeferredCall::callLater([self, alive, onActivate = std::move(onActivate), entry = std::move(entry)] {
-    const auto token = alive.lock();
-    if (token == nullptr || !*token) {
+  const auto opening = *m_generation;
+  DeferredCall::callLater([self, generation = m_generation, opening, onActivate = m_onActivate,
+                           entry = std::move(entry)] {
+    if (*generation != opening) {
       return;
     }
     // Close before running the action. The action may open another popup (e.g. the
@@ -261,10 +276,9 @@ void ContextMenuPopup::deferActivation(ContextMenuControlEntry entry) {
 
 void ContextMenuPopup::deferClose() {
   auto* self = this;
-  const std::weak_ptr<bool> alive = m_alive;
-  DeferredCall::callLater([self, alive] {
-    const auto token = alive.lock();
-    if (token != nullptr && *token) {
+  const auto opening = *m_generation;
+  DeferredCall::callLater([self, generation = m_generation, opening] {
+    if (*generation == opening) {
       self->close();
     }
   });
@@ -396,6 +410,8 @@ void ContextMenuPopup::onKeyboardEvent(const KeyboardEvent& event) {
   if (m_menu == nullptr) {
     return;
   }
+  // A key press may have just entered keyboard modality: redraw so the highlight shows as focus.
+  m_menu->setHighlightedIndex(m_menu->highlightedIndex());
 
   if (KeybindMatcher::matches(KeybindAction::Down, sym, modifiers)) {
     if (m_menu->moveHighlight(1)) {

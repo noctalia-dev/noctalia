@@ -74,7 +74,7 @@ std::vector<LauncherResult> WallpaperProvider::query(std::string_view text) cons
   }
 
   const std::string query = StringUtils::toLower(StringUtils::trim(text));
-  const ThemeMode configured = shellThemeMode(m_config->config().theme);
+  const ThemeMode configured = shellThemeMode(m_config->activeTheme());
   const bool isLight = m_themeService != nullptr ? m_themeService->isLightMode() : configured == ThemeMode::Light;
   auto candidates = collectWallpapers(
       wallpaper::resolveGlobalWallpaperDirectory(
@@ -130,14 +130,14 @@ bool WallpaperProvider::activate(const LauncherResult& result) {
     return false;
   }
 
-  ConfigService::WallpaperBatch batch(*m_config);
+  std::vector<std::string> connectors;
   if (m_wayland != nullptr) {
     for (const auto& out : m_wayland->outputs()) {
       if (!out.connectorName.empty()) {
-        m_config->setWallpaperPath(out.connectorName, result.id);
+        connectors.push_back(out.connectorName);
       }
     }
   }
-  m_config->setWallpaperPath(std::nullopt, result.id);
+  m_config->setWallpaperPath(std::nullopt, result.id, connectors);
   return true;
 }

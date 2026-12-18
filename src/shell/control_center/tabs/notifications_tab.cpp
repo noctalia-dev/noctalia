@@ -1,5 +1,6 @@
 #include "shell/control_center/tabs/notifications_tab.h"
 
+#include "app/xdg_paths.h"
 #include "compositors/compositor_platform.h"
 #include "config/config_service.h"
 #include "core/input/keybind_matcher.h"
@@ -77,7 +78,7 @@ namespace {
   }
 
   float measureHistoryActionsRowHeight(
-      Renderer& renderer, const std::vector<std::string>& actions, float cardTextWidth, float scale
+      Renderer& renderer, const std::vector<std::string>& actions, bool actionIcons, float cardTextWidth, float scale
   ) {
     if (actions.empty()) {
       return 0.0F;
@@ -91,7 +92,7 @@ namespace {
     const std::size_t limit = std::min(actions.size(), kMaxNotificationActions * 2);
     for (std::size_t i = 0; i + 1 < limit; i += 2) {
       const std::string& actionKey = actions[i];
-      if (actionKey.empty()) {
+      if (actionKey.empty() || (actionIcons && actionKey == "default")) {
         continue;
       }
       buttons.push_back(
@@ -118,10 +119,10 @@ namespace {
   constexpr int kBodyMaxLines = 3;
   constexpr int kExpandedMaxLines = 500;
 
-  std::filesystem::path remoteNotificationIconCachePath(std::string_view url) {
-    return std::filesystem::path("/tmp")
-        / "noctalia-notification-icons"
-        / (std::to_string(std::hash<std::string_view>{}(url)) + ".img");
+  std::optional<std::filesystem::path> remoteNotificationIconCachePath(std::string_view url) {
+    return xdg_paths::cacheDir().transform([&](const auto& cacheDir) {
+      return cacheDir / "notification-icons" / (std::to_string(std::hash<std::string_view>{}(url)) + ".img");
+    });
   }
 
   std::string normalizeLocalIconPath(std::string_view iconValue) { return uri::normalizeFileUrl(iconValue); }
@@ -132,7 +133,12 @@ namespace {
     }
     const std::string& iconValue = *n.icon;
     if (uri::isRemoteUrl(iconValue)) {
-      const auto cached = remoteNotificationIconCachePath(iconValue);
+      const auto ocached = remoteNotificationIconCachePath(iconValue);
+      if (!ocached) {
+        return {};
+      }
+
+      const auto& cached = *ocached;
       std::error_code ec;
       if (std::filesystem::exists(cached, ec) && std::filesystem::file_size(cached, ec) > 0) {
         return cached.string();
@@ -323,7 +329,9 @@ namespace {
           );
 
     const float actionsRowHeight = showHistoryActions
-        ? measureHistoryActionsRowHeight(renderer, entry.notification.actions, metrics.cardTextWidth, scale)
+        ? measureHistoryActionsRowHeight(
+              renderer, entry.notification.actions, entry.notification.actionIcons, metrics.cardTextWidth, scale
+          )
         : 0.0F;
 
     int visibleSegments = 2;
@@ -472,7 +480,7 @@ namespace {
               .align = FlexAlign::Center,
               .paddingV = kGroupBadgePaddingV * scale,
               .paddingH = Style::spaceXs * scale,
-              .fill = colorSpecFromRole(ColorRole::SecondaryContainer),
+              .fill = colorSpecFromRole(ColorRole::TertiaryContainer),
               .styleRadius = Style::radiusSm,
               .styleRadiusScale = scale,
               .visible = false,
@@ -483,7 +491,7 @@ namespace {
           ui::label({
               .fontSize = kGroupBadgeFontSize * scale,
               .fontWeight = FontWeight::Bold,
-              .color = colorSpecFromRole(ColorRole::OnSecondaryContainer),
+              .color = colorSpecFromRole(ColorRole::OnTertiaryContainer),
           })
       ));
     }
@@ -596,7 +604,7 @@ namespace {
         const std::size_t limit = std::min(entry.notification.actions.size(), kMaxNotificationActions * 2);
         for (std::size_t i = 0; i + 1 < limit; i += 2) {
           const std::string& actionKey = entry.notification.actions[i];
-          if (actionKey.empty()) {
+          if (actionKey.empty() || (entry.notification.actionIcons && actionKey == "default")) {
             continue;
           }
           auto button = ui::button({

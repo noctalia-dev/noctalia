@@ -74,7 +74,8 @@ namespace {
 
     {
       std::ofstream out(root / "config" / "noctalia" / "config.toml", std::ios::trunc);
-      out << "[wallpaper]\nenabled = true\n\n[wallpaper.default]\npath = \"/tmp/from-config.png\"\n";
+      out << "[wallpaper]\nenabled = true\n\n[wallpaper.default]\npath = \"/tmp/from-config.png\"\n"
+             "[[wallpaper.favorite]]\npath = \"/tmp/from-config.png\"\ntheme_mode = \"light\"\n";
     }
     const auto sidecar = root / "state" / "noctalia" / "settings.toml";
     TEST_CHECK(!std::filesystem::exists(sidecar));
@@ -88,6 +89,11 @@ namespace {
     TEST_CHECK(std::filesystem::exists(sidecar));
 
     TEST_CHECK(config.getDefaultWallpaperPath() == "/tmp/from-config.png");
+    TEST_CHECK(config.activeTheme().mode == ThemeMode::Light);
+    config.removeWallpaperFavorite("/tmp/from-config.png");
+    config.forceReload();
+    TEST_CHECK(config.wallpaperFavorites().empty());
+    TEST_CHECK(config.activeTheme() == config.config().theme);
 
     ::unsetenv("NOCTALIA_CONFIG_HOME");
     ::unsetenv("NOCTALIA_STATE_HOME");
@@ -158,9 +164,7 @@ namespace {
     std::filesystem::remove_all(root);
   }
 
-  // A favorite starred without a preset must not touch the global theme mode when applied;
-  // one with an explicit theme_mode must restore it.
-  void checkFavoriteThemeModeOverride() {
+  void checkFavoriteThemeOverride() {
     const std::filesystem::path root =
         std::filesystem::temp_directory_path() / ("noctalia-wallpaper-favorite-" + std::to_string(::getpid()));
     std::filesystem::remove_all(root);
@@ -173,24 +177,72 @@ namespace {
 
     {
       std::ofstream out(root / "state" / "noctalia" / "settings.toml", std::ios::trunc);
-      out << "[theme]\nmode = \"dark\"\n\n"
-             "[[wallpaper.favorite]]\npath = \"/tmp/explicit.png\"\ntheme_mode = \"light\"\n";
+      out << R"(
+[theme]
+mode = "dark"
+source = "wallpaper"
+wallpaper_scheme = "m3-content"
+
+[[wallpaper.favorite]]
+path = "/tmp/explicit.png"
+theme_mode = "light"
+palette_source = "builtin"
+builtin_palette = "Nord"
+
+[[wallpaper.favorite]]
+path = "/tmp/generated.png"
+palette_source = "wallpaper"
+wallpaper_scheme = "faithful"
+)";
     }
-    ConfigService config;
-    TEST_CHECK(config.config().theme.mode == ThemeMode::Dark);
+    {
+      ConfigService config;
+      const auto global = config.config().theme;
+      config.setWallpaperFavorite("/tmp/bookmark.png");
+      config.setWallpaperPath(std::nullopt, "/tmp/explicit.png", {"DP-1", "DP-2"});
+      TEST_CHECK(config.activeTheme().mode == ThemeMode::Light);
+      TEST_CHECK(config.activeTheme().source == PaletteSource::Builtin);
+      TEST_CHECK(config.activeTheme().builtinPalette == "Nord");
+      TEST_CHECK(config.config().theme == global);
 
-    config.addWallpaperFavorite("/tmp/bookmark.png");
-    config.forceReload();
-    const WallpaperFavorite* bookmark = config.wallpaperFavorite("/tmp/bookmark.png");
-    TEST_CHECK(bookmark != nullptr && !bookmark->themeMode.has_value());
+      config.setWallpaperPath(std::nullopt, "/tmp/ordinary.png");
+      TEST_CHECK(config.activeTheme() == global);
+      config.setWallpaperPath(std::nullopt, "/tmp/explicit.png");
+      config.setWallpaperPath(std::nullopt, "/tmp/bookmark.png");
+      TEST_CHECK(config.activeTheme() == global);
 
-    config.applyWallpaperSelection(std::nullopt, "/tmp/bookmark.png", bookmark, {});
-    TEST_CHECK(config.config().theme.mode == ThemeMode::Dark);
+      int changes = 0;
+      config.setWallpaperChangeCallback([&] {
+        ++changes;
+        TEST_CHECK(config.activeTheme().mode == ThemeMode::Dark);
+        TEST_CHECK(config.activeTheme().source == PaletteSource::Wallpaper);
+        TEST_CHECK(config.activeTheme().wallpaperScheme == "faithful");
+      });
+      {
+        ConfigService::WallpaperBatch batch(config);
+        config.setWallpaperPath("DP-1", "/tmp/explicit.png");
+        config.setWallpaperPath("DP-2", "/tmp/generated.png");
+      }
+      TEST_CHECK(changes == 1);
+    }
+    {
+      ConfigService config;
+      TEST_CHECK(config.activeTheme().wallpaperScheme == "faithful");
+      TEST_CHECK(config.config().theme.wallpaperScheme == "m3-content");
+      TEST_CHECK(config.config().theme.mode == ThemeMode::Dark);
+      TEST_CHECK(!config.hasOverride({"theme", "builtin"}));
 
-    config.applyWallpaperSelection(
-        std::nullopt, "/tmp/explicit.png", config.wallpaperFavorite("/tmp/explicit.png"), {}
-    );
-    TEST_CHECK(config.config().theme.mode == ThemeMode::Light);
+      // The active preset inherits live changes to fields it does not own.
+      config.setThemeMode(ThemeMode::Light);
+      TEST_CHECK(config.activeTheme().mode == ThemeMode::Light);
+      TEST_CHECK(config.activeTheme().wallpaperScheme == "faithful");
+      config.setWallpaperFavorite("/tmp/generated.png", WallpaperFavorite{.themeMode = ThemeMode::Auto});
+      TEST_CHECK(config.activeTheme().mode == ThemeMode::Auto);
+      TEST_CHECK(config.activeTheme().wallpaperScheme == "m3-content");
+      config.removeWallpaperFavorite("/tmp/generated.png");
+      TEST_CHECK(config.activeTheme() == config.config().theme);
+      TEST_CHECK(config.activeTheme().mode == ThemeMode::Light);
+    }
 
     ::unsetenv("NOCTALIA_CONFIG_HOME");
     ::unsetenv("NOCTALIA_STATE_HOME");
@@ -223,7 +275,8 @@ namespace {
       ConfigService config;
       TEST_CHECK(config.isWallpaperFavorite(std::string(home) + "/pics/tilde.png"));
       TEST_CHECK(config.isWallpaperFavorite("/tmp/wp-root/env.png"));
-      config.addWallpaperFavorite("/tmp/starred.png");
+      config.setWallpaperFavorite("/tmp/wp-root/env.png", WallpaperFavorite{.themeMode = ThemeMode::Light});
+      config.setWallpaperFavorite("/tmp/starred.png");
     }
 
     const toml::table saved = toml::parse_file(settings.string());
@@ -251,7 +304,7 @@ int main(int argc, char** argv) {
   checkConfigSurvivesFirstSidecarWrite();
   checkSidecarPathOutranksConfigFilePath();
   checkDirectoryExpandsEnvVars();
-  checkFavoriteThemeModeOverride();
+  checkFavoriteThemeOverride();
   checkFavoriteKeepsConfiguredPathOnSave();
 
   return 0;

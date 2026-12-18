@@ -11,6 +11,7 @@ Long device names in the audio mixer keep their beginning and ending visible by 
 
 ```toml
 [audio]
+application_volume_sinks   = []     # dedicated virtual sinks shown in Application Volumes
 enable_overdrive           = false  # allow volume sliders above 100% (up to 150%)
 enable_sounds              = true   # master toggle for shell sounds (plugins unaffected)
 enable_volume_sounds       = true   # sound on output volume changes
@@ -30,6 +31,10 @@ spectrum_frame_rate        = 60     # audio visualizer updates per second (30 - 
 - Shell sounds use these theme events: `message-new-instant` (notifications), `audio-volume-change` (output volume changes), `power-plug` / `power-unplug` (laptop charger connected or removed; without a system battery, the lowest-charged peripheral starting or stopping charging, but not a switch to a different lowest-charged peripheral), and `screen-capture` (screenshots). If a theme lacks the exact event, its trailing dash components are stripped (e.g. `message-new-instant`, then `message-new`, then `message`) before trying parent themes.
 - Sounds play as a PipeWire stream with `media.role=Notification`. WirePlumber shares one saved volume, mute state, and output device across all Notification-role streams, shown as "System Sounds" in pavucontrol, GNOME, and KDE. If shell sounds are silent while other audio works, see the [FAQ entry](/noctalia/getting-started/faq/#troubleshooting).
 - `spectrum_frame_rate` sets how many times per second the audio spectrum is analyzed while audio plays. It is shared by every audio visualizer. The bar, desktop, media player, and Control Center visualizers redraw at this rate rather than at the monitor's refresh rate; the fancy desktop visualizer keeps animating every frame. Higher rates are smoother but use more CPU and GPU.
+
+To control a dedicated virtual sink from **Application Volumes**, set `application_volume_sinks = ["Game Audio"]` under `[audio]` using its exact PipeWire `node.name`. Leave the list empty to keep individual stream controls.
+
+Noctalia recognizes sinks marked `node.virtual = true` and native `support.null-audio-sink` adapters that omit this property. When one client feeds a listed virtual sink, its streams share one row. Volume and mute control the same sink as **Output Devices**. The original stream levels stay separate, and the grouped row cannot reroute individual streams. Shared or ambiguous routes keep their individual controls.
 
 Noctalia reconnects automatically if the PipeWire daemon restarts or is temporarily unavailable. Audio devices and controls disappear while the daemon is offline and repopulate after PipeWire and its session manager are ready again.
 

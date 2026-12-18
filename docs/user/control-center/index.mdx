@@ -135,9 +135,11 @@ The Network tab shows wireless state and connection details from the network bac
 
 **Connection line:** shows the IPv4 address, signal strength, radio band, and external IP. The band (`2.4 GHz`, `5 GHz`, `6 GHz`, or `60 GHz`) appears only when the backend reports the frequency: NetworkManager and wpa_supplicant do, iwd does when Station diagnostics give a positive frequency.
 
+**Priority (NetworkManager):** unfold a saved Wi-Fi network in range (click its row) to reach its **Priority** stepper (-999 to 999, default 0). It sets the network's `connection.autoconnect-priority`: when several saved networks are in range, NetworkManager joins the highest first. It does not leave a working connection when a higher-priority network appears. The wpa_supplicant and iwd backends don't show it.
+
 **Password prompts:**
 
-- Clicking a secured network you haven't joined, or a backend password request, shows a prompt above the network list with its first field focused.
+- Connecting to a secured network you haven't joined (its plug button), or a backend password request, shows a prompt above the network list with its first field focused.
 - A NetworkManager request opens the Control Center on the Network tab if it is closed or on another tab.
 - Closing the Control Center leaves the prompt waiting, so you can look up a password or code and come back. NetworkManager gives up after two minutes.
 - The eye button shows the password as plain text; copy and cut stay blocked while it is visible.
