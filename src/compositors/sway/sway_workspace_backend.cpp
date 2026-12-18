@@ -549,9 +549,8 @@ void SwayWorkspaceBackend::parseTree(std::string_view payload) {
 void SwayWorkspaceBackend::refreshFromWorkspaceEvent() { requestSnapshot(); }
 
 Workspace SwayWorkspaceBackend::toWorkspace(const SwayWorkspace& workspace) {
-  const std::uint32_t coord = workspace.num > 0
-      ? static_cast<std::uint32_t>(workspace.num - 1)
-      : (workspace.num == 0 ? 0U : static_cast<std::uint32_t>(workspace.ordinal));
+  const std::uint32_t coord = workspace.num >= 0 ? static_cast<std::uint32_t>(std::max(workspace.num, 1) - 1)
+                                                 : static_cast<std::uint32_t>(workspace.ordinal);
   return Workspace{
       .id = workspace.name,
       .name = workspace.name,
