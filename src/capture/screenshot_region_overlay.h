@@ -109,12 +109,13 @@ namespace capture {
     bool m_confirmRegion = false;
     bool m_confirming = false;
     bool m_dragging = false;
+    // Set on press, cleared by completeSelection(); blocks presses while the release's deferred completion is queued.
+    bool m_selectionPending = false;
     std::uint32_t m_dragButton = 0;
     double m_startGlobalX = 0.0;
     double m_startGlobalY = 0.0;
     double m_currentGlobalX = 0.0;
     double m_currentGlobalY = 0.0;
-    bool m_selectionPending = false;
   };
 
 } // namespace capture
