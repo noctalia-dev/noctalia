@@ -959,7 +959,7 @@ void ScreenshotService::registerIpc(IpcService& ipc, const ConfigService& config
     if (!available()) {
       return "error: screen capture is not available on this compositor\n";
     }
-    if (m_annotationOverlay != nullptr && m_annotationOverlay->isActive()) {
+    if (overlayBusy()) {
       return "error: a screenshot overlay is already active\n";
     }
     auto* renderContext = PanelManager::instance().renderContext();
@@ -982,7 +982,7 @@ void ScreenshotService::registerIpc(IpcService& ipc, const ConfigService& config
         if (!available()) {
           return "error: screen capture is not available on this compositor\n";
         }
-        if (m_annotationOverlay != nullptr && m_annotationOverlay->isActive()) {
+        if (overlayBusy()) {
           return "error: a screenshot overlay is already active\n";
         }
         const std::string& token = request->target;
