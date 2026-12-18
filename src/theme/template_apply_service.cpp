@@ -342,7 +342,7 @@ namespace noctalia::theme {
   TemplateApplyService::ApplyRequest
   TemplateApplyService::makeRequest(const GeneratedPalette& palette, std::string_view defaultMode) const {
     const Config& config = m_config.config();
-    const ThemeConfig& theme = config.theme;
+    const ThemeConfig& theme = m_config.activeTheme();
     return ApplyRequest{
         .palette = palette,
         .templates = theme.templates,

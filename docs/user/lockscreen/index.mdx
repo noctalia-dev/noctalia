@@ -64,6 +64,10 @@ With `grace_period_seconds` set to `1` to `60`, any key press or mouse movement 
 - It is opt-in; the default `0` always requires authentication.
 - Locks from `PrepareForSleep` or **Lock and Suspend** never allow passwordless unlock, and resuming revokes any remaining window. Time suspended counts toward expiry.
 
+## Fingerprint unlock
+
+If the lock screen says "Fingerprint reader disconnected" after a long idle period, the reader may have stopped scanning to prevent overheating. Once it cools down, wake the display, press a key, or click to retry. Noctalia limits these retries to one every 30 seconds.
+
 ## Background and transitions
 
 - **Desktop capture** (`blurred_desktop`) and the transition controls need `wlr-screencopy`; Settings hides them otherwise. The snapshot stays in memory until unlock.

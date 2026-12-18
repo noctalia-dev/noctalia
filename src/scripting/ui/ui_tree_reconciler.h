@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+class Button;
 class Flex;
 class InputArea;
 class ColorPicker;
@@ -26,7 +27,7 @@ namespace ui {
 
   // Maps a declarative UiTreeNode tree onto a retained tree of lib/ui/controls/.
   // The single place plugin UI intent becomes controls: plugin code never sees a
-  // Node. Diffs against the previous tree — children matched by `key` when set,
+  // Node. Diffs against the previous tree: children matched by `key` when set,
   // else by position+type; a matched control is updated in place, a mismatch
   // replaces the subtree. Mutates the scene graph, so callers must run it in the
   // Layout phase (e.g. from a doLayout hook).
@@ -107,13 +108,13 @@ namespace ui {
     void cancelDragDrop();
 
     // Reconciles `tree` as the single child of `host`. Props are (re)applied on
-    // every call — setters are change-checked, and the scale may differ between
+    // every call; setters are change-checked, and the scale may differ between
     // passes. Returns true when the retained structure changed.
     bool reconcile(Flex& host, const UiTreeNode& tree, Renderer& renderer);
 
     // Drops all retained slot state. Call when the host tree was destroyed and
     // rebuilt out from under the reconciler (e.g. a panel whose scene is torn
-    // down on close and recreated on the next open) — the retained Node* would
+    // down on close and recreated on the next open); the retained Node* would
     // otherwise dangle. The next reconcile() rebuilds from scratch.
     void reset();
 
@@ -125,6 +126,10 @@ namespace ui {
     void applyProps(Slot& slot, const UiTreeNode& desired, Renderer& renderer);
     // Text props shared by ui.label and ui.fillLabel (everything but maxLines).
     void applyLabelProps(Label& label, const UiTreeNode& desired);
+    // The object form of a button's (or segmented option's) `glyph`: a ui.glyph
+    // node (name, size, rotation) or a ui.image node (path, width, height,
+    // rotation) takes the glyph slot, replacing the previous occupant.
+    void applyButtonGlyphNode(Button& button, const UiTreeNode& glyphNode, float defaultGlyphSize, Renderer& renderer);
     // onClick/onHover wiring shared by the InputArea-wrapped controls
     // (row/column/box/image).
     void syncWrapperCallbacks(Slot& slot, const UiTreeNode& desired, Node* node);

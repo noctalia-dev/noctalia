@@ -39,6 +39,10 @@ Segmented::Segmented() {
 
 std::size_t Segmented::addOption(std::string_view label) { return addOption(label, std::string_view{}); }
 
+Button* Segmented::segmentButton(std::size_t index) const noexcept {
+  return index < m_buttons.size() ? m_buttons[index] : nullptr;
+}
+
 std::size_t Segmented::addOption(std::string_view label, std::string_view glyph) {
   const std::size_t index = m_buttons.size();
   if (index > 0) {
@@ -77,7 +81,9 @@ void Segmented::setFontSize(float size) {
   for (Button* btn : m_buttons) {
     if (btn != nullptr) {
       btn->setFontSize(fs);
-      btn->setGlyphSize(fs);
+      if (btn->glyph() != nullptr) {
+        btn->setGlyphSize(fs);
+      }
     }
   }
 }
@@ -90,7 +96,9 @@ void Segmented::setScale(float scale) {
     if (btn != nullptr) {
       applyButtonMetrics(*btn);
       btn->setFontSize(fs);
-      btn->setGlyphSize(fs);
+      if (btn->glyph() != nullptr) { // an image glyph slot must not grow an empty font glyph
+        btn->setGlyphSize(fs);
+      }
     }
   }
   const float ruleW = std::max(1.0F, Style::borderWidth * m_scale);

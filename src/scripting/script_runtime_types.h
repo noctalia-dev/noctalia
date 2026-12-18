@@ -351,6 +351,9 @@ namespace scripting {
     // When true, this event may be dropped to make room once the queue is full
     // (state-echo callbacks such as onHover, where a missed edge is harmless).
     bool droppable = false;
+    // Set by the runtime for global calls it starts itself (notification actions): the
+    // call keeps the owner's snapshot context and takes only activationToken from `snapshot`.
+    bool hostOriginated = false;
     int callbackRef = 0;
     process::RunResult commandResult;
     // AsyncFileResult payload.
