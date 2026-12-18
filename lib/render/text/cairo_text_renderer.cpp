@@ -6,6 +6,7 @@
 #include "render/core/texture_manager.h"
 #include "render/text/font_registry.h"
 #include "render/text/font_weight_catalog.h"
+#include "render/text/pango_caret_map.h"
 
 #include <algorithm>
 #include <bit>
@@ -15,7 +16,6 @@
 #include <fontconfig/fontconfig.h>
 #include <functional>
 #include <hb-ot.h>
-#include <limits>
 #include <pango/pango-attributes.h>
 #include <pango/pangocairo.h>
 #include <pango/pangofc-fontmap.h>
@@ -127,6 +127,32 @@ namespace {
     } while (!found && pango_attr_iterator_next(iterator));
     pango_attr_iterator_destroy(iterator);
     return found;
+  }
+
+  // Pango measures the rest of an unbreakable word again for every line it wraps, which is quadratic in
+  // the word's length, but never looks past the end of an item. Restating a default attribute over every
+  // other stretch of a long word divides it into items. Stretches meet between two ASCII characters,
+  // where the division costs at most a ligature or a kern.
+  void splitLongWords(PangoAttrList* attrs, std::string_view text) {
+    constexpr std::size_t kMinStretch = 4096;
+    const auto isPrintableAscii = [](char c) { return c > ' ' && c <= '~'; };
+    std::size_t start = 0;
+    bool restate = false;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+      if (static_cast<unsigned char>(text[i]) <= ' ') {
+        start = i + 1;
+        restate = false;
+      } else if (i - start >= kMinStretch && isPrintableAscii(text[i - 1]) && isPrintableAscii(text[i])) {
+        if (restate) {
+          PangoAttribute* fallback = pango_attr_fallback_new(TRUE);
+          fallback->start_index = static_cast<guint>(start);
+          fallback->end_index = static_cast<guint>(i);
+          pango_attr_list_insert(attrs, fallback);
+        }
+        start = i;
+        restate = !restate;
+      }
+    }
   }
 
   struct VerticalExtents {
@@ -516,6 +542,9 @@ PangoLayout* CairoTextRenderer::buildLayout(
       hyphens->start_index = 0;
       hyphens->end_index = PANGO_ATTR_INDEX_TO_TEXT_END;
       pango_attr_list_insert(attrs, hyphens);
+      if (!useMarkup) {
+        splitLongWords(attrs, text);
+      }
     }
     pango_layout_set_attributes(layout, attrs);
     pango_attr_list_unref(attrs);
@@ -707,15 +736,10 @@ void CairoTextRenderer::measureCursorStops(
   PangoLayout* layout = buildLayout(contentScale, text, fontSize, font, 0.0F, 0, TextAlign::Start);
   const float invScale = 1.0F / contentScale;
   const float pscale = 1.0F / static_cast<float>(PANGO_SCALE);
+  const PangoCaretMap carets(layout);
   for (const std::size_t offset : byteOffsets) {
-    const std::size_t clampedOffset = std::min(offset, text.size());
-    const int index = clampedOffset > static_cast<std::size_t>(std::numeric_limits<int>::max())
-        ? std::numeric_limits<int>::max()
-        : static_cast<int>(clampedOffset);
-    PangoRectangle strong{};
-    PangoRectangle weak{};
-    pango_layout_get_cursor_pos(layout, index, &strong, &weak);
-    outStops.push_back(static_cast<float>(strong.x) * pscale * invScale);
+    const auto caret = carets.caretAt(offset);
+    outStops.push_back(static_cast<float>(caret.x) * pscale * invScale);
   }
 
   g_object_unref(layout);
@@ -743,19 +767,14 @@ void CairoTextRenderer::measureCursorStopsWrapped(
   PangoLayout* layout = buildLayout(contentScale, text, fontSize, font, maxWidth * contentScale, 0, TextAlign::Start);
   const float invScale = 1.0F / contentScale;
   const float pscale = 1.0F / static_cast<float>(PANGO_SCALE);
+  const PangoCaretMap carets(layout);
   for (const std::size_t offset : byteOffsets) {
-    const std::size_t clampedOffset = std::min(offset, text.size());
-    const int index = clampedOffset > static_cast<std::size_t>(std::numeric_limits<int>::max())
-        ? std::numeric_limits<int>::max()
-        : static_cast<int>(clampedOffset);
-    PangoRectangle strong{};
-    PangoRectangle weak{};
-    pango_layout_get_cursor_pos(layout, index, &strong, &weak);
+    const auto caret = carets.caretAt(offset);
     outStops.push_back(
         TextCursorStop{
-            static_cast<float>(strong.x) * pscale * invScale,
-            static_cast<float>(strong.y) * pscale * invScale,
-            static_cast<float>(strong.height) * pscale * invScale,
+            static_cast<float>(caret.x) * pscale * invScale,
+            static_cast<float>(caret.y) * pscale * invScale,
+            static_cast<float>(caret.height) * pscale * invScale,
         }
     );
   }
@@ -791,16 +810,11 @@ void CairoTextRenderer::measureCharSpans(
   PangoLayout* layout = buildLayout(contentScale, text, fontSize, font, 0.0F, 0, TextAlign::Start);
   const float invScale = 1.0F / contentScale;
   const float pscale = 1.0F / static_cast<float>(PANGO_SCALE);
+  const PangoCaretMap carets(layout);
   for (std::size_t i = 0; i + 1 < byteOffsets.size(); ++i) {
-    const std::size_t clampedOffset = std::min(byteOffsets[i], text.size());
-    const int index = clampedOffset > static_cast<std::size_t>(std::numeric_limits<int>::max())
-        ? std::numeric_limits<int>::max()
-        : static_cast<int>(clampedOffset);
-    PangoRectangle pos{};
-    // Width is negative for a right-to-left character.
-    pango_layout_index_to_pos(layout, index, &pos);
-    const float x0 = static_cast<float>(pos.x) * pscale * invScale;
-    const float x1 = static_cast<float>(pos.x + pos.width) * pscale * invScale;
+    const auto edges = carets.charEdgesAt(byteOffsets[i]);
+    const float x0 = static_cast<float>(edges.leading) * pscale * invScale;
+    const float x1 = static_cast<float>(edges.trailing) * pscale * invScale;
     outSpans.push_back(TextCharSpan{std::min(x0, x1), std::max(x0, x1)});
   }
 
