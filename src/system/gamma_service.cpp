@@ -25,9 +25,10 @@ namespace {
 
   constexpr Logger kLog("gamma");
 
-  // Clock-anchored sunset/sunrise ramp window. The displayed temperature is a function of how far
-  // into this window the wall clock is, so it does not depend on when the app started.
-  constexpr auto kRampDuration = std::chrono::minutes(60);
+  // Clock-anchored sunset/sunrise ramp window, used for custom times and wherever the sun misses the
+  // twilight elevations (see day_night_schedule::solarRamp). The displayed temperature is a function
+  // of how far into this window the wall clock is, so it does not depend on when the app started.
+  constexpr std::chrono::milliseconds kRampDuration = std::chrono::minutes(60);
   constexpr float kRampDurationMs = std::chrono::duration<float, std::milli>(kRampDuration).count();
   constexpr auto kScheduleRecheckInterval = std::chrono::minutes(1);
 
@@ -244,28 +245,7 @@ bool GammaService::nightPhase() const {
 
 // --- Gamma ramp math ---
 
-GammaService::RgbMultipliers GammaService::kelvinToRgb(int kelvin) {
-  const double temp = std::clamp(kelvin, 1000, 10000) / 100.0;
-  RgbMultipliers mul;
-
-  if (temp <= 66.0) {
-    mul.r = 1.0;
-    mul.g = std::clamp((99.4708025861 * std::log(temp) - 161.1195681661) / 255.0, 0.0, 1.0);
-    if (temp <= 19.0) {
-      mul.b = 0.0;
-    } else {
-      mul.b = std::clamp((138.5177312231 * std::log(temp - 10.0) - 305.0447927307) / 255.0, 0.0, 1.0);
-    }
-  } else {
-    mul.r = std::clamp(329.698727446 * std::pow(temp - 60.0, -0.1332047592) / 255.0, 0.0, 1.0);
-    mul.g = std::clamp(288.1221695283 * std::pow(temp - 60.0, -0.0755148492) / 255.0, 0.0, 1.0);
-    mul.b = 1.0;
-  }
-
-  return mul;
-}
-
-void GammaService::fillGammaRamp(std::uint16_t* ramp, std::uint32_t size, const RgbMultipliers& mul) {
+void GammaService::fillGammaRamp(std::uint16_t* ramp, std::uint32_t size, const color_temperature::Rgb& mul) {
   const double scale = 65535.0 / static_cast<double>(size - 1);
   for (std::uint32_t i = 0; i < size; ++i) {
     const double base = i * scale;
@@ -377,7 +357,7 @@ void GammaService::applyGammaToOutput(OutputGamma& og, int kelvin) {
     return;
   }
 
-  const auto mul = kelvinToRgb(kelvin);
+  const auto mul = color_temperature::whitepoint(kelvin);
   fillGammaRamp(data, og.gammaSize, mul);
   munmap(data, tableBytes);
 
@@ -446,23 +426,21 @@ void GammaService::applyTarget(int kelvin) {
 // configured temperature range rather than the clock, so a small swing does not pay for uploads it
 // cannot see, and a large one does not step visibly. The floor bounds the rate on huge swings; the
 // ceiling keeps a tiny swing from crossing its whole range in one jump.
-std::chrono::milliseconds GammaService::transitionTickInterval() const {
+std::chrono::milliseconds GammaService::transitionTickInterval(std::chrono::milliseconds ramp) const {
   const int swing = std::max(1, dayTemperature() - nightTemperature());
 
-  const auto ramp = std::chrono::duration_cast<std::chrono::milliseconds>(kRampDuration);
   const int uploads = std::max(1, swing / kTargetStepKelvin);
   const auto tick = ramp / uploads;
   return std::clamp(tick, std::chrono::duration_cast<std::chrono::milliseconds>(kMinTickInterval), ramp / 4);
 }
 
-void GammaService::ensureTick() {
+void GammaService::ensureTick(std::chrono::milliseconds ramp) {
   if (!m_transitionTimer.active()) {
-    const auto interval = transitionTickInterval();
+    const auto interval = transitionTickInterval(ramp);
     if (gammaProfiling()) {
-      const float ramp = kRampDurationMs;
       kLog.info(
-          "profile: ramp timer armed, ramp={}ms tick={}ms => {} uploads across the window", static_cast<long>(ramp),
-          interval.count(), static_cast<long>(ramp) / std::max<long>(1, interval.count())
+          "profile: ramp timer armed, ramp={}ms tick={}ms => {} uploads across the window", ramp.count(),
+          interval.count(), ramp.count() / std::max<long>(1, interval.count())
       );
     }
     m_transitionTimer.startRepeating(interval, [this] { tickGamma(); });
@@ -487,10 +465,11 @@ void GammaService::tickGamma() {
 
 // --- Core state machine ---
 
-// Instantaneous, clock-anchored target. The schedule fades day<->night across a fixed ramp window
-// centered on the boundary (half before, half after), so the named time is the midpoint of the
-// transition. The position is derived from wall-clock time, so the result is identical whether the
-// app started before or after the boundary.
+// Instantaneous, clock-anchored target. With coordinates the fade follows the sun's elevation (see
+// day_night_schedule::solarRamp). Custom times, and places where the sun misses the twilight
+// elevations, fade across a fixed ramp window centered on the boundary (half before, half after), so
+// the named time is the midpoint of the transition. The position is derived from wall-clock time,
+// so the result is identical whether the app started before or after the boundary.
 GammaService::GammaTarget GammaService::computeTarget() const {
   if (const auto kelvin = m_temperatureOverride.kelvin()) {
     return {.kelvin = *kelvin, .transitioning = false};
@@ -531,6 +510,19 @@ GammaService::GammaTarget GammaService::computeTarget() const {
       }
       return {};
     }
+
+    // Follow the sun as wlsunset does: fade while it moves between civil twilight and just above the
+    // horizon. Outside those ramps the phase alone decides, since the ramps contain both boundaries.
+    const auto ramp = day_night_schedule::solarRamp(*coords.latitude, *coords.longitude);
+    if (ramp.daylight.has_value()) {
+      const int kelvin = static_cast<int>(
+          std::lround(std::lerp(static_cast<double>(nightTemp), static_cast<double>(dayTemp), *ramp.daylight))
+      );
+      return {.kelvin = kelvin, .transitioning = true, .rampDuration = ramp.duration};
+    }
+    if (ramp.available) {
+      return {.kelvin = nightPhase() ? nightTemp : dayTemp, .transitioning = false};
+    }
   }
 
   const auto eval = day_night_schedule::evaluate(m_location, m_resolvedLatitude, m_resolvedLongitude);
@@ -561,7 +553,7 @@ GammaService::GammaTarget GammaService::computeTarget() const {
 
   const int kelvin =
       static_cast<int>(std::lround(std::lerp(static_cast<float>(from), static_cast<float>(to), progress)));
-  return {.kelvin = kelvin, .transitioning = transitioning};
+  return {.kelvin = kelvin, .transitioning = transitioning, .rampDuration = kRampDuration};
 }
 
 void GammaService::apply() {
@@ -626,7 +618,7 @@ void GammaService::apply() {
   m_transitioning = t.transitioning;
   applyTarget(t.kelvin); // discrete toggles (enable/force/reload) snap in a single upload
   if (t.transitioning) {
-    ensureTick(); // follow the drifting clock-anchored target while inside the ramp window
+    ensureTick(t.rampDuration); // follow the drifting clock-anchored target while inside the ramp window
   } else {
     m_transitionTimer.stop();
   }

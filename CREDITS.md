@@ -52,6 +52,10 @@ Bundled in `third_party/` and built from source:
 - **[Material Color Utilities](https://github.com/material-foundation/material-color-utilities)** — Material 3 palette generation (Apache-2.0)
 - **[Wuffs](https://github.com/google/wuffs)** — Memory-safe image decoders (Apache-2.0)
 
+## Ported Code
+
+- **[wlsunset](https://sr.ht/~kennylevinsen/wlsunset/)** — Night light whitepoint color math and solar elevation fade, adapted in `src/system/color_temperature.cpp` and `src/system/day_night_schedule.cpp` (MIT, © 2020 Kenny Levinsen)
+
 ## System Integration
 
 External tools Noctalia integrates with at runtime when present:
