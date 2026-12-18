@@ -2037,6 +2037,7 @@ bool CompositorPlatform::sameWorkspaceModelSnapshot(
   auto sameWorkspace = [](const Workspace& a, const Workspace& b) {
     return a.id == b.id
         && a.name == b.name
+        && a.index == b.index
         && a.coordinates == b.coordinates
         && a.active == b.active
         && a.urgent == b.urgent
