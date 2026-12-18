@@ -1163,7 +1163,9 @@ void Application::initAuxServicesAndHooks() {
     m_bar.refresh();
     m_lockScreen.onThemeChanged();
     m_trayMenu.onThemeChanged();
-    m_backdrop.onThemeChanged();
+    if (!m_themeService.transitioning()) {
+      m_backdrop.onThemeChanged();
+    }
     m_settingsWindow.onThemeChanged();
     scheduleGreeterAutoSync();
     // Icons that follow the color scheme re-render once the palette settles, not on every fade frame.
