@@ -1279,12 +1279,7 @@ void ScreenshotService::beginRegionCapture(
   }
 
   if (options.freezeScreen) {
-    m_freezeCaptureActive = true;
-    DeferredCall::callLater([this] {
-      if (m_freezeCaptureActive) {
-        beginFreezeCapture();
-      }
-    });
+    scheduleFreezeCapture();
     return;
   }
 
@@ -1311,12 +1306,7 @@ void ScreenshotService::beginFullscreenCapture(RenderContext& renderContext, con
   rememberAnnotationCaptureTarget();
 
   if (options.freezeScreen) {
-    m_freezeCaptureActive = true;
-    DeferredCall::callLater([this] {
-      if (m_freezeCaptureActive) {
-        beginFreezeCapture();
-      }
-    });
+    scheduleFreezeCapture();
     return;
   }
 
@@ -1428,6 +1418,16 @@ void ScreenshotService::startFullscreenOverlay(RenderContext& renderContext) {
   ensureRegionOverlay();
   m_regionOverlay->setFrozenScreenshots({});
   m_regionOverlay->begin(false, true, false);
+}
+
+void ScreenshotService::scheduleFreezeCapture() {
+  // Marking the freeze active up front makes overlayBusy() reject repeats until it starts.
+  m_freezeCaptureActive = true;
+  DeferredCall::callLater([this] {
+    if (m_freezeCaptureActive) {
+      beginFreezeCapture();
+    }
+  });
 }
 
 void ScreenshotService::beginFreezeCapture() {
@@ -1765,12 +1765,7 @@ void ScreenshotService::beginAnnotation(RenderContext& renderContext, const Outp
 
   if (freezeFirst) {
     m_freezeTarget = FreezeTarget::Annotation;
-    m_freezeCaptureActive = true;
-    DeferredCall::callLater([this] {
-      if (m_freezeCaptureActive) {
-        beginFreezeCapture();
-      }
-    });
+    scheduleFreezeCapture();
     return;
   }
 
@@ -1791,7 +1786,7 @@ void ScreenshotService::beginColorPick(RenderContext& renderContext) {
   m_regionOutputOptions = OutputOptions{};
   m_regionFullscreenPick = false;
   m_freezeTarget = FreezeTarget::ColorPicker;
-  DeferredCall::callLater([this] { beginFreezeCapture(); });
+  scheduleFreezeCapture();
 }
 
 void ScreenshotService::ensureColorPickerOverlay() {

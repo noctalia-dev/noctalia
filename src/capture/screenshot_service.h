@@ -154,6 +154,7 @@ private:
   void ensureRegionOverlay();
   void startRegionOverlay(RenderContext& renderContext);
   void startFullscreenOverlay(RenderContext& renderContext);
+  void scheduleFreezeCapture();
   void beginFreezeCapture();
   void startNextFreezeCapture();
   void
