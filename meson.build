@@ -116,13 +116,12 @@ libwebp_dep       = dependency('libwebp', required: true)
 # ── System: libsndfile (sound effect decoding) ───────────────────────────────
 sndfile_dep = dependency('sndfile', required: true)
 
-# ── fzy, Luau ─────────────────────────────────────────────────────────────────
+# ── Luau ──────────────────────────────────────────────────────────────────────
 # Vendored under third_party/ by default (Wuffs under lib/third_party/).
-# -Dsystem_libraries=true links system copies of all three instead. None of them
-# ship pkg-config files, so they are found by library and header name using the
+# -Dsystem_libraries=true links system copies of both instead. Neither ships
+# pkg-config files, so they are found by library and header name using the
 # vendored include layout.
 if get_option('system_libraries')
-  fzy_dep = cc.find_library('fzy', has_headers: ['fzy/match.h'])
   # Static archive order: dependents before their dependencies.
   luau_dep = declare_dependency(dependencies: [
     cpp.find_library('Luau.Compiler', has_headers: ['luacode.h']),
@@ -132,23 +131,8 @@ if get_option('system_libraries')
     cpp.find_library('Luau.Common'),
   ])
 
-  _fzy_selective_dep = fzy_dep
   _luau_selective_dep = luau_dep
 else
-  # ── Vendored: fzy matcher (C fuzzy scoring) ──────────────────────────────────
-  # match.h sits under include/fzy/ to match the system install layout.
-  _fzy_inc = include_directories('third_party/fzy/include', is_system: true)
-  _fzy_lib = static_library('fzy',
-    'third_party/fzy/src/match.c',
-    include_directories: include_directories('third_party/fzy/include/fzy', is_system: true),
-    c_args: ['-Wno-pedantic', '-Wno-conversion'],
-    override_options: ['warning_level=0', 'werror=false'],
-  )
-  fzy_dep = declare_dependency(
-    link_whole: _fzy_lib,
-    include_directories: _fzy_inc,
-  )
-
   # ── Vendored: Luau (Roblox's Lua fork) ────────────────────────────────────────
   # Built as a quiet static library; only VM + Compiler + Bytecode + Ast + Common are vendored.
   _luau_sources = files(
@@ -235,10 +219,6 @@ else
   # Tests link vendored archives selectively. The application keeps link_whole so
   # release LTO sees every member, but propagating that policy to every small test
   # would embed all vendored code in every test executable.
-  _fzy_selective_dep = declare_dependency(
-    link_with: _fzy_lib,
-    include_directories: _fzy_inc,
-  )
   _luau_selective_dep = declare_dependency(
     link_with: _luau_lib,
     include_directories: _luau_inc,
@@ -1022,12 +1002,10 @@ _noctalia_system_dependencies = [
 ] + jemalloc_deps + (dl_dep.found() ? [dl_dep] : [])
 
 _noctalia_dependencies = _noctalia_system_dependencies + [
-  fzy_dep,
   luau_dep,
 ]
 
 _noctalia_test_dependencies = _noctalia_system_dependencies + [
-  _fzy_selective_dep,
   _luau_selective_dep,
   noctalia_ui_codecs_dep,
 ]
@@ -1245,6 +1223,7 @@ if build_tests
     'fcitx_status',
     'format_units',
     'freedesktop_key_file',
+    'fuzzy_match',
     'firefox_theme_manifest',
     'fixed_palette_json',
     'font_family_catalog',

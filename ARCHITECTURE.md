@@ -216,4 +216,4 @@ Desktop widgets live under `src/shell/desktop/` and do not use the bar `Widget` 
 
 ## Launcher
 
-Results dispatch activation only to the provider that produced them. Fuzzy scoring uses the vendored `third_party/fzy`. Desktop entry scanning follows XDG data-dir precedence.
+Results dispatch activation only to the provider that produced them. Fuzzy scoring is `FuzzyMatch::score` in `src/launcher/fuzzy_match.cpp`. Desktop entry scanning follows XDG data-dir precedence.
