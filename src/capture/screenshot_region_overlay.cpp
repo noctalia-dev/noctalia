@@ -314,6 +314,7 @@ namespace capture {
     m_confirming = false;
     m_active = true;
     m_dragging = false;
+    m_selectionPending = false;
     m_spaceHeld = false;
     if (!fullscreenPick && initialRegion.has_value() && initialRegion->width >= 2 && initialRegion->height >= 2) {
       m_startGlobalX = static_cast<double>(initialRegion->x);
@@ -337,6 +338,7 @@ namespace capture {
   void ScreenshotRegionOverlay::cancel() {
     m_active = false;
     m_dragging = false;
+    m_selectionPending = false;
     m_confirming = false;
     m_freezeScreen = false;
     m_fullscreenPick = false;
@@ -549,7 +551,7 @@ namespace capture {
           return;
         }
 
-        if (m_dragging) {
+        if (m_dragging || m_selectionPending) {
           return;
         }
 
@@ -579,6 +581,7 @@ namespace capture {
         }
 
         m_dragging = true;
+        m_selectionPending = true;
         m_dragButton = data.button;
         m_dragMode = pressMode;
 
@@ -1164,6 +1167,7 @@ namespace capture {
 
   void ScreenshotRegionOverlay::completeSelection() {
     m_dragging = false;
+    m_selectionPending = false;
     const int globalX0 = static_cast<int>(std::floor(std::min(m_startGlobalX, m_currentGlobalX)));
     const int globalY0 = static_cast<int>(std::floor(std::min(m_startGlobalY, m_currentGlobalY)));
     const int globalX1 = static_cast<int>(std::ceil(std::max(m_startGlobalX, m_currentGlobalX)));
