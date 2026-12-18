@@ -2526,16 +2526,9 @@ namespace capture {
     const Annotation& target = m_documents.at(inst.output).annotations()[*m_textIndex];
     const AnnotationRect caret = textEditCaret(textEditPreview(target));
     const AnnotationPoint position = canvasToSurface(inst.view, inst.canvasRect, {.x = caret.x, .y = caret.y});
-
-    // text-input-v3 limits surrounding text to 4,000 bytes. Keep the context nearest the caret.
-    constexpr std::size_t kMaxSurroundingBytes = 4000;
-    std::size_t start = target.text.size() - std::min(target.text.size(), kMaxSurroundingBytes);
-    while (start < target.text.size() && (static_cast<unsigned char>(target.text[start]) & 0xC0U) == 0x80U) {
-      ++start;
-    }
-    const auto cursor = static_cast<std::int32_t>(target.text.size() - start);
+    const auto cursor = static_cast<std::int32_t>(target.text.size());
     return {
-        .surroundingText = target.text.substr(start),
+        .surroundingText = target.text,
         .cursor = cursor,
         .anchor = cursor,
         .cursorRectX = static_cast<std::int32_t>(std::floor(position.x)),
