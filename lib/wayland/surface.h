@@ -12,6 +12,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include <wayland-util.h>
 
 struct wl_callback;
 struct wl_output;
@@ -185,6 +186,7 @@ protected:
   wl_surface* m_surface = nullptr;
 
 private:
+  friend class SurfaceTestAccess;
   struct InvalidationToken {};
 
   void preparePendingFrame();
@@ -200,6 +202,8 @@ private:
   bool ensureRenderTargetReady();
   bool holdFirstFrameForPendingContent();
   void resizeRenderTarget();
+  // Source dimensions in 24.8 fixed-point buffer pixels; (0, 0) unsets the source.
+  void setViewportSource(wl_fixed_t widthFixed, wl_fixed_t heightFixed);
   std::uint32_t effectiveScaleNumerator() const noexcept;
 
   RenderContext* m_renderContext = nullptr;
@@ -223,9 +227,9 @@ private:
   bool m_firstFrameRendered = false;
   wl_callback* m_frameCallback = nullptr;
   wp_viewport* m_viewport = nullptr;
-  // Last wl_fixed_t source size sent on m_viewport; 0 = unset.
-  std::int32_t m_viewportSourceWidth = 0;
-  std::int32_t m_viewportSourceHeight = 0;
+  // Pending source size in 24.8 fixed-point buffer pixels; (0, 0) means unset.
+  wl_fixed_t m_viewportSourceWidth = 0;
+  wl_fixed_t m_viewportSourceHeight = 0;
   wp_fractional_scale_v1* m_fractionalScale = nullptr;
   std::optional<std::chrono::steady_clock::time_point> m_lastFrameAt;
   bool m_updateRequested = false;

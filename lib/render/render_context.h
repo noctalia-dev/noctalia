@@ -31,8 +31,8 @@ public:
   void restoreAfterGraphicsReset(GlSharedContext& shared);
   void finishGraphicsResetRecovery() noexcept { m_graphicsResetPending = false; }
 
-  // overlay renders after sceneRoot in surface coordinates, for content that must cover the whole scene.
-  void renderScene(RenderTarget& target, Node* sceneRoot, Node* overlay = nullptr);
+  // overlay renders after sceneRoot in surface coordinates. Returns true if the buffer was swapped.
+  bool renderScene(RenderTarget& target, Node* sceneRoot, Node* overlay = nullptr);
   // Returns false if the surface could not be made current (e.g. teardown);
   // best-effort callers may ignore it, render paths must skip the frame.
   bool makeCurrent(RenderTarget& target);
@@ -64,6 +64,7 @@ public:
 
 private:
   friend class ScaledRenderer;
+  friend class RenderContextTestAccess;
 
   // Scale-parameterized measurement/text ops. ScaledRenderer forwards here with
   // an explicit scale; no call mutates any shared render scale.

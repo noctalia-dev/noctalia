@@ -164,13 +164,13 @@ void RenderContext::notifyFontConfigChanged() {
   ++m_textMetricsGeneration;
 }
 
-void RenderContext::renderScene(RenderTarget& target, Node* sceneRoot, Node* overlay) {
+bool RenderContext::renderScene(RenderTarget& target, Node* sceneRoot, Node* overlay) {
   if (m_backend == nullptr || m_graphicsResetPending) {
-    return;
+    return false;
   }
   const auto totalStart = std::chrono::steady_clock::now();
   if (!m_backend->beginFrame(target)) {
-    return;
+    return false;
   }
   const float renderScale = target.contentScale();
   m_frameTextScale = target.textScale().value_or(m_textScale);
@@ -208,13 +208,14 @@ void RenderContext::renderScene(RenderTarget& target, Node* sceneRoot, Node* ove
       target.logicalHeight(), target.bufferWidth(), target.bufferHeight()
   );
 
-  m_backend->endFrame(target);
+  const bool swapped = m_backend->endFrame(target);
   const RenderGraphicsResetStatus resetStatus = m_backend->graphicsResetStatus();
   ms = elapsedSince(totalStart);
   logSlowOperation(kLog, ms, "renderScene took {:.1F}ms total", ms);
   if (resetStatus != RenderGraphicsResetStatus::NoError) {
     handleGraphicsReset(resetStatus);
   }
+  return swapped;
 }
 
 TextMetrics RenderContext::measureTextScaled(
