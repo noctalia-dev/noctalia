@@ -1171,6 +1171,7 @@ if build_tests
     'annotation_view',
     'animation_manager',
     'app_identity',
+    'audio_desktop_entry_match',
     'audio_glyphs',
     'audio_media_class',
     'audio_route_selection',
