@@ -82,7 +82,6 @@ Settings → Screenshot → Annotation holds these.
 - The image opens at native size on the focused output. **Enter** or **Done** applies the output policy; `[keybinds].cancel` or the close button discards the capture.
 - **Copy** and **Save** also finish the edit: they apply the output policy and add the clipboard or a saved file, then close the editor. Each output runs once, so **Save** with `save_to_file = true` writes one file. A failed copy or save leaves the editor open.
 - In `screenshot-annotate` and frozen live annotation there is no output policy: **Copy** and **Save** deliver only their own output, with an `-annotated` suffix when `append_mode_suffix` is on.
-- The **Text** tool supports Wayland input methods such as Fcitx5. Finish composing in the input method, then press **Enter** to place the text.
 - **Capture new region** (**Ctrl+R**), under **Capture again**, discards the edit and starts a fresh region capture that reopens in the editor, even with `annotate = false`. Cancelling the picker closes the capture.
 - **Capture window** (**Ctrl+W**), in the same popover, captures the window that was focused when the editor opened. If that window is gone, the editor stays open and reports an error.
 - **Backdrop** places the capture on a padded backdrop with gradient, angle, padding, corner radius and shadow controls. **Done**, **Copy** and **Save** include it; it wraps a cropped result, and turning it on for a huge capture can push the preview off screen.
