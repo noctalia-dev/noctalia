@@ -1163,7 +1163,7 @@ void Application::initAuxServicesAndHooks() {
     m_bar.refresh();
     m_lockScreen.onThemeChanged();
     m_trayMenu.onThemeChanged();
-    if (!m_themeService.transitioning()) {
+    if (!m_themeService.transitioning() || m_compositorPlatform.isOverviewOpen()) {
       m_backdrop.onThemeChanged();
     }
     m_settingsWindow.onThemeChanged();
