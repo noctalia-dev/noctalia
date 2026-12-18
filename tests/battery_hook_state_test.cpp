@@ -28,6 +28,12 @@ namespace {
     return {};
   }
 
+  void expectBatteryEnv(const BatteryHookState::Event& event, std::string_view state, std::string_view percent) {
+    TEST_CHECK(event.env.size() == 2);
+    TEST_CHECK(envValue(event, "NOCTALIA_BATTERY_STATE") == state);
+    TEST_CHECK(envValue(event, "NOCTALIA_BATTERY_PERCENT") == percent);
+  }
+
 } // namespace
 
 int main() {
@@ -39,14 +45,14 @@ int main() {
 
   auto events = hooks.update(batteryState(BatteryState::Discharging, 50.0));
   expectSingleHook(events, HookKind::BatteryDischarging);
-  TEST_CHECK(events[0].env.empty());
+  expectBatteryEnv(events[0], "discharging", "50");
 
   TEST_CHECK(hooks.update(batteryState(BatteryState::PendingDischarge, 50.0)).empty());
   TEST_CHECK(hooks.update(batteryState(BatteryState::Discharging, 50.0)).empty());
 
   events = hooks.update(batteryState(BatteryState::Charging, 50.0));
   expectSingleHook(events, HookKind::BatteryCharging);
-  TEST_CHECK(events[0].env.empty());
+  expectBatteryEnv(events[0], "charging", "50");
 
   events = hooks.update(batteryState(BatteryState::Charging, 51.0));
   expectSingleHook(events, HookKind::BatteryPercentageChanged);
@@ -56,7 +62,7 @@ int main() {
   events = hooks.update(batteryState(BatteryState::FullyCharged, 100.0));
   TEST_CHECK(events.size() == 2);
   TEST_CHECK(events[0].kind == HookKind::BatteryPlugged);
-  TEST_CHECK(events[0].env.empty());
+  expectBatteryEnv(events[0], "fully_charged", "100");
   TEST_CHECK(events[1].kind == HookKind::BatteryPercentageChanged);
   TEST_CHECK(envValue(events[1], "NOCTALIA_BATTERY_STATE") == "fully_charged");
   TEST_CHECK(envValue(events[1], "NOCTALIA_BATTERY_PERCENT") == "100");
@@ -64,12 +70,12 @@ int main() {
 
   events = hooks.update(batteryState(BatteryState::Charging, 100.0));
   expectSingleHook(events, HookKind::BatteryCharging);
-  TEST_CHECK(events[0].env.empty());
+  expectBatteryEnv(events[0], "charging", "100");
 
   TEST_CHECK(hooks.update(batteryState(BatteryState::Unknown, 0.0, false)).empty());
   events = hooks.update(batteryState(BatteryState::Discharging, 40.0));
   expectSingleHook(events, HookKind::BatteryDischarging);
-  TEST_CHECK(events[0].env.empty());
+  expectBatteryEnv(events[0], "discharging", "40");
 
   return 0;
 }

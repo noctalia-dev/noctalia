@@ -5,6 +5,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace {
 
@@ -77,20 +78,21 @@ std::vector<BatteryHookState::Event> BatteryHookState::update(const UPowerState&
     return events;
   }
 
+  const int percent = normalizedBatteryPercent(state.percentage);
+  const std::vector<HookManager::EnvVar> env = {
+      {"NOCTALIA_BATTERY_STATE", std::string(batteryStateHookValue(state.state))},
+      {"NOCTALIA_BATTERY_PERCENT", std::to_string(percent)},
+  };
+
   if (const auto stateHook = batteryStateHook(state.state)) {
     if (!m_lastStateHook.has_value() || *m_lastStateHook != *stateHook) {
-      events.push_back({*stateHook, {}});
+      events.push_back({*stateHook, env});
     }
     m_lastStateHook = stateHook;
   }
 
-  const int percent = normalizedBatteryPercent(state.percentage);
   if (m_lastPercent.has_value() && *m_lastPercent != percent) {
-    events.push_back(
-        {HookKind::BatteryPercentageChanged,
-         {{"NOCTALIA_BATTERY_STATE", std::string(batteryStateHookValue(state.state))},
-          {"NOCTALIA_BATTERY_PERCENT", std::to_string(percent)}}}
-    );
+    events.push_back({HookKind::BatteryPercentageChanged, env});
   }
   m_lastPercent = percent;
   return events;
