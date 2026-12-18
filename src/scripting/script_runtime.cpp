@@ -257,6 +257,25 @@ namespace scripting {
           asyncFileCompletion(effect.hostId, effect.callbackRef, true, std::move(*text), {});
           break;
         }
+        case ScriptSideEffectKind::ClipboardCopyEntry: {
+          // Same steps as choosing an entry in the clipboard panel: load the payload, move an unpinned entry
+          // to the top, then own the selection again.
+          const auto index = clipboard == nullptr || api.clipboardHistory() == nullptr
+              ? std::nullopt
+              : clipboard->indexOfStorageId(effect.title);
+          if (!index.has_value() || !clipboard->ensureEntryLoaded(*index)) {
+            kLog.warn("scripted clipboard entry copy failed: no such entry");
+            break;
+          }
+          const ClipboardEntry entry = clipboard->history()[*index];
+          if (!entry.pinned) {
+            (void)clipboard->promoteEntry(*index);
+          }
+          if (!clipboard->copyEntry(entry)) {
+            kLog.warn("scripted clipboard entry copy failed");
+          }
+          break;
+        }
         case ScriptSideEffectKind::PlaySound:
           api.invokePlaySound(effect.hostId, effect.title);
           break;

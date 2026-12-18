@@ -103,6 +103,7 @@ The returned path plugs straight into a `ui.image` `path` prop. Resolution scans
 | `noctalia.copyToClipboard(text, mime)`                | bool            | Copies text to the clipboard with an explicit MIME type, for example `"text/plain"` or `"text/uri-list"`.                                                                                                                         |
 | `noctalia.clipboardText()`                            | string or `nil` | Latest text clipboard content (`nil` when empty or non-text).                                                                                                                                                                     |
 | `noctalia.clipboardHistory()`                         | table or `nil`  | Clipboard history metadata in clipboard panel order, or `nil` while history is disabled. See [Clipboard history](#clipboard-history). Requires <PluginApiBadge feature="clipboard-history" />.                                    |
+| `noctalia.clipboardCopyEntry(id)`                     | bool            | Puts one history entry, text or image, back on the clipboard, as choosing it in the clipboard panel does. See [Clipboard history](#clipboard-history). Requires <PluginApiBadge feature="clipboard-history" />.                   |
 | `noctalia.clipboardEntryText(id, cb)`                 | bool            | Reads the full text of one history entry and calls `cb(text, nil)` or `cb(nil, err)`. See [Clipboard history](#clipboard-history). Requires <PluginApiBadge feature="clipboard-history" />.                                       |
 | `noctalia.calendarEvents()`                           | table or `nil`  | Synced calendar events, or `nil` before the first successful sync. Requires <PluginApiBadge feature="calendar-events" />.                                                                                                         |
 | `noctalia.mediaPlayer()`                              | table or `nil`  | Active media player with its projected position, or `nil` when no player is active. See [Media player](#media-player). Requires <PluginApiBadge feature="media-player" />.                                                        |
@@ -158,7 +159,15 @@ end
 | `isImage`      | bool   | True for image entries.                                                                                                |
 | `pinned`       | bool   | True for entries pinned in the clipboard panel.                                                                        |
 
-History payloads are encrypted at rest and decrypted on demand, so the snapshot carries only the preview. `noctalia.clipboardEntryText(id, cb)` reads the whole text of one entry on the main thread and calls `cb(text, nil)`, or `cb(nil, err)` when the entry is gone, is an image, or cannot be read. It shares the bounded queue of `readFileAsync()` (four outstanding reads per plugin runtime, 4 MiB per entry) and returns `false` when that queue is full. Both functions are read-only: plugins observe the history, they do not change it.
+History payloads are encrypted at rest and decrypted on demand, so the snapshot carries only the preview. `noctalia.clipboardEntryText(id, cb)` reads the whole text of one entry on the main thread and calls `cb(text, nil)`, or `cb(nil, err)` when the entry is gone, is an image, or cannot be read. It shares the bounded queue of `readFileAsync()` (four outstanding reads per plugin runtime, 4 MiB per entry) and returns `false` when that queue is full. Plugins cannot add, edit, pin or remove history entries.
+
+`noctalia.clipboardCopyEntry(id)` puts an entry back on the clipboard, which is the only way to copy an image entry, since its payload never reaches the plugin. An unpinned entry moves to the top of the history, as in the clipboard panel. The copy runs on the main thread after the call returns; an entry that is gone by then is logged and skipped.
+
+To show an image entry, pass its id to `ui.image` as `clipboardEntry` instead of `path`. The shell decrypts the image in memory and decodes it like any other image source; the plugin never receives the payload, and nothing is written to disk. An id that is unknown, not an image, or read while history is disabled leaves the image empty.
+
+```lua
+ui.image({ clipboardEntry = entries[1].id, width = 96, height = 64, fit = "cover", radius = 8 })
+```
 
 ```lua
 local entries = noctalia.clipboardHistory()

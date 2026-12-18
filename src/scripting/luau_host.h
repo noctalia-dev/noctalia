@@ -272,6 +272,7 @@ public:
   // Queues a main-thread read of one clipboard history entry; the result comes back through the async
   // file callback channel, so it shares that channel's per-host limit and reload semantics.
   [[nodiscard]] bool scriptClipboardEntryText(std::string storageId, int callbackRef);
+  [[nodiscard]] bool scriptClipboardCopyEntry(std::string storageId);
   std::optional<std::string> scriptFocusedOutputName() const;
 
   // Bytes currently allocated by this VM (tracked by the custom allocator).

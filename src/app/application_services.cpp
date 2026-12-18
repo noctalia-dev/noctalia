@@ -589,6 +589,20 @@ void Application::initServices() {
     retrySecretServiceConsumers();
   });
   syncStorageKeyProvider();
+  // ui.image clipboardEntry: decrypt the entry in memory for the async decoder, then drop the cached payload so a
+  // list of thumbnails does not keep every full image resident.
+  m_scriptApi.setClipboardImageSource([this](const std::string& entryId) -> std::optional<std::string> {
+    if (m_scriptApi.clipboardHistory() == nullptr) {
+      return std::nullopt;
+    }
+    const auto index = m_clipboardService.indexOfStorageId(entryId);
+    if (!index.has_value() || !m_clipboardService.history()[*index].isImage()) {
+      return std::nullopt;
+    }
+    auto source = m_clipboardService.imageDataUri(*index);
+    m_clipboardService.evictEntryPayload(*index);
+    return source;
+  });
   m_configService.addReloadCallback(
       [this] {
         if (m_configService.lastChange().storage) {

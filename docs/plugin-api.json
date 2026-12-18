@@ -369,6 +369,6 @@
     "level": 64,
     "noctaliaVersion": null,
     "feature": "clipboard-history",
-    "introduced": "`noctalia.clipboardHistory()` and `noctalia.clipboardEntryText(id, cb)` for reading the shell's clipboard history."
+    "introduced": "`noctalia.clipboardHistory()`, `noctalia.clipboardEntryText(id, cb)` and `noctalia.clipboardCopyEntry(id)` for reading the shell's clipboard history and copying an entry back, and the `clipboardEntry` prop on `ui.image` for showing a history image."
   }
 ]

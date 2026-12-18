@@ -1126,6 +1126,18 @@ namespace {
     return 1;
   }
 
+  // clipboardCopyEntry(id) -> bool. Puts one history entry, text or image, back on the clipboard, as
+  // choosing it in the clipboard panel does. Returns false for an empty id or without a host; an unknown
+  // entry is logged when the copy runs on the main thread.
+  int luau_clipboardCopyEntry(lua_State* L) {
+    size_t idLen = 0;
+    const char* id = luaL_checklstring(L, 1, &idLen);
+    auto* host = hostForState(L);
+    const bool ok = idLen > 0 && host != nullptr && host->scriptClipboardCopyEntry(std::string(id, idLen));
+    lua_pushboolean(L, ok ? 1 : 0);
+    return 1;
+  }
+
   int luau_clipboardText(lua_State* L) {
     auto* host = hostForState(L);
     if (host == nullptr) {
@@ -2607,6 +2619,7 @@ namespace {
       {"clipboardText", luau_clipboardText},
       {"clipboardHistory", luau_clipboardHistory},
       {"clipboardEntryText", luau_clipboardEntryText},
+      {"clipboardCopyEntry", luau_clipboardCopyEntry},
       {"calendarEvents", luau_calendarEvents},
       {"mediaPlayer", luau_mediaPlayer},
       {"getenv", luau_getenv},
@@ -4047,6 +4060,16 @@ bool LuauHost::scriptCopyToClipboard(std::string text, std::string mimeType) {
   }
   m_scriptContext->sideEffects.push_back(
       {.kind = scripting::ScriptSideEffectKind::CopyToClipboard, .title = std::move(text), .body = std::move(mimeType)}
+  );
+  return true;
+}
+
+bool LuauHost::scriptClipboardCopyEntry(std::string storageId) {
+  if (m_scriptContext == nullptr || storageId.empty()) {
+    return false;
+  }
+  m_scriptContext->sideEffects.push_back(
+      {.kind = scripting::ScriptSideEffectKind::ClipboardCopyEntry, .title = std::move(storageId), .hostId = m_hostId}
   );
   return true;
 }

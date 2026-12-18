@@ -4,6 +4,7 @@
 #include "i18n/i18n.h"
 #include "notification/notifications.h"
 #include "scripting/plugin_runtime_context.h"
+#include "scripting/script_api_context.h"
 #include "ui/builders.h"
 #include "ui/controls/flex.h"
 
@@ -66,6 +67,9 @@ void PluginDesktopWidget::create() {
     }
   });
   m_reconciler.setPathResolver([this](const std::string& path) { return resolvePluginPath(path); });
+  m_reconciler.setClipboardImageResolver([this](const std::string& entryId) {
+    return m_scriptApi.clipboardImage(entryId);
+  });
 
   if (m_sourcePath.empty()) {
     kLog.warn("plugin desktop widget '{}': no source path", m_entryId);

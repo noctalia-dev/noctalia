@@ -230,6 +230,16 @@ namespace scripting {
       return m_clipboardHistory;
     }
 
+    // Image source for ui.image clipboardEntry: a history entry id in, a data: URI decrypted in memory out, or
+    // nullopt when history is disabled or the entry is gone or not an image. Main thread only (it reads
+    // ClipboardService), which is where the reconciler runs, so it is not behind the mutex.
+    using ClipboardImageSource = std::function<std::optional<std::string>(const std::string& entryId)>;
+    void setClipboardImageSource(ClipboardImageSource source) { m_clipboardImageSource = std::move(source); }
+
+    [[nodiscard]] std::optional<std::string> clipboardImage(const std::string& entryId) const {
+      return m_clipboardImageSource ? m_clipboardImageSource(entryId) : std::nullopt;
+    }
+
     // Merged, already-expanded calendar events, mirrored from CalendarService on the main thread
     // so script bindings read them synchronously and race-free, exactly like clipboard text above.
     // Null until the first successful sync, which lets a plugin tell "no events" apart from "not
@@ -552,6 +562,7 @@ namespace scripting {
     std::unordered_map<std::string, std::string> m_wallpaperPaths;
     std::optional<std::string> m_clipboardText;
     std::shared_ptr<const std::vector<ScriptClipboardEntry>> m_clipboardHistory;
+    ClipboardImageSource m_clipboardImageSource;
     std::shared_ptr<const std::vector<ScriptCalendarEvent>> m_calendarEvents;
     std::shared_ptr<const ScriptMediaPlayer> m_mediaPlayer;
     std::function<void(const std::string&, bool)> m_wallpaperEnabledHook;
