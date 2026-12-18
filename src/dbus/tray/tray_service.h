@@ -5,6 +5,7 @@
 #include <memory>
 #include <sdbus-c++/sdbus-c++.h>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -59,7 +60,8 @@ struct TrayMenuEntry {
 class TrayService {
 public:
   using ChangeCallback = std::function<void()>;
-  using MenuToggleCallback = std::function<void(const std::string&)>;
+  // widgetName is the config name of the tray widget asking, whose settings the menu follows.
+  using MenuToggleCallback = std::function<void(const std::string& itemId, std::string_view widgetName)>;
   // Called with the Activate reply; true when the item does not implement Activate.
   using ActivateReplyCallback = std::function<void(bool unknownMethod)>;
 
@@ -71,7 +73,7 @@ public:
   void start();
   void setChangeCallback(ChangeCallback callback);
   void setMenuToggleCallback(MenuToggleCallback callback);
-  void requestMenuToggle(const std::string& itemId) const;
+  void requestMenuToggle(const std::string& itemId, std::string_view widgetName) const;
   std::size_t itemCount() const noexcept;
   std::vector<TrayItemInfo> items() const;
   bool itemUsesDBusMenu(const std::string& itemId) const;

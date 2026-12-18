@@ -853,9 +853,9 @@ void TrayService::setChangeCallback(ChangeCallback callback) { m_changeCallback 
 
 void TrayService::setMenuToggleCallback(MenuToggleCallback callback) { m_menuToggleCallback = std::move(callback); }
 
-void TrayService::requestMenuToggle(const std::string& itemId) const {
+void TrayService::requestMenuToggle(const std::string& itemId, std::string_view widgetName) const {
   if (m_menuToggleCallback) {
-    m_menuToggleCallback(itemId);
+    m_menuToggleCallback(itemId, widgetName);
   }
 }
 
