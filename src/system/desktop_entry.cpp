@@ -457,17 +457,16 @@ namespace {
     // irrelevant translation can't outrank a real match elsewhere (see
     // noctalia-dev/noctalia#5428: a short query only needs to be a subsequence of ONE
     // of a few dozen translations to spuriously out-rank a genuinely relevant result).
+    // Pre-lowercase for matching
+    entry.nameLower = StringUtils::toLower(entry.name);
     entry.localizedNamesLower.reserve(4);
-    std::unordered_set<std::string> primaryLocales;
-    for (const std::string& candidate : i18n::detail::catalogLanguageCandidates(language)) {
-      primaryLocales.insert(candidate);
-    }
-    primaryLocales.insert("en");
+    std::vector<std::string> primaryLocales = i18n::detail::catalogLanguageCandidates(language);
+    primaryLocales.emplace_back("en");
 
     auto appendAlias = [&](std::vector<std::string>& target, std::string_view name) {
       const std::string lower = StringUtils::toLower(name);
       if (!lower.empty()
-          && lower != StringUtils::toLower(entry.name)
+          && lower != entry.nameLower
           && !std::ranges::contains(entry.localizedNamesLower, lower)
           && !std::ranges::contains(entry.otherLocalizedNamesLower, lower)) {
         target.push_back(lower);
@@ -479,18 +478,15 @@ namespace {
     // an unordered_map, so iterating it in a single pass would let hash order decide which
     // locale's name wins the dedupe in appendAlias (see noctalia-dev/noctalia#5556 review).
     for (const auto& [locale, name] : localizedNames) {
-      if (primaryLocales.contains(locale)) {
+      if (std::ranges::contains(primaryLocales, locale)) {
         appendAlias(entry.localizedNamesLower, name);
       }
     }
     for (const auto& [locale, name] : localizedNames) {
-      if (!primaryLocales.contains(locale)) {
+      if (!std::ranges::contains(primaryLocales, locale)) {
         appendAlias(entry.otherLocalizedNamesLower, name);
       }
     }
-
-    // Pre-lowercase for matching
-    entry.nameLower = StringUtils::toLower(entry.name);
     entry.genericNameLower = StringUtils::toLower(entry.genericName);
     entry.keywordsLower = StringUtils::toLower(entry.keywords);
     entry.categoriesLower = StringUtils::toLower(entry.categories);
