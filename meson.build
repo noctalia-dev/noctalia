@@ -5,6 +5,7 @@ project('noctalia', ['c', 'cpp'],
     'cpp_std=c++23',
     'cpp_extensions=false',
     'warning_level=0',   # applied selectively to our target; avoids noise in vendored code
+    'werror=false',      # a new compiler warning must not break packagers; just recipes pass -Dwerror=true
     'b_ndebug=if-release',
   ],
 )
@@ -143,7 +144,7 @@ else
     'third_party/fzy/src/match.c',
     include_directories: include_directories('third_party/fzy/include/fzy', is_system: true),
     c_args: ['-Wno-pedantic', '-Wno-conversion'],
-    override_options: ['warning_level=0'],
+    override_options: ['warning_level=0', 'werror=false'],
   )
   fzy_dep = declare_dependency(
     link_whole: _fzy_lib,
@@ -187,7 +188,7 @@ else
     include_directories: include_directories('third_party/material_color_utilities', is_system: true),
     cpp_args: ['-Wno-pedantic', '-Wno-conversion', '-Wno-shadow', '-Wno-unused-parameter']
       + cpp.get_supported_arguments('-Wno-absolute-value'),
-    override_options: ['warning_level=0'],
+    override_options: ['warning_level=0', 'werror=false'],
   )
   mcu_dep = declare_dependency(
     link_whole: _mcu_lib,
@@ -270,7 +271,7 @@ else
     _luau_sources,
     include_directories: _luau_inc,
     cpp_args: ['-w'],
-    override_options: ['warning_level=0'],
+    override_options: ['warning_level=0', 'werror=false'],
   )
   luau_dep = declare_dependency(
     link_whole: _luau_lib,

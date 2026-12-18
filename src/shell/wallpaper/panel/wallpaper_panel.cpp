@@ -1506,7 +1506,9 @@ void WallpaperPanel::onScanComplete() {
   const auto dir = activeDirectoryForSelection();
   m_scanPending = !dir.empty() && m_scanner != nullptr && m_scanner->scanning(dir, m_flatten);
 
+  const auto selected = selectedEntryPath();
   applyFilter();
+  restoreSelection(selected);
   rebindGrid();
   syncBrowseChrome();
   syncLoadingState();
@@ -1590,6 +1592,24 @@ void WallpaperPanel::resetSelection() { m_selectedVisibleIndex = kNoVisibleSelec
 
 bool WallpaperPanel::hasVisibleSelection() const { return m_selectedVisibleIndex < m_visibleEntries.size(); }
 
+std::string WallpaperPanel::selectedEntryPath() const {
+  return hasVisibleSelection() ? m_visibleEntries[m_selectedVisibleIndex].absPath.string() : std::string{};
+}
+
+void WallpaperPanel::restoreSelection(std::string_view path) {
+  resetSelection();
+  if (path.empty()) {
+    return;
+  }
+  const auto selected =
+      std::ranges::find(m_visibleEntries, FileUtils::normalizeWallpaperPath(path), [](const auto& entry) {
+        return FileUtils::normalizeWallpaperPath(entry.absPath.string());
+      });
+  if (selected != m_visibleEntries.end()) {
+    m_selectedVisibleIndex = static_cast<std::size_t>(selected - m_visibleEntries.begin());
+  }
+}
+
 void WallpaperPanel::toggleFavoriteForPath(const std::string& path) {
   if (m_config == nullptr || path.empty()) {
     return;
@@ -1608,6 +1628,8 @@ void WallpaperPanel::toggleFavoriteForPath(const std::string& path) {
   }
 
   refreshVisibleEntries();
+  // Pinning moves the tile. The theme controls must still target the wallpaper just starred.
+  restoreSelection(path);
   rebindGrid();
   syncBrowseChrome();
   m_dirty = true;
@@ -1882,7 +1904,9 @@ void WallpaperPanel::setSortMode(SortMode mode) {
     m_config->setStateString("wallpaper_panel", "sort", sortModeStateValue(mode));
   }
   syncSortButtonGlyph();
+  const auto selected = selectedEntryPath();
   sortVisibleEntries();
+  restoreSelection(selected);
   rebindGrid();
   m_dirty = true;
   PanelManager::instance().refresh();

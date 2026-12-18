@@ -818,7 +818,8 @@
         "show-grid": "Show Grid View",
         "show-list": "Show List View",
         "sort-by-frequency": "Prioritize Frequent Results",
-        "use-default-order": "Use Default Ordering"
+        "use-default-order": "Use Default Ordering",
+        "use-pin-order": "Use Manual Pin Order"
       },
       "sections": {
         "all-apps": "All Apps",
@@ -942,6 +943,8 @@
   },
   "notifications": {
     "actions": {
+      "annotate": "Annotate",
+      "delete": "Delete",
       "fallback": "Action",
       "open": "Open",
       "show-in-folder": "Show in folder"
@@ -1729,7 +1732,8 @@
         },
         "launcher-layout": {
           "full": "Full",
-          "simple": "Simple"
+          "simple": "Simple",
+          "startmenu": "Start Menu"
         },
         "launcher-search-position": {
           "bottom": "Bottom",
@@ -2881,7 +2885,7 @@
           "label": "Show Categories"
         },
         "launcher-category-icons-only": {
-          "description": "Show only icons for application and provider categories, with full names in hover tooltips",
+          "description": "Show only icons in category filters and the Start Menu sidebar. Hover to see names",
           "label": "Category Icons Only"
         },
         "launcher-compact": {
@@ -2933,11 +2937,11 @@
           "label": "Panels Ignored"
         },
         "launcher-layout": {
-          "description": "Full adds view tabs and a toolbar with your profile and shortcuts; Simple shows a search field, optional category chips, and results",
+          "description": "Full uses tabs, Simple puts search first, and Start Menu pairs pinned apps with a category sidebar",
           "label": "Layout"
         },
         "launcher-pinned-apps": {
-          "description": "Desktop entry IDs shown in manual order in the Pinned view",
+          "description": "Desktop entry IDs in the default order for the Pinned view",
           "label": "Pinned Apps"
         },
         "launcher-prefix-calculator": {
@@ -3721,6 +3725,10 @@
         "screenshot-copy-to-clipboard": {
           "description": "Place the captured PNG on the clipboard selection",
           "label": "Copy to Clipboard"
+        },
+        "screenshot-delete-clears-clipboard": {
+          "description": "Delete in the saved notification also removes the capture from the clipboard and its history",
+          "label": "Delete Clears Clipboard"
         },
         "screenshot-directory": {
           "description": "Folder for saved screenshot files; leave empty to use the standard XDG Pictures directory",

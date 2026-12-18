@@ -492,7 +492,7 @@ void VirtualGridView::doLayout(Renderer& renderer) {
   // so we can address slots by `row % poolRows` and keep tiles bound to the
   // same logical index while they remain in the visible window, avoids the
   // "every scroll rebinds every slot" thrash that would otherwise release
-  // expensive per-tile state (e.g. wallpaper thumbnails).
+  // expensive per-tile state such as thumbnails.
   if (previousLayoutColumns != columns) {
     // Column count changed (resize): existing slot→logicalIndex mapping is
     // stale.
@@ -746,7 +746,7 @@ void VirtualGridView::onPointerMotion(float localX, float localY) {
 
   if (m_adapterPointerCapture && m_adapter != nullptr) {
     // A held press only becomes a drag once the pointer has travelled the same
-    // distance the rest of the shell requires. Pointers emit motion between
+    // distance required by the drag threshold. Pointers emit motion between
     // press and release (and enter is replayed as motion after a scene-root
     // swap), so without this every click would reach the adapter as a
     // zero-distance drag and never as a click.
