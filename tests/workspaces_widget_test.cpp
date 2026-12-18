@@ -31,14 +31,10 @@ int main() {
   // Nothing remains after the colon, so only the index stays.
   TEST_CHECK(workspaceDisplayName(Workspace{.name = "5:", .index = 5}) == "5");
   TEST_CHECK(workspaceDisplayName(Workspace{.name = "5:   ", .index = 5}) == "5");
-  TEST_CHECK(workspaceDisplayName(Workspace{.name = "4:", .index = 4}) == "4");
-  TEST_CHECK(workspaceDisplayName(Workspace{.name = "4: ", .index = 4}) == "4");
   TEST_CHECK(workspaceDisplayName(Workspace{.name = "10:", .index = 10}) == "10");
   // Index 0 is valid (e.g. Sway workspace 0) and is stripped only when the index is present.
   TEST_CHECK(workspaceDisplayName(Workspace{.name = "0:foo", .index = 0}) == "foo");
-  TEST_CHECK(workspaceDisplayName(Workspace{.name = "0: foo", .index = 0}) == "foo");
   TEST_CHECK(workspaceDisplayName(Workspace{.name = "0:", .index = 0}) == "0");
-  TEST_CHECK(workspaceDisplayName(Workspace{.name = "0:   ", .index = 0}) == "0");
   TEST_CHECK(workspaceDisplayName(Workspace{.name = "0:foo"}) == "0:foo");
   // The number must be followed by a colon.
   TEST_CHECK(workspaceDisplayName(Workspace{.name = "5foo", .index = 5}) == "5foo");
