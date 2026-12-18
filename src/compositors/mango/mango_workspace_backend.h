@@ -35,6 +35,11 @@ public:
   std::vector<Workspace> forOutput(wl_output* output) const override;
   std::unordered_map<std::string, std::vector<std::string>> appIdsByWorkspace(wl_output* output) const override;
   std::vector<WorkspaceWindow> workspaceWindows(wl_output* output) const override;
+  std::vector<WindowGeometry> visibleWindowGeometries() const override;
+  // Window capture finds mango windows by foreign_toplevel_id, which newer mango reports per client.
+  bool providesWindowGeometry() const noexcept override { return isAvailable() && m_clientsReportToplevelId; }
+  // Public for tests: the on-screen clients of a `get all-clients` reply, topmost first.
+  static std::vector<WindowGeometry> windowGeometriesFromJson(const nlohmann::json& reply);
   void focusWindow(const std::string& windowId) override;
   void cleanup() override;
   void onOutputAdded(wl_output* output) override;
@@ -106,5 +111,6 @@ private:
   std::vector<wl_output*> m_knownOutputs;
   std::unordered_map<std::string, OutputState> m_outputsByName;
   std::vector<ClientState> m_clients;
+  bool m_clientsReportToplevelId = false;
   ChangeCallback m_changeCallback;
 };

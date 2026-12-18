@@ -298,6 +298,26 @@ namespace {
     TEST_CHECK(windowForId(windows, "tab0").y < windowForId(windows, "tab1").y);
   }
 
+  void checkTabGeometry() {
+    Fixture fixture;
+    // Only the shown tab can be picked, at the group's box: its tab index must not shift it.
+    auto snapshot = nlohmann::json::array({windowSnapshot("tab0", false, true), windowSnapshot("tab1", false, true)});
+    for (std::size_t i = 0; i < snapshot.size(); ++i) {
+      snapshot[i]["x"] = 10;
+      snapshot[i]["y"] = 20;
+      snapshot[i]["w"] = 300;
+      snapshot[i]["h"] = 200;
+      snapshot[i]["visible"] = true;
+      snapshot[i]["tab_index"] = i;
+      snapshot[i]["tab_hidden"] = i == 0;
+    }
+    fixture.backend.handleEvent("windows", snapshot);
+    const auto geometries = fixture.backend.visibleWindowGeometries();
+    TEST_CHECK(geometries.size() == 1);
+    TEST_CHECK(geometries[0].windowId == "tab1");
+    TEST_CHECK(geometries[0].y == 20);
+  }
+
 } // namespace
 
 int main() {
@@ -307,5 +327,6 @@ int main() {
   checkWorkspaceSnapshots();
   checkWorkspaceNotificationRouting();
   checkTabOrder();
+  checkTabGeometry();
   return 0;
 }
