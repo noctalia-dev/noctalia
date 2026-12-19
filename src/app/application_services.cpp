@@ -1774,6 +1774,50 @@ void Application::initEarlySessionBusAndTray() {
     );
   });
   m_trayService->setMenuToggleCallback([this](const std::string& itemId) { m_trayMenu.toggleForItem(itemId); });
+  m_trayService->setActivationTokenProvider([this](std::uint32_t serial) {
+    if (!m_compositorPlatform.hasXdgActivation()) {
+      return std::string{};
+    }
+    wl_surface* drawerSurface = nullptr;
+    if (const auto drawer = m_panelManager.popupParentContextForPanel("tray-drawer");
+        drawer.has_value() && drawer->surface != nullptr) {
+      drawerSurface = drawer->surface;
+    }
+
+    // Track the surface the click actually originated from. A click on a tray
+    // menu popup counts as a click on the bar or drawer surface the menu was
+    // anchored to, not on the transient popup itself.
+    wl_surface* sourceSurface = m_compositorPlatform.lastPointerSurface();
+    if (m_trayMenu.ownsSurface(sourceSurface)) {
+      sourceSurface = m_trayMenu.parentSurface();
+    }
+    const bool clickFromDrawer = drawerSurface != nullptr && sourceSurface == drawerSurface;
+
+    // A drawer popup (menu/submenu) can own the keyboard instead of the drawer
+    // surface itself; both count as the drawer owning focus.
+    wl_surface* keyboardSurface = m_compositorPlatform.lastKeyboardSurface();
+    const bool drawerOwnsFocus = drawerSurface != nullptr
+        && (keyboardSurface == drawerSurface
+            || (m_trayMenu.ownsSurface(keyboardSurface) && m_trayMenu.parentSurface() == drawerSurface));
+
+    if (clickFromDrawer && drawerOwnsFocus) {
+      sourceSurface = drawerSurface;
+    } else if (sourceSurface == nullptr || !m_bar.popupParentContextForSurface(sourceSurface).has_value()) {
+      // Transient surfaces (tray menu popups, tray drawer without focus) are
+      // destroyed right after dispatching the D-Bus event. On wlroots
+      // compositors, destroying a token's source surface clears
+      // `token->surface` before the app can redeem it, so prefer the surviving
+      // bar surface on that output.
+      wl_output* output = m_trayMenu.output();
+      if (output == nullptr) {
+        output = m_compositorPlatform.wayland().lastPointerOutput();
+      }
+      if (auto bar = m_bar.preferredPopupParentContext(output); bar.has_value() && bar->surface != nullptr) {
+        sourceSurface = bar->surface;
+      }
+    }
+    return m_compositorPlatform.requestActivationToken(sourceSurface, serial);
+  });
   startTrayService();
 }
 
