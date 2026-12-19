@@ -521,14 +521,6 @@ void RectProgram::draw(
     const float snappedDevY = std::round(origTy * sy);
     drawTransform.m[6] = snappedDevX / sx;
     drawTransform.m[7] = snappedDevY / sy;
-    const auto snapSpan = [](float origin, float extent, float sign, float scale) {
-      if (extent * scale < 0.5F) {
-        return extent;
-      }
-      const float startDev = std::round(origin * scale);
-      const float endDev = std::round((origin + sign * extent) * scale);
-      return std::max(1.0F, std::abs(endDev - startDev)) / scale;
-    };
     const auto snapInset = [](float v, float s) {
       if (v <= 0.0F) {
         return 0.0F;
@@ -546,8 +538,8 @@ void RectProgram::draw(
       const float cutoutDevY = std::round(cutoutOriginY * sy);
       drawCutoutOffsetX = signX * (snappedDevX - cutoutDevX) / sx;
       drawCutoutOffsetY = signY * (snappedDevY - cutoutDevY) / sy;
-      drawWidth = snapSpan(cutoutOriginX, width, signX, sx);
-      drawHeight = snapSpan(cutoutOriginY, height, signY, sy);
+      drawWidth = snapSpanToBufferPixels(cutoutOriginX, width, signX, sx);
+      drawHeight = snapSpanToBufferPixels(cutoutOriginY, height, signY, sy);
       if (style.shadowExclusion && drawExclWidth > 0.0F && drawExclHeight > 0.0F) {
         const float exclOriginX = origTx - signX * style.shadowExclusionOffsetX;
         const float exclOriginY = origTy - signY * style.shadowExclusionOffsetY;
@@ -555,16 +547,16 @@ void RectProgram::draw(
         const float exclDevY = std::round(exclOriginY * sy);
         drawExclOffsetX = signX * (snappedDevX - exclDevX) / sx;
         drawExclOffsetY = signY * (snappedDevY - exclDevY) / sy;
-        drawExclWidth = snapSpan(exclOriginX, drawExclWidth, signX, sx);
-        drawExclHeight = snapSpan(exclOriginY, drawExclHeight, signY, sy);
+        drawExclWidth = snapSpanToBufferPixels(exclOriginX, drawExclWidth, signX, sx);
+        drawExclHeight = snapSpanToBufferPixels(exclOriginY, drawExclHeight, signY, sy);
         drawExclInset.left = snapInset(drawExclInset.left, sx);
         drawExclInset.right = snapInset(drawExclInset.right, sx);
         drawExclInset.top = snapInset(drawExclInset.top, sy);
         drawExclInset.bottom = snapInset(drawExclInset.bottom, sy);
       }
     } else {
-      drawWidth = snapSpan(origTx, width, signX, sx);
-      drawHeight = snapSpan(origTy, height, signY, sy);
+      drawWidth = snapSpanToBufferPixels(origTx, width, signX, sx);
+      drawHeight = snapSpanToBufferPixels(origTy, height, signY, sy);
     }
   }
 

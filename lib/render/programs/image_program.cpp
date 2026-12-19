@@ -335,18 +335,10 @@ void ImageProgram::draw(
     const float origTy = transform.m[7];
     const float signX = transform.m[0] < 0.0F ? -1.0F : 1.0F;
     const float signY = transform.m[4] < 0.0F ? -1.0F : 1.0F;
-    const float snappedDevX = std::round(origTx * sx);
-    const float snappedDevY = std::round(origTy * sy);
-    drawTransform.m[6] = snappedDevX / sx;
-    drawTransform.m[7] = snappedDevY / sy;
-    if (width * sx >= 0.5F) {
-      const float endDevX = std::round((origTx + signX * width) * sx);
-      drawWidth = std::max(1.0F, std::abs(endDevX - snappedDevX)) / sx;
-    }
-    if (height * sy >= 0.5F) {
-      const float endDevY = std::round((origTy + signY * height) * sy);
-      drawHeight = std::max(1.0F, std::abs(endDevY - snappedDevY)) / sy;
-    }
+    drawTransform.m[6] = std::round(origTx * sx) / sx;
+    drawTransform.m[7] = std::round(origTy * sy) / sy;
+    drawWidth = snapSpanToBufferPixels(origTx, width, signX, sx);
+    drawHeight = snapSpanToBufferPixels(origTy, height, signY, sy);
   }
 
   const std::array<GLfloat, 12> positions = {
