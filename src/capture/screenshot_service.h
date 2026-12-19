@@ -110,41 +110,9 @@ private:
     int pathSuffix = 0;
   };
 
-  struct AllOutputCaptureTarget {
-    wl_output* output = nullptr;
-    std::string label;
-  };
-
-  struct AllOutputsBatch {
-    OutputOptions options{};
-    std::vector<AllOutputCaptureTarget> targets;
-    std::vector<capture::FrozenScreenshot> frames;
-    std::size_t next = 0;
-  };
-
-  struct GlobalRegionCaptureTarget {
-    wl_output* output = nullptr;
-    LogicalRect localRegion{};
-  };
-
-  struct GlobalRegionBatch {
-    OutputOptions options{};
-    LogicalRect globalRegion{};
-    std::vector<GlobalRegionCaptureTarget> targets;
-    struct Piece {
-      wl_output* output = nullptr;
-      LogicalRect localRegion{};
-      capture::ScreenshotImage image;
-    };
-    std::vector<Piece> pieces;
-    std::size_t next = 0;
-  };
+  struct CaptureBatch;
 
   enum class FreezeTarget : std::uint8_t { Region, Annotation, ColorPicker };
-
-  struct FreezeRequest {
-    wl_output* output = nullptr;
-  };
 
   // Delivery policy captured before the annotator opened, applied when the user hits Done.
   struct PendingDelivery {
@@ -163,11 +131,11 @@ private:
   void ensureRegionOverlay();
   void startRegionOverlay(RenderContext& renderContext);
   void startFullscreenOverlay(RenderContext& renderContext);
+  bool captureBusy() const noexcept;
   void scheduleFreezeCapture();
   void beginFreezeCapture();
-  void startNextFreezeCapture();
-  void
-  onFreezeFrameCaptured(FreezeRequest request, std::optional<capture::ScreenshotImage> image, const std::string& error);
+  void startCaptureBatch(CaptureBatch batch);
+  void finishCaptureBatch();
   void finishFreezeCapture();
   void abortFreezeCapture(const std::string& message);
   void cancelRegionCapture();
@@ -186,23 +154,9 @@ private:
   void deliverFrozenGlobalRegion(LogicalRect globalRegion, const OutputOptions& options);
   void captureGlobalRegion(LogicalRect globalRegion, const OutputOptions& options);
   void completeFullscreenSelection(wl_output* output, const OutputOptions& options);
-  void startNextGlobalRegionCapture();
-  void onGlobalRegionFrameCaptured(
-      wl_output* output, LogicalRect localRegion, std::optional<capture::ScreenshotImage> image,
-      const std::string& error
-  );
-  void finishGlobalRegionBatch();
-  void cancelGlobalRegionBatch();
   void startNextQueuedCapture();
   void startCapture(const PendingCapture& pending);
   void captureAllOutputs(const OutputOptions& options);
-  void startNextAllOutputsCapture();
-  void onAllOutputsFrameCaptured(
-      wl_output* output, const std::string& label, std::optional<capture::ScreenshotImage> image,
-      const std::string& error
-  );
-  void finishAllOutputsBatch();
-  void cancelAllOutputsBatch();
   void deliverCaptureResult(
       capture::ScreenshotImage image, const OutputOptions& options, std::optional<std::filesystem::path> destPath
   );
@@ -259,8 +213,7 @@ private:
   ToplevelThumbnailCapture m_toplevelCapture;
   std::unique_ptr<capture::ScreenshotRegionOverlay> m_regionOverlay;
   std::vector<PendingCapture> m_captureQueue;
-  std::unique_ptr<AllOutputsBatch> m_allOutputsBatch;
-  std::unique_ptr<GlobalRegionBatch> m_globalRegionBatch;
+  std::shared_ptr<CaptureBatch> m_captureBatch;
   OutputOptions m_regionOutputOptions{};
   RenderContext* m_regionRenderContext = nullptr;
   bool m_regionFullscreenPick = false;
@@ -269,7 +222,6 @@ private:
   std::unique_ptr<capture::ColorPickerOverlay> m_colorPickerOverlay;
   ext_foreign_toplevel_handle_v1* m_annotationCaptureTarget = nullptr;
   std::string m_annotationCaptureError;
-  std::vector<FreezeRequest> m_pendingFreezeCaptures;
   std::optional<PendingDelivery> m_pendingDelivery;
   FreezeTarget m_freezeTarget = FreezeTarget::Region;
   bool m_freezeCaptureActive = false;
