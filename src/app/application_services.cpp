@@ -1486,6 +1486,7 @@ void Application::initSystemBusServices() {
               onNetworkStateChangedForEvents(state, origin);
             }
             m_externalIpService.onNetworkChanged();
+            m_locationService.onNetworkChanged(state);
             m_bar.refresh();
             if (shouldRefreshControlCenter()) {
               m_panelManager.refresh();
@@ -1906,6 +1907,10 @@ void Application::initSessionBusServices() {
   }
 
   m_locationService.initialize();
+  if (m_networkService != nullptr && m_networkService->hasStateSnapshot()) {
+    // Record the route the shell started on as the auto_locate baseline.
+    m_locationService.onNetworkChanged(m_networkService->state());
+  }
   m_weatherService.initialize();
 
   // Mirror the calendar snapshot into the script API so plugins can read it through
