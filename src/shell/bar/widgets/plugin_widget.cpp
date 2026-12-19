@@ -285,6 +285,9 @@ void PluginWidget::create() {
     }
   });
   m_reconciler.setPathResolver([this](const std::string& path) { return resolvePluginPath(path).string(); });
+  m_reconciler.setClipboardImageResolver([this](const std::string& entryId) {
+    return m_scriptApi.clipboardImage(entryId);
+  });
   m_reconciler.setCompactControls(true);
   // ui.dragSource / ui.dropZone: the controls ride the InputArea
   // press/motion/release the widget already receives; the overlay above

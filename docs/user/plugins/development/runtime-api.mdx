@@ -102,6 +102,9 @@ The returned path plugs straight into a `ui.image` `path` prop. Resolution scans
 | `noctalia.revealPath(path)`                           | nothing         | Opens the file manager with the file selected, or its parent folder when no file manager supports selection. Requires <PluginApiBadge feature="notification-actions" />.                                                          |
 | `noctalia.copyToClipboard(text, mime)`                | bool            | Copies text to the clipboard with an explicit MIME type, for example `"text/plain"` or `"text/uri-list"`.                                                                                                                         |
 | `noctalia.clipboardText()`                            | string or `nil` | Latest text clipboard content (`nil` when empty or non-text).                                                                                                                                                                     |
+| `noctalia.clipboardHistory()`                         | table or `nil`  | Clipboard history metadata in clipboard panel order, or `nil` while history is disabled. See [Clipboard history](#clipboard-history). Requires <PluginApiBadge feature="clipboard-history" />.                                    |
+| `noctalia.clipboardCopyEntry(id)`                     | bool            | Puts one history entry, text or image, back on the clipboard, as choosing it in the clipboard panel does. See [Clipboard history](#clipboard-history). Requires <PluginApiBadge feature="clipboard-history" />.                   |
+| `noctalia.clipboardEntryText(id, cb)`                 | bool            | Reads the full text of one history entry and calls `cb(text, nil)` or `cb(nil, err)`. See [Clipboard history](#clipboard-history). Requires <PluginApiBadge feature="clipboard-history" />.                                       |
 | `noctalia.calendarEvents()`                           | table or `nil`  | Synced calendar events, or `nil` before the first successful sync. Requires <PluginApiBadge feature="calendar-events" />.                                                                                                         |
 | `noctalia.mediaPlayer()`                              | table or `nil`  | Active media player with its projected position, or `nil` when no player is active. See [Media player](#media-player). Requires <PluginApiBadge feature="media-player" />.                                                        |
 
@@ -139,6 +142,41 @@ function onSavedAction(id, savedPath)
   else
     noctalia.revealPath(savedPath)
   end
+end
+```
+
+## Clipboard history
+
+`noctalia.clipboardHistory()` returns the shell's clipboard history in clipboard panel order (pinned entries first, then the rest newest first): the same entries, in the same order, as the clipboard panel. Use `capturedAtMs` for a strictly chronological order. It returns `nil` while clipboard history is disabled (`[shell] clipboard_enabled = false`), so treat `nil` as unavailable rather than empty. The list is a snapshot refreshed on every history change; call it again when you need fresh data.
+
+| Field          | Type   | Description                                                                                                            |
+| -------------- | ------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `id`           | string | Stable entry id. Unlike positions, it survives newer copies and promotions; pass it to `clipboardEntryText`.           |
+| `mimeType`     | string | MIME type of the stored payload, for example `"text/plain;charset=utf-8"` or `"image/png"`.                            |
+| `preview`      | string | The first 200 bytes of text on one line: cut on a UTF-8 boundary, newlines and tabs shown as spaces. Empty for images. |
+| `byteSize`     | number | Payload size in bytes.                                                                                                 |
+| `capturedAtMs` | number | When the entry was copied, in wall-clock milliseconds, same base as `nowMs()`.                                         |
+| `isImage`      | bool   | True for image entries.                                                                                                |
+| `pinned`       | bool   | True for entries pinned in the clipboard panel.                                                                        |
+
+History payloads are encrypted at rest and decrypted on demand, so the snapshot carries only the preview. `noctalia.clipboardEntryText(id, cb)` reads the whole text of one entry on the main thread and calls `cb(text, nil)`, or `cb(nil, err)` when the entry is gone, is an image, or cannot be read. It shares the bounded queue of `readFileAsync()` (four outstanding reads per plugin runtime, 4 MiB per entry) and returns `false` when that queue is full. Plugins cannot add, edit, pin or remove history entries.
+
+`noctalia.clipboardCopyEntry(id)` puts an entry back on the clipboard, which is the only way to copy an image entry, since its payload never reaches the plugin. An unpinned entry moves to the top of the history, as in the clipboard panel. The copy runs on the main thread after the call returns; an entry that is gone by then is logged and skipped.
+
+To show an image entry, pass its id to `ui.image` as `clipboardEntry` instead of `path`. The shell decrypts the image in memory and decodes it like any other image source; the plugin never receives the payload, and nothing is written to disk. An id that is unknown, not an image, or read while history is disabled leaves the image empty.
+
+```lua
+ui.image({ clipboardEntry = entries[1].id, width = 96, height = 64, fit = "cover", radius = 8 })
+```
+
+```lua
+local entries = noctalia.clipboardHistory()
+if entries ~= nil and #entries > 0 and not entries[1].isImage then
+  noctalia.clipboardEntryText(entries[1].id, function(text, err)
+    if text ~= nil then
+      noctalia.log("first entry: " .. #text .. " bytes")
+    end
+  end)
 end
 ```
 
