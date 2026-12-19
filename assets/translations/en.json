@@ -25,6 +25,22 @@
       "invalid-password": "Invalid password",
       "password-placeholder": "Password",
       "title": "Authentication Required"
+    },
+    "secret-prompt": {
+      "answer-placeholder": "Answer",
+      "gpg-title": "GnuPG Passphrase",
+      "mismatch": "Passphrases do not match",
+      "ok": "OK",
+      "passphrase-placeholder": "Passphrase",
+      "pin-placeholder": "PIN",
+      "repeat-placeholder": "Repeat passphrase",
+      "sk-pin": "Enter the PIN for the security key ({type} {fingerprint}).",
+      "sk-pin-title": "Security Key PIN",
+      "sk-pin-touch": "Enter the PIN for the security key ({type} {fingerprint}), then touch the key when it blinks.",
+      "sk-touch": "Touch the security key when it blinks ({type} {fingerprint}).",
+      "sk-touch-title": "Touch Your Security Key",
+      "ssh-title": "SSH Authentication",
+      "unlock": "Unlock"
     }
   },
   "bar": {

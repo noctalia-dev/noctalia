@@ -515,6 +515,8 @@ _noctalia_sources = files(
   'src/security/secret_store.cpp',
   'src/security/secure_buffer.cpp',
   'src/security/storage_key_provider.cpp',
+  'src/secret_prompt/prompt_queue.cpp',
+  'src/secret_prompt/security_key_prompt.cpp',
   'src/system/battery_warning_monitor.cpp',
   'src/shell/bar/bar.cpp',
   'src/shell/clipboard/clipboard_paste.cpp',
@@ -602,6 +604,7 @@ _noctalia_sources = files(
   'src/shell/plugin_layer/plugin_layer.cpp',
   'src/shell/plugin_layer/plugin_layer_host.cpp',
   'src/shell/polkit/polkit_panel.cpp',
+  'src/shell/secret_prompt/secret_prompt_panel.cpp',
   'src/shell/render/blur_cache.cpp',
   'src/shell/render/cached_layer.cpp',
   'src/shell/render/audio_spectrum_node.cpp',
@@ -1073,6 +1076,29 @@ executable('noctalia-pam-helper',
   install_dir: get_option('libexecdir') / 'noctalia',
 )
 
+# SSH_ASKPASS client: it turns ssh's prompt into the Assuan requests the shell's secret prompt queue
+# takes, and sends only the prompt text to the shell, which draws it in its secret prompt panel.
+# Users point SSH_ASKPASS at it, so it goes in bindir. Keep its dependencies to libc: it runs for
+# every prompt, also without the shell.
+secret_prompt_client = static_library('secret_prompt_client',
+  sources: files(
+    'src/secret_prompt/askpass_plan.cpp',
+    'src/secret_prompt/assuan_session.cpp',
+    'src/secret_prompt/prompt_bridge.cpp',
+    'src/secret_prompt/secure_io.cpp',
+    'src/secret_prompt/sk_helper.cpp',
+  ),
+  include_directories: include_directories('src'),
+  cpp_args: ['-DNOCTALIA_VERSION="' + meson.project_version() + '"'],
+)
+
+noctalia_askpass_exe = executable('noctalia-askpass',
+  sources: files('src/secret_prompt/askpass_main.cpp'),
+  include_directories: include_directories('src'),
+  link_with: secret_prompt_client,
+  install: true,
+)
+
 install_subdir('assets',
   install_dir: get_option('datadir') / 'noctalia',
   exclude_files: ['dev.noctalia.Noctalia.desktop', 'dev.noctalia.Noctalia.Annotator.desktop', 'noctalia.service.in'],
@@ -1293,6 +1319,8 @@ if build_tests
     'screenshot_backdrop',
     'screenshot_region_gesture',
     'scrollbar_geometry',
+    'secret_prompt_queue',
+    'secret_prompt_security_key',
     'secret_store',
     'security_primitives',
     'settings_search',
@@ -1432,6 +1460,27 @@ if build_tests
     override_options: ['b_ndebug=false'],
   )
   dbus_run_session = find_program('dbus-run-session', required: false)
+  foreach _secret_prompt_test : [
+    'secret_prompt_askpass_plan',
+    'secret_prompt_assuan',
+    'secret_prompt_bridge',
+    'secret_prompt_sk_helper',
+  ]
+    test(_secret_prompt_test, executable(_secret_prompt_test + '_test',
+      sources: files('tests' / (_secret_prompt_test + '_test.cpp')),
+      include_directories: include_directories('.', 'src'),
+      link_with: secret_prompt_client,
+      override_options: ['b_ndebug=false'],
+    ))
+  endforeach
+  _secret_prompt_python = find_program('python3', required: false)
+  if _secret_prompt_python.found()
+    test('secret_prompt_clients', _secret_prompt_python,
+      args: [files('tests/secret_prompt_clients_test.py'), noctalia_askpass_exe],
+      timeout: 60,
+    )
+  endif
+
   polkit_agent_test_exe = executable('polkit_agent_test',
     sources: files('tests/polkit_agent_test.cpp'),
     objects: noctalia_core_lib.extract_objects(

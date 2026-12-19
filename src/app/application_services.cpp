@@ -62,6 +62,7 @@
 #include "shell/launcher/launcher_panel.h"
 #include "shell/panel/plugin_panel.h"
 #include "shell/polkit/polkit_panel.h"
+#include "shell/secret_prompt/secret_prompt_panel.h"
 #include "shell/session/session_ipc.h"
 #include "shell/session/session_panel.h"
 #include "shell/setup_wizard/setup_wizard_panel.h"
@@ -491,6 +492,42 @@ void Application::syncPolkitAgent() {
   });
   m_polkitPollSource = std::make_unique<PolkitPollSource>(*m_polkitAgent);
   m_polkitAgent->start();
+}
+
+void Application::syncSecretPromptPanel() {
+  const std::string panelId(SecretPromptPanel::kId);
+  if (m_secretPrompts.empty()) {
+    // Deferred like the polkit prompt's, so a follow-up prompt in the same burst (ssh's touch
+    // notice right after the PIN, for one) reuses the panel.
+    if (m_panelManager.isOpenPanel(panelId)) {
+      m_secretPromptTimer.start(std::chrono::milliseconds(150), [this, panelId] {
+        if (m_secretPrompts.empty() && m_panelManager.isOpenPanel(panelId)) {
+          if (m_secretPromptPanel != nullptr) {
+            m_secretPromptPanel->beginClose();
+          }
+          m_panelManager.close();
+        }
+      });
+    }
+    return;
+  }
+  m_secretPromptTimer.stop();
+  if (m_panelManager.isOpenPanel(panelId)) {
+    // Still closing: the panel-closed callback opens it again for this one.
+    m_panelManager.refresh();
+    return;
+  }
+  // A polkit prompt on screen goes first; this one opens once it closes (the panel-closed callback).
+  if (m_panelManager.isOpenPanel("polkit")) {
+    return;
+  }
+  // Skip prompts whose client gave up while they waited.
+  m_secretPrompts.prune();
+  if (m_secretPrompts.empty()) {
+    return;
+  }
+  wl_output* output = m_compositorPlatform.preferredInteractiveOutput(std::chrono::milliseconds(1200));
+  m_panelManager.openPanel(panelId, PanelOpenRequest{.output = output});
 }
 
 void Application::syncScreenTimeService() {
