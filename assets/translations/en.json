@@ -5290,6 +5290,10 @@
           "description": "Widget width in pixels",
           "label": "Width"
         },
+        "window-title-color": {
+          "description": "Text color of window titles in this taskbar. The default is on_surface.",
+          "label": "Window Title Color"
+        },
         "window-title-max-width": {
           "description": "Maximum width in pixels for window titles",
           "label": "Window Title Max Width"
