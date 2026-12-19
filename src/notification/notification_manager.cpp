@@ -103,6 +103,7 @@ namespace {
                 : std::nullopt,
             .summary = notification.summary,
             .body = notification.body,
+            .urgency = notification.urgency,
         }
     );
     return resolved.saveHistory;
@@ -869,6 +870,7 @@ NotificationManager::ExternalNotificationDispatch NotificationManager::evaluateE
           .desktopEntry = desktopEntry.has_value() ? std::optional<std::string_view>{*desktopEntry} : std::nullopt,
           .summary = summary,
           .body = body,
+          .urgency = urgency,
       }
   );
   dispatch.disallowPermanent = resolved.matched && !resolved.allowPermanent;
