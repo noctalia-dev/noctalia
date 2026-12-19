@@ -21,15 +21,26 @@ namespace noctalia::config {
 
     // Sorted *.toml directly in `dir` (non-recursive). Mirrors the root-scan in
     // ConfigService so directory includes load in a stable, predictable order.
-    std::vector<std::filesystem::path> sortedTomlInDir(const std::filesystem::path& dir) {
+    std::vector<std::filesystem::path> sortedTomlInDir(const std::filesystem::path& dir, MergeResult& out) {
       std::vector<std::filesystem::path> files;
       std::error_code ec;
       if (!std::filesystem::is_directory(dir, ec) || ec) {
         return files;
       }
       for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
-        if (entry.is_regular_file() && entry.path().extension() == ".toml") {
+        if (entry.path().extension() != ".toml") {
+          continue;
+        }
+        const auto status = entry.status(ec);
+        if (std::filesystem::is_regular_file(status)) {
           files.push_back(entry.path());
+        } else if (!std::filesystem::status_known(status)) {
+          // A dangling link has a known not_found status. A failed lookup can hide a loaded file.
+          if (out.firstError.empty()) {
+            out.firstError = std::format("cannot inspect config file: {}", ec.message());
+            out.firstErrorOrigin.file = entry.path().string();
+          }
+          kLog.warn("cannot inspect config file {}: {}", entry.path().string(), ec.message());
         }
       }
       std::ranges::sort(files);
@@ -107,7 +118,7 @@ namespace noctalia::config {
         std::error_code ec;
         if (std::filesystem::is_directory(target, ec) && !ec) {
           out.watchedDirs.push_back(canonicalKey(target));
-          for (const auto& child : sortedTomlInDir(target)) {
+          for (const auto& child : sortedTomlInDir(target, out)) {
             ConfigService::deepMerge(base, loadAndExpand(child, visited, out));
           }
         } else if (std::filesystem::is_regular_file(target, ec) && !ec) {
@@ -156,7 +167,7 @@ namespace noctalia::config {
       };
       std::vector<Root> roots;
       bool anyOptOut = false;
-      for (const auto& path : sortedTomlInDir(dir)) {
+      for (const auto& path : sortedTomlInDir(dir, out)) {
         toml::table tbl;
         try {
           tbl = toml::parse_file(path.string());
