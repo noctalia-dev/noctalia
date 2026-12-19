@@ -213,8 +213,8 @@ private:
   void openMonitorOverrideCreateDialog(std::optional<std::string> barName);
   void openSessionActionEntryEditor(std::size_t index);
   void syncSessionActionInlineSummary(std::size_t index, const SessionPanelActionConfig& row);
-  void openIdleBehaviorEntryEditor(std::size_t index);
-  void openIdleBehaviorCreateEditor();
+  void openIdleBehaviorEntryEditor(std::size_t index, bool batteryProfile);
+  void openIdleBehaviorCreateEditor(bool batteryProfile);
   void openNotificationFilterEntryEditor(std::size_t index);
   void openNotificationFilterCreateEditor();
   void openCalendarAccountEditor(std::optional<std::string> accountId);
@@ -360,6 +360,8 @@ private:
   std::string m_pendingOpenPluginSettingsId;
   std::string m_editingWidgetName;
   std::string m_editingCapsuleGroupId;
+  // Power → Idle profile tab: "battery" edits the battery list; anything else edits default/AC.
+  std::string m_idleProfile;
   std::vector<std::string> m_selectedLaneWidgets;
   std::string m_pendingDeleteWidgetName;
   std::string m_pendingDeleteWidgetSettingPath;

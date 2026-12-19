@@ -676,6 +676,7 @@ void SettingsWindow::destroyWindow() {
   m_pendingOpenPluginSettingsId.clear();
   m_editingWidgetName.clear();
   m_editingCapsuleGroupId.clear();
+  m_idleProfile.clear();
   m_selectedLaneWidgets.clear();
   m_pendingDeleteWidgetName.clear();
   m_pendingDeleteWidgetSettingPath.clear();
@@ -938,6 +939,7 @@ void SettingsWindow::clearTransientSettingsState() {
   m_pendingOpenPluginSettingsId.clear();
   m_editingWidgetName.clear();
   m_editingCapsuleGroupId.clear();
+  m_idleProfile.clear();
   m_selectedLaneWidgets.clear();
   m_renamingWidgetName.clear();
   m_pendingDeleteWidgetName.clear();

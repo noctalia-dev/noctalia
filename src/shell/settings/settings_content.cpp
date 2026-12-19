@@ -722,17 +722,61 @@ namespace settings {
 
     const auto makeIdleBehaviorsInlineBlock = [&](Flex& section, const SettingEntry& entry,
                                                   const IdleBehaviorsSetting& idle) {
-      const bool overridden = (ctx.configService != nullptr && ctx.configService->hasEffectiveOverride(entry.path));
+      const bool batterySelected = ctx.idleProfile == "battery";
+      const std::vector<std::string> activePath =
+          batterySelected ? std::vector<std::string>{"idle", "battery_behavior"} : entry.path;
+      const bool overridden = (ctx.configService != nullptr && ctx.configService->hasEffectiveOverride(activePath));
 
-      auto block = makeCollectionBlock(entry, overridden);
+      SettingEntry activeEntry = entry;
+      activeEntry.path = activePath;
+      auto block = makeCollectionBlock(activeEntry, overridden);
 
-      auto state = std::make_shared<std::vector<IdleBehaviorConfig>>(idle.items);
+      const auto requestContent = ctx.requestContentRebuild;
+      std::string* profile = &ctx.idleProfile;
+      block->addChild(
+          ui::segmented({
+              .options =
+                  std::vector<ui::SegmentedOption>{
+                      {.label = i18n::tr("settings.idle.profile.default")},
+                      {.label = i18n::tr("settings.idle.profile.battery")},
+                  },
+              .selectedIndex = static_cast<std::size_t>(batterySelected ? 1 : 0),
+              .scale = scale,
+              // Full-width segmented controls split their width evenly; otherwise the
+              // background stretches while the content-width buttons leave dead space.
+              .equalSegmentWidths = true,
+              .onChange = [profile, requestContent](std::size_t index) {
+                const std::string next = index == 1 ? "battery" : "default";
+                if (*profile == next) {
+                  return;
+                }
+                *profile = next;
+                if (requestContent) {
+                  requestContent();
+                }
+              },
+          })
+      );
+
+      auto state = std::make_shared<std::vector<IdleBehaviorConfig>>(batterySelected ? idle.batteryItems : idle.items);
       normalizeIdleBehaviorNames(*state);
-      const auto commit = [setOverride = ctx.setOverride, path = entry.path, state, req = ctx.requestContentRebuild] {
+      const auto commit = [setOverride = ctx.setOverride, path = activePath, state, req = requestContent] {
         normalizeIdleBehaviorNames(*state);
         setOverride(path, *state);
-        req();
+        if (req) {
+          req();
+        }
       };
+
+      if (batterySelected && state->empty()) {
+        block->addChild(
+            ui::label({
+                .text = i18n::tr("settings.idle.profile.battery-empty"),
+                .fontSize = Style::fontSizeCaption * scale,
+                .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+            })
+        );
+      }
 
       auto listColumn = ui::column({
           .align = FlexAlign::Stretch,
@@ -747,7 +791,6 @@ namespace settings {
       auto itemNodes = std::make_shared<std::vector<Flex*>>();
       itemNodes->reserve(state->size());
       const std::string dragTooltip = i18n::tr("settings.controls.list.drag");
-
       for (std::size_t idx = 0; idx < state->size(); ++idx) {
         auto row = ui::row({
             .align = FlexAlign::Center,
@@ -783,9 +826,9 @@ namespace settings {
             .padding = Style::spaceXs * scale,
             .styleRadius = Style::radiusSm,
             .styleRadiusScale = scale,
-            .onClick = [openEntry = ctx.openIdleBehaviorEntryEditor, rowIndex = idx] {
+            .onClick = [openEntry = ctx.openIdleBehaviorEntryEditor, rowIndex = idx, batterySelected] {
               if (openEntry) {
-                openEntry(rowIndex);
+                openEntry(rowIndex, batterySelected);
               }
             },
         });
@@ -799,9 +842,16 @@ namespace settings {
                   (*state)[rowIndex].enabled = v;
                   commit();
                 },
-            .configure = [idx](
-                             Toggle& toggle
-                         ) { toggle.setTabFocusKey("settings.idle.behavior." + std::to_string(idx) + ".enabled"); },
+            .configure =
+                [idx, batterySelected](Toggle& toggle) {
+                  toggle.setTabFocusKey(
+                      "settings.idle."
+                      + std::string(batterySelected ? "battery-" : "")
+                      + "behavior."
+                      + std::to_string(idx)
+                      + ".enabled"
+                  );
+                },
         });
         row->addChild(std::move(enabledToggle));
 
@@ -822,9 +872,9 @@ namespace settings {
           .paddingH = Style::spaceMd * scale,
           .styleRadius = Style::radiusMd,
           .styleRadiusScale = scale,
-          .onClick = [openCreate = ctx.openIdleBehaviorCreateEditor] {
+          .onClick = [openCreate = ctx.openIdleBehaviorCreateEditor, batterySelected] {
             if (openCreate) {
-              openCreate();
+              openCreate(batterySelected);
             }
           },
       });

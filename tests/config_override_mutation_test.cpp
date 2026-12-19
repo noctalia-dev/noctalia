@@ -269,5 +269,38 @@ int main() {
     TEST_CHECK(config.config().location.customSchedule);
   }
 
+  // Reordering idle.battery_behavior over a base config must survive effective-override pruning, and
+  // clearing the override must also drop its companion battery_behavior_order key.
+  const std::filesystem::path idleBatteryOrderRoot = root / "idle-battery-order-case";
+  writeFile(
+      idleBatteryOrderRoot / "config" / "noctalia" / "config.toml",
+      "[idle]\nbattery_behavior_order = [\"first\", \"second\"]\n"
+      "[idle.battery_behavior.first]\ntimeout = 60\naction = \"lock\"\n"
+      "[idle.battery_behavior.second]\ntimeout = 120\naction = \"screen_off\"\n"
+  );
+  ::setenv("NOCTALIA_CONFIG_HOME", (idleBatteryOrderRoot / "config").c_str(), 1);
+  ::setenv("XDG_STATE_HOME", (idleBatteryOrderRoot / "state").c_str(), 1);
+  {
+    ConfigService config;
+    TEST_CHECK(config.config().idle.batteryBehaviors.size() == 2);
+    TEST_CHECK(config.config().idle.batteryBehaviors[0].name == "first");
+    TEST_CHECK(config.config().idle.batteryBehaviors[1].name == "second");
+
+    const std::vector<std::string> batteryPath{"idle", "battery_behavior"};
+    std::vector<IdleBehaviorConfig> reordered = config.config().idle.batteryBehaviors;
+    std::swap(reordered[0], reordered[1]);
+    TEST_CHECK(config.setOverride(batteryPath, reordered));
+    TEST_CHECK(config.hasOverride(batteryPath));
+    TEST_CHECK(config.hasEffectiveOverride(batteryPath));
+    TEST_CHECK(config.config().idle.batteryBehaviors[0].name == "second");
+    TEST_CHECK(config.config().idle.batteryBehaviors[1].name == "first");
+
+    TEST_CHECK(config.clearOverride(batteryPath));
+    TEST_CHECK(!config.hasOverride(batteryPath));
+    TEST_CHECK(!config.hasOverride({"idle", "battery_behavior_order"}));
+    TEST_CHECK(config.config().idle.batteryBehaviors[0].name == "first");
+    TEST_CHECK(config.config().idle.batteryBehaviors[1].name == "second");
+  }
+
   return 0;
 }

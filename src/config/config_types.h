@@ -360,7 +360,10 @@ struct NotificationFilterConfig {
 };
 
 struct IdleConfig {
+  // Default profile (used on AC power, desktops, and whenever `batteryBehaviors` is empty).
   std::vector<IdleBehaviorConfig> behaviors;
+  // Optional profile used while running on battery. Empty means use `behaviors`.
+  std::vector<IdleBehaviorConfig> batteryBehaviors;
   /// When > 0, after the compositor reports idle the shell fades a fullscreen overlay (surface color)
   /// from transparent to opaque over this many seconds, then runs `command`. Compositor activity during
   /// the fade cancels. When 0, the idle command runs immediately with no overlay.

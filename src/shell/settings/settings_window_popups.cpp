@@ -870,7 +870,7 @@ void SettingsWindow::openSessionActionEntryEditor(std::size_t index) {
   );
 }
 
-void SettingsWindow::openIdleBehaviorEntryEditor(std::size_t index) {
+void SettingsWindow::openIdleBehaviorEntryEditor(std::size_t index, bool batteryProfile) {
   if (m_wayland == nullptr
       || m_renderContext == nullptr
       || m_surface == nullptr
@@ -886,7 +886,8 @@ void SettingsWindow::openIdleBehaviorEntryEditor(std::size_t index) {
   }
 
   const Config& cfg = m_config->config();
-  if (index >= cfg.idle.behaviors.size()) {
+  const auto& behaviors = batteryProfile ? cfg.idle.batteryBehaviors : cfg.idle.behaviors;
+  if (index >= behaviors.size()) {
     return;
   }
 
@@ -908,16 +909,18 @@ void SettingsWindow::openIdleBehaviorEntryEditor(std::size_t index) {
     selectedMonitorOverride = settings::findMonitorOverride(*selectedBar, m_selectedMonitorOverride);
   }
 
-  auto rowState = std::make_shared<IdleBehaviorConfig>(cfg.idle.behaviors[index]);
+  const std::vector<std::string> idlePath = batteryProfile ? std::vector<std::string>{"idle", "battery_behavior"}
+                                                           : std::vector<std::string>{"idle", "behavior"};
+  auto rowState = std::make_shared<IdleBehaviorConfig>(behaviors[index]);
   auto rowKey = std::make_shared<std::string>(rowState->name);
   normalizeIdleBehaviorAction(*rowState);
 
-  const auto persist = [this, rowState, rowKey, index] {
+  const auto persist = [this, rowState, rowKey, index, batteryProfile, idlePath] {
     if (m_config == nullptr) {
       return;
     }
     normalizeIdleBehaviorAction(*rowState);
-    auto next = m_config->config().idle.behaviors;
+    auto next = batteryProfile ? m_config->config().idle.batteryBehaviors : m_config->config().idle.behaviors;
     auto target = std::ranges::find(next, *rowKey, &IdleBehaviorConfig::name);
     if (target == next.end() && index < next.size()) {
       target = next.begin() + static_cast<std::ptrdiff_t>(index);
@@ -930,24 +933,24 @@ void SettingsWindow::openIdleBehaviorEntryEditor(std::size_t index) {
     normalizeIdleBehaviorNames(next);
     *rowState = next[targetIndex];
     *rowKey = rowState->name;
-    setSettingOverride({"idle", "behavior"}, next);
+    setSettingOverride(idlePath, next);
     requestContentRebuild();
     if (m_editorSheetModal != nullptr && m_editorSheetModal->isOpen()) {
       m_editorSheetModal->requestLayout();
     }
   };
 
-  const auto removeRow = [this, index] {
+  const auto removeRow = [this, index, batteryProfile, idlePath] {
     if (m_config == nullptr) {
       return;
     }
-    auto next = m_config->config().idle.behaviors;
+    auto next = batteryProfile ? m_config->config().idle.batteryBehaviors : m_config->config().idle.behaviors;
     if (index >= next.size()) {
       return;
     }
     next.erase(next.begin() + static_cast<std::ptrdiff_t>(index));
     normalizeIdleBehaviorNames(next);
-    setSettingOverride({"idle", "behavior"}, next);
+    setSettingOverride(idlePath, next);
     if (m_editorSheetModal != nullptr) {
       m_editorSheetModal->close();
     }
@@ -976,7 +979,7 @@ void SettingsWindow::openIdleBehaviorEntryEditor(std::size_t index) {
   );
 }
 
-void SettingsWindow::openIdleBehaviorCreateEditor() {
+void SettingsWindow::openIdleBehaviorCreateEditor(bool batteryProfile) {
   if (m_wayland == nullptr
       || m_renderContext == nullptr
       || m_surface == nullptr
@@ -1026,15 +1029,17 @@ void SettingsWindow::openIdleBehaviorCreateEditor() {
   auto ctx = makeContentContext(cfg, selectedBar, selectedMonitorOverride);
   ctx.openSessionActionEntryEditor = {};
   ctx.openIdleBehaviorEntryEditor = {};
-  ctx.afterIdleBehaviorApply = [this, rowState] {
+  const std::vector<std::string> idlePath = batteryProfile ? std::vector<std::string>{"idle", "battery_behavior"}
+                                                           : std::vector<std::string>{"idle", "behavior"};
+  ctx.afterIdleBehaviorApply = [this, rowState, batteryProfile, idlePath] {
     if (m_config == nullptr) {
       return;
     }
     normalizeIdleBehaviorAction(*rowState);
-    auto next = m_config->config().idle.behaviors;
+    auto next = batteryProfile ? m_config->config().idle.batteryBehaviors : m_config->config().idle.behaviors;
     next.push_back(*rowState);
     normalizeIdleBehaviorNames(next);
-    setSettingOverride({"idle", "behavior"}, next);
+    setSettingOverride(idlePath, next);
     requestContentRebuild();
   };
   ctx.closeHostedEditor = [this] {
