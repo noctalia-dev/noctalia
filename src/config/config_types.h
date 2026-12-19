@@ -1557,10 +1557,21 @@ struct SystemConfig {
   bool operator==(const SystemConfig&) const = default;
 };
 
+enum class VolumeCurve : std::uint8_t {
+  Cubic = 0,
+  Logarithmic = 1,
+};
+
+constexpr EnumOption<VolumeCurve> kVolumeCurves[] = {
+    {VolumeCurve::Cubic, "cubic", "settings.options.audio.volume-curve.cubic"},
+    {VolumeCurve::Logarithmic, "logarithmic", "settings.options.audio.volume-curve.logarithmic"},
+};
+
 struct AudioConfig {
   std::vector<std::string> applicationVolumeSinks;
   bool colorizeIcons = false;
   bool enableOverdrive = false;
+  VolumeCurve volumeCurve = VolumeCurve::Cubic;
   bool enableSounds = true;
   bool enableVolumeSounds = true;
   bool enableNotificationSounds = true;

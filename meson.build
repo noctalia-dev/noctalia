@@ -1318,6 +1318,7 @@ if build_tests
     'uri',
     'v4l2_camera',
     'vdir_reader',
+    'volume_curve',
     'vpn_auth_dialog',
     'wallpaper_scan_symlink',
     'wallpaper_shuffle_state',

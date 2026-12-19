@@ -9,6 +9,7 @@
 #include "pipewire/pipewire_context.h"
 #include "pipewire/pipewire_error.h"
 #include "pipewire/privacy_capture_classification.h"
+#include "pipewire/volume_curve.h"
 #include "pipewire/wireplumber_mixer.h"
 #include "system/v4l2_camera.h"
 #include "util/string_utils.h"
@@ -424,7 +425,9 @@ namespace {
     return changed;
   }
 
-  void parseVolumeArrayProp(const spa_pod_prop* prop, float& outVolume, std::uint32_t* outChannelCount = nullptr) {
+  void parseVolumeArrayProp(
+      const spa_pod_prop* prop, VolumeCurve curve, float& outVolume, std::uint32_t* outChannelCount = nullptr
+  ) {
     if (prop == nullptr) {
       return;
     }
@@ -443,22 +446,21 @@ namespace {
       const std::uint32_t elemType = SPA_POD_ARRAY_VALUE_TYPE(arr);
       if (n > 0 && elemType == SPA_TYPE_Float && elemSize == sizeof(float)) {
         const auto* samples = static_cast<const float*>(SPA_POD_ARRAY_VALUES(arr));
-        float maxVol = 0.0F;
+        float maxVolume = 0.0F;
         for (std::uint32_t i = 0; i < n; ++i) {
-          const float cubic = samples[i];
-          const float linear = std::cbrt(std::max(0.0F, cubic));
-          maxVol = std::max(linear, maxVol);
+          const float volume = amplitudeToVolume(samples[i], curve);
+          maxVolume = std::max(volume, maxVolume);
         }
-        outVolume = maxVol;
+        outVolume = maxVolume;
         if (outChannelCount != nullptr) {
           *outChannelCount = n;
         }
         return;
       }
     }
-    float cubic = 0.0F;
-    if (spa_pod_get_float(inner, &cubic) == 0) {
-      outVolume = std::cbrt(std::max(0.0F, cubic));
+    float amplitude = 0.0F;
+    if (spa_pod_get_float(inner, &amplitude) == 0) {
+      outVolume = amplitudeToVolume(amplitude, curve);
       if (outChannelCount != nullptr) {
         *outChannelCount = 1;
       }
@@ -475,7 +477,9 @@ namespace {
     bool hasSoft = false;
   };
 
-  void parsePropsObjectVolumeFields(const spa_pod* propsPod, ParsedPropsVolumes basis, ParsedPropsVolumes* out) {
+  void parsePropsObjectVolumeFields(
+      const spa_pod* propsPod, VolumeCurve curve, ParsedPropsVolumes basis, ParsedPropsVolumes* out
+  ) {
     *out = basis;
     out->hasChannel = false;
     out->hasScalar = false;
@@ -487,7 +491,7 @@ namespace {
     const spa_pod_prop* prop = nullptr;
     SPA_POD_OBJECT_FOREACH(obj, prop) {
       if (prop->key == SPA_PROP_channelVolumes) {
-        parseVolumeArrayProp(prop, out->channelVol, &out->channelCount);
+        parseVolumeArrayProp(prop, curve, out->channelVol, &out->channelCount);
         out->hasChannel = true;
       } else if (prop->key == SPA_PROP_volume) {
         std::uint32_t nVals = 0;
@@ -495,13 +499,13 @@ namespace {
         const spa_pod* inner = spa_pod_get_values(&prop->value, &nVals, &choiceType);
         (void)nVals;
         (void)choiceType;
-        float cubic = 0.0F;
-        if (inner != nullptr && spa_pod_get_float(inner, &cubic) == 0) {
-          out->scalarVol = std::cbrt(std::max(0.0F, cubic));
+        float amplitude = 0.0F;
+        if (inner != nullptr && spa_pod_get_float(inner, &amplitude) == 0) {
+          out->scalarVol = amplitudeToVolume(amplitude, curve);
           out->hasScalar = true;
         }
       } else if (prop->key == SPA_PROP_softVolumes) {
-        parseVolumeArrayProp(prop, out->softVol);
+        parseVolumeArrayProp(prop, curve, out->softVol);
         out->hasSoft = true;
       }
     }
@@ -1630,7 +1634,7 @@ void PipeWireService::onNodeParam(
         basis.softVol = nd.volume;
         basis.channelCount = nd.channelCount;
         ParsedPropsVolumes fromRoute{};
-        parsePropsObjectVolumeFields(routeProps, basis, &fromRoute);
+        parsePropsObjectVolumeFields(routeProps, m_volumeCurve, basis, &fromRoute);
         mergeIncomingVolumes(nd, fromRoute);
       }
       recomputeEffectiveMute(nd);
@@ -1661,7 +1665,7 @@ void PipeWireService::onNodeParam(
   basis.softVol = nd.volume;
   basis.channelCount = nd.channelCount;
   ParsedPropsVolumes parsed{};
-  parsePropsObjectVolumeFields(param, basis, &parsed);
+  parsePropsObjectVolumeFields(param, m_volumeCurve, basis, &parsed);
 
   const auto* obj = reinterpret_cast<const spa_pod_object*>(param);
   const spa_pod_prop* prop = nullptr;
@@ -1818,7 +1822,7 @@ void PipeWireService::parseDefaultNodes(const spa_dict* props) {
   }
 }
 
-void PipeWireService::onMixerVolumeChanged(std::uint32_t id, float volume, bool muted) {
+void PipeWireService::onMixerVolumeChanged(std::uint32_t id, float amplitude, bool muted) {
   const auto it = m_nodes.find(id);
   if (it == m_nodes.end()) {
     return;
@@ -1828,7 +1832,7 @@ void PipeWireService::onMixerVolumeChanged(std::uint32_t id, float volume, bool 
     return;
   }
 
-  const float clamped = std::clamp(volume, 0.0F, 1.5F);
+  const float clamped = std::clamp(amplitudeToVolume(amplitude, m_volumeCurve), 0.0F, 1.5F);
   bool changed = false;
   if (std::abs(nd.volume - clamped) >= kVolumeChangeEpsilon) {
     nd.volume = clamped;
@@ -1926,6 +1930,29 @@ void PipeWireService::setApplicationVolumeSinks(const std::vector<std::string>& 
     m_applicationVolumeSinks = names;
     rebuildState();
   }
+}
+
+void PipeWireService::setVolumeCurve(VolumeCurve curve) {
+  if (m_volumeCurve == curve) {
+    return;
+  }
+  const VolumeCurve previous = m_volumeCurve;
+  m_volumeCurve = curve;
+  for (auto& [_, nd] : m_nodes) {
+    if (nd == nullptr) {
+      continue;
+    }
+    const auto convert = [previous, curve](float volume) {
+      const float amplitude = volumeToAmplitude(volume, previous);
+      return std::clamp(amplitudeToVolume(amplitude, curve), 0.0F, 1.5F);
+    };
+    nd->volume = convert(nd->volume);
+    if (nd->lastWrittenVolume >= 0.0F) {
+      nd->lastWrittenVolume = convert(nd->lastWrittenVolume);
+    }
+  }
+  m_relativeAdjust = {};
+  rebuildState();
 }
 
 void PipeWireService::rebuildState() {
@@ -2201,11 +2228,17 @@ void PipeWireService::applyVolumePropsFromDict(NodeData& nd, const spa_dict* pro
 
   if (applyMixerFieldsFromDict) {
     float candidate = -1.0F;
+    const auto legacyCubicVolume = [this](float value) {
+      // Node info volume fields use the PulseAudio cubic scale; map through amplitude into the
+      // active curve.
+      const float amplitude = volumeToAmplitude(value, VolumeCurve::Cubic);
+      return std::clamp(amplitudeToVolume(amplitude, m_volumeCurve), 0.0F, 1.5F);
+    };
     if (const auto maybeChannelmixVolume = parseFloat(dictGet(props, "channelmix.volume"));
         maybeChannelmixVolume.has_value()) {
-      candidate = std::clamp(*maybeChannelmixVolume, 0.0F, 1.5F);
+      candidate = legacyCubicVolume(*maybeChannelmixVolume);
     } else if (const auto maybeVolume = parseFloat(dictGet(props, "volume")); maybeVolume.has_value()) {
-      candidate = std::clamp(*maybeVolume, 0.0F, 1.5F);
+      candidate = legacyCubicVolume(*maybeVolume);
     }
 
     if (candidate >= 0.0F && !shouldRejectVolumeWrite(nd, candidate)) {
@@ -2241,16 +2274,17 @@ bool PipeWireService::applyNodeVolume(std::uint32_t id, float volume) {
   }
 
   volume = std::clamp(volume, 0.0F, 1.5F);
+  const float amplitude = volumeToAmplitude(volume, m_volumeCurve);
 
   // Device nodes go through WirePlumber's mixer-api so the change lands where pipewire-pulse /
   // pavucontrol read it. A raw node/route write bypasses that and desyncs pavucontrol; see
   // project_volume_wireplumber_authority. The mixer queues writes until it is ready, then echoes the
-  // committed value back through onMixerVolumeChanged.
+  // committed amplitude back through onMixerVolumeChanged.
   const bool isDeviceNode = nd.mediaClass == "Audio/Sink" || nd.mediaClass == "Audio/Source";
   if (isDeviceNode) {
     if (std::abs(nd.volume - volume) >= kVolumeChangeEpsilon) {
       if (m_wpMixer != nullptr) {
-        m_wpMixer->setVolume(id, volume);
+        m_wpMixer->setVolume(id, amplitude);
       }
       nd.volume = volume;
       return true;
@@ -2262,11 +2296,8 @@ bool PipeWireService::applyNodeVolume(std::uint32_t id, float volume) {
   // daemon confirms.
   noteVolumeWritten(nd, volume);
 
-  // Convert linear volume to cubic (PipeWire native)
-  float cubic = volume * volume * volume;
-
   std::uint32_t nChannels = nd.channelCount > 0 ? nd.channelCount : 2;
-  std::vector<float> volumes(nChannels, cubic);
+  std::vector<float> volumes(nChannels, amplitude);
 
   std::uint8_t buffer[1024];
   spa_pod_builder builder;

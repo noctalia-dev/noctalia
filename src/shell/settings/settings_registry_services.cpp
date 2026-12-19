@@ -167,6 +167,11 @@ namespace settings::registry {
         ToggleSetting{cfg.audio.enableOverdrive}, "volume"
     ));
     entries.push_back(makeEntry(
+        SettingsSection::Services, "audio", tr("settings.schema.services.volume-curve.label"),
+        tr("settings.schema.services.volume-curve.description"), {"audio", "volume_curve"},
+        asSegmented(enumSelect(kVolumeCurves, cfg.audio.volumeCurve)), "volume curve logarithmic cubic decibel"
+    ));
+    entries.push_back(makeEntry(
         SettingsSection::Services, "audio", tr("settings.schema.shared.colorize-icons.label"),
         tr("settings.schema.shared.colorize-icons.description"), {"audio", "colorize_icons"},
         ToggleSetting{cfg.audio.colorizeIcons}, "audio mixer application icons colorize tint"

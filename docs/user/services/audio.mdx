@@ -13,6 +13,7 @@ Long device names in the audio mixer keep their beginning and ending visible by 
 [audio]
 application_volume_sinks   = []     # dedicated virtual sinks shown in Application Volumes
 enable_overdrive           = false  # allow volume sliders above 100% (up to 150%)
+volume_curve               = "cubic" # cubic | logarithmic
 enable_sounds              = true   # master toggle for shell sounds (plugins unaffected)
 enable_volume_sounds       = true   # sound on output volume changes
 enable_notification_sounds = true   # sound on notifications
@@ -24,6 +25,7 @@ spectrum_frame_rate        = 60     # audio visualizer updates per second (30 - 
 ```
 
 - `enable_overdrive = false` clamps Control Center output/microphone sliders to 100%; `true` allows up to 150%.
+- `volume_curve` selects how slider percentages map to PipeWire amplitude for output devices, microphones, and application streams. `cubic` (default) uses amplitude = percentage³ and matches the percentages shown by pavucontrol, pactl, and wpctl. `logarithmic` spreads 1–100% evenly over 40 dB (1% ≈ -40 dB, 5% ≈ -38 dB, 100% = 0 dB; 0% = mute), keeping low steps audible without making small percentages loud relative to full scale. Above 100%, logarithmic raises amplitude linearly with the percentage (150% = +3.5 dB). Noctalia percentages then differ from pavucontrol, pactl, and wpctl because those tools still show the cubic scale. Changing the curve keeps the current physical amplitude and updates displayed percentages. It is also available under **Services → Audio → Volume Curve**.
 - `enable_sounds = false` disables all shell sound playback and skips loading the sound theme files (nothing is decoded until sounds are enabled again). Plugin sounds via `noctalia.sound.play` are not affected by `enable_sounds` or the per-event toggles.
 - While `enable_sounds` is `true`, each per-event toggle gates one shell sound: `enable_volume_sounds` (output volume changes), `enable_notification_sounds` (notifications), `enable_power_sounds` (charger connect or remove), and `enable_screenshot_sounds` (screenshots). Microphone volume and mute changes are always silent. The per-event toggles, the sound volume and the sound theme are hidden in Settings while `enable_sounds` is `false`.
 - `sound_volume` controls all UI sounds. A value of `1.0` plays the source at unity gain; lower values follow a perceptual volume curve. Files are decoded through `libsndfile`; common supported formats include WAV, FLAC, Ogg/Vorbis, Opus, MP3, and AIFF. Exact format support depends on the distribution's libsndfile build.

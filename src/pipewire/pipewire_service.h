@@ -1,5 +1,6 @@
 #pragma once
 
+#include "config/config_types.h"
 #include "pipewire/audio_glyphs.h"
 #include "system/v4l2_camera.h"
 
@@ -101,6 +102,8 @@ public:
   // before it finishes connecting are queued and flushed on activation.
   void setWirePlumberMixer(WirePlumberMixer* mixer) { m_wpMixer = mixer; }
   void setApplicationVolumeSinks(const std::vector<std::string>& names);
+  // Selects how user-facing volume percentages map to PipeWire's linear amplitude.
+  void setVolumeCurve(VolumeCurve curve);
 
   // Poll integration
   int fd() const noexcept;
@@ -242,8 +245,8 @@ public:
   );
   void parseDefaultNodes(const struct spa_dict* props);
 
-  // Authoritative device volume/mute from WirePlumber's mixer-api (see setWirePlumberMixer).
-  void onMixerVolumeChanged(std::uint32_t id, float volume, bool muted);
+  // Authoritative device linear amplitude/mute from WirePlumber's mixer-api (see setWirePlumberMixer).
+  void onMixerVolumeChanged(std::uint32_t id, float amplitude, bool muted);
   void onTargetObjectMetadata(std::uint32_t subject, const std::string& target);
 
 private:
@@ -341,6 +344,7 @@ private:
   ChangeCallback m_changeCallback;
   VolumePreviewCallback m_volumePreviewCallback;
   WirePlumberMixer* m_wpMixer = nullptr;
+  VolumeCurve m_volumeCurve = VolumeCurve::Cubic;
   std::uint64_t m_changeSerial = 0;
 
   void emitChanged();
