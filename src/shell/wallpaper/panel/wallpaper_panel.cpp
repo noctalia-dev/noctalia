@@ -1705,44 +1705,6 @@ void WallpaperPanel::refreshBrowseDirectory() {
   syncBrowseChrome();
 }
 
-const WallpaperFavorite* WallpaperPanel::favoriteThemeToApply(std::string_view path) const {
-  if (m_config == nullptr || !m_config->isWallpaperFavorite(path)) {
-    return nullptr;
-  }
-  return m_config->wallpaperFavorite(path);
-}
-
-WallpaperFavorite WallpaperPanel::themeFromControls() const {
-  WallpaperFavorite theme;
-  if (m_themeModeSegmented != nullptr) {
-    theme.themeMode = themeModeFromSegmentIndex(m_themeModeSegmented->selectedIndex());
-  }
-  if (m_paletteSourceSegmented != nullptr) {
-    theme.paletteSource = paletteSourceForSegment(m_paletteSourceSegmented->selectedIndex());
-  }
-  if (!m_paletteOptions.empty()) {
-    const std::size_t index = m_paletteIndex;
-    if (index < m_paletteOptions.size()) {
-      const std::string& value = m_paletteOptions[index].value;
-      switch (theme.paletteSource.value_or(PaletteSource::Builtin)) {
-      case PaletteSource::Builtin:
-        theme.builtinPalette = value;
-        break;
-      case PaletteSource::Wallpaper:
-        theme.wallpaperScheme = value;
-        break;
-      case PaletteSource::Community:
-        theme.communityPalette = value;
-        break;
-      case PaletteSource::Custom:
-        theme.customPalette = value;
-        break;
-      }
-    }
-  }
-  return theme;
-}
-
 void WallpaperPanel::selectVisibleIndex(std::size_t index) {
   if (m_visibleEntries.empty() || index >= m_visibleEntries.size()) {
     return;
