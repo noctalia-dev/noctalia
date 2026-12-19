@@ -1,5 +1,6 @@
 #include "secret_prompt/askpass_plan.h"
 
+#include "secret_prompt/askpass_text.h"
 #include "secret_prompt/assuan_session.h"
 
 #include <algorithm>
@@ -18,8 +19,9 @@ namespace secret_prompt {
   } // namespace
 
   bool askpassWantsVisibleInput(std::string_view prompt) {
-    const std::string lower = lowercase(prompt);
-    return lower.starts_with("username") || lower.contains("user name") || lower.contains("(yes/no");
+    // Git's HTTPS username exactly; anything else that mentions a user (a server's prompt, Git's
+    // password) stays secret.
+    return isGitUsernamePrompt(prompt) || lowercase(prompt).contains("(yes/no");
   }
 
   std::string touchNoticeAfterPin(std::string_view prompt) {

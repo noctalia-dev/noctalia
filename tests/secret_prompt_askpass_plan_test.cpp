@@ -30,6 +30,13 @@ namespace {
     TEST_CHECK(host.commands[1].contains("%0AAre you sure"));
 
     TEST_CHECK(!secret_prompt::askpassWantsVisibleInput("Password for 'https://u@github.com': "));
+    const auto bare = planAskpass("Username: ", nullptr);
+    TEST_CHECK(bare.commands.front() == "OPTION noctalia-visible-input");
+    // Only Git's own prompt: a server's or another program's asking for a user stays secret.
+    TEST_CHECK(!secret_prompt::askpassWantsVisibleInput("(me@host) Username: "));
+    TEST_CHECK(!secret_prompt::askpassWantsVisibleInput("username: "));
+    TEST_CHECK(!secret_prompt::askpassWantsVisibleInput("Enter your user name: "));
+    TEST_CHECK(!secret_prompt::askpassWantsVisibleInput("Username for 'https://github.com':\nPassword: "));
   }
 
   void testConfirmAndInfo() {

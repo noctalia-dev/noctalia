@@ -118,6 +118,14 @@ class Askpass(Case):
         result = self.askpass("Password for 'https://u@example.com': ")
         self.assertEqual((result.returncode, result.stdout), (1, ""))
 
+    def test_git_username_only_is_visible(self):
+        self.start_shell("ok\nme", f"ok\n{SECRET}")
+        result = self.askpass("Username for 'https://github.com': ")
+        self.assertEqual((result.returncode, result.stdout), (0, "me\n"))
+        result = self.askpass("(me@host) Username: ")
+        self.assertEqual((result.returncode, result.stdout), (0, f"{SECRET}\n"))
+        self.assertEqual([r["visible"] for r in self.shell.requests], [True, False])
+
     def test_confirm(self):
         self.start_shell("ok", "notok")
         self.assertEqual(self.askpass("Allow use of key?", SSH_ASKPASS_PROMPT="confirm").returncode, 0)

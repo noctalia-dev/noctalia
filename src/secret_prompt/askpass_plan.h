@@ -21,7 +21,7 @@ namespace secret_prompt {
 
   // `promptEnv` is SSH_ASKPASS_PROMPT (may be null).
   [[nodiscard]] AskpassPlan planAskpass(std::string_view prompt, const char* promptEnv);
-  // Prompts that ask for a name or a yes/no answer rather than a secret.
+  // Prompts that ask for Git's HTTPS username or a yes/no answer rather than a secret.
   [[nodiscard]] bool askpassWantsVisibleInput(std::string_view prompt);
 
   // ssh-agent asks for a security key's PIN as "Enter PIN and confirm user presence for <type> key
