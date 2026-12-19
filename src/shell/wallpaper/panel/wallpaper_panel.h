@@ -6,7 +6,6 @@
 #include "shell/controls/search_picker.h"
 #include "shell/panel/panel.h"
 #include "shell/wallpaper/panel/wallpaper_scanner.h"
-#include "ui/controls/color_swatch_preview.h"
 
 #include <cstddef>
 #include <cstdint>

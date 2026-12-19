@@ -715,34 +715,10 @@ void Wallpaper::applyResolvedWallpaper(const std::optional<std::string>& connect
 
   updateThemeSyncBindingForManualPick(connector, resolvedPath);
 
-  if (const WallpaperFavorite* favorite = m_config->wallpaperFavorite(resolvedPath); favorite != nullptr) {
-    if (connector.has_value()) {
-      m_config->applyWallpaperSelection(connector, resolvedPath, favorite, {});
-      return;
-    }
-
-    // Per-output paths take precedence over the default, so an all-output switch must update both.
-    std::vector<std::string> connectors;
-    if (!connector.has_value() && m_wayland != nullptr) {
-      for (const auto& out : m_wayland->outputs()) {
-        if (!out.connectorName.empty()) {
-          connectors.push_back(out.connectorName);
-        }
-      }
-    }
-    m_config->applyWallpaperSelection(std::nullopt, resolvedPath, favorite, connectors);
-    return;
-  }
-
-  if (connector.has_value()) {
-    m_config->setWallpaperPath(connector, resolvedPath);
-    return;
-  }
-
   // Match wallpaper panel "All monitors": per-output overrides win over default in
   // getWallpaperPath(), so set every connected output plus default or the image never updates.
-  ConfigService::WallpaperBatch batch(*m_config);
-  if (m_wayland != nullptr) {
+  std::vector<std::string> connectors;
+  if (!connector.has_value() && m_wayland != nullptr) {
     for (const auto& out : m_wayland->outputs()) {
       if (!out.connectorName.empty()) {
         connectors.push_back(out.connectorName);
