@@ -362,6 +362,7 @@ void Application::initLockScreenAndSession() {
         syncLockScreenDoNotDisturb();
         m_idleManager.setSessionLocked(true);
         m_screenTimeService.setSessionLocked(true);
+        m_wallpaper.syncAutomationPause();
         m_hookManager.fire(HookKind::SessionLocked);
         if (m_logindService != nullptr) {
           m_logindService->setSessionLockedHint(true);
@@ -376,6 +377,7 @@ void Application::initLockScreenAndSession() {
         syncLockScreenDoNotDisturb();
         m_idleManager.setSessionLocked(false);
         m_screenTimeService.setSessionLocked(false);
+        m_wallpaper.syncAutomationPause();
         m_hookManager.fire(HookKind::SessionUnlocked);
         releaseSleepDelayInhibitIfPending();
         requestAllSurfacesRedraw();
@@ -392,6 +394,7 @@ void Application::initLockScreenAndSession() {
         m_idleGraceOverlay.hide();
         m_lockscreenWidgetsController.onLockStateChanged();
         syncLockScreenDoNotDisturb();
+        m_wallpaper.syncAutomationPause();
         releaseSleepDelayInhibitIfPending();
         requestAllSurfacesRedraw();
       },
