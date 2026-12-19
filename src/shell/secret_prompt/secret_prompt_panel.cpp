@@ -7,15 +7,17 @@
 #include "i18n/i18n.h"
 #include "render/core/renderer.h"
 #include "render/scene/input_area.h"
+#include "secret_prompt/askpass_text.h"
 #include "secret_prompt/prompt_queue.h"
-#include "secret_prompt/security_key_prompt.h"
 #include "shell/panel/panel_manager.h"
 #include "ui/builders.h"
 #include "ui/controls/glyph.h"
 #include "ui/palette.h"
 #include "ui/style.h"
 
-#include <optional>
+#include <array>
+#include <cctype>
+#include <cmath>
 #include <string>
 
 namespace {
@@ -24,74 +26,170 @@ namespace {
   using secret_prompt::PromptOrigin;
   using secret_prompt::PromptRequest;
 
-  // ssh and gpg-agent end their prompts with ':'; as a placeholder it reads better without.
-  std::string trimPrompt(std::string_view text) {
-    while (!text.empty() && (text.back() == ' ' || text.back() == ':')) {
-      text.remove_suffix(1);
+  constexpr float kIconSize = 48.0F;
+
+  // Paths and fingerprints have no spaces to wrap at: break them like the polkit prompt does.
+  std::string wrapLongRuns(const std::string& text, std::size_t maxRun = 48) {
+    std::string out;
+    out.reserve(text.size() + text.size() / maxRun);
+    std::size_t run = 0;
+    for (char ch : text) {
+      const bool breakable = std::isspace(static_cast<unsigned char>(ch)) != 0 || ch == '/' || ch == ':' || ch == '-';
+      out.push_back(ch);
+      if (breakable) {
+        run = 0;
+        continue;
+      }
+      ++run;
+      if (run >= maxRun) {
+        out.push_back('\n');
+        run = 0;
+      }
     }
-    return std::string(text);
+    return out;
   }
 
-  std::optional<secret_prompt::SecurityKeyPrompt> securityKeyPrompt(const PromptRequest& request) {
-    return request.origin == PromptOrigin::Ssh ? secret_prompt::parseSecurityKeyPrompt(request.description)
-                                               : std::nullopt;
+  std::string joinLines(const std::vector<std::string>& lines) {
+    std::string out;
+    for (const std::string& line : lines) {
+      if (!out.empty()) {
+        out += '\n';
+      }
+      out += line;
+    }
+    return out;
   }
 
-  std::string titleFor(const PromptRequest& request) {
-    if (!request.title.empty()) {
-      return request.title;
+  // What the prompt shows, read out of ssh's or gpg-agent's texts.
+  struct PromptView {
+    std::string glyph;
+    std::string heading;
+    std::string details;
+    std::string error;
+    std::string placeholder;
+    std::string repeatPlaceholder;
+    std::string okLabel;
+    std::string cancelLabel;
+    // A notice: no answer, only a Dismiss button.
+    bool dismissOnly = false;
+  };
+
+  secret_prompt::AskpassAsk askOf(const PromptRequest& request) {
+    switch (request.kind) {
+    case PromptKind::Confirm:
+      return secret_prompt::AskpassAsk::Confirm;
+    case PromptKind::Message:
+      return secret_prompt::AskpassAsk::Notify;
+    case PromptKind::Pin:
+      break;
     }
-    if (const auto prompt = securityKeyPrompt(request)) {
-      return i18n::tr(
-          prompt->kind == secret_prompt::SecurityKeyPromptKind::Touch ? "auth.secret-prompt.sk-touch-title"
-                                                                      : "auth.secret-prompt.sk-pin-title"
+    return request.visibleInput ? secret_prompt::AskpassAsk::Text : secret_prompt::AskpassAsk::Secret;
+  }
+
+  // OpenSSH's prompts: a heading saying what is asked for, translated for the ones OpenSSH writes
+  // from its own fixed text, and the key, account or host under it in OpenSSH's words.
+  PromptView sshView(const PromptRequest& request) {
+    using secret_prompt::AskpassKind;
+    const secret_prompt::AskpassText text = secret_prompt::classifyAskpass(askOf(request), request.description);
+    PromptView view;
+    view.heading = !text.headingKey.empty() ? i18n::tr(text.headingKey)
+        : !text.heading.empty()             ? text.heading
+                                            : i18n::tr("auth.secret-prompt.ssh-title");
+    view.details = wrapLongRuns(joinLines(text.details));
+    view.okLabel = i18n::tr("auth.secret-prompt.ok");
+    switch (text.kind) {
+    case AskpassKind::Passphrase:
+      view.glyph = "key";
+      view.placeholder = i18n::tr("auth.secret-prompt.passphrase-placeholder");
+      view.okLabel = i18n::tr("auth.secret-prompt.unlock");
+      break;
+    case AskpassKind::Pin:
+      view.glyph = "device-usb";
+      view.placeholder = i18n::tr("auth.secret-prompt.pin-placeholder");
+      view.okLabel = i18n::tr("auth.secret-prompt.unlock");
+      break;
+    case AskpassKind::Password:
+      view.glyph = "lock";
+      view.placeholder = i18n::tr("auth.secret-prompt.password-placeholder");
+      break;
+    case AskpassKind::Unknown:
+      view.glyph = "lock";
+      view.placeholder = i18n::tr("auth.secret-prompt.answer-placeholder");
+      break;
+    case AskpassKind::Question:
+      view.glyph = "fingerprint";
+      view.placeholder = i18n::tr(
+          text.fingerprint ? "auth.secret-prompt.yes-no-fingerprint-placeholder"
+                           : "auth.secret-prompt.yes-no-placeholder"
       );
+      break;
+    case AskpassKind::Username:
+      view.glyph = "user";
+      view.placeholder = i18n::tr("auth.secret-prompt.username-placeholder");
+      break;
+    case AskpassKind::Confirm:
+      view.glyph = "key";
+      view.okLabel = i18n::tr("auth.secret-prompt.allow");
+      view.cancelLabel = i18n::tr("auth.secret-prompt.deny");
+      break;
+    case AskpassKind::Touch:
+      view.glyph = "device-usb";
+      view.dismissOnly = true;
+      break;
+    case AskpassKind::Notify:
+      view.glyph = "info-circle";
+      view.dismissOnly = true;
+      break;
     }
-    return i18n::tr(
-        request.origin == PromptOrigin::Ssh ? "auth.secret-prompt.ssh-title" : "auth.secret-prompt.gpg-title"
-    );
+    // An answer OpenSSH didn't take, asked again.
+    if (text.retry) {
+      if (text.kind == AskpassKind::Question) {
+        view.error = i18n::tr(
+            text.fingerprint ? "auth.secret-prompt.wrong-answer-fingerprint" : "auth.secret-prompt.wrong-answer"
+        );
+      } else {
+        view.error = i18n::tr("auth.secret-prompt.wrong-passphrase");
+      }
+    }
+    view.repeatPlaceholder = i18n::tr("auth.secret-prompt.repeat-placeholder");
+    return view;
   }
 
-  // ssh's security key prompts in the user's language, with the lines after the first as they came;
-  // any other description as it came.
-  std::string descriptionFor(const PromptRequest& request) {
-    const auto prompt = securityKeyPrompt(request);
-    if (!prompt) {
-      return request.description;
+  // gpg-agent's prompts, as they come: the title (or the description's first line) heads.
+  PromptView gpgView(const PromptRequest& request) {
+    PromptView view;
+    std::string_view description = request.description;
+    const auto newline = description.find('\n');
+    view.heading = !request.title.empty() ? request.title
+        : !description.empty()            ? std::string(description.substr(0, newline))
+                                          : i18n::tr("auth.secret-prompt.gpg-title");
+    if (!request.title.empty()) {
+      view.details = std::string(description);
+    } else if (newline != std::string_view::npos) {
+      view.details = std::string(description.substr(newline + 1));
     }
-    const char* key = "auth.secret-prompt.sk-pin";
-    if (prompt->kind == secret_prompt::SecurityKeyPromptKind::PinTouch) {
-      key = "auth.secret-prompt.sk-pin-touch";
-    } else if (prompt->kind == secret_prompt::SecurityKeyPromptKind::Touch) {
-      key = "auth.secret-prompt.sk-touch";
-    }
-    std::string text = i18n::tr(key, "type", prompt->type, "fingerprint", prompt->fingerprint);
-    if (!prompt->rest.empty()) {
-      text += '\n';
-      text += prompt->rest;
-    }
-    return text;
+    view.details = wrapLongRuns(view.details);
+    view.error = wrapLongRuns(request.error);
+    view.glyph = request.kind == PromptKind::Message ? "info-circle" : "key";
+    view.placeholder = i18n::tr("auth.secret-prompt.passphrase-placeholder");
+    view.repeatPlaceholder = i18n::tr("auth.secret-prompt.repeat-placeholder");
+    view.okLabel = i18n::tr(request.kind == PromptKind::Pin ? "auth.secret-prompt.unlock" : "auth.secret-prompt.ok");
+    return view;
   }
 
-  std::string placeholderFor(const PromptRequest& request) {
-    // A security key asks for its PIN, not a passphrase.
-    if (const auto prompt = securityKeyPrompt(request);
-        prompt && prompt->kind != secret_prompt::SecurityKeyPromptKind::Touch) {
-      return i18n::tr("auth.secret-prompt.pin-placeholder");
-    }
-    if (std::string prompt = trimPrompt(request.prompt); !prompt.empty()) {
-      return prompt;
-    }
-    return i18n::tr(
-        request.visibleInput ? "auth.secret-prompt.answer-placeholder" : "auth.secret-prompt.passphrase-placeholder"
-    );
-  }
-
-  std::string okLabelFor(const PromptRequest& request) {
+  PromptView viewFor(const PromptRequest& request) {
+    PromptView view = request.origin == PromptOrigin::Ssh ? sshView(request) : gpgView(request);
+    // The client's own labels win.
     if (!request.okLabel.empty()) {
-      return request.okLabel;
+      view.okLabel = request.okLabel;
     }
-    return i18n::tr(request.kind == PromptKind::Pin ? "auth.secret-prompt.unlock" : "auth.secret-prompt.ok");
+    if (!request.cancelLabel.empty()) {
+      view.cancelLabel = request.cancelLabel;
+    }
+    if (view.cancelLabel.empty()) {
+      view.cancelLabel = i18n::tr(view.dismissOnly ? "auth.secret-prompt.dismiss" : "common.actions.cancel");
+    }
+    return view;
   }
 
 } // namespace
@@ -117,6 +215,7 @@ float SecretPromptPanel::measureContentHeight(Renderer& renderer, float contentW
 
 void SecretPromptPanel::create() {
   const float scale = contentScale();
+  const float iconSize = scaled(kIconSize);
   auto root = ui::column({
       .out = &m_rootLayout,
       .align = FlexAlign::Stretch,
@@ -124,38 +223,49 @@ void SecretPromptPanel::create() {
       .padding = Style::spaceLg * scale,
   });
 
-  // Focus for prompts without an input, so Enter and Escape still reach the panel.
+  // Focus for prompts without a field, so Enter, Tab and Escape still reach the panel.
   auto focusArea = ui::inputArea({});
   focusArea->setFocusable(true);
   focusArea->setVisible(false);
   m_focusArea = static_cast<InputArea*>(root->addChild(std::move(focusArea)));
 
-  root->addChild(
-      ui::row(
-          {.align = FlexAlign::Center, .gap = Style::spaceMd * scale},
-          ui::glyph({
-              .out = &m_icon,
-              .glyph = "key",
-              .glyphSize = 32.0F * scale,
-              .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-          }),
-          ui::label({
-              .out = &m_titleLabel,
-              .fontSize = Style::fontSizeTitle * scale,
-              .fontWeight = FontWeight::Bold,
-              .color = colorSpecFromRole(ColorRole::Primary),
-              .flexGrow = 1.0F,
-          })
-      )
-  );
-  root->addChild(
-      ui::label({
-          .out = &m_descriptionLabel,
-          .fontSize = Style::fontSizeBody * scale,
-          .color = colorSpecFromRole(ColorRole::OnSurface),
-          .maxLines = 10,
+  // The polkit prompt's header: a 48px icon, the heading and the details under it.
+  auto iconContainer = ui::node({
+      .out = &m_iconContainer,
+      .width = iconSize,
+      .height = iconSize,
+  });
+  iconContainer->addChild(
+      ui::glyph({
+          .out = &m_icon,
+          .glyph = "key",
+          .glyphSize = iconSize * 0.65F,
+          .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
       })
   );
+  root->addChild(
+      ui::row(
+          {.align = FlexAlign::Center, .gap = Style::spaceMd * scale}, std::move(iconContainer),
+          ui::column(
+              {.align = FlexAlign::Stretch, .flexGrow = 1.0F},
+              ui::label({
+                  .out = &m_titleLabel,
+                  .fontSize = Style::fontSizeTitle * scale,
+                  .fontWeight = FontWeight::Bold,
+                  .color = colorSpecFromRole(ColorRole::Primary),
+                  .maxLines = 3,
+              }),
+              ui::label({
+                  .out = &m_detailsLabel,
+                  .fontSize = Style::fontSizeBody * scale,
+                  .color = colorSpecFromRole(ColorRole::OnSurface),
+                  .maxLines = 6,
+              })
+          )
+      )
+  );
+
+  // An answer that wasn't taken, asked again, where polkit shows its own error.
   root->addChild(
       ui::label({
           .out = &m_errorLabel,
@@ -164,27 +274,58 @@ void SecretPromptPanel::create() {
           .maxLines = 3,
       })
   );
+
+  // The field, the repeat under it, and the eye that shows both.
   root->addChild(
-      ui::input({
-          .out = &m_input,
-          .passwordMode = true,
-          .surfaceOpacity = panelCardOpacity(),
-          .onChange = [this](const std::string& /*value*/) { setMismatch(false); },
-          .onKeyEvent = [this](
-                            std::uint32_t sym, std::uint32_t modifiers
-                        ) { return handleInputKeyEvent(m_input, sym, modifiers); },
-      })
-  );
-  root->addChild(
-      ui::input({
-          .out = &m_repeatInput,
-          .passwordMode = true,
-          .surfaceOpacity = panelCardOpacity(),
-          .onChange = [this](const std::string& /*value*/) { setMismatch(false); },
-          .onKeyEvent = [this](
-                            std::uint32_t sym, std::uint32_t modifiers
-                        ) { return handleInputKeyEvent(m_repeatInput, sym, modifiers); },
-      })
+      ui::row(
+          {.out = &m_fieldRow, .align = FlexAlign::Start, .gap = Style::spaceSm * scale},
+          ui::column(
+              {.align = FlexAlign::Stretch, .gap = Style::spaceSm * scale, .flexGrow = 1.0F},
+              ui::input({
+                  .out = &m_input,
+                  .passwordMode = true,
+                  .surfaceOpacity = panelCardOpacity(),
+                  .onChange =
+                      [this](const std::string& /*value*/) {
+                        setMismatch(false);
+                        if (m_input != nullptr) {
+                          m_input->setInvalid(false);
+                        }
+                      },
+                  .onKeyEvent = [this](
+                                    std::uint32_t sym, std::uint32_t modifiers
+                                ) { return handleInputKeyEvent(m_input, sym, modifiers); },
+              }),
+              ui::input({
+                  .out = &m_repeatInput,
+                  .passwordMode = true,
+                  .surfaceOpacity = panelCardOpacity(),
+                  .onChange = [this](const std::string& /*value*/) { setMismatch(false); },
+                  .onKeyEvent = [this](
+                                    std::uint32_t sym, std::uint32_t modifiers
+                                ) { return handleInputKeyEvent(m_repeatInput, sym, modifiers); },
+              })
+          ),
+          ui::button({
+              .out = &m_revealButton,
+              .glyph = "eye",
+              .glyphSize = Style::baseGlyphSize * scale,
+              .variant = ButtonVariant::Ghost,
+              .tooltip = i18n::tr("auth.secret-prompt.show-password"),
+              .minWidth = Style::controlHeight * scale,
+              .minHeight = Style::controlHeight * scale,
+              .padding = Style::spaceXs * scale,
+              .styleRadius = Style::radiusMd,
+              .styleRadiusScale = scale,
+              .onClick = [this] {
+                setRevealed(m_input == nullptr || !m_input->passwordRevealed());
+                // Typing goes on in the field.
+                if (auto* manager = PanelManager::current(); manager != nullptr && m_input != nullptr) {
+                  manager->focusArea(m_input->inputArea());
+                }
+              },
+          })
+      )
   );
   root->addChild(
       ui::label({
@@ -241,21 +382,26 @@ void SecretPromptPanel::onClose() {
   m_shownId.clear();
   m_closing = false;
   clearInputs();
+  setRevealed(false);
   clearReleasedRoot();
 
   m_rootLayout = nullptr;
   m_focusArea = nullptr;
+  m_iconContainer = nullptr;
   m_icon = nullptr;
   m_titleLabel = nullptr;
-  m_descriptionLabel = nullptr;
+  m_detailsLabel = nullptr;
   m_errorLabel = nullptr;
+  m_fieldRow = nullptr;
   m_input = nullptr;
   m_repeatInput = nullptr;
+  m_revealButton = nullptr;
   m_mismatchLabel = nullptr;
   m_buttonRow = nullptr;
   m_cancelButton = nullptr;
   m_notOkButton = nullptr;
   m_okButton = nullptr;
+  m_focusedButton = nullptr;
 }
 
 InputArea* SecretPromptPanel::initialFocusArea() const {
@@ -276,13 +422,28 @@ bool SecretPromptPanel::handleGlobalKey(
     cancel();
     return true;
   }
-  // Enter confirms a prompt without an input; with one, the input handles it.
   const auto* current = m_queue != nullptr ? m_queue->current() : nullptr;
-  if (current != nullptr
-      && current->request.kind != PromptKind::Pin
-      && !current->request.noButtons
-      && KeybindMatcher::matches(KeybindAction::Validate, sym, modifiers)) {
-    submit();
+  if (current == nullptr || current->request.kind == PromptKind::Pin) {
+    // With a field, the field handles Enter.
+    return false;
+  }
+  if (KeybindMatcher::matches(KeybindAction::TabNext, sym, modifiers)) {
+    moveButtonFocus(1);
+    return true;
+  }
+  if (KeybindMatcher::matches(KeybindAction::TabPrevious, sym, modifiers)) {
+    moveButtonFocus(-1);
+    return true;
+  }
+  // Enter presses the highlighted button: Cancel until Tab moves on, so it never confirms alone.
+  if (KeybindMatcher::matches(KeybindAction::Validate, sym, modifiers)) {
+    if (m_focusedButton == m_okButton) {
+      submit();
+    } else if (m_focusedButton == m_notOkButton) {
+      decline();
+    } else {
+      cancel();
+    }
     return true;
   }
   return false;
@@ -294,6 +455,11 @@ void SecretPromptPanel::doLayout(Renderer& renderer, float width, float height) 
   }
   m_rootLayout->setSize(width, height);
   m_rootLayout->layout(renderer);
+  if (m_iconContainer != nullptr && m_icon != nullptr) {
+    const float ox = std::round((m_iconContainer->width() - m_icon->width()) * 0.5F);
+    const float oy = std::round((m_iconContainer->height() - m_icon->height()) * 0.5F);
+    m_icon->setPosition(ox, oy);
+  }
 }
 
 void SecretPromptPanel::doUpdate(Renderer& /*renderer*/) {
@@ -310,10 +476,12 @@ void SecretPromptPanel::doUpdate(Renderer& /*renderer*/) {
 void SecretPromptPanel::show(const secret_prompt::QueuedPrompt& prompt) {
   if (m_icon == nullptr
       || m_titleLabel == nullptr
-      || m_descriptionLabel == nullptr
+      || m_detailsLabel == nullptr
       || m_errorLabel == nullptr
+      || m_fieldRow == nullptr
       || m_input == nullptr
       || m_repeatInput == nullptr
+      || m_revealButton == nullptr
       || m_mismatchLabel == nullptr
       || m_buttonRow == nullptr
       || m_cancelButton == nullptr
@@ -324,37 +492,44 @@ void SecretPromptPanel::show(const secret_prompt::QueuedPrompt& prompt) {
   m_shownId = prompt.id;
   const PromptRequest& request = prompt.request;
   const bool pin = request.kind == PromptKind::Pin;
+  const PromptView view = viewFor(request);
 
   clearInputs();
-  // A key for passphrases and security keys (PIN and touch alike), a terminal for anything else ssh
-  // asks.
-  m_icon->setGlyph(request.origin == PromptOrigin::Ssh && !securityKeyPrompt(request) ? "terminal-2" : "key");
-  m_titleLabel->setText(titleFor(request));
-  m_descriptionLabel->setText(descriptionFor(request));
-  m_descriptionLabel->setVisible(!request.description.empty());
-  m_errorLabel->setText(request.error);
-  m_errorLabel->setVisible(!request.error.empty());
+  m_icon->setGlyph(view.glyph);
+  m_titleLabel->setText(view.heading);
+  m_detailsLabel->setText(view.details);
+  m_detailsLabel->setVisible(!view.details.empty());
+  m_errorLabel->setText(view.error);
+  m_errorLabel->setVisible(!view.error.empty());
 
-  m_input->setVisible(pin);
+  m_fieldRow->setVisible(pin);
   m_input->setPasswordMode(!request.visibleInput);
-  m_input->setPlaceholder(placeholderFor(request));
+  m_input->setPlaceholder(view.placeholder);
+  // A wrong passphrase asked again: the field says so until the user types.
+  m_input->setInvalid(pin && !view.error.empty());
   m_repeatInput->setVisible(pin && request.wantsRepeat);
-  m_repeatInput->setPlaceholder(
-      request.repeatPrompt.empty() ? i18n::tr("auth.secret-prompt.repeat-placeholder")
-                                   : trimPrompt(request.repeatPrompt)
-  );
+  m_repeatInput->setPlaceholder(view.repeatPlaceholder);
+  m_revealButton->setVisible(pin && !request.visibleInput);
+  setRevealed(false);
   m_mismatchLabel->setText(request.repeatError.empty() ? i18n::tr("auth.secret-prompt.mismatch") : request.repeatError);
   setMismatch(false);
 
   // MESSAGE and CONFIRM --one-button: a single OK. A notice from ssh (SSH_ASKPASS_PROMPT=none):
-  // no button at all; it closes when ssh is done with it.
+  // a single Dismiss; it also closes when ssh is done with it.
   const bool single = request.kind == PromptKind::Message || request.oneButton;
-  m_buttonRow->setVisible(!request.noButtons);
-  m_cancelButton->setVisible(!single);
-  m_cancelButton->setText(request.cancelLabel.empty() ? i18n::tr("common.actions.cancel") : request.cancelLabel);
+  m_buttonRow->setVisible(true);
+  m_cancelButton->setVisible(!single || view.dismissOnly);
+  m_cancelButton->setText(view.cancelLabel);
   m_notOkButton->setVisible(!single && request.kind == PromptKind::Confirm && !request.notOkLabel.empty());
   m_notOkButton->setText(request.notOkLabel);
-  m_okButton->setText(okLabelFor(request));
+  m_okButton->setVisible(!view.dismissOnly);
+  m_okButton->setText(view.okLabel);
+  // A confirmation starts on Cancel (Deny); a lone button is the only answer there is.
+  Button* initial = nullptr;
+  if (!pin) {
+    initial = view.dismissOnly ? m_cancelButton : (single ? m_okButton : m_cancelButton);
+  }
+  setButtonFocus(initial);
 
   if (auto* manager = PanelManager::current(); manager != nullptr && manager->isOpenPanel(kId)) {
     manager->focusArea(pin ? m_input->inputArea() : m_focusArea);
@@ -413,6 +588,51 @@ void SecretPromptPanel::setMismatch(bool mismatch) {
   }
   if (m_repeatInput != nullptr) {
     m_repeatInput->setInvalid(mismatch);
+  }
+}
+
+void SecretPromptPanel::setRevealed(bool revealed) {
+  for (Input* input : {m_input, m_repeatInput}) {
+    if (input != nullptr) {
+      input->setPasswordRevealed(revealed);
+    }
+  }
+  if (m_revealButton != nullptr) {
+    m_revealButton->setGlyph(revealed ? "eye-off" : "eye");
+    m_revealButton->setTooltip(
+        i18n::tr(revealed ? "auth.secret-prompt.hide-password" : "auth.secret-prompt.show-password")
+    );
+  }
+}
+
+void SecretPromptPanel::moveButtonFocus(int step) {
+  std::array<Button*, 3> order{m_cancelButton, m_notOkButton, m_okButton};
+  std::vector<Button*> shown;
+  for (Button* button : order) {
+    if (button != nullptr && button->visible()) {
+      shown.push_back(button);
+    }
+  }
+  if (shown.empty()) {
+    return;
+  }
+  const auto count = static_cast<int>(shown.size());
+  int index = 0;
+  for (int i = 0; i < count; ++i) {
+    if (shown[static_cast<std::size_t>(i)] == m_focusedButton) {
+      index = (i + step + count) % count;
+      break;
+    }
+  }
+  setButtonFocus(shown[static_cast<std::size_t>(index)]);
+}
+
+void SecretPromptPanel::setButtonFocus(Button* button) {
+  m_focusedButton = button;
+  for (Button* each : {m_cancelButton, m_notOkButton, m_okButton}) {
+    if (each != nullptr) {
+      each->setKeyboardFocusHint(each == button);
+    }
   }
 }
 
