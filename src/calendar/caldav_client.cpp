@@ -123,21 +123,6 @@ namespace calendar {
       return std::string(text.substr(begin, end - begin));
     }
 
-    std::string_view normalizedPath(std::string_view urlOrHref) {
-      std::string_view path = urlOrHref;
-      if (const std::size_t scheme = path.find("://"); scheme != std::string_view::npos) {
-        const std::size_t slash = path.find('/', scheme + 3);
-        path = slash == std::string_view::npos ? std::string_view{} : path.substr(slash);
-      }
-      if (const std::size_t query = path.find_first_of("?#"); query != std::string_view::npos) {
-        path = path.substr(0, query);
-      }
-      while (path.size() > 1 && path.back() == '/') {
-        path.remove_suffix(1);
-      }
-      return path;
-    }
-
     int hexValue(char ch) {
       if (ch >= '0' && ch <= '9') {
         return ch - '0';
@@ -323,7 +308,7 @@ namespace calendar {
     };
 
     void collectResponses(
-        xmlNode* node, std::string_view collectionPath, bool multiGetResponse, ExtractedMultistatus& out,
+        xmlNode* node, std::string_view collectionKey, bool multiGetResponse, ExtractedMultistatus& out,
         std::unordered_set<std::string>& seenHrefKeys, bool& sawResponse
     ) {
       if (node->type == XML_ELEMENT_NODE && localName(node) == "response") {
@@ -396,7 +381,7 @@ namespace calendar {
 
         const bool allCollectionSelf =
             !responseHrefs.empty() && std::ranges::all_of(responseHrefs, [&](const std::string& href) {
-              return !collectionPath.empty() && normalizedPath(href) == collectionPath;
+              return !collectionKey.empty() && hrefKey(href) == collectionKey;
             });
         if (allCollectionSelf) {
           // The collection's own entry (e.g. a 507 truncation notice) is not an event resource.
@@ -423,15 +408,16 @@ namespace calendar {
         }
 
         for (std::string& href : responseHrefs) {
-          const bool isCollectionSelf = !collectionPath.empty() && normalizedPath(href) == collectionPath;
-          if (!isCollectionSelf && seenHrefKeys.insert(hrefKey(href)).second) {
+          std::string key = hrefKey(href);
+          const bool isCollectionSelf = !collectionKey.empty() && key == collectionKey;
+          if (!isCollectionSelf && seenHrefKeys.insert(std::move(key)).second) {
             out.missingHrefs.push_back(std::move(href));
           }
         }
         return;
       }
       for (xmlNode* child = node->children; child != nullptr; child = child->next) {
-        collectResponses(child, collectionPath, multiGetResponse, out, seenHrefKeys, sawResponse);
+        collectResponses(child, collectionKey, multiGetResponse, out, seenHrefKeys, sawResponse);
       }
     }
 
@@ -449,7 +435,7 @@ namespace calendar {
       if (xmlNode* root = xmlDocGetRootElement(doc); root != nullptr) {
         std::unordered_set<std::string> seenHrefKeys;
         bool sawResponse = false;
-        collectResponses(root, normalizedPath(collectionUrl), multiGetResponse, out, seenHrefKeys, sawResponse);
+        collectResponses(root, hrefKey(collectionUrl), multiGetResponse, out, seenHrefKeys, sawResponse);
         if (!sawResponse) {
           collectCalendarData(root, out.calendarDataBlocks);
         }

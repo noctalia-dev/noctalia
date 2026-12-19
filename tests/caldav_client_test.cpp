@@ -473,6 +473,34 @@ int main() {
     TEST_CHECK(*queryFailure == calendar::SyncFailure::InvalidResponse);
   }
 
+  // A query-addressed resource is not the collection even when their paths match.
+  {
+    calendar::CalDavAccount queryAccount = account;
+    queryAccount.url = "https://cal.example.com/calendar?collection=x";
+    const std::string queryBody =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+        "<D:multistatus xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:caldav\">"
+        "<D:response><D:href>/calendar?collection=x</D:href><D:status>HTTP/1.1 507 Insufficient Storage</D:status>"
+        "</D:response>"
+        "<D:response><D:href>/calendar?event=1</D:href><D:propstat><D:prop><C:calendar-data/></D:prop>"
+        "<D:status>HTTP/1.1 404 Not Found</D:status></D:propstat></D:response></D:multistatus>";
+    std::vector<HttpRequest> sent;
+    std::optional<calendar::SyncFailure> selfFailure;
+    calendar::CalDavClient selfClient{[&](const HttpRequest& req,
+                                          const calendar::CalDavClient::ResponseCallback& callback) {
+      sent.push_back(req);
+      callback(HttpResponse{.transportOk = true, .status = 207, .body = queryBody});
+    }};
+    selfClient.fetchEvents(
+        queryAccount, utc(2024, 1, 1), utc(2024, 2, 1), false,
+        [&](calendar::SyncFailure f, const auto&) { selfFailure = f; }
+    );
+    TEST_CHECK(drainUntil([&] { return selfFailure.has_value(); }));
+    TEST_CHECK(sent.size() == 2);
+    TEST_CHECK(sent[1].body.contains("<D:href>/calendar?event=1</D:href>"));
+    TEST_CHECK(!sent[1].body.contains("collection=x"));
+  }
+
   // Partial 207 failure: calendar-query returns one event inline and an href for a second,
   // then calendar-multiget returns 207 with a propstat 500 for that second event's calendar-data.
   // The refresh must fail instead of returning only the inline event and dropping the second locally.
