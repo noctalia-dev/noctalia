@@ -17,6 +17,7 @@ public:
   void setMirrored(bool mirrored);
   void setReversed(bool reversed);
   void setCentered(bool centered);
+  void setFlipped(bool flipped);
   void setWave(bool wave);
   void setSmoothingTimeMs(float tauMs) noexcept { m_smoothingTauMs = std::max(0.0F, tauMs); }
 

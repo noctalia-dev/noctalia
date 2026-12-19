@@ -36,6 +36,9 @@ const noctalia::bar::WidgetDefinition<AudioVisualizerWidget::Options>& audioVisu
                        .visibleWhen = settings::WidgetSettingVisibility{"show_wave", {"false"}},
                    }}
           ),
+          field<&Options::flip>({
+              .key = "flip",
+          }),
           field<&Options::wave>({
               .key = "show_wave",
           }),
