@@ -17,6 +17,7 @@
 class AccessPointRow;
 class Button;
 class CellularRow;
+class Checkbox;
 class ExternalIpService;
 class Flex;
 class Input;
@@ -103,6 +104,8 @@ private:
   Input* m_caCertInput = nullptr;
   Input* m_domainMatchInput = nullptr;
   Label* m_credentialError = nullptr;
+  Flex* m_storeForUserRow = nullptr;
+  Checkbox* m_storeForUserCheckbox = nullptr;
   // VPN prompts: the plugin's explanation, and one input per field it asked for,
   // in place of the single password field.
   Label* m_passwordMessage = nullptr;
@@ -128,6 +131,7 @@ private:
 
   bool m_hasPendingSecret = false;
   bool m_pendingEnterprise = false;
+  bool m_storePasswordForUserOnly = false;
   bool m_focusPasswordPrompt = false;
   std::string m_pendingSsid;
   std::optional<AccessPointInfo> m_pendingAccessPoint;
