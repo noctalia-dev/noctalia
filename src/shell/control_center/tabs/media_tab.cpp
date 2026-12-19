@@ -592,6 +592,10 @@ void MediaTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeight
   }
   if (m_trackArtist != nullptr) {
     m_trackArtist->setMaxWidth(mediaWidth);
+    // Bound the artist list so it cannot grow the metadata column and steal the artwork row's flex
+    // height (which would shrink or crop the artwork down to a band).
+    const int artistLineLimit = m_config != nullptr ? m_config->config().controlCenter.mediaTab.artistLineLimit : 3;
+    m_trackArtist->setMaxLines(artistLineLimit);
   }
   if (m_trackAlbum != nullptr) {
     m_trackAlbum->setMaxWidth(mediaWidth);
