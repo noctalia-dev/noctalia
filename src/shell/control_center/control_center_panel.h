@@ -90,6 +90,7 @@ public:
   void create() override;
   void onFrameTick(float deltaMs, Renderer& renderer) override;
   void onOpen(std::string_view context) override;
+  void onReanchor(std::string_view context) override;
   void onClose() override;
   bool dismissTransientUi() override;
   bool isContextActive(std::string_view context) const override;
