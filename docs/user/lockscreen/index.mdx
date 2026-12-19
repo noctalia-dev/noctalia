@@ -74,6 +74,7 @@ If the lock screen says "Fingerprint reader disconnected" after a long idle peri
 - If capture fails, the transition is skipped and the lock screen uses the per-output wallpaper.
 - With `[wallpaper].enabled = false`, an empty `wallpaper` shows `[wallpaper].fill_color`, or opaque black when unset.
 - Lock transitions have their own pool, duration and smoothness, independent of `[wallpaper]`.
+- **Settings → Lock Screen → Preview Effect** plays any effect on screen without locking, whether or not it is in the pool. It uses the configured duration and edge smoothness and reveals a copy of the desktop with the lock screen's blur and tint in place of the full lock screen. A click or key press stops it.
 - A lock made while screens are off (by Noctalia or reported by the compositor) skips the desktop transitions, so waking a screen never replays one.
 - On compositors without power feedback, such as Niri and Mango, use `noctalia msg dpms-off` or Noctalia's screen-off idle action for coordinated lock and power-off.
 
