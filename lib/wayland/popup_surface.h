@@ -62,6 +62,10 @@ public:
   static void handlePopupRepositioned(void* data, xdg_popup* popup, std::uint32_t token);
 
 private:
+  bool initializePopup(
+      xdg_surface* parentXdgSurface, const PopupParentAttach& attachToParent, wl_output* output,
+      const PopupSurfaceConfig& config
+  );
   void destroyRoleObjects();
   // Decide whether to take xdg_popup_grab vs. enroll in the active focus_grab
   // host. Sets m_enrolledInGrabHost when we registered with the host.

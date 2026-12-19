@@ -325,6 +325,7 @@ location = "https://example.invalid/bad"
   Config makeProbe() {
     Config c;
     c.audio = AudioConfig{
+        .applicationVolumeSinks = {"Game Audio", "Music"},
         .enableOverdrive = true,
         .enableSounds = true,
         .enableVolumeSounds = false,
@@ -386,7 +387,7 @@ location = "https://example.invalid/bad"
         .showActions = false,
         .showProgressBar = false,
         .position = "bottom_left",
-        .layer = "overlay",
+        .layer = "top",
         .scale = 1.3F,
         .width = 420,
         .backgroundOpacity = 0.5F,

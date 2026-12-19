@@ -57,8 +57,7 @@ namespace {
     };
   }
 
-  constexpr float kShadowAlpha = 0.6F;
-  constexpr float kShadowOffset = 1.5F;
+  constexpr float kShadowAlpha = 0.3F;
   constexpr float kHourHandReach = 0.54F;
   constexpr float kMinuteHandReach = 0.90F;
   constexpr float kSecondHandReach = 0.84F;
@@ -437,8 +436,9 @@ void DesktopClockWidget::layoutDigital(Renderer& renderer) {
   }
   if (root() != nullptr && m_digitalRoot != nullptr) {
     // Include the shadow offset so a tight widget box fits the shadow instead of clipping it.
-    const float shadowPad = m_shadow ? kShadowOffset * contentScale() : 0.0F;
-    root()->setSize(m_digitalRoot->width() + shadowPad, m_digitalRoot->height() + shadowPad);
+    const float shadowPadX = m_shadow ? ::Style::textShadowOffsetX : 0.0F;
+    const float shadowPadY = m_shadow ? ::Style::textShadowOffsetY : 0.0F;
+    root()->setSize(m_digitalRoot->width() + shadowPadX, m_digitalRoot->height() + shadowPadY);
   }
 }
 
@@ -670,8 +670,9 @@ void DesktopClockWidget::applyShadow() {
     return;
   }
   if (m_shadow) {
-    const float offset = kShadowOffset * contentScale();
-    m_label->setShadow(colorSpecFromRole(ColorRole::Shadow, kShadowAlpha), offset, offset);
+    m_label->setShadow(
+        colorSpecFromRole(ColorRole::Shadow, kShadowAlpha), ::Style::textShadowOffsetX, ::Style::textShadowOffsetY
+    );
   } else {
     m_label->clearShadow();
   }

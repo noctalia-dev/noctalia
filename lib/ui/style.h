@@ -32,7 +32,7 @@ namespace Style {
   inline constexpr float cardPadding = 14.0F;
   inline constexpr float panelPadding = 14.0F;
 
-  // Default inner inset for bar widget capsules (logical px, before bar content scale).
+  // Default inner inset for capsules (logical px, before content scaling).
   inline constexpr float barCapsulePadding = 6.0F;
   inline constexpr float baseGlyphSize = 16.0F;
 
@@ -62,6 +62,10 @@ namespace Style {
   inline constexpr float scrollbarMinThumbHeight = 32.0F;
   // Pointer margin on the content side of the bar, so a thin bar stays an easy grab target.
   inline constexpr float scrollbarHitSlop = 6.0F;
+
+  // Text drop shadow offset (logical px, not content-scaled).
+  inline constexpr float textShadowOffsetX = 1.0F;
+  inline constexpr float textShadowOffsetY = 2.0F;
 
   // Growth cap (logical px, before content scale) for menus/dropdowns that size to their content.
   inline constexpr float menuAutoMaxWidth = 420.0F;

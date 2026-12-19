@@ -978,7 +978,7 @@
       "calendar-google-connect-timeout": "A autorização do Google expirou. Reinicie a conexão quando estiver pronto para fazer login.",
       "calendar-reminder-catchup-body": "mais {count} eventos iniciarão em breve.",
       "calendar-reminder-catchup-title": "Mais eventos por vir",
-      "calendar-reminder-in": "Inicia em {minutes} min · {time}",
+      "calendar-reminder-in-duration": "Começa em {duration} · {time}",
       "calendar-reminder-now": "Inicia agora · {time}",
       "calendar-reminder-open": "Abrir",
       "calendar-reminder-untitled": "Evento sem título",
@@ -989,7 +989,7 @@
       "desktop-widgets-editor": "Editor de Widget",
       "desktop-widgets-editor-enabled": "O editor de widgets da área de trabalho está ligado. Mude para um espaço de trabalho vazio para que as janelas abertas não cubram o editor.",
       "greeter-sync": "Noctalia Greeter",
-      "greeter-sync-pending": "Sincronizando aparência para o greeter. Se uma caixa de diálogo de autorização aparecer, aprove-o; autorização sem senha segue políticas do sistema.",
+      "greeter-sync-pending": "Sincronizando aparência para o Greeter. Se uma caixa de diálogo de autorização aparecer, aprove-a; autorização sem senha segue políticas do sistema.",
       "greeter-sync-pending-console": "Sincronizando aparência para o greeter. Se autorização é necessária, aprove a caixa de diálogo do polkit no Noctalia, em um TTY ou em um console.",
       "greeter-sync-pending-legacy": "Sincronizando através do utilitário legado. Aprovação do administrador é necessária.",
       "greeter-sync-pending-manual": "Os arquivos estão preparados para a sincronização legada autenticada. Execute o auxiliar de aplicação posicional em um terminal, mantendo o NOCTALIA_GREETER_STATE_DIR caso utilize um caminho personalizado, ou configure o shell.greeter_sync.privilege_command e sincronize novamente.",
@@ -1717,6 +1717,10 @@
         }
       },
       "shell": {
+        "app-icon-source": {
+          "desktop": "Entrada de Área de Trabalho",
+          "window": "Janela"
+        },
         "launcher-default-view": {
           "all": "Todas",
           "categories": "Categorias",
@@ -1969,6 +1973,10 @@
         "app-icon-colorize": {
           "description": "Recolorir os ícones dos aplicativos em toda a interface para combinar com a paleta ativa.",
           "label": "Colorir Ícones dos Apps"
+        },
+        "app-icon-source": {
+          "description": "Preferir arte fornecida pela janela ou o ícone temático da entrada da área de trabalho na dock, na barra de tarefas e no seletor de janelas",
+          "label": "Origem do Ícone do App"
         },
         "builtin-palette": {
           "description": "Escolha uma paleta de cores do catálogo incluído.",
@@ -4604,6 +4612,7 @@
         "text": "Texto",
         "text-only": "Apenas Texto",
         "time": "Tempo",
+        "while-playing": "Enquanto Toca",
         "workspace-label-centered": "Centralizado",
         "workspace-label-corner": "No Canto",
         "workspace-label-inside": "Dentro da Pílula"
@@ -4816,7 +4825,7 @@
           "volume-description": "Símbolo de ícone personalizado; Deixe em branco para usar os ícones dinâmicos integrados"
         },
         "glyph-position": {
-          "description": "Posicione o símbolo antes ou depois do varlo; com Espiar ligado, o valor revela no outro lado",
+          "description": "Posicione o símbolo antes ou depois do valor; com Espiar ligado, o valor revela no outro lado",
           "label": "Posição do Símbolo",
           "sysmon-description": "Posicionar o símbolo ou imagem personalizada e rótulo personalizado relativo ao valor ou visualização"
         },

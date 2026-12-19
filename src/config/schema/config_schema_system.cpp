@@ -19,6 +19,7 @@ namespace noctalia::config::schema {
 
   const Schema<AudioConfig>& audioSchema() {
     static const Schema<AudioConfig> s = {
+        field(&AudioConfig::applicationVolumeSinks, "application_volume_sinks"),
         field(&AudioConfig::colorizeIcons, "colorize_icons"),
         field(&AudioConfig::enableOverdrive, "enable_overdrive"),
         field(&AudioConfig::enableSounds, "enable_sounds"),

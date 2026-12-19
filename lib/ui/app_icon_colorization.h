@@ -10,7 +10,7 @@ struct AppIconColorizationStyle {
   bool monochrome = false;
 };
 
-// App-icon bake: desktop/tray/taskbar/dock/launcher-panel bitmap icons (CPU desaturate + tint). The pixel work is
+// App-icon bake: desaturate and tint bitmap icons on the CPU. The pixel work is
 // image_effects::colorizeAppIcon(); this resolves its palette-dependent inputs on the main thread.
 
 // Theme-dependent tint used when no explicit icon color is configured.

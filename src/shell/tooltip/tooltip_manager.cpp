@@ -218,6 +218,15 @@ void TooltipManager::forceDestroy() {
   destroyPopup();
 }
 
+void TooltipManager::forceDestroyForParent(zwlr_layer_surface_v1* parentLayerSurface) {
+  if (parentLayerSurface == nullptr) {
+    return;
+  }
+  if (m_activeLayerParent == parentLayerSurface || m_pendingLayerParent == parentLayerSurface) {
+    forceDestroy();
+  }
+}
+
 void TooltipManager::shutdown() {
   forceDestroy();
   m_suppressedBarTooltipPanels.clear();
@@ -372,7 +381,7 @@ void TooltipManager::syncAnchor(InputArea* area) {
   auto anchorConfig = buildTooltipAnchorConfig(area);
   anchorConfig.width = m_surface->width();
   anchorConfig.height = m_surface->height();
-  m_surface->repositionAnchor(anchorConfig);
+  m_surface->repositionAnchor(anchorConfig, false);
 }
 
 void TooltipManager::showPopup() {

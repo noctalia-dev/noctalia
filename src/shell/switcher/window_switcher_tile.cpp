@@ -372,7 +372,7 @@ void WindowSwitcherTile::applyVisualState() {
     const float tone = m_depth == WindowSwitcherTileDepth::Far
         ? kFarToneAlpha
         : (m_depth == WindowSwitcherTileDepth::Near ? kNearToneAlpha : 0.0F);
-    m_toneOverlay->setFill(scaleAlpha(colorSpecFromRole(ColorRole::Shadow), tone));
+    m_toneOverlay->setFill(scaleAlpha(colorSpecFromRole(ColorRole::Scrim), tone));
   }
   if (m_captionBadge != nullptr) {
     m_captionBadge->setVisible(m_captionVisible && m_showCaption);

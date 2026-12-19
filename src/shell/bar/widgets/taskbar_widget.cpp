@@ -402,7 +402,7 @@ bool TaskbarWidget::commitDragReorder() {
   pinned.insert(pinned.begin() + static_cast<std::ptrdiff_t>(m_drag.targetIndex), std::move(moved));
 
   // Writing config rebuilds the taskbar, which can destroy the InputArea whose handler we are
-  // inside — defer so the write happens after this event finishes dispatching.
+  // inside; defer so the write happens after this event finishes dispatching.
   ConfigService* config = &m_configService;
   DeferredCall::callLater([config, widgetName = m_widgetName, pinned = std::move(pinned)] mutable {
     config->setOverride({"widget", widgetName, "pinned"}, std::move(pinned));
@@ -424,7 +424,7 @@ void TaskbarWidget::beginDrag() {
     return;
   }
   m_drag.active = true;
-  // Capture the resting position before leaving the flow — afterwards Flex closes the gap and the
+  // Capture the resting position before leaving the flow: afterwards Flex closes the gap and the
   // neighbours move, but this node keeps whatever position we give it.
   m_drag.restMain = m_vertical ? m_drag.area->y() : m_drag.area->x();
   m_drag.restCross = m_vertical ? m_drag.area->x() : m_drag.area->y();
@@ -487,8 +487,8 @@ void TaskbarWidget::endDrag(bool commit) {
   }
   // Restoring now would put the tile back in the pre-write order for a frame, so it visibly jumps
   // to an edge before the reordered strip appears. Deferred calls run FIFO, so this lands after
-  // the write — which normally destroys this widget outright, because a `widget.*` config change
-  // reloads the bar. It therefore only runs when the write failed or changed nothing.
+  // the write (which normally destroys this widget outright, because a `widget.*` config change
+  // reloads the bar). It therefore only runs when the write failed or changed nothing.
   m_dragParked = true;
   DeferredCall::callLater([this, alive = std::weak_ptr<void>(m_aliveGuard)] {
     if (alive.expired()) {
@@ -1982,7 +1982,7 @@ void TaskbarWidget::updateModels() {
   for (const auto& run : resolvedRunning) {
     const std::string idLower = run.runningLower;
     const std::string startupLower =
-        !run.entry.startupWmClass.empty() ? toLower(run.entry.startupWmClass) : run.runningLower;
+        !run.entry.startupWmClass.empty() ? StringUtils::toLower(run.entry.startupWmClass) : run.runningLower;
     const std::string nameLower = !run.entry.nameLower.empty() ? run.entry.nameLower : run.runningLower;
 
     const auto windows = m_platform.enrichedWindowsForApp(idLower, startupLower, topFilter);
@@ -1999,7 +1999,7 @@ void TaskbarWidget::updateModels() {
       task.idLower = idLower;
       task.startupWmClassLower = startupLower;
       task.nameLower = nameLower;
-      task.appIdLower = toLower(task.appId);
+      task.appIdLower = StringUtils::toLower(task.appId);
       task.title = window.title;
       task.displayName = run.entry.name;
       task.active = activeHandle != nullptr && activeHandle == window.handle;
@@ -2046,7 +2046,7 @@ void TaskbarWidget::updateModels() {
       if (assignment.appId.empty() && assignment.windowId.empty() && assignment.title.empty()) {
         continue;
       }
-      const std::string idLower = toLower(assignment.appId);
+      const std::string idLower = StringUtils::toLower(assignment.appId);
       std::uintptr_t handleKey = 0;
       if (!assignment.windowId.empty()) {
         handleKey = static_cast<std::uintptr_t>(std::hash<std::string>{}(assignment.windowId));
@@ -2125,7 +2125,7 @@ void TaskbarWidget::updateModels() {
       }
       if (task.workspaceWindowId.empty()) {
         for (const auto& row : workspaceAssignments) {
-          if (row.title == task.title && toLower(row.appId) == toLower(task.appId)) {
+          if (row.title == task.title && StringUtils::toLower(row.appId) == StringUtils::toLower(task.appId)) {
             task.workspaceWindowId = row.windowId;
             task.workspaceKey = row.workspaceKey;
             break;
@@ -2134,7 +2134,8 @@ void TaskbarWidget::updateModels() {
       }
       if (!task.active && activeToplevel.has_value()) {
         const bool titleMatch = !activeToplevel->title.empty() && task.title == activeToplevel->title;
-        const bool appMatch = !activeToplevel->appId.empty() && toLower(task.appId) == toLower(activeToplevel->appId);
+        const bool appMatch = !activeToplevel->appId.empty()
+            && StringUtils::toLower(task.appId) == StringUtils::toLower(activeToplevel->appId);
         const bool idMatch = !activeToplevel->identifier.empty()
             && !task.workspaceWindowId.empty()
             && task.workspaceWindowId == activeToplevel->identifier;
@@ -2210,10 +2211,10 @@ void TaskbarWidget::updateModels() {
           if (!assigned.windowId.empty() && assignment.windowId != assigned.windowId) {
             continue;
           }
-          if (toLower(assignment.appId) != task.appIdLower
-              && toLower(assignment.appId) != task.idLower
-              && toLower(assignment.appId) != task.startupWmClassLower
-              && toLower(assignment.appId) != task.nameLower
+          if (StringUtils::toLower(assignment.appId) != task.appIdLower
+              && StringUtils::toLower(assignment.appId) != task.idLower
+              && StringUtils::toLower(assignment.appId) != task.startupWmClassLower
+              && StringUtils::toLower(assignment.appId) != task.nameLower
               && (!assignment.appId.empty()
                   || !isOrphanAppIdentity(
                       task.appId, task.appIdLower, task.idLower, task.startupWmClassLower, task.nameLower
@@ -2258,7 +2259,7 @@ void TaskbarWidget::updateModels() {
           task.handleKey = syntheticTaskKey(assignment, i);
           task.order = static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max()) + i;
           task.appId = assignment.appId;
-          task.idLower = toLower(task.appId);
+          task.idLower = StringUtils::toLower(task.appId);
           task.startupWmClassLower = task.idLower;
           task.nameLower = task.idLower;
           task.appIdLower = task.idLower;
@@ -2341,7 +2342,7 @@ void TaskbarWidget::updateModels() {
         if (isOrphanAppIdentity(task.appId, task.appIdLower, task.idLower, task.startupWmClassLower, task.nameLower)) {
           return false;
         }
-        const std::string assignmentAppLower = toLower(assignment.appId);
+        const std::string assignmentAppLower = StringUtils::toLower(assignment.appId);
         return assignmentAppLower == task.appIdLower
             || assignmentAppLower == task.idLower
             || assignmentAppLower == task.startupWmClassLower
@@ -2402,7 +2403,7 @@ void TaskbarWidget::updateModels() {
             used[*existing] = true;
             return true;
           }
-          // This id is a real compositor window — do not rebind via title to another one.
+          // This id is a real compositor window; do not rebind via title to another one.
           return false;
         }
         for (std::size_t i = 0; i < workspaceAssignments.size(); ++i) {
@@ -2498,7 +2499,7 @@ void TaskbarWidget::updateModels() {
         if (!task.workspaceKey.empty() || !task.exactWindowId.empty()) {
           continue;
         }
-        // Real compositor window id already present in assignments — leave it alone.
+        // Real compositor window id already present in assignments; leave it alone.
         if (assignmentIndexForWindowId(task.workspaceWindowId).has_value()) {
           continue;
         }
@@ -2545,7 +2546,7 @@ void TaskbarWidget::updateModels() {
             continue;
           }
           const auto& assignment = workspaceAssignments[i];
-          const std::string assignmentAppLower = toLower(assignment.appId);
+          const std::string assignmentAppLower = StringUtils::toLower(assignment.appId);
           if (assignment.appId.empty()) {
             if (!isOrphanAppIdentity(
                     task.appId, task.appIdLower, task.idLower, task.startupWmClassLower, task.nameLower
@@ -2627,7 +2628,7 @@ void TaskbarWidget::updateModels() {
         if (!assignment.windowId.empty() && claimedWindowIds.contains(assignment.windowId)) {
           continue;
         }
-        const std::string assignmentAppLower = toLower(assignment.appId);
+        const std::string assignmentAppLower = StringUtils::toLower(assignment.appId);
 
         auto appMatches = [&](const TaskModel& task) {
           if (assignment.appId.empty()) {
@@ -2715,7 +2716,7 @@ void TaskbarWidget::updateModels() {
         task.handleKey = syntheticAssignmentHandleKey(assignment, i);
         task.order = static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max()) + i;
         task.appId = assignment.appId;
-        task.idLower = toLower(task.appId);
+        task.idLower = StringUtils::toLower(task.appId);
         task.startupWmClassLower = task.idLower;
         task.nameLower = task.idLower;
         task.appIdLower = task.idLower;
@@ -2795,8 +2796,8 @@ void TaskbarWidget::updateModels() {
         continue;
       }
       for (const auto& appId : *list) {
-        const std::string appLower = toLower(appId);
-        const std::string startupWmClassLower = toLower(appId);
+        const std::string appLower = StringUtils::toLower(appId);
+        const std::string startupWmClassLower = StringUtils::toLower(appId);
         const auto windows = m_platform.enrichedWindowsForApp(appLower, startupWmClassLower, topFilter);
         if (windows.empty()) {
           continue;
@@ -3358,8 +3359,6 @@ void TaskbarWidget::openTaskContextMenu(const TaskModel& task, InputArea& area, 
   );
 }
 
-std::string TaskbarWidget::toLower(const std::string& value) { return StringUtils::toLower(value); }
-
 const std::string& TaskbarWidget::displayTitle(const TaskModel& task) noexcept {
   if (!StringUtils::trimLeftView(task.title).empty()) {
     return task.title;
@@ -3406,7 +3405,7 @@ std::string TaskbarWidget::workspaceGroupLabel(
     const Workspace& workspace, std::size_t index, std::string_view displayKey, TaskbarLabelSource source
 ) {
   if (source == TaskbarLabelSource::Id) {
-    return workspace.index > 0 ? std::to_string(workspace.index) : workspaceLabel(workspace, index);
+    return workspace.index.has_value() ? std::to_string(*workspace.index) : workspaceLabel(workspace, index);
   }
   if (!displayKey.empty()) {
     return std::string(displayKey);
@@ -3491,10 +3490,10 @@ void TaskbarWidget::buildDesktopIconIndex() {
       continue;
     }
     if (!entry.id.empty()) {
-      m_appIconsByLower[toLower(entry.id)] = entry.icon;
+      m_appIconsByLower[StringUtils::toLower(entry.id)] = entry.icon;
     }
     if (!entry.startupWmClass.empty()) {
-      m_appIconsByLower[toLower(entry.startupWmClass)] = entry.icon;
+      m_appIconsByLower[StringUtils::toLower(entry.startupWmClass)] = entry.icon;
     }
     if (!entry.nameLower.empty()) {
       m_appIconsByLower[entry.nameLower] = entry.icon;
@@ -3543,7 +3542,7 @@ ResolvedIcon TaskbarWidget::resolveIcon(
     return ResolvedIcon{.path = internal->iconPath};
   }
 
-  const std::string appIdLower = toLower(appId);
+  const std::string appIdLower = StringUtils::toLower(appId);
   const auto it = m_appIconsByLower.find(appIdLower);
   if (it != m_appIconsByLower.end()) {
     if (ResolvedIcon desktopIcon = resolveIconName(it->second); !desktopIcon.path.empty()) {

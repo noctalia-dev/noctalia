@@ -358,14 +358,15 @@ void PluginPanel::startTickTimer() {
 
 PluginPanel::DispatchResult
 PluginPanel::dispatchIpc(std::string_view event, std::string_view payload, const scripting::ScriptSnapshot& snapshot) {
-  (void)snapshot;
   if (m_runtime == nullptr) {
     return DispatchResult::MissingHost;
   }
   if (m_hasOnIpcKnown && !m_hasOnIpc) {
     return DispatchResult::MissingCallback;
   }
-  if (!m_runtime->enqueueCallStrings("onIpc", std::string(event), std::string(payload), makeScriptSnapshot())) {
+  auto ipcSnapshot = makeScriptSnapshot();
+  ipcSnapshot.focusedOutputName = snapshot.focusedOutputName;
+  if (!m_runtime->enqueueCallStrings("onIpc", std::string(event), std::string(payload), std::move(ipcSnapshot))) {
     return DispatchResult::Failed;
   }
   return DispatchResult::Handled;

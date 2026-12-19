@@ -100,7 +100,7 @@ void SelectDropdownPopup::openSelectDropdown(const DropdownRequest& request, Dro
                   .width = request.anchorWidth,
                   .height = request.anchorHeight,
               },
-          // No keyboardGrab: select parents (panels, settings window) already accept keyboard
+          // No keyboardGrab: select parents already accept keyboard
           // focus. The parent surface is passed only for pointer-capture mapping (scrollbar drags).
           .parent =
               PopupSurfaceParent{

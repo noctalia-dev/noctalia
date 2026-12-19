@@ -203,7 +203,6 @@ private:
   void buildTaskButtons(Renderer& renderer);
   void updateModels();
   void syncWorkspaceGroupingCapability();
-  static std::string toLower(const std::string& value);
   static const std::string& displayTitle(const TaskModel& task) noexcept;
   static std::string workspaceLabel(const Workspace& workspace, std::size_t index);
   static std::string workspaceGroupLabel(

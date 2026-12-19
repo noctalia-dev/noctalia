@@ -908,7 +908,6 @@
       "calendar-google-connect-timeout": "Autorizarea Google a expirat. Pornește din nou conexiunea când ești gata să te autentifici.",
       "calendar-reminder-catchup-body": "Încă {count} evenimente încep în curând.",
       "calendar-reminder-catchup-title": "Mai multe evenimente viitoare",
-      "calendar-reminder-in": "Începe în {minutes} min · {time}",
       "calendar-reminder-now": "Începe acum · {time}",
       "calendar-reminder-open": "Deschide",
       "calendar-reminder-untitled": "Eveniment fără titlu",
