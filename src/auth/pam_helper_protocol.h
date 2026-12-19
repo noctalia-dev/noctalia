@@ -4,6 +4,7 @@
 //
 // shell -> helper (stdin):  u8 version, u32 length, password bytes
 // helper -> shell (stdout): u8 version, u8 Status, i32 PAM return code
+//   (written on a private copy of stdout; the helper points fd 1 at /dev/null)
 //
 // Both sides lead with kProtocolVersion so a running shell and a helper from
 // a newer package fail cleanly instead of misreading each other. On a version
