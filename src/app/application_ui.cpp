@@ -877,12 +877,7 @@ void Application::initNotificationAndOsd() {
   try {
     m_screenSaverService = std::make_unique<ScreenSaverService>(m_systemBus.get());
     if (m_screenSaverService->active()) {
-      m_screenSaverService->setChangeCallback([this](std::int64_t locks) {
-        m_idleManager.setScreenSaverInhibitLocks(locks);
-        m_pluginIdleWatches.setScreenSaverInhibited(locks > 0);
-      });
-      m_idleManager.setScreenSaverInhibitLocks(m_screenSaverService->inhibitLocks());
-      m_pluginIdleWatches.setScreenSaverInhibited(m_screenSaverService->inhibitLocks() > 0);
+      m_screenSaverService->setChangeCallback([this] { syncIdleInhibits(); });
       m_settingsWindow.setScreenSaverService(m_screenSaverService.get());
     } else {
       m_screenSaverService.reset();
@@ -891,6 +886,7 @@ void Application::initNotificationAndOsd() {
     kLog.warn("idle inhibit service disabled: {}", e.what());
     m_screenSaverService.reset();
   }
+  syncIdleInhibits();
   m_configService.addReloadCallback(
       [this] {
         if (m_configService.lastChange().idle) {

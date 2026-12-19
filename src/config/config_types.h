@@ -324,6 +324,16 @@ struct ShellGreeterSyncConfig {
   bool operator==(const ShellGreeterSyncConfig&) const = default;
 };
 
+/// Sources that can hold back idle behaviors; a behavior lists the ones it ignores.
+enum class IdleInhibitSource : std::uint8_t {
+  /// org.freedesktop.ScreenSaver inhibits over D-Bus, such as browser video playback.
+  ScreenSaver = 0,
+  /// logind `idle` block locks held by other processes, such as `systemd-inhibit --what=idle`.
+  Logind = 1,
+  /// Noctalia's own Caffeine toggle.
+  Caffeine = 2,
+};
+
 struct IdleBehaviorConfig {
   std::string name;
   bool enabled = true;
@@ -336,6 +346,8 @@ struct IdleBehaviorConfig {
   bool lockBeforeSuspend = true;
   /// Shorter timeout (seconds) applied only while the session is locked; 0 = always use timeoutSeconds.
   double lockedTimeoutSeconds = 0.0;
+  /// Inhibit sources that do not hold this behavior back; empty = every source holds it back.
+  std::vector<IdleInhibitSource> ignoreInhibitors;
 
   bool operator==(const IdleBehaviorConfig&) const = default;
 };
@@ -698,6 +710,12 @@ constexpr EnumOption<DockLauncherPosition> kDockLauncherPositions[] = {
     {DockLauncherPosition::None, "none", "settings.options.dock-launcher-position.none"},
     {DockLauncherPosition::Start, "start", "settings.options.dock-launcher-position.start"},
     {DockLauncherPosition::End, "end", "settings.options.dock-launcher-position.end"},
+};
+
+constexpr EnumOption<IdleInhibitSource> kIdleInhibitSources[] = {
+    {IdleInhibitSource::ScreenSaver, "screensaver", "settings.idle.behavior.inhibitor.screensaver"},
+    {IdleInhibitSource::Logind, "logind", "settings.idle.behavior.inhibitor.logind"},
+    {IdleInhibitSource::Caffeine, "caffeine", "settings.idle.behavior.inhibitor.caffeine"},
 };
 
 struct DockMonitorOverride {

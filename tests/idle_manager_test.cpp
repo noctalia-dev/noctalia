@@ -402,6 +402,87 @@ namespace {
     TEST_CHECK(fixture.actions == std::vector<Action>({{"screen-off", IdleActionKind::ScreenOff, ""}}));
   }
 
+  void checkIgnoredInhibitSourceLetsBehaviorsRun() {
+    Fixture fixture({
+        {.name = "lock", .timeoutSeconds = 45, .action = "lock", .ignoreInhibitors = {IdleInhibitSource::Logind}},
+        {.name = "screen-off",
+         .timeoutSeconds = 60,
+         .action = "screen_off",
+         .ignoreInhibitors = {IdleInhibitSource::Logind}},
+        {.name = "suspend", .timeoutSeconds = 90, .action = "suspend", .lockBeforeSuspend = false},
+    });
+    fixture.idle.setLogindIdleInhibited(true);
+    const auto suspend = fixture.server.notification(90000);
+    fixture.send(fixture.server.notification(45000));
+    fixture.send(fixture.server.notification(60000));
+    fixture.send(suspend);
+    TEST_CHECK(
+        fixture.actions
+        == std::vector<Action>({
+            {"lock", IdleActionKind::Lock, ""},
+            {"screen-off", IdleActionKind::ScreenOff, ""},
+        })
+    );
+
+    // Releasing the lock restarts the suspend countdown it held back.
+    fixture.idle.setLogindIdleInhibited(false);
+    fixture.sync();
+    TEST_CHECK(fixture.server.notifications()[suspend].resource == nullptr);
+    fixture.send(fixture.server.notification(90000));
+    TEST_CHECK(fixture.actions.size() == 3);
+    TEST_CHECK(fixture.actions.back() == Action({"suspend", IdleActionKind::Suspend, ""}));
+  }
+
+  void checkUnignoredSourceStillHoldsBehaviorBack() {
+    Fixture fixture({
+        {.name = "screen-off",
+         .timeoutSeconds = 60,
+         .action = "screen_off",
+         .ignoreInhibitors = {IdleInhibitSource::Logind}},
+    });
+    fixture.idle.setLogindIdleInhibited(true);
+    fixture.idle.setCaffeineActive(true);
+    const auto screen = fixture.server.notification(60000);
+    fixture.send(screen);
+    TEST_CHECK(fixture.actions.empty());
+
+    // Releasing a source the behavior ignores leaves its countdown alone; releasing Caffeine restarts it.
+    fixture.idle.setLogindIdleInhibited(false);
+    fixture.sync();
+    TEST_CHECK(fixture.server.notification(60000) == screen);
+    fixture.idle.setCaffeineActive(false);
+    fixture.sync();
+    TEST_CHECK(fixture.server.notifications()[screen].resource == nullptr);
+    fixture.send(fixture.server.notification(60000));
+    TEST_CHECK(fixture.actions == std::vector<Action>({{"screen-off", IdleActionKind::ScreenOff, ""}}));
+  }
+
+  void checkInhibitDropsOnlyHeldBackBehaviorsFromFade() {
+    Fixture fixture(
+        {
+            {.name = "lock", .timeoutSeconds = 45, .action = "lock"},
+            {.name = "screen-off",
+             .timeoutSeconds = 60,
+             .action = "screen_off",
+             .ignoreInhibitors = {IdleInhibitSource::Logind}},
+        },
+        2.0F
+    );
+    const auto lock = fixture.server.notification(45000);
+    fixture.send(lock);
+    fixture.send(fixture.server.notification(60000));
+    fixture.idle.setLogindIdleInhibited(true);
+    TEST_CHECK(fixture.fadesEnded == 0);
+    fixture.finishFade();
+    TEST_CHECK(fixture.fadesEnded == 1);
+    TEST_CHECK(fixture.actions == std::vector<Action>({{"screen-off", IdleActionKind::ScreenOff, ""}}));
+
+    // The lock left the fade and waits for the release to restart its countdown.
+    fixture.idle.setLogindIdleInhibited(false);
+    fixture.sync();
+    TEST_CHECK(fixture.server.notifications()[lock].resource == nullptr);
+  }
+
 } // namespace
 
 int main() {
@@ -411,4 +492,7 @@ int main() {
   checkLockDuringFade();
   checkLockDuringCancelledFade();
   checkScreenSaverInhibitCancelsFadeAndRestartsAfterRelease();
+  checkIgnoredInhibitSourceLetsBehaviorsRun();
+  checkUnignoredSourceStillHoldsBehaviorBack();
+  checkInhibitDropsOnlyHeldBackBehaviorsFromFade();
 }

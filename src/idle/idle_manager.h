@@ -41,13 +41,17 @@ public:
   void setActionRunner(ActionRunner runner);
   void setLiveIdleChangeCallback(std::function<void()> callback);
   void reload(const IdleConfig& config);
-  /// D-Bus screensaver inhibits (e.g. Chrome video playback). Suppresses idle actions while > 0; a
-  /// release restarts waiting countdowns once it outlasts a short debounce that absorbs inhibit renewals.
+  /// D-Bus screensaver inhibits (e.g. Chrome video playback). A release restarts waiting countdowns once it
+  /// outlasts a short debounce that absorbs inhibit renewals.
   void setScreenSaverInhibitLocks(std::int64_t locks);
+  /// Noctalia's Caffeine toggle.
+  void setCaffeineActive(bool active);
+  /// logind `idle` block locks held by other processes (e.g. `systemd-inhibit --what=idle`).
+  void setLogindIdleInhibited(bool inhibited);
   /// Apply locked timeouts without resuming completed actions or resetting unchanged timers.
   void setSessionLocked(bool locked);
-  /// Seconds the compositor has reported session-idle (1s heartbeat notification); 0 when active or inhibited.
-  /// Derived from elapsed monotonic time, so it stays accurate however rarely it is read.
+  /// Seconds the compositor has reported session-idle (1s heartbeat notification); 0 when active or any
+  /// inhibit is held. Derived from elapsed monotonic time, so it stays accurate however rarely it is read.
   std::int64_t liveIdleSeconds() const noexcept;
   static void handleIdled(void* data, ext_idle_notification_v1* notification);
   static void handleResumed(void* data, ext_idle_notification_v1* notification);
@@ -71,8 +75,14 @@ private:
 
   double effectiveTimeoutSeconds(const IdleBehaviorConfig& config) const;
   std::uint32_t effectiveTimeoutMilliseconds(const IdleBehaviorConfig& config) const;
-  /// True while media holds an inhibit, including the debounce that absorbs inhibit renewals.
-  bool screenSaverInhibited() const noexcept { return m_screenSaverInhibitLocks > 0 || m_inhibitReleasePending; }
+  /// ScreenSaver counts as active through the debounce that absorbs inhibit renewals.
+  bool inhibitSourceActive(IdleInhibitSource source) const noexcept;
+  bool anyInhibitActive() const noexcept;
+  /// True while an active source that this behavior does not ignore holds it back.
+  bool inhibited(const IdleBehaviorConfig& config) const;
+  void setInhibitFlag(bool& flag, IdleInhibitSource source, bool active);
+  void onInhibitStarted();
+  void onInhibitReleased(IdleInhibitSource source);
   void applyScreenSaverInhibitRelease();
   void clearBehaviors();
   void syncHeartbeat();
@@ -108,5 +118,7 @@ private:
   std::chrono::steady_clock::time_point m_heartbeatIdleSince;
   std::int64_t m_screenSaverInhibitLocks = 0;
   bool m_inhibitReleasePending = false;
+  bool m_caffeineActive = false;
+  bool m_logindIdleInhibited = false;
   bool m_sessionLocked = false;
 };
