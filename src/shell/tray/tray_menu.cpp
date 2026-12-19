@@ -666,8 +666,16 @@ uint32_t TrayMenu::surfaceHeightPx() const {
   );
 }
 
-bool TrayMenu::ownsSurface(wl_surface* surface) const {
-  return m_instance != nullptr && surface != nullptr && m_instance->wlSurface == surface;
+bool TrayMenu::ownsSurface(wl_surface* surface) const noexcept {
+  if (surface == nullptr) {
+    return false;
+  }
+  if (m_instance != nullptr && m_instance->wlSurface == surface) {
+    return true;
+  }
+  return std::ranges::any_of(m_submenuLevels, [surface](const SubmenuLevel& level) {
+    return level.instance != nullptr && level.instance->wlSurface == surface;
+  });
 }
 
 // Follows ui_scale like panels, not the bar's widget scale.
@@ -774,6 +782,7 @@ void TrayMenu::ensureSurface() {
 
   popup_chrome::setContentInputRegion(*inst->surface, inst->chrome);
   inst->wlSurface = inst->surface->wlSurface();
+  m_parentWlSurface = parentWlSurface;
   m_instance = std::move(inst);
 
   // Hyprland: without an active focus grab covering the popup, the compositor
@@ -843,6 +852,7 @@ void TrayMenu::destroySurface() {
     m_instance->inputDispatcher.setSceneRoot(nullptr);
   }
   m_instance.reset();
+  m_parentWlSurface = nullptr;
   m_focusGrab.reset();
   restoreBarKeyboardInteractivity();
 }

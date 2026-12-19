@@ -41,6 +41,10 @@ public:
   void setClosedCallback(std::function<void()> callback);
   bool isOpen() const noexcept { return m_visible; }
   wl_output* output() const noexcept { return m_instance != nullptr ? m_instance->output : nullptr; }
+  // The surface the menu popup is anchored to (bar or tray drawer), captured when
+  // the menu opened and kept until it closes.
+  wl_surface* parentSurface() const noexcept { return m_parentWlSurface; }
+  bool ownsSurface(wl_surface* surface) const noexcept;
 
   bool onPointerEvent(const PointerEvent& event);
   // Consumes keys while the menu is open (modal grab); Cancel closes it.
@@ -63,7 +67,6 @@ private:
   void scheduleEntryRetry(int attempt);
   uint32_t surfaceHeightPx() const;
   uint32_t submenuHeightPx(const std::vector<TrayMenuEntry>& submenuEntries) const;
-  bool ownsSurface(wl_surface* surface) const;
   float contentScale() const noexcept;
   float menuWidth() const noexcept;
   void ensureSurface();
@@ -97,6 +100,7 @@ private:
   // focus, then restored to None on close.
   zwlr_layer_surface_v1* m_keyboardBarLayerSurface = nullptr;
   wl_surface* m_keyboardBarWlSurface = nullptr;
+  wl_surface* m_parentWlSurface = nullptr;
   bool m_visible = false;
   std::uint32_t m_lastButtonSerial = 0;
   std::string m_lastClosedItemId;
