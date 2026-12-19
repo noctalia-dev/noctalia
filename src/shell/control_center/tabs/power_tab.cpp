@@ -1,5 +1,6 @@
 #include "shell/control_center/tabs/power_tab.h"
 
+#include "core/ui_phase.h"
 #include "dbus/power/power_profiles_service.h"
 #include "dbus/upower/upower_service.h"
 #include "i18n/i18n.h"
@@ -21,6 +22,11 @@ using namespace control_center;
 
 namespace {
 
+  // Fixed width for the right-aligned per-battery percent column: numeric strings do not
+  // translate, so a constant box (the same one the audio card gives its percent) keeps the
+  // % edges aligned across battery blocks regardless of name or state length.
+  constexpr float kBatteryPctWidth = Style::controlHeightLg + Style::spaceLg;
+
   ColorRole healthRole(double health) {
     if (health >= 80.0) {
       return ColorRole::Primary;
@@ -41,6 +47,23 @@ namespace {
     return i18n::tr("control-center.power.unknown-device");
   }
 
+  // Per-battery blocks must be told apart: two packs reporting the same model (or none at all) would
+  // otherwise render identical rows. On a collision every battery of the set is numbered the way the
+  // bar tooltip already numbers devices, so no single battery is singled out.
+  std::string batteryDisplayName(const std::vector<UPowerDeviceInfo>& batteries, std::size_t index) {
+    std::string name = deviceDisplayName(batteries[index]);
+    if (batteries.size() < 2) {
+      return name;
+    }
+    const auto identical = std::ranges::count_if(batteries, [&name](const UPowerDeviceInfo& battery) {
+      return deviceDisplayName(battery) == name;
+    });
+    if (identical > 1) {
+      name += " (" + std::to_string(index + 1) + ")";
+    }
+    return name;
+  }
+
   std::string thresholdBehavior(const std::optional<std::uint32_t>& start, const std::optional<std::uint32_t>& end) {
     if (start.has_value() && end.has_value()) {
       return i18n::tr(
@@ -58,6 +81,35 @@ namespace {
 
   bool sameThresholds(const UPowerChargeLimitState& state) {
     return state.configuredStart == state.effectiveStart && state.configuredEnd == state.effectiveEnd;
+  }
+
+  std::vector<UPowerDeviceInfo> laptopBatteries(const UPowerService& upower) {
+    std::vector<UPowerDeviceInfo> batteries;
+    for (auto& device : upower.batteryDevices()) {
+      if (device.isLaptopBattery() && device.isPresent) {
+        batteries.push_back(std::move(device));
+      }
+    }
+    return batteries;
+  }
+
+  // Design-capacity-weighted health across several batteries; nullopt when none report a
+  // usable capacity pair.
+  std::optional<double> aggregateHealth(const std::vector<UPowerDeviceInfo>& batteries) {
+    double design = 0.0;
+    double full = 0.0;
+    for (const auto& battery : batteries) {
+      const std::optional<double> health = battery.healthPercent();
+      if (!health.has_value() || battery.energyFullDesign <= 0.0) {
+        continue;
+      }
+      design += battery.energyFullDesign;
+      full += battery.energyFull;
+    }
+    if (design <= 0.0) {
+      return std::nullopt;
+    }
+    return std::clamp(full / design * 100.0, 0.0, 100.0);
   }
 
 } // namespace
@@ -110,6 +162,26 @@ bool PowerTab::shouldShowChargeLimit(const UPowerChargeLimitState& state) noexce
       || state.effectiveEnd.has_value();
   const bool firmwareManaged = state.supportedSettings.has_value() && ((*state.supportedSettings & 4U) != 0U);
   return hasNumericThreshold || firmwareManaged || chargeLimitControlState(state).visible;
+}
+
+// Interprets the charge-limit state in one place so the charging card and the per-battery info line
+// cannot drift apart: a configured UPower value is only a preset, a disabled preset charges to full,
+// and a limit enforced without the UPower toggle (firmware, TLP) is described by what the kernel
+// applies. Both consumers must reach the same reading — divergence here is what made the configured
+// preset show up as live behaviour above a card claiming full charge.
+PowerTab::ChargeLimitDisplay PowerTab::chargeLimitDisplay(const UPowerChargeLimitState& state) {
+  ChargeLimitDisplay display;
+  display.mode = classifyChargeLimit(state);
+  display.control = chargeLimitControlState(state);
+  display.configured = thresholdBehavior(state.configuredStart, state.configuredEnd);
+  display.effective = thresholdBehavior(state.effectiveStart, state.effectiveEnd);
+  display.restrictive = state.hasRestrictiveThreshold();
+  display.permitsFullCharge = (state.enabledAvailable && !state.enabled && !state.hasRestrictiveThreshold())
+      || (state.effectiveEnd == 100U && (!state.effectiveStart.has_value() || state.effectiveStart == 0U));
+  display.toggleShown = display.control.visible && display.mode != ChargeLimitMode::ExternallyManaged;
+  display.toggleOff = display.toggleShown && !display.control.checked;
+  display.presetActive = display.toggleShown && display.control.checked;
+  return display;
 }
 
 PowerTab::PowerTab(UPowerService* upower, PowerProfilesService* powerProfiles)
@@ -188,7 +260,7 @@ void PowerTab::buildStatusCard(Flex& root, float scale) {
   card->addChild(makeCardHeaderRow(i18n::tr("control-center.power.battery"), scale));
 
   auto topRow = ui::row(
-      {.align = FlexAlign::Center, .gap = Style::spaceSm * scale},
+      {.out = &m_topRow, .align = FlexAlign::Center, .gap = Style::spaceSm * scale},
       ui::glyph({
           .out = &m_statusGlyph,
           .glyph = batteryGlyphName(0.0, BatteryState::Unknown),
@@ -254,6 +326,10 @@ void PowerTab::buildStatusCard(Flex& root, float scale) {
       })
   );
   card->addChild(std::move(rateRow));
+
+  card->addChild(
+      ui::column({.out = &m_batteryList, .align = FlexAlign::Stretch, .gap = Style::spaceSm * scale, .visible = false})
+  );
 
   root.addChild(std::move(card));
 }
@@ -354,6 +430,7 @@ void PowerTab::buildHealthCard(Flex& root, float scale) {
 
   card->addChild(
       ui::label({
+          .out = &m_designCaption,
           .text = i18n::tr("control-center.power.design-capacity"),
           .fontSize = Style::fontSizeCaption * scale,
           .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
@@ -369,6 +446,10 @@ void PowerTab::buildHealthCard(Flex& root, float scale) {
           .progress = 0.0F,
           .height = Style::sliderTrackHeight * scale,
       })
+  );
+
+  card->addChild(
+      ui::column({.out = &m_healthList, .align = FlexAlign::Stretch, .gap = Style::spaceSm * scale, .visible = false})
   );
 
   root.addChild(std::move(card));
@@ -398,6 +479,7 @@ void PowerTab::buildPeripheralsCard(Flex& root, float scale) {
 void PowerTab::onClose() {
   m_root = nullptr;
   m_statusCard = nullptr;
+  m_topRow = nullptr;
   m_statusGlyph = nullptr;
   m_percentLabel = nullptr;
   m_stateLabel = nullptr;
@@ -406,6 +488,9 @@ void PowerTab::onClose() {
   m_timeLabel = nullptr;
   m_rateRow = nullptr;
   m_rateLabel = nullptr;
+  m_batteryList = nullptr;
+  m_batteryRows.clear();
+  m_lastBatteryKey.clear();
   m_chargingCard = nullptr;
   m_chargingList = nullptr;
   m_chargeLimitRows.clear();
@@ -417,6 +502,10 @@ void PowerTab::onClose() {
   m_healthCard = nullptr;
   m_healthLabel = nullptr;
   m_healthBar = nullptr;
+  m_designCaption = nullptr;
+  m_healthList = nullptr;
+  m_healthRows.clear();
+  m_lastHealthKey.clear();
   m_peripheralsCard = nullptr;
   m_peripheralsList = nullptr;
   m_peripheralRows.clear();
@@ -428,6 +517,7 @@ void PowerTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeight
     return;
   }
   rebuildPeripherals();
+  rebuildBatteries();
   rebuildChargeLimits();
   m_root->setSize(contentWidth, bodyHeight);
   m_root->layout(renderer);
@@ -435,6 +525,7 @@ void PowerTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeight
 
 void PowerTab::doUpdate(Renderer& /*renderer*/) {
   syncBatteryStatus();
+  rebuildBatteries();
   rebuildChargeLimits();
   syncPowerProfiles();
   syncBatteryHealth();
@@ -442,6 +533,7 @@ void PowerTab::doUpdate(Renderer& /*renderer*/) {
 }
 
 void PowerTab::rebuildChargeLimits() {
+  uiAssertNotRendering("PowerTab::rebuildChargeLimits");
   if (m_chargingCard == nullptr || m_chargingList == nullptr || m_upower == nullptr) {
     return;
   }
@@ -470,7 +562,8 @@ void PowerTab::rebuildChargeLimits() {
 
     const float scale = contentScale();
     const bool showNames = batteries.size() > 1;
-    for (const auto& battery : batteries) {
+    for (std::size_t batteryIndex = 0; batteryIndex < batteries.size(); ++batteryIndex) {
+      const auto& battery = batteries[batteryIndex];
       ChargeLimitRow entry;
       auto row = ui::column({
           .out = &entry.row,
@@ -480,7 +573,7 @@ void PowerTab::rebuildChargeLimits() {
       row->addChild(
           ui::label({
               .out = &entry.nameLabel,
-              .text = deviceDisplayName(battery),
+              .text = batteryDisplayName(batteries, batteryIndex),
               .fontSize = Style::fontSizeBody * scale,
               .fontWeight = FontWeight::Bold,
               .color = colorSpecFromRole(ColorRole::OnSurface),
@@ -556,22 +649,25 @@ void PowerTab::rebuildChargeLimits() {
   for (std::size_t i = 0; i < batteries.size() && i < m_chargeLimitRows.size(); ++i) {
     const auto& state = batteries[i].chargeLimit;
     auto& row = m_chargeLimitRows[i];
-    const ChargeLimitMode mode = classifyChargeLimit(state);
-    const bool permitsFullCharge = (state.enabledAvailable && !state.enabled && !state.hasRestrictiveThreshold())
-        || (state.effectiveEnd == 100U && (!state.effectiveStart.has_value() || state.effectiveStart == 0U));
+    const ChargeLimitDisplay limit = chargeLimitDisplay(state);
+    const ChargeLimitMode mode = limit.mode;
+    const ChargeLimitControlState& control = limit.control;
+    const std::string& effective = limit.effective;
+    const std::string& configured = limit.configured;
     if (row.nameLabel != nullptr) {
-      row.nameLabel->setText(deviceDisplayName(batteries[i]));
+      row.nameLabel->setText(batteryDisplayName(batteries, i));
     }
-    const ChargeLimitControlState control = chargeLimitControlState(state);
-    const std::string effective = thresholdBehavior(state.effectiveStart, state.effectiveEnd);
-    const std::string configured = thresholdBehavior(state.configuredStart, state.configuredEnd);
-    const bool presentConfiguredAsPrimary =
-        control.visible && mode != ChargeLimitMode::ExternallyManaged && control.checked && !configured.empty();
-    std::string behavior = control.visible && mode != ChargeLimitMode::ExternallyManaged && !control.checked
-        ? i18n::tr("control-center.power.charging.full-charge")
-        : (presentConfiguredAsPrimary
-               ? configured
-               : (permitsFullCharge ? i18n::tr("control-center.power.charging.full-charge") : effective));
+    const bool presentConfiguredAsPrimary = limit.presetActive && !configured.empty();
+    std::string behavior;
+    if (limit.toggleOff) {
+      behavior = i18n::tr("control-center.power.charging.full-charge");
+    } else if (presentConfiguredAsPrimary) {
+      behavior = configured;
+    } else if (limit.permitsFullCharge) {
+      behavior = i18n::tr("control-center.power.charging.full-charge");
+    } else {
+      behavior = effective;
+    }
     if (behavior.empty()) {
       if (mode == ChargeLimitMode::FirmwareManaged) {
         behavior = i18n::tr("control-center.power.charging.firmware-managed");
@@ -643,14 +739,44 @@ void PowerTab::syncBatteryStatus() {
     return;
   }
 
+  // With several batteries each gets its own full block below; the aggregate
+  // numbers would only be a weighted blur on top of them.
+  const bool multi = laptopBatteries(*m_upower).size() > 1;
+  // With every aggregate row hidden the top row would be an empty strip still counting as a card
+  // child, adding a gap the single-battery card never had; hide the row itself instead.
+  if (m_topRow != nullptr) {
+    m_topRow->setVisible(!multi);
+  }
   if (m_statusGlyph != nullptr) {
-    m_statusGlyph->setGlyph(batteryGlyphName(state.percentage, state.state));
+    m_statusGlyph->setVisible(!multi);
   }
   if (m_percentLabel != nullptr) {
-    m_percentLabel->setText(std::format("{:.0F}%", state.percentage));
+    m_percentLabel->setVisible(!multi);
+    if (!multi) {
+      m_percentLabel->setText(std::format("{:.0F}%", state.percentage));
+    }
   }
   if (m_stateLabel != nullptr) {
-    m_stateLabel->setText(batteryStateLabel(state.state));
+    m_stateLabel->setVisible(!multi);
+    if (!multi) {
+      m_stateLabel->setText(batteryStateLabel(state.state));
+    }
+  }
+  if (m_levelBar != nullptr) {
+    m_levelBar->setVisible(!multi);
+  }
+  if (m_timeRow != nullptr) {
+    m_timeRow->setVisible(false);
+  }
+  if (m_rateRow != nullptr) {
+    m_rateRow->setVisible(false);
+  }
+  if (multi) {
+    return;
+  }
+
+  if (m_statusGlyph != nullptr) {
+    m_statusGlyph->setGlyph(batteryGlyphName(state.percentage, state.state));
   }
   if (m_levelBar != nullptr) {
     m_levelBar->setProgress(static_cast<float>(std::clamp(state.percentage / 100.0, 0.0, 1.0)));
@@ -682,6 +808,227 @@ void PowerTab::syncBatteryStatus() {
   }
 }
 
+void PowerTab::rebuildBatteries() {
+  uiAssertNotRendering("PowerTab::rebuildBatteries");
+  if (m_batteryList == nullptr || m_upower == nullptr) {
+    return;
+  }
+
+  std::vector<UPowerDeviceInfo> batteries = laptopBatteries(*m_upower);
+  if (batteries.size() < 2) {
+    // A single battery is already fully described by the aggregate card above.
+    for (auto& entry : m_batteryRows) {
+      if (entry.row != nullptr) {
+        m_batteryList->removeChild(entry.row);
+      }
+      if (entry.separator != nullptr) {
+        m_batteryList->removeChild(entry.separator);
+      }
+    }
+    m_batteryRows.clear();
+    m_lastBatteryKey.clear();
+    // An empty list is still a card child and would reserve a gap above nothing; hiding it keeps the
+    // single-battery card byte-identical to the layout it had before this change.
+    m_batteryList->setVisible(false);
+    return;
+  }
+  m_batteryList->setVisible(true);
+
+  std::string key;
+  for (const auto& battery : batteries) {
+    key += battery.path;
+    key += ';';
+  }
+
+  if (key != m_lastBatteryKey) {
+    m_lastBatteryKey = key;
+    for (auto& entry : m_batteryRows) {
+      if (entry.row != nullptr) {
+        m_batteryList->removeChild(entry.row);
+      }
+      if (entry.separator != nullptr) {
+        m_batteryList->removeChild(entry.separator);
+      }
+    }
+    m_batteryRows.clear();
+
+    const float scale = contentScale();
+    for (std::size_t batteryIndex = 0; batteryIndex < batteries.size(); ++batteryIndex) {
+      BatteryStatusRow entry;
+      auto row = ui::column(
+          {.out = &entry.row, .align = FlexAlign::Stretch, .gap = Style::spaceXs * scale},
+          ui::row(
+              {.align = FlexAlign::Center, .gap = Style::spaceSm * scale},
+              ui::label({
+                  .out = &entry.nameLabel,
+                  .text = batteryDisplayName(batteries, batteryIndex),
+                  .fontSize = Style::fontSizeBody * scale,
+                  .fontWeight = FontWeight::Bold,
+                  .color = colorSpecFromRole(ColorRole::OnSurface),
+                  .maxLines = 1,
+                  .ellipsize = TextEllipsize::End,
+                  .flexGrow = 1.0F,
+              }),
+              ui::label({
+                  .out = &entry.stateLabel,
+                  .text = "",
+                  .fontSize = Style::fontSizeBody * scale,
+                  .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+              }),
+              // The percent closes the row in a fixed, right-aligned box so the numbers form a
+              // scannable column across blocks; state widths vary, its right edge does not.
+              ui::label({
+                  .out = &entry.pctLabel,
+                  .text = "--",
+                  .fontSize = Style::fontSizeBody * scale,
+                  .fontWeight = FontWeight::Bold,
+                  .color = colorSpecFromRole(ColorRole::OnSurface),
+                  .minWidth = kBatteryPctWidth * scale,
+                  .textAlign = TextAlign::End,
+              })
+          ),
+          ui::progressBar({
+              .out = &entry.bar,
+              .fill = colorSpecFromRole(ColorRole::Primary),
+              .track = colorSpecFromRole(ColorRole::Surface),
+              .radius = Style::sliderTrackHeight * scale * 0.5F,
+              .progress = 0.0F,
+              .height = Style::sliderTrackHeight * scale,
+          }),
+          ui::row(
+              {.out = &entry.infoRow, .align = FlexAlign::Center, .gap = Style::spaceSm * scale, .visible = false},
+              // Time before watts, the order the single-battery card and the docs use.
+              ui::row(
+                  {.out = &entry.timeGroup,
+                   .align = FlexAlign::Center,
+                   .gap = Style::spaceXs * scale,
+                   .visible = false},
+                  ui::glyph({
+                      .glyph = "clock",
+                      .glyphSize = Style::fontSizeCaption * scale,
+                      .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+                  }),
+                  ui::label({
+                      .out = &entry.timeLabel,
+                      .text = "",
+                      .fontSize = Style::fontSizeCaption * scale,
+                      .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+                  })
+              ),
+              ui::row(
+                  {.out = &entry.rateGroup,
+                   .align = FlexAlign::Center,
+                   .gap = Style::spaceXs * scale,
+                   .visible = false},
+                  ui::glyph({
+                      .glyph = "bolt",
+                      .glyphSize = Style::fontSizeCaption * scale,
+                      .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+                  }),
+                  ui::label({
+                      .out = &entry.rateLabel,
+                      .text = "",
+                      .fontSize = Style::fontSizeCaption * scale,
+                      .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+                  })
+              ),
+              ui::row(
+                  {.out = &entry.thresholdGroup,
+                   .align = FlexAlign::Center,
+                   .gap = Style::spaceXs * scale,
+                   .visible = false},
+                  ui::glyph({
+                      .glyph = "plug-connected",
+                      .glyphSize = Style::fontSizeCaption * scale,
+                      .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+                  }),
+                  ui::label({
+                      .out = &entry.thresholdLabel,
+                      .text = "",
+                      .fontSize = Style::fontSizeCaption * scale,
+                      .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+                  })
+              )
+          )
+      );
+      // Hairline rule between blocks: intra-block spacing stays tight while the blocks
+      // themselves read as separate batteries (house pattern: weather forecast list).
+      if (batteryIndex > 0) {
+        m_batteryList->addChild(ui::separator({.out = &entry.separator, .thickness = std::max(1.0F, scale)}));
+      }
+      m_batteryList->addChild(std::move(row));
+      m_batteryRows.push_back(std::move(entry));
+    }
+  }
+
+  for (std::size_t i = 0; i < m_batteryRows.size() && i < batteries.size(); ++i) {
+    const UPowerState& state = batteries[i].state;
+    if (m_batteryRows[i].nameLabel != nullptr) {
+      m_batteryRows[i].nameLabel->setText(batteryDisplayName(batteries, i));
+    }
+    if (m_batteryRows[i].pctLabel != nullptr) {
+      m_batteryRows[i].pctLabel->setText(std::format("{:.0F}%", state.percentage));
+    }
+    if (m_batteryRows[i].stateLabel != nullptr) {
+      m_batteryRows[i].stateLabel->setText(batteryStateLabel(state.state));
+    }
+    if (m_batteryRows[i].bar != nullptr) {
+      m_batteryRows[i].bar->setProgress(static_cast<float>(std::clamp(state.percentage / 100.0, 0.0, 1.0)));
+      const bool low = state.state == BatteryState::Discharging && state.percentage <= 20.0;
+      m_batteryRows[i].bar->setFill(colorSpecFromRole(low ? ColorRole::Error : ColorRole::Primary));
+    }
+    const bool charging = state.state == BatteryState::Charging || state.state == BatteryState::PendingCharge;
+    const std::int64_t seconds = charging ? state.timeToFull : state.timeToEmpty;
+    const bool showRate = state.energyRate > 0.0;
+    const bool showTime = seconds > 0;
+    if (m_batteryRows[i].rateGroup != nullptr) {
+      m_batteryRows[i].rateGroup->setVisible(showRate);
+      if (showRate && m_batteryRows[i].rateLabel != nullptr) {
+        m_batteryRows[i].rateLabel->setText(std::format("{:.1F} W", state.energyRate));
+      }
+    }
+    if (m_batteryRows[i].timeGroup != nullptr) {
+      m_batteryRows[i].timeGroup->setVisible(showTime);
+      if (showTime && m_batteryRows[i].timeLabel != nullptr) {
+        const std::string duration = formatDuration(std::chrono::seconds{seconds});
+        m_batteryRows[i].timeLabel->setText(
+            i18n::tr(
+                charging ? "control-center.power.time-to-full" : "control-center.power.time-to-empty", "time", duration
+            )
+        );
+      }
+    }
+    if (m_batteryRows[i].infoRow != nullptr) {
+      const ChargeLimitDisplay limit = chargeLimitDisplay(batteries[i].chargeLimit);
+      // Same reading of the state as the charging card (chargeLimitDisplay): the configured preset is
+      // advertised only while its toggle is on; toggle off means the battery charges to full and this slot
+      // stays empty instead of claiming stale limits; a limit enforced without the UPower toggle (firmware,
+      // TLP) shows the thresholds the kernel currently applies.
+      std::string thresholds;
+      if (limit.presetActive) {
+        thresholds = limit.configured;
+        if (thresholds.empty() && limit.restrictive) {
+          thresholds = limit.effective;
+        }
+      } else if (!limit.toggleShown && limit.restrictive) {
+        thresholds = limit.effective;
+      }
+      // `charging` above includes PendingCharge so the time row reads "until full", but PendingCharge is a battery
+      // waiting at its start threshold — the exact state this line exists to explain. Gate on the charging state
+      // itself so the threshold behaviour is not hidden precisely when it is the answer the user is looking for.
+      const bool showThresholds =
+          state.state != BatteryState::Charging && !showRate && !showTime && !thresholds.empty();
+      if (m_batteryRows[i].thresholdGroup != nullptr) {
+        m_batteryRows[i].thresholdGroup->setVisible(showThresholds);
+        if (showThresholds && m_batteryRows[i].thresholdLabel != nullptr) {
+          m_batteryRows[i].thresholdLabel->setText(thresholds);
+        }
+      }
+      m_batteryRows[i].infoRow->setVisible(showRate || showTime || showThresholds);
+    }
+  }
+}
+
 void PowerTab::syncPowerProfiles() {
   if (m_profiles == nullptr || m_powerProfiles == nullptr || m_profileOrder.empty()) {
     return;
@@ -708,23 +1055,104 @@ void PowerTab::syncBatteryHealth() {
     return;
   }
 
-  const UPowerDeviceInfo* battery = m_upower->defaultSystemBattery();
-  const std::optional<double> health = battery != nullptr ? battery->healthPercent() : std::nullopt;
+  const std::vector<UPowerDeviceInfo> batteries = laptopBatteries(*m_upower);
+  const std::optional<double> health = aggregateHealth(batteries);
   m_healthCard->setVisible(health.has_value());
   if (!health) {
     return;
   }
 
   if (m_healthLabel != nullptr) {
-    m_healthLabel->setText(std::format("{:.0F}%", *health));
+    m_healthLabel->setVisible(batteries.size() <= 1);
+    if (batteries.size() <= 1) {
+      m_healthLabel->setText(std::format("{:.0F}%", *health));
+    }
+  }
+
+  // The aggregate caption and bar only make sense for a single battery; with several,
+  // the compact per-battery lines below carry the information.
+  const bool multi = batteries.size() > 1;
+  if (m_designCaption != nullptr) {
+    m_designCaption->setVisible(!multi);
   }
   if (m_healthBar != nullptr) {
-    m_healthBar->setProgress(static_cast<float>(*health / 100.0));
-    m_healthBar->setFill(colorSpecFromRole(healthRole(*health)));
+    m_healthBar->setVisible(!multi);
+    if (!multi) {
+      m_healthBar->setProgress(static_cast<float>(*health / 100.0));
+      m_healthBar->setFill(colorSpecFromRole(healthRole(*health)));
+    }
+  }
+
+  // Per-battery breakdown for machines with several batteries; rows are rendered per present battery
+  // regardless of whether it reports a usable capacity pair (those show "--").
+  if (m_healthList == nullptr) {
+    return;
+  }
+  // Same reasoning as the status list: an empty but visible container would reserve a gap in the card.
+  m_healthList->setVisible(multi);
+
+  std::string key = std::to_string(batteries.size()) + ':';
+  for (const auto& battery : batteries) {
+    key += battery.path;
+    key += ';';
+  }
+
+  if (key != m_lastHealthKey) {
+    m_lastHealthKey = key;
+    for (auto& entry : m_healthRows) {
+      if (entry.row != nullptr) {
+        m_healthList->removeChild(entry.row);
+      }
+    }
+    m_healthRows.clear();
+
+    if (batteries.size() > 1) {
+      const float scale = contentScale();
+      for (std::size_t batteryIndex = 0; batteryIndex < batteries.size(); ++batteryIndex) {
+        HealthRow entry;
+        auto row = ui::row(
+            {.out = &entry.row, .align = FlexAlign::Center, .gap = Style::spaceSm * scale},
+            ui::label({
+                .out = &entry.nameLabel,
+                .text = batteryDisplayName(batteries, batteryIndex),
+                .fontSize = Style::fontSizeCaption * scale,
+                .color = colorSpecFromRole(ColorRole::OnSurface),
+                .maxLines = 1,
+                .ellipsize = TextEllipsize::End,
+                .flexGrow = 1.0F,
+            }),
+            ui::label({
+                .out = &entry.pctLabel,
+                .text = "",
+                .fontSize = Style::fontSizeCaption * scale,
+                .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+                .minWidth = Style::controlHeightSm * scale,
+            })
+        );
+        m_healthList->addChild(std::move(row));
+        m_healthRows.push_back(std::move(entry));
+      }
+    }
+  }
+
+  for (std::size_t i = 0; i < m_healthRows.size() && i < batteries.size(); ++i) {
+    const std::optional<double> batteryHealth = batteries[i].healthPercent();
+    if (m_healthRows[i].nameLabel != nullptr) {
+      m_healthRows[i].nameLabel->setText(batteryDisplayName(batteries, i));
+    }
+    if (m_healthRows[i].pctLabel != nullptr) {
+      m_healthRows[i].pctLabel->setText(batteryHealth.has_value() ? std::format("{:.0F}%", *batteryHealth) : "--");
+      // A missing capacity pair is absent data, not a failing battery — painting it with the health/error
+      // red reads as wear. Keep the placeholder in the row's own neutral colour instead.
+      m_healthRows[i].pctLabel->setColor(
+          colorSpecFromRole(batteryHealth.has_value() ? healthRole(*batteryHealth) : ColorRole::OnSurfaceVariant)
+      );
+    }
   }
 }
 
 void PowerTab::rebuildPeripherals() {
+  uiAssertNotRendering("PowerTab::rebuildPeripherals");
   if (m_peripheralsCard == nullptr || m_peripheralsList == nullptr || m_upower == nullptr) {
     return;
   }
