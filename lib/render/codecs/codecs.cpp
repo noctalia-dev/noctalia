@@ -17,6 +17,10 @@ namespace codecs {
       loadFile(const std::string& path, int targetSize, bool centerSquareCrop) override {
         return codecs::loadImageFile(path, targetSize, centerSquareCrop);
       }
+
+      std::expected<LoadedImageFile, std::string> loadFileHighPrecision(const std::string& path) override {
+        return codecs::loadImageFileHighPrecision(path);
+      }
     };
 
   } // namespace

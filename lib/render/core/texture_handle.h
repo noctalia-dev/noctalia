@@ -28,6 +28,8 @@ struct TextureHandle {
   std::uint64_t generation = 0;
   // Every pixel has full alpha. Only SharedTextureCache reports it; other sources leave it false.
   bool opaque = false;
+  // The GPU texture holds 16 bits per channel.
+  bool rgba16 = false;
 
   constexpr bool valid() const noexcept { return id.valid(); }
 };
