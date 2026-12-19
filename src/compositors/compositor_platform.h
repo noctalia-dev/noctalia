@@ -116,6 +116,7 @@ public:
   std::optional<ActiveToplevel> activeToplevel() const;
   wl_output* activeToplevelOutput() const;
   std::vector<std::string> runningAppIds(wl_output* outputFilter = nullptr) const;
+  std::vector<ToplevelInfo> gamescopeWindows(wl_output* outputFilter = nullptr) const;
   std::vector<ToplevelInfo>
   windowsForApp(const std::string& idLower, const std::string& wmClassLower, wl_output* outputFilter = nullptr) const;
   std::vector<ToplevelInfo> windowsWithoutAppId(wl_output* outputFilter = nullptr) const;

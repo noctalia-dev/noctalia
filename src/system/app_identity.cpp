@@ -5,7 +5,9 @@
 
 #include <array>
 #include <cctype>
+#include <charconv>
 #include <cstdint>
+#include <istream>
 #include <unordered_set>
 
 namespace app_identity {
@@ -322,6 +324,26 @@ namespace app_identity {
       return std::nullopt;
     }
     return findBestRankedMatch(StringUtils::toLower(appKey), allEntries);
+  }
+
+  std::optional<std::uint32_t> steamAppIdFromEnvironment(std::istream& environment) {
+    constexpr std::string_view key = "SteamAppId=";
+    constexpr std::size_t maxBytes = 1024 * 1024;
+    std::size_t bytesRead = 0;
+    for (std::string variable; std::getline(environment, variable, '\0');) {
+      bytesRead += variable.size() + 1;
+      if (bytesRead > maxBytes || environment.eof()) {
+        break;
+      }
+      if (!variable.starts_with(key)) {
+        continue;
+      }
+      std::uint32_t appId = 0;
+      const auto* const end = variable.data() + variable.size();
+      const auto [ptr, error] = std::from_chars(variable.data() + key.size(), end, appId);
+      return error == std::errc{} && ptr == end && appId != 0 ? std::optional(appId) : std::nullopt;
+    }
+    return std::nullopt;
   }
 
   DesktopEntry resolveRunningDesktopEntry(std::string_view runningAppId, std::span<const DesktopEntry> allEntries) {

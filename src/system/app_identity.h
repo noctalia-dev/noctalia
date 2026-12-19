@@ -2,6 +2,8 @@
 
 #include "system/desktop_entry.h"
 
+#include <cstdint>
+#include <iosfwd>
 #include <optional>
 #include <span>
 #include <string>
@@ -33,6 +35,8 @@ namespace app_identity {
   // Exact lookup only: desktop-entry id or StartupWMClass (verbatim, or ignoring case and . - _),
   // then display name. Skips the id-tail and shared-token heuristics of findDesktopEntry.
   std::optional<DesktopEntry> findDesktopEntryExact(std::string_view appKey, std::span<const DesktopEntry> allEntries);
+
+  std::optional<std::uint32_t> steamAppIdFromEnvironment(std::istream& environment);
 
   DesktopEntry resolveRunningDesktopEntry(std::string_view runningAppId, std::span<const DesktopEntry> allEntries);
 
