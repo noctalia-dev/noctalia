@@ -15,6 +15,7 @@
 #include <security/pam_appl.h>
 #include <string>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 #ifndef NOCTALIA_PAM_SERVICE
@@ -34,6 +35,10 @@ namespace {
   struct PamConversationData {
     const char* password = nullptr;
     bool passwordSent = false;
+    // PAM_ERROR_MSG texts, joined by spaces. pam_faillock explains a lockout
+    // only here; its return code matches a wrong password. PAM_TEXT_INFO is
+    // left out: it carries prompts (e.g. "Place your finger"), not failures.
+    std::string messages;
   };
 
   struct PamHandle {
@@ -92,6 +97,14 @@ namespace {
         replies[i].resp = ::strdup("");
         break;
       case PAM_ERROR_MSG:
+        if (msg[i]->msg != nullptr && *msg[i]->msg != '\0' && data->messages.size() < pam_helper::kMaxMessageBytes) {
+          if (!data->messages.empty()) {
+            data->messages += ' ';
+          }
+          data->messages += msg[i]->msg;
+        }
+        replies[i].resp = nullptr;
+        break;
       case PAM_TEXT_INFO:
         replies[i].resp = nullptr;
         break;
@@ -135,6 +148,7 @@ namespace {
   struct Outcome {
     pam_helper::Status status = pam_helper::Status::Failed;
     int pamRc = PAM_SUCCESS;
+    std::string message;
   };
 
   [[nodiscard]] Outcome authenticate(const std::string& password) {
@@ -172,7 +186,11 @@ namespace {
       pamh.lastRc = pam_setcred(pamh.h, PAM_REFRESH_CRED);
     }
 
-    return Outcome{.status = rc == PAM_SUCCESS ? pam_helper::Status::Success : pam_helper::Status::Failed, .pamRc = rc};
+    return Outcome{
+        .status = rc == PAM_SUCCESS ? pam_helper::Status::Success : pam_helper::Status::Failed,
+        .pamRc = rc,
+        .message = std::move(convData.messages),
+    };
   }
 
 } // namespace
@@ -204,11 +222,9 @@ int main(int argc, char* /*argv*/[]) {
   const Outcome outcome = authenticate(password);
   secureClear(password);
 
-  const auto status = static_cast<std::uint8_t>(outcome.status);
-  const auto pamRc = static_cast<std::int32_t>(outcome.pamRc);
-  if (!pam_helper::writeAll(STDOUT_FILENO, &pam_helper::kProtocolVersion, sizeof(pam_helper::kProtocolVersion))
-      || !pam_helper::writeAll(STDOUT_FILENO, &status, sizeof(status))
-      || !pam_helper::writeAll(STDOUT_FILENO, &pamRc, sizeof(pamRc))) {
+  if (!pam_helper::writeReply(
+          STDOUT_FILENO, outcome.status, static_cast<std::int32_t>(outcome.pamRc), outcome.message
+      )) {
     return pam_helper::kExitProtocolError;
   }
   return outcome.status == pam_helper::Status::Success ? pam_helper::kExitSuccess : pam_helper::kExitFailure;

@@ -1265,6 +1265,7 @@ if build_tests
     'notification_inline_reply',
     'notification_icon_source',
     'notification_internal_history',
+    'pam_authenticator',
     'path_browse',
     'pipewire_error',
     'pipewire_route_cache',
