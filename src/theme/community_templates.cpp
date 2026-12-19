@@ -994,6 +994,10 @@ namespace noctalia::theme {
     return communityTemplateDir(id) / "template.toml";
   }
 
+  std::string communityTemplateCacheState(std::string_view id) {
+    return readTextFile(cacheMetadataPath(communityTemplateDir(id))).value_or(std::string{});
+  }
+
   bool isSafeCommunityTemplateId(std::string_view id) {
     return !id.empty() && std::ranges::all_of(id, [](unsigned char ch) {
       return std::isalnum(ch) != 0 || ch == '_' || ch == '-' || ch == '.';
