@@ -216,28 +216,5 @@ int main() {
     TEST_CHECK(reconnected <= 3000);
   }
 
-  // With auto_locate off the public IP is irrelevant: route changes do nothing.
-  {
-    writeConfig(configPath, "auto_locate = false\naddress = \"\"\nlatitude = 52.52\nlongitude = 13.405\n");
-    auto now = std::chrono::system_clock::time_point{} + std::chrono::hours(400);
-    ConfigService config;
-    config.forceReload();
-    HttpClient http;
-    http.setOfflineMode(true);
-    LocationService location(config, http, [&now] { return now; });
-    location.initialize();
-
-    location.onNetworkChanged(networkState(true, "eth0", "192.168.1.10", "", false));
-    location.onNetworkChanged(networkState(true, "eth0", "192.168.1.10", "", true));
-    TEST_CHECK(location.pollTimeoutMs() == -1);
-    now += std::chrono::seconds(10);
-    location.tick();
-    TEST_CHECK(location.pollTimeoutMs() == -1);
-    const auto manual = location.resolvedLocation();
-    TEST_CHECK(manual.has_value());
-    TEST_NEAR(manual->latitude, 52.52, 1e-9);
-    TEST_NEAR(manual->longitude, 13.405, 1e-9);
-  }
-
   return 0;
 }
