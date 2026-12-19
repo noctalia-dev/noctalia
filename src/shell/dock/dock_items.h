@@ -67,6 +67,9 @@ namespace shell::dock {
     std::function<void(DockInstance&, const DockItemAction&)> activateOrLaunch;
     std::function<void(DockInstance&)> toggleLauncher;
     std::function<void(DockInstance&, const DockItemAction&)> openItemMenu;
+    // Hover over / off a `folder:` item; the dock owns the popup and its timers.
+    std::function<void(DockInstance&, const DockItemAction&)> folderHoverEnter;
+    std::function<void(DockInstance&)> folderHoverLeave;
     // Drag-to-reorder: only called when the source item is pinned.
     std::function<void(DockInstance&, std::size_t itemIndex, float mainPos)> beginDrag;
     std::function<void(DockInstance&, float mainPos)> updateDrag;
