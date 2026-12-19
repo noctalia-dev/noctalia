@@ -147,11 +147,23 @@ namespace secret_prompt {
     if (!parseRequest(json, prompt)) {
       return "error: malformed secret prompt request\n";
     }
-    if (std::ranges::any_of(m_queue, [&prompt](const QueuedPrompt& queued) { return queued.id == prompt.id; })) {
+    if (std::ranges::any_of(m_queue, [&prompt](const QueuedPrompt& queued) { return queued.id == prompt.id; })
+        || std::ranges::any_of(m_notices, [&prompt](const auto& notice) { return notice.first == prompt.id; })) {
       return "error: duplicate secret prompt request\n";
     }
     if (!writeFile(prompt.id, kAckName, {}, "1")) {
       return "error: secret prompt directory unavailable\n";
+    }
+    // A notice asks nothing: a notification shows it, and the panel stays free.
+    if (prompt.request.kind == PromptKind::Message
+        && prompt.request.noButtons
+        && m_postNotice
+        && m_notices.size() < kMaxQueued) {
+      if (const auto notification = m_postNotice(prompt.request)) {
+        kLog.debug("secret prompt {} shown as notification #{}", prompt.id, *notification);
+        m_notices.emplace_back(prompt.id, *notification);
+        return "ok\n";
+      }
     }
     if (m_queue.size() >= kMaxQueued) {
       kLog.warn("too many pending secret prompts; cancelling one");
@@ -168,6 +180,17 @@ namespace secret_prompt {
     while (!id.empty() && (id.back() == '\n' || id.back() == ' ')) {
       id.remove_suffix(1);
     }
+    if (const auto notice = std::ranges::find_if(m_notices, [id](const auto& each) { return each.first == id; });
+        notice != m_notices.end()) {
+      const std::uint32_t notification = notice->second;
+      // Forgotten first, so the close this causes doesn't answer a client that is gone.
+      m_notices.erase(notice);
+      kLog.debug("secret prompt {} withdrawn by its client; closing notification #{}", id, notification);
+      if (m_withdrawNotice) {
+        m_withdrawNotice(notification);
+      }
+      return "ok\n";
+    }
     const auto it = std::ranges::find_if(m_queue, [id](const QueuedPrompt& queued) { return queued.id == id; });
     if (it != m_queue.end()) {
       kLog.debug("secret prompt {} withdrawn by its client", id);
@@ -175,6 +198,18 @@ namespace secret_prompt {
       notifyChanged();
     }
     return "ok\n";
+  }
+
+  void PromptQueue::onNoticeClosed(std::uint32_t notificationId) {
+    const auto notice =
+        std::ranges::find_if(m_notices, [notificationId](const auto& each) { return each.second == notificationId; });
+    if (notice == m_notices.end()) {
+      return;
+    }
+    const std::string id = notice->first;
+    m_notices.erase(notice);
+    kLog.debug("secret prompt {} dismissed with its notification", id);
+    (void)writeFile(id, kReplyName, kReplyTempName, "cancel");
   }
 
   void PromptQueue::settle(std::string_view reply) {

@@ -1,6 +1,7 @@
 #include "secret_prompt/prompt_queue.h"
 #include "tests/test_check.h"
 
+#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <format>
@@ -10,6 +11,7 @@
 #include <string>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <vector>
 
 namespace {
 
@@ -179,6 +181,67 @@ namespace {
     TEST_CHECK(queue.current() != nullptr && queue.current()->id != first);
   }
 
+  void testNoticesAsNotifications() {
+    const TempDir base;
+    const fs::path dirA = makeClientDir(base, kIdA);
+    const fs::path dirB = makeClientDir(base, kIdB);
+    PromptQueue queue(base.path().string());
+    int changes = 0;
+    queue.setChangedCallback([&changes] { ++changes; });
+    std::vector<std::string> posted;
+    std::vector<std::uint32_t> withdrawn;
+    queue.setNoticeHandlers(
+        [&posted](const secret_prompt::PromptRequest& request) -> std::optional<std::uint32_t> {
+          // The touch stays in the panel.
+          if (request.description.starts_with("Confirm user presence")) {
+            return std::nullopt;
+          }
+          posted.push_back(request.description);
+          return static_cast<std::uint32_t>(40 + posted.size());
+        },
+        [&queue, &withdrawn](std::uint32_t id) {
+          withdrawn.push_back(id);
+          // Closing it reports the close back, as the notification manager does.
+          queue.onNoticeClosed(id);
+        }
+    );
+    const char* notice = R"(,"no_buttons":true)";
+    const auto noticeRequest = [notice](const char* id, const char* text) {
+      return std::string(R"({"id":")")
+          + id
+          + R"(","origin":"ssh","kind":"message","description":")"
+          + text
+          + "\""
+          + notice
+          + "}";
+    };
+
+    // A notice: a notification, not the panel.
+    TEST_CHECK(queue.onRequest(noticeRequest(kIdA, "Hello")) == "ok\n");
+    TEST_CHECK(posted == std::vector<std::string>{"Hello"});
+    TEST_CHECK(queue.empty() && changes == 0 && queue.noticeCount() == 1);
+    TEST_CHECK(readFile(dirA / "ack") == "1");
+    TEST_CHECK(queue.onRequest(noticeRequest(kIdA, "Hello")).starts_with("error:"));
+    // Withdrawn by its client: closed, and no reply to a client that is gone.
+    TEST_CHECK(queue.onCancel(kIdA) == "ok\n");
+    TEST_CHECK(withdrawn == std::vector<std::uint32_t>{41});
+    TEST_CHECK(queue.noticeCount() == 0);
+    TEST_CHECK(!fs::exists(dirA / "reply"));
+
+    // Dismissed by the user: the client is answered "cancel".
+    TEST_CHECK(queue.onRequest(noticeRequest(kIdB, "World")) == "ok\n");
+    queue.onNoticeClosed(42);
+    TEST_CHECK(readFile(dirB / "reply") == "cancel");
+    TEST_CHECK(queue.noticeCount() == 0);
+    queue.onNoticeClosed(42); // twice is nothing
+
+    // The poster declines (a security key's touch): the panel shows it.
+    fs::remove_all(dirA);
+    makeClientDir(base, kIdA);
+    TEST_CHECK(queue.onRequest(noticeRequest(kIdA, "Confirm user presence for key K X")) == "ok\n");
+    TEST_CHECK(queue.current() != nullptr && queue.current()->id == kIdA && changes == 1);
+  }
+
 } // namespace
 
 int main() {
@@ -187,5 +250,6 @@ int main() {
   testConfirmCancelAndOrder();
   testUnsafeDirectories();
   testFullQueueAndPrune();
+  testNoticesAsNotifications();
   return 0;
 }
