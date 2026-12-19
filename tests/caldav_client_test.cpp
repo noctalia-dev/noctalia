@@ -360,7 +360,8 @@ int main() {
     TEST_CHECK(batchEventCount == 55);
   }
 
-  // A failed calendar-multiget reports the failure; an empty calendar-multiget does not loop.
+  // A failed calendar-multiget reports the failure; an unreadable or empty calendar-multiget
+  // must fail the refresh (without looping) so previously cached events are preserved.
   {
     const std::string omittedOne =
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
@@ -368,6 +369,8 @@ int main() {
         "<D:response><D:href>/calendar/ev1.ics</D:href><D:propstat><D:prop><C:calendar-data/></D:prop>"
         "<D:status>HTTP/1.1 404 Not Found</D:status></D:propstat></D:response>"
         "</D:multistatus>";
+    const std::string emptyMultistatus = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                                         "<D:multistatus xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:caldav\"/>";
 
     std::size_t failReqs = 0;
     std::optional<calendar::SyncFailure> mgFailure;
@@ -387,24 +390,188 @@ int main() {
     TEST_CHECK(failReqs == 2);
     TEST_CHECK(*mgFailure == calendar::SyncFailure::Server);
 
-    std::size_t emptyReqs = 0;
-    bool emptyDone = false;
-    std::size_t emptyCount = 99;
-    calendar::CalDavClient mgEmptyClient{[&](const HttpRequest&,
-                                             const calendar::CalDavClient::ResponseCallback& callback) {
-      ++emptyReqs;
+    std::size_t stillOmittedReqs = 0;
+    std::optional<calendar::SyncFailure> stillOmittedFailure;
+    std::size_t stillOmittedCount = 99;
+    calendar::CalDavClient mgStillOmittedClient{[&](const HttpRequest&,
+                                                    const calendar::CalDavClient::ResponseCallback& callback) {
+      ++stillOmittedReqs;
       callback(HttpResponse{.transportOk = true, .status = 207, .body = omittedOne});
     }};
-    mgEmptyClient.fetchEvents(
+    mgStillOmittedClient.fetchEvents(
         account, utc(2024, 1, 1), utc(2024, 2, 1), false, [&](calendar::SyncFailure f, const auto& events) {
-          TEST_CHECK(f == calendar::SyncFailure::None);
-          emptyCount = events.size();
-          emptyDone = true;
+          stillOmittedFailure = f;
+          stillOmittedCount = events.size();
         }
     );
-    TEST_CHECK(drainUntil([&] { return emptyDone; }));
-    TEST_CHECK(emptyReqs == 2);
-    TEST_CHECK(emptyCount == 0);
+    TEST_CHECK(drainUntil([&] { return stillOmittedFailure.has_value(); }));
+    TEST_CHECK(stillOmittedReqs == 2);
+    TEST_CHECK(*stillOmittedFailure == calendar::SyncFailure::InvalidResponse);
+    TEST_CHECK(stillOmittedCount == 0);
+
+    std::size_t droppedReqs = 0;
+    std::optional<calendar::SyncFailure> droppedFailure;
+    calendar::CalDavClient mgDroppedClient{[&](const HttpRequest&,
+                                               const calendar::CalDavClient::ResponseCallback& callback) {
+      ++droppedReqs;
+      callback(
+          HttpResponse{.transportOk = true, .status = 207, .body = droppedReqs == 1 ? omittedOne : emptyMultistatus}
+      );
+    }};
+    mgDroppedClient.fetchEvents(
+        account, utc(2024, 1, 1), utc(2024, 2, 1), false,
+        [&](calendar::SyncFailure f, const auto&) { droppedFailure = f; }
+    );
+    TEST_CHECK(drainUntil([&] { return droppedFailure.has_value(); }));
+    TEST_CHECK(droppedReqs == 2);
+    TEST_CHECK(*droppedFailure == calendar::SyncFailure::InvalidResponse);
+  }
+
+  // Partial 207 failure: calendar-query returns one event inline and an href for a second,
+  // then calendar-multiget returns 207 with a propstat 500 for that second event's calendar-data.
+  // The refresh must fail instead of returning only the inline event and dropping the second locally.
+  {
+    const std::string partialQueryBody =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+        "<D:multistatus xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:caldav\">"
+        "<D:response><D:href>/calendar/inline.ics</D:href><D:propstat><D:prop><C:calendar-data><![CDATA["
+        "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:inline\r\n"
+        "DTSTART:20240105T090000Z\r\nDTEND:20240105T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+        "]]></C:calendar-data></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>"
+        "<D:response><D:href>/calendar/broken.ics</D:href><D:propstat><D:prop><C:calendar-data/></D:prop>"
+        "<D:status>HTTP/1.1 404 Not Found</D:status></D:propstat></D:response>"
+        "</D:multistatus>";
+    const std::string partialFailMultiGetBody =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+        "<D:multistatus xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:caldav\">"
+        "<D:response><D:href>/calendar/broken.ics</D:href><D:propstat><D:prop><C:calendar-data/></D:prop>"
+        "<D:status>HTTP/1.1 500 Internal Server Error</D:status></D:propstat></D:response>"
+        "</D:multistatus>";
+
+    std::size_t reqs = 0;
+    std::optional<calendar::SyncFailure> partialFailure;
+    std::size_t partialCount = 99;
+    calendar::CalDavClient partialFailClient{[&](const HttpRequest&,
+                                                 const calendar::CalDavClient::ResponseCallback& callback) {
+      ++reqs;
+      callback(
+          HttpResponse{
+              .transportOk = true, .status = 207, .body = reqs == 1 ? partialQueryBody : partialFailMultiGetBody
+          }
+      );
+    }};
+    partialFailClient.fetchEvents(
+        account, utc(2024, 1, 1), utc(2024, 2, 1), false, [&](calendar::SyncFailure f, const auto& events) {
+          partialFailure = f;
+          partialCount = events.size();
+        }
+    );
+    TEST_CHECK(drainUntil([&] { return partialFailure.has_value(); }));
+    TEST_CHECK(reqs == 2);
+    TEST_CHECK(*partialFailure == calendar::SyncFailure::Server);
+    TEST_CHECK(partialCount == 0);
+  }
+
+  // Genuinely empty calendars and resources confirmed deleted during calendar-multiget
+  // (response-level 404 or 410) must still sync normally.
+  {
+    const std::string emptyCalendarBody =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+        "<D:multistatus xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:caldav\">"
+        "<D:response><D:href>/calendar/</D:href><D:propstat><D:prop><C:calendar-data/></D:prop>"
+        "<D:status>HTTP/1.1 404 Not Found</D:status></D:propstat></D:response>"
+        "</D:multistatus>";
+    std::size_t emptyCalReqs = 0;
+    std::optional<calendar::SyncFailure> emptyCalFailure;
+    std::size_t emptyCalCount = 99;
+    calendar::CalDavClient emptyCalClient{[&](const HttpRequest&,
+                                              const calendar::CalDavClient::ResponseCallback& callback) {
+      ++emptyCalReqs;
+      callback(HttpResponse{.transportOk = true, .status = 207, .body = emptyCalendarBody});
+    }};
+    emptyCalClient.fetchEvents(
+        account, utc(2024, 1, 1), utc(2024, 2, 1), false, [&](calendar::SyncFailure f, const auto& events) {
+          emptyCalFailure = f;
+          emptyCalCount = events.size();
+        }
+    );
+    TEST_CHECK(drainUntil([&] { return emptyCalFailure.has_value(); }));
+    TEST_CHECK(emptyCalReqs == 1);
+    TEST_CHECK(*emptyCalFailure == calendar::SyncFailure::None);
+    TEST_CHECK(emptyCalCount == 0);
+
+    const std::string partialDeletedQueryBody =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+        "<D:multistatus xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:caldav\">"
+        "<D:response><D:href>/calendar/inline.ics</D:href><D:propstat><D:prop><C:calendar-data><![CDATA["
+        "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:inline\r\n"
+        "DTSTART:20240105T090000Z\r\nDTEND:20240105T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+        "]]></C:calendar-data></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>"
+        "<D:response><D:href>/calendar/deleted.ics</D:href><D:propstat><D:prop><C:calendar-data/></D:prop>"
+        "<D:status>HTTP/1.1 404 Not Found</D:status></D:propstat></D:response>"
+        "</D:multistatus>";
+    const std::string deleted404MultiGetBody =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+        "<D:multistatus xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:caldav\">"
+        "<D:response><D:href>/calendar/deleted.ics</D:href><D:status>HTTP/1.1 404 Not Found</D:status></D:response>"
+        "</D:multistatus>";
+    std::size_t delReqs = 0;
+    std::optional<calendar::SyncFailure> delFailure;
+    std::size_t delCount = 99;
+    calendar::CalDavClient delClient{[&](const HttpRequest&, const calendar::CalDavClient::ResponseCallback& callback) {
+      ++delReqs;
+      callback(
+          HttpResponse{
+              .transportOk = true,
+              .status = 207,
+              .body = delReqs == 1 ? partialDeletedQueryBody : deleted404MultiGetBody
+          }
+      );
+    }};
+    delClient.fetchEvents(
+        account, utc(2024, 1, 1), utc(2024, 2, 1), false, [&](calendar::SyncFailure f, const auto& events) {
+          delFailure = f;
+          delCount = events.size();
+        }
+    );
+    TEST_CHECK(drainUntil([&] { return delFailure.has_value(); }));
+    TEST_CHECK(delReqs == 2);
+    TEST_CHECK(*delFailure == calendar::SyncFailure::None);
+    TEST_CHECK(delCount == 1);
+
+    const std::string onlyDeletedQueryBody =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+        "<D:multistatus xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:caldav\">"
+        "<D:response><D:href>/calendar/gone.ics</D:href><D:propstat><D:prop><C:calendar-data/></D:prop>"
+        "<D:status>HTTP/1.1 404 Not Found</D:status></D:propstat></D:response>"
+        "</D:multistatus>";
+    const std::string deleted410MultiGetBody =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+        "<D:multistatus xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:caldav\">"
+        "<D:response><D:href>/calendar/gone.ics</D:href><D:status>HTTP/1.1 410 Gone</D:status></D:response>"
+        "</D:multistatus>";
+    std::size_t goneReqs = 0;
+    std::optional<calendar::SyncFailure> goneFailure;
+    std::size_t goneCount = 99;
+    calendar::CalDavClient goneClient{[&](const HttpRequest&,
+                                          const calendar::CalDavClient::ResponseCallback& callback) {
+      ++goneReqs;
+      callback(
+          HttpResponse{
+              .transportOk = true, .status = 207, .body = goneReqs == 1 ? onlyDeletedQueryBody : deleted410MultiGetBody
+          }
+      );
+    }};
+    goneClient.fetchEvents(
+        account, utc(2024, 1, 1), utc(2024, 2, 1), false, [&](calendar::SyncFailure f, const auto& events) {
+          goneFailure = f;
+          goneCount = events.size();
+        }
+    );
+    TEST_CHECK(drainUntil([&] { return goneFailure.has_value(); }));
+    TEST_CHECK(goneReqs == 2);
+    TEST_CHECK(*goneFailure == calendar::SyncFailure::None);
+    TEST_CHECK(goneCount == 0);
   }
 
   return 0;

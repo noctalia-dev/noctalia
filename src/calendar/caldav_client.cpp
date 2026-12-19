@@ -139,6 +139,47 @@ namespace calendar {
       return path;
     }
 
+    int hexValue(char ch) {
+      if (ch >= '0' && ch <= '9') {
+        return ch - '0';
+      }
+      if (ch >= 'a' && ch <= 'f') {
+        return 10 + (ch - 'a');
+      }
+      if (ch >= 'A' && ch <= 'F') {
+        return 10 + (ch - 'A');
+      }
+      return -1;
+    }
+
+    // Canonicalize a resource href for matching calendar-query entries against calendar-multiget
+    // responses. Keeps %2F encoded so path segments cannot collide while smoothing over host
+    // prefixes, trailing slashes, and minor percent-encoding differences.
+    std::string hrefKey(std::string_view urlOrHref) {
+      const std::string_view path = normalizedPath(urlOrHref);
+      const std::string_view base = path.empty() ? urlOrHref : path;
+      std::string key;
+      key.reserve(base.size());
+      for (std::size_t i = 0; i < base.size(); ++i) {
+        if (base[i] == '%' && i + 2 < base.size()) {
+          const int hi = hexValue(base[i + 1]);
+          const int lo = hexValue(base[i + 2]);
+          if (hi >= 0 && lo >= 0) {
+            const char decoded = static_cast<char>((hi << 4) | lo);
+            if (decoded == '/') {
+              key += "%2F";
+            } else {
+              key.push_back(decoded);
+            }
+            i += 2;
+            continue;
+          }
+        }
+        key.push_back(base[i]);
+      }
+      return key;
+    }
+
     bool hasNonWhitespace(std::string_view text) {
       return std::ranges::any_of(text, [](unsigned char ch) { return std::isspace(ch) == 0; });
     }
@@ -160,19 +201,67 @@ namespace calendar {
       return out;
     }
 
-    bool isErrorStatusLine(std::string_view statusLine) {
+    int parseStatusCode(std::string_view statusLine) {
       const std::size_t firstSpace = statusLine.find(' ');
       if (firstSpace == std::string_view::npos) {
-        return false;
+        return 0;
       }
       std::size_t pos = firstSpace + 1;
       while (pos < statusLine.size() && statusLine[pos] == ' ') {
         ++pos;
       }
       if (pos + 3 > statusLine.size()) {
-        return false;
+        return 0;
       }
-      return statusLine[pos] == '4' || statusLine[pos] == '5';
+      int code = 0;
+      for (std::size_t i = 0; i < 3; ++i) {
+        const auto ch = static_cast<unsigned char>(statusLine[pos + i]);
+        if (std::isdigit(ch) == 0) {
+          return 0;
+        }
+        code = code * 10 + (ch - '0');
+      }
+      if (pos + 3 < statusLine.size() && std::isspace(static_cast<unsigned char>(statusLine[pos + 3])) == 0) {
+        return 0;
+      }
+      return code;
+    }
+
+    bool isErrorStatusCode(int statusCode) { return statusCode >= 400 && statusCode < 600; }
+
+    bool isDeletedStatusCode(int statusCode) { return statusCode == 404 || statusCode == 410; }
+
+    SyncFailure syncFailureFromSubStatus(int statusCode) {
+      if (statusCode == 401) {
+        return SyncFailure::Authentication;
+      }
+      if (statusCode == 403) {
+        return SyncFailure::AccessDenied;
+      }
+      if (statusCode >= 500 && statusCode < 600) {
+        return SyncFailure::Server;
+      }
+      return SyncFailure::InvalidResponse;
+    }
+
+    void recordUnreadableFailure(SyncFailure& current, int statusCode) {
+      const SyncFailure candidate = syncFailureFromSubStatus(statusCode);
+      if (current == SyncFailure::None
+          || (current == SyncFailure::InvalidResponse && candidate != SyncFailure::InvalidResponse)) {
+        current = candidate;
+      }
+    }
+
+    bool containsCalendarDataElement(const xmlNode* node) {
+      if (node->type == XML_ELEMENT_NODE && localName(node) == "calendar-data") {
+        return true;
+      }
+      for (const xmlNode* child = node->children; child != nullptr; child = child->next) {
+        if (containsCalendarDataElement(child)) {
+          return true;
+        }
+      }
+      return false;
     }
 
     // First value of an iCalendar property (e.g. "UID", "SUMMARY") of the first VEVENT, for log messages.
@@ -212,46 +301,124 @@ namespace calendar {
 
     struct ExtractedMultistatus {
       bool validXml = false;
+      SyncFailure unreadableFailure = SyncFailure::None;
       std::vector<std::string> calendarDataBlocks;
       std::vector<std::string> missingHrefs;
+      std::unordered_set<std::string> resolvedHrefKeys;
     };
 
     void collectResponses(
-        xmlNode* node, std::string_view collectionPath, std::vector<std::string>& calendarDataBlocks,
-        std::vector<std::string>& missingHrefs, std::unordered_set<std::string>& seenHrefs, bool& sawResponse
+        xmlNode* node, std::string_view collectionPath, bool multiGetResponse, ExtractedMultistatus& out,
+        std::unordered_set<std::string>& seenHrefKeys, bool& sawResponse
     ) {
       if (node->type == XML_ELEMENT_NODE && localName(node) == "response") {
         sawResponse = true;
-        const std::size_t before = calendarDataBlocks.size();
-        collectCalendarData(node, calendarDataBlocks);
-        if (calendarDataBlocks.size() == before) {
-          std::string href;
-          bool responseError = false;
-          for (xmlNode* child = node->children; child != nullptr; child = child->next) {
-            if (child->type != XML_ELEMENT_NODE) {
-              continue;
+        const std::size_t before = out.calendarDataBlocks.size();
+        std::vector<std::string> responseHrefs;
+        int responseStatus = 0;
+        int calendarDataPropstatError = 0;
+        int fallbackPropstatError = 0;
+        bool sawPropstat = false;
+
+        for (xmlNode* child = node->children; child != nullptr; child = child->next) {
+          if (child->type != XML_ELEMENT_NODE) {
+            continue;
+          }
+          const std::string_view name = localName(child);
+          if (name == "href") {
+            std::string href = trimWhitespace(nodeText(child));
+            if (!href.empty()) {
+              responseHrefs.push_back(std::move(href));
             }
-            const std::string_view name = localName(child);
-            if (name == "href" && href.empty()) {
-              href = trimWhitespace(nodeText(child));
-            } else if (name == "status" && isErrorStatusLine(trimWhitespace(nodeText(child)))) {
-              responseError = true;
+          } else if (name == "status" && responseStatus == 0) {
+            responseStatus = parseStatusCode(trimWhitespace(nodeText(child)));
+          } else if (name == "propstat") {
+            sawPropstat = true;
+            int propstatStatus = 0;
+            for (xmlNode* psChild = child->children; psChild != nullptr; psChild = psChild->next) {
+              if (psChild->type == XML_ELEMENT_NODE && localName(psChild) == "status") {
+                propstatStatus = parseStatusCode(trimWhitespace(nodeText(psChild)));
+                break;
+              }
+            }
+            if (isErrorStatusCode(propstatStatus)) {
+              if (containsCalendarDataElement(child)) {
+                if (calendarDataPropstatError == 0) {
+                  calendarDataPropstatError = propstatStatus;
+                }
+              } else if (fallbackPropstatError == 0) {
+                fallbackPropstatError = propstatStatus;
+              }
+            } else {
+              collectCalendarData(child, out.calendarDataBlocks);
             }
           }
-          const std::string_view hrefPath = normalizedPath(href);
-          const bool isCollectionSelf = !collectionPath.empty() && hrefPath == collectionPath;
-          if (!responseError && !href.empty() && !isCollectionSelf && seenHrefs.insert(href).second) {
-            missingHrefs.push_back(std::move(href));
+        }
+
+        if (!sawPropstat && !isErrorStatusCode(responseStatus)) {
+          collectCalendarData(node, out.calendarDataBlocks);
+        }
+
+        const bool gotCalendarData = out.calendarDataBlocks.size() > before;
+        if (gotCalendarData) {
+          if (multiGetResponse) {
+            for (const std::string& href : responseHrefs) {
+              out.resolvedHrefKeys.insert(hrefKey(href));
+            }
+          }
+          return;
+        }
+
+        if (isDeletedStatusCode(responseStatus)) {
+          // Response-level 404/410 confirms the resource itself no longer exists.
+          if (multiGetResponse) {
+            for (const std::string& href : responseHrefs) {
+              out.resolvedHrefKeys.insert(hrefKey(href));
+            }
+          }
+          return;
+        }
+
+        if (isErrorStatusCode(responseStatus)) {
+          recordUnreadableFailure(out.unreadableFailure, responseStatus);
+          return;
+        }
+
+        const int propstatError = calendarDataPropstatError != 0 ? calendarDataPropstatError : fallbackPropstatError;
+        const bool allCollectionSelf =
+            !responseHrefs.empty() && std::ranges::all_of(responseHrefs, [&](const std::string& href) {
+              return !collectionPath.empty() && normalizedPath(href) == collectionPath;
+            });
+
+        if (multiGetResponse) {
+          // A requested resource left without calendar-data (and not confirmed deleted) makes the
+          // snapshot incomplete; fail the calendar refresh so cached events are kept intact.
+          if (!allCollectionSelf) {
+            recordUnreadableFailure(out.unreadableFailure, propstatError);
+          }
+          return;
+        }
+
+        if (responseHrefs.empty() && isErrorStatusCode(propstatError)) {
+          recordUnreadableFailure(out.unreadableFailure, propstatError);
+          return;
+        }
+
+        for (std::string& href : responseHrefs) {
+          const bool isCollectionSelf = !collectionPath.empty() && normalizedPath(href) == collectionPath;
+          if (!isCollectionSelf && seenHrefKeys.insert(hrefKey(href)).second) {
+            out.missingHrefs.push_back(std::move(href));
           }
         }
         return;
       }
       for (xmlNode* child = node->children; child != nullptr; child = child->next) {
-        collectResponses(child, collectionPath, calendarDataBlocks, missingHrefs, seenHrefs, sawResponse);
+        collectResponses(child, collectionPath, multiGetResponse, out, seenHrefKeys, sawResponse);
       }
     }
 
-    ExtractedMultistatus extractMultistatus(std::string_view xmlBody, std::string_view collectionUrl) {
+    ExtractedMultistatus
+    extractMultistatus(std::string_view xmlBody, std::string_view collectionUrl, bool multiGetResponse) {
       ExtractedMultistatus out;
       xmlDocPtr doc = xmlReadMemory(
           xmlBody.data(), static_cast<int>(xmlBody.size()), "caldav.xml", nullptr,
@@ -262,11 +429,9 @@ namespace calendar {
       }
       out.validXml = true;
       if (xmlNode* root = xmlDocGetRootElement(doc); root != nullptr) {
-        std::unordered_set<std::string> seenHrefs;
+        std::unordered_set<std::string> seenHrefKeys;
         bool sawResponse = false;
-        collectResponses(
-            root, normalizedPath(collectionUrl), out.calendarDataBlocks, out.missingHrefs, seenHrefs, sawResponse
-        );
+        collectResponses(root, normalizedPath(collectionUrl), multiGetResponse, out, seenHrefKeys, sawResponse);
         if (!sawResponse) {
           collectCalendarData(root, out.calendarDataBlocks);
         }
@@ -280,6 +445,7 @@ namespace calendar {
     struct ParseRequest {
       std::vector<std::string> xmlBodies;
       std::vector<std::string> preloadedCalendarData;
+      std::vector<std::string> requestedHrefs;
       CalDavAccount account;
       bool allowRedirectAuth = false;
       bool allowMultiGet = false;
@@ -372,6 +538,7 @@ namespace calendar {
         enqueue({
             .xmlBodies = std::move(session->responseBodies),
             .preloadedCalendarData = std::move(session->preloadedCalendarData),
+            .requestedHrefs = std::move(session->hrefs),
             .account = std::move(session->account),
             .allowRedirectAuth = session->allowRedirectAuth,
             .allowMultiGet = false,
@@ -466,13 +633,22 @@ namespace calendar {
     void processRequest(ParseRequest request, const std::stop_token& stopToken) {
       std::vector<std::string> calendarDataBlocks = std::move(request.preloadedCalendarData);
       std::vector<std::string> missingHrefs;
+      std::unordered_set<std::string> resolvedHrefKeys;
+      SyncFailure unreadableFailure = SyncFailure::None;
+      const bool multiGetResponse = !request.allowMultiGet && !request.requestedHrefs.empty();
 
       for (const std::string& xmlBody : request.xmlBodies) {
-        ExtractedMultistatus extracted = extractMultistatus(xmlBody, request.account.url);
+        ExtractedMultistatus extracted = extractMultistatus(xmlBody, request.account.url, multiGetResponse);
         if (!extracted.validXml) {
           kLog.warn("caldav response XML parse error");
           deliver(std::move(request.callback), SyncFailure::InvalidResponse, {});
           return;
+        }
+        if (extracted.unreadableFailure != SyncFailure::None
+            && (unreadableFailure == SyncFailure::None
+                || (unreadableFailure == SyncFailure::InvalidResponse
+                    && extracted.unreadableFailure != SyncFailure::InvalidResponse))) {
+          unreadableFailure = extracted.unreadableFailure;
         }
         calendarDataBlocks.insert(
             calendarDataBlocks.end(), std::make_move_iterator(extracted.calendarDataBlocks.begin()),
@@ -484,9 +660,39 @@ namespace calendar {
               std::make_move_iterator(extracted.missingHrefs.end())
           );
         }
+        if (multiGetResponse) {
+          resolvedHrefKeys.merge(extracted.resolvedHrefKeys);
+        }
       }
 
       if (stopToken.stop_requested()) {
+        return;
+      }
+
+      if (multiGetResponse) {
+        std::size_t unresolvedCount = 0;
+        for (const std::string& href : request.requestedHrefs) {
+          if (!resolvedHrefKeys.contains(hrefKey(href))) {
+            ++unresolvedCount;
+          }
+        }
+        if (unreadableFailure != SyncFailure::None || unresolvedCount > 0) {
+          const SyncFailure failure =
+              unreadableFailure != SyncFailure::None ? unreadableFailure : SyncFailure::InvalidResponse;
+          kLog.warn(
+              "caldav calendar '{}': calendar-multiget left {} of {} requested resource(s) unreadable; "
+              "failing refresh to preserve cached events",
+              request.account.calendarName, unresolvedCount, request.requestedHrefs.size()
+          );
+          deliver(std::move(request.callback), failure, {});
+          return;
+        }
+      } else if (unreadableFailure != SyncFailure::None) {
+        kLog.warn(
+            "caldav calendar '{}': calendar-query reported an unreadable resource; failing refresh",
+            request.account.calendarName
+        );
+        deliver(std::move(request.callback), unreadableFailure, {});
         return;
       }
 
@@ -574,6 +780,7 @@ namespace calendar {
           state->enqueue({
               .xmlBodies = {std::move(resp.body)},
               .preloadedCalendarData = {},
+              .requestedHrefs = {},
               .account = std::move(accountCopy),
               .allowRedirectAuth = allowRedirectAuth,
               .allowMultiGet = true,
