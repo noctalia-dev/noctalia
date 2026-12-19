@@ -80,6 +80,7 @@
 #include "system/brightness_service.h"
 #include "system/distro_info.h"
 #include "system/easyeffects_service.h"
+#include "system/icon_resolver.h"
 #include "system/keyboard_backlight_service.h"
 #include "system/process.h"
 #include "system/system_monitor_service.h"
@@ -597,6 +598,15 @@ void Application::initStyleThemeAndWayland() {
         : Input::PasswordMaskStyle::CircleFilled;
     Input::setPasswordMaskStyle(style);
   };
+  auto applyIconTheme = [this](bool notifyConsumers) {
+    if (IconResolver::setThemeOverride(m_configService.config().theme.iconTheme)) {
+      m_iconThemePollSource.refreshWatches();
+      if (notifyConsumers) {
+        onIconThemeChanged();
+      }
+    }
+  };
+  applyIconTheme(false);
   auto applyInputConfig = [this] {
     Input::setReadlineShortcutsEnabled(m_configService.config().shell.readlineShortcuts);
   };
@@ -619,6 +629,14 @@ void Application::initStyleThemeAndWayland() {
   m_configService.addReloadCallback(applyMotionConfig);
   m_configService.addReloadCallback(applyStyleConfig);
   m_configService.addReloadCallback(applyPasswordMaskStyle);
+  m_configService.addReloadCallback(
+      [this, applyIconTheme] {
+        if (m_configService.lastChange().theme) {
+          applyIconTheme(true);
+        }
+      },
+      "icon-theme-override"
+  );
   m_configService.addReloadCallback(applyInputConfig);
   m_configService.addReloadCallback([this] {
     m_httpClient.setOfflineMode(m_configService.config().shell.offlineMode);

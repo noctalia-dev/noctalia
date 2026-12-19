@@ -91,6 +91,7 @@ namespace {
   struct IconThemeState {
     std::mutex mutex;
     bool initialized = false;
+    std::string overrideName;
     std::uint64_t generation = 1;
     std::shared_ptr<const IconThemePlan> plan;
     // Parallel to plan.searchDirs; each index is built on first use.
@@ -335,8 +336,11 @@ namespace {
   //   1. GSettings (the canonical source used by compositors and other launchers)
   //   2. GTK3 ini file (reliable fallback)
   //   3. GTK4 ini file (may be stale)
-  std::vector<std::string> readGtkThemeCandidates() {
+  std::vector<std::string> readThemeCandidates(std::string_view overrideName) {
     std::vector<std::string> candidates;
+    if (!overrideName.empty()) {
+      candidates.emplace_back(overrideName);
+    }
 
     if (auto value = readGSettingsIconTheme(); value.has_value()) {
       candidates.emplace_back(std::move(*value));
@@ -575,7 +579,7 @@ namespace {
     }
   }
 
-  IconThemePlan buildThemePlan() {
+  IconThemePlan buildThemePlan(std::string_view overrideName) {
     IconThemePlan plan;
     const auto dataDirs = xdgDataDirs();
     plan.baseDirs = iconBaseDirs(dataDirs);
@@ -584,7 +588,7 @@ namespace {
     std::set<std::string> visited;
 
     // Use the first candidate theme that actually exists on disk
-    for (const auto& candidate : readGtkThemeCandidates()) {
+    for (const auto& candidate : readThemeCandidates(overrideName)) {
       bool exists = false;
       for (const auto& base : plan.baseDirs) {
         if (pathIsDirectory(std::format("{}/{}", base, candidate))) {
@@ -610,13 +614,13 @@ namespace {
   // Requires state.mutex to be held.
   void ensureThemeStateLocked(IconThemeState& state) {
     if (!state.initialized) {
-      state.plan = std::make_shared<const IconThemePlan>(buildThemePlan());
+      state.plan = std::make_shared<const IconThemePlan>(buildThemePlan(state.overrideName));
       state.initialized = true;
     }
   }
 
   bool updateThemeStateLocked(IconThemeState& state, bool includeContentChanges) {
-    auto next = std::make_shared<const IconThemePlan>(buildThemePlan());
+    auto next = std::make_shared<const IconThemePlan>(buildThemePlan(state.overrideName));
     if (!state.initialized) {
       state.plan = std::move(next);
       state.initialized = true;
@@ -637,6 +641,21 @@ IconResolver::IconResolver(bool cacheMissing) : m_cacheMissing(cacheMissing) { r
 
 IconResolver::IconResolver() : IconResolver(false) {}
 
+bool IconResolver::setThemeOverride(std::string name) {
+  name = StringUtils::trim(name);
+  // This setting names a theme directory, not a path.
+  if (name == "." || name == ".." || name.contains('/')) {
+    name.clear();
+  }
+  auto& state = iconThemeState();
+  std::scoped_lock lock(state.mutex);
+  if (state.overrideName == name) {
+    return false;
+  }
+  state.overrideName = std::move(name);
+  return updateThemeStateLocked(state, true);
+}
+
 bool IconResolver::checkThemeChanged() {
   auto& state = iconThemeState();
   std::scoped_lock lock(state.mutex);
@@ -652,7 +671,7 @@ bool IconResolver::checkThemePlanChanged() {
 void IconResolver::invalidateThemeContent() {
   auto& state = iconThemeState();
   std::scoped_lock lock(state.mutex);
-  state.plan = std::make_shared<const IconThemePlan>(buildThemePlan());
+  state.plan = std::make_shared<const IconThemePlan>(buildThemePlan(state.overrideName));
   state.initialized = true;
   startGenerationLocked(state);
 }

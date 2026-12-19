@@ -14,6 +14,7 @@ public:
   IconThemePollSource& operator=(const IconThemePollSource&) = delete;
 
   void setChangeCallback(std::function<void()> callback);
+  void refreshWatches();
   int pollTimeoutMs() const override;
   void dispatch(const std::vector<pollfd>& fds, std::size_t startIdx) override;
 

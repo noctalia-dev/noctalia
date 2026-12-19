@@ -2027,6 +2027,11 @@
         "global-shadow-direction": {
           "description": "Direction the shadow is cast from surfaces"
         },
+        "icon-theme-name": {
+          "description": "Installed icon theme directory name, such as Fluent. Empty or unavailable uses the system theme.",
+          "label": "Icon Theme",
+          "system": "System theme"
+        },
         "input-borders": {
           "description": "Draw outlines around text fields and other inputs throughout the shell",
           "label": "Input Borders"

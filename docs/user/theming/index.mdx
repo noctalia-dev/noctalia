@@ -19,6 +19,7 @@ wallpaper_scheme  = "m3-content"  # generator used when source = "wallpaper"
 pure_black_dark   = false         # replace dark-mode backgrounds with pure black
 terminal_colors   = "palette"     # palette | standard, ANSI colors when source = "wallpaper"
 sync_color_scheme = true          # sync the GNOME color-scheme preference with mode
+icon_theme        = ""            # installed icon theme for Noctalia; empty follows the system theme
 ```
 
 Settings and edits to `~/.config/noctalia/*.toml` change the global theme. A [wallpaper favorite](/noctalia/desktop/wallpaper/#favorites) can override the mode, palette, or both while it is active. Wallpaper-derived themes use the most recently applied wallpaper. See [Palette](/noctalia/theming/palette/) for color roles, custom palette files, and terminal colors.
@@ -46,6 +47,12 @@ Pinning it gives combinations such as a permanently dark bar with light apps, or
 ## `pure_black_dark`
 
 When `true`, replaces dark-mode background roles with pure black while preserving the palette's foreground and accent colors. It has no effect in light mode. Accessibility `high_contrast` also forces this behavior for dark themes.
+
+## `icon_theme`
+
+Names an installed icon theme directory, such as `Fluent`, for Noctalia's application icons. Empty keeps the system GTK icon theme. When the configured theme is not installed, or the name is not a plain theme directory name, Noctalia uses the system theme. Configure it in **Settings → Appearance → Interface → Icon Theme**.
+
+This changes Noctalia's icon lookup only; applications that follow the GTK setting keep using the system theme and may show different icons. Icon themes that declare `FollowsColorScheme=true` in their `index.theme` still draw their recolorable parts with Noctalia's colors.
 
 ## `terminal_colors`
 

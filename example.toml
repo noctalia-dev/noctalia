@@ -166,6 +166,7 @@ mode   = "dark"                     # dark | light | auto
 source = "builtin"                  # builtin | wallpaper | community
 builtin = "Noctalia"                # Ayu | Catppuccin | Dracula | Eldritch | Gruvbox |
                                     # Kanagawa | Noctalia | Nord | Rosé Pine | Tokyo-Night
+# icon_theme = "Fluent"             # installed icon theme directory; empty follows the system theme
 # community_palette = "Noctalia"    # fetched from api.noctalia.dev, cached locally
 # wallpaper_scheme  = "m3-content"  # m3-tonal-spot | m3-content | m3-fruit-salad |
                                     # m3-rainbow | m3-monochrome | vibrant | faithful |
