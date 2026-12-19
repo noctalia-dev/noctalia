@@ -33,6 +33,8 @@ width = 700
 show_shortcut_labels = true
 show_session_button = true
 show_avatar_border = true
+show_media = true
+show_weather = true
 hidden_tabs = []
 ```
 
@@ -44,6 +46,8 @@ hidden_tabs = []
 | `show_shortcut_labels` | bool   | `true`      | Show text labels under Home shortcut icons. When `false`, shortcuts are icon-only and glyphs scale with cell size.                                                                                            |
 | `show_session_button`  | bool   | `true`      | Show the session-actions button in the Home tab header.                                                                                                                                                       |
 | `show_avatar_border`   | bool   | `true`      | Show the accent ring around the Home tab avatar. When `false`, the avatar has no ring, including on hover and keyboard focus.                                                                                 |
+| `show_media`           | bool   | `true`      | Show the media card in the Home tab. When `false`, the date/time card takes the full column height.                                                                                                           |
+| `show_weather`         | bool   | `true`      | Show the weather summary in the Home tab. When `false`, the date/time card opens the Calendar tab instead of Weather.                                                                                         |
 | `hidden_tabs`          | array  | `[]`        | Tab [context IDs](#sidebar-tabs) to hide, for example `["monitor", "weather"]`. Empty shows every available tab. The Home tab cannot be hidden.                                                               |
 
 Keyboard navigation uses the global [`[keybinds]`](/noctalia/configuration/keybinds/) actions:
@@ -86,6 +90,8 @@ The Home tab is the default landing view. It combines frequently checked status 
 - **Avatar border:** disable **Show Avatar Border** under **Settings → Control Center → Home**, or set `[control_center].show_avatar_border = false`, to remove the accent ring, including on hover and focus.
 - **Date/time card:** click it to open the Weather tab. With `[weather].enabled = false`, the card hides its weather line and opens the Calendar tab instead.
 - **Session button:** `show_session_button = false` hides it from the header. Home shortcuts with `type = "session"` and bar session widgets are not affected.
+- **Media card:** `show_media = false` hides the media card. The date/time card takes the full column height and the Home tab opens the Media tab only from the sidebar.
+- **Weather summary:** `show_weather = false` hides the weather line in the date/time card. Clicking the date/time card then opens the Calendar tab instead of Weather.
 
 :::note
 With AccountsService available, Noctalia also writes the avatar to `org.freedesktop.Accounts` as your user's `IconFile`, which Noctalia Greeter shows in its user list. If your distro doesn't enable it, install and enable **accountsservice** (usually the `accounts-daemon` service) to share the avatar with the greeter.
