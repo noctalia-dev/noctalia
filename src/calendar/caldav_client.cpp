@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <cctype>
 #include <condition_variable>
-#include <cstring>
 #include <deque>
 #include <libxml/parser.h>
 #include <libxml/tree.h>
@@ -244,12 +243,16 @@ namespace calendar {
       return SyncFailure::InvalidResponse;
     }
 
-    void recordUnreadableFailure(SyncFailure& current, int statusCode) {
-      const SyncFailure candidate = syncFailureFromSubStatus(statusCode);
+    // Keeps the first failure, letting a specific one replace a generic InvalidResponse.
+    void mergeUnreadableFailure(SyncFailure& current, SyncFailure candidate) {
       if (current == SyncFailure::None
           || (current == SyncFailure::InvalidResponse && candidate != SyncFailure::InvalidResponse)) {
         current = candidate;
       }
+    }
+
+    void recordUnreadableFailure(SyncFailure& current, int statusCode) {
+      mergeUnreadableFailure(current, syncFailureFromSubStatus(statusCode));
     }
 
     bool containsCalendarDataElement(const xmlNode* node) {
@@ -448,7 +451,6 @@ namespace calendar {
       std::vector<std::string> requestedHrefs;
       CalDavAccount account;
       bool allowRedirectAuth = false;
-      bool allowMultiGet = false;
       std::chrono::system_clock::time_point start;
       std::chrono::system_clock::time_point end;
       EventCallback callback;
@@ -541,7 +543,6 @@ namespace calendar {
             .requestedHrefs = std::move(session->hrefs),
             .account = std::move(session->account),
             .allowRedirectAuth = session->allowRedirectAuth,
-            .allowMultiGet = false,
             .start = session->start,
             .end = session->end,
             .callback = std::move(session->callback),
@@ -635,7 +636,8 @@ namespace calendar {
       std::vector<std::string> missingHrefs;
       std::unordered_set<std::string> resolvedHrefKeys;
       SyncFailure unreadableFailure = SyncFailure::None;
-      const bool multiGetResponse = !request.allowMultiGet && !request.requestedHrefs.empty();
+      // Multiget responses never yield missing hrefs, so the fallback cannot loop.
+      const bool multiGetResponse = !request.requestedHrefs.empty();
 
       for (const std::string& xmlBody : request.xmlBodies) {
         ExtractedMultistatus extracted = extractMultistatus(xmlBody, request.account.url, multiGetResponse);
@@ -644,22 +646,15 @@ namespace calendar {
           deliver(std::move(request.callback), SyncFailure::InvalidResponse, {});
           return;
         }
-        if (extracted.unreadableFailure != SyncFailure::None
-            && (unreadableFailure == SyncFailure::None
-                || (unreadableFailure == SyncFailure::InvalidResponse
-                    && extracted.unreadableFailure != SyncFailure::InvalidResponse))) {
-          unreadableFailure = extracted.unreadableFailure;
-        }
+        mergeUnreadableFailure(unreadableFailure, extracted.unreadableFailure);
         calendarDataBlocks.insert(
             calendarDataBlocks.end(), std::make_move_iterator(extracted.calendarDataBlocks.begin()),
             std::make_move_iterator(extracted.calendarDataBlocks.end())
         );
-        if (request.allowMultiGet) {
-          missingHrefs.insert(
-              missingHrefs.end(), std::make_move_iterator(extracted.missingHrefs.begin()),
-              std::make_move_iterator(extracted.missingHrefs.end())
-          );
-        }
+        missingHrefs.insert(
+            missingHrefs.end(), std::make_move_iterator(extracted.missingHrefs.begin()),
+            std::make_move_iterator(extracted.missingHrefs.end())
+        );
         if (multiGetResponse) {
           resolvedHrefKeys.merge(extracted.resolvedHrefKeys);
         }
@@ -696,7 +691,7 @@ namespace calendar {
         return;
       }
 
-      if (request.allowMultiGet && !missingHrefs.empty()) {
+      if (!missingHrefs.empty()) {
         kLog.debug(
             "caldav calendar '{}': {} resource(s) omitted calendar-data; fetching via calendar-multiget",
             request.account.calendarName, missingHrefs.size()
@@ -783,7 +778,6 @@ namespace calendar {
               .requestedHrefs = {},
               .account = std::move(accountCopy),
               .allowRedirectAuth = allowRedirectAuth,
-              .allowMultiGet = true,
               .start = start,
               .end = end,
               .callback = std::move(cb),
