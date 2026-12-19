@@ -1,6 +1,7 @@
 #include "dbus/idle/screensaver_service.h"
 
 #include "core/log.h"
+#include "dbus/logind/logind_service.h"
 #include "dbus/system_bus.h"
 
 #include <algorithm>
@@ -18,6 +19,7 @@ namespace {
   const sdbus::ObjectPath kLogindObjectPath{"/org/freedesktop/login1"};
   constexpr auto kInterface = "org.freedesktop.ScreenSaver";
   constexpr auto kLogindManagerInterface = "org.freedesktop.login1.Manager";
+  constexpr auto kLogindSessionInterface = "org.freedesktop.login1.Session";
   constexpr auto kPropertiesInterface = "org.freedesktop.DBus.Properties";
   constexpr auto kFileExistsError = "org.freedesktop.DBus.Error.FileExists";
 
@@ -50,12 +52,16 @@ ScreenSaverService::ScreenSaverService(SystemBus* systemBus) {
   }
 
   registerLogindIdleMonitor(systemBus);
+  if (m_active) {
+    registerLogindSessionMonitor(systemBus);
+  }
   if (!m_active && m_logindProxy == nullptr) {
     kLog.warn("no idle inhibit sources available");
   }
 }
 
 ScreenSaverService::~ScreenSaverService() {
+  m_logindSessionProxy.reset();
   m_logindProxy.reset();
   m_dbusProxy.reset();
   m_objects.clear();
@@ -72,6 +78,21 @@ std::vector<std::pair<std::string, std::string>> ScreenSaverService::inhibitorLi
 }
 
 void ScreenSaverService::setChangeCallback(ChangeCallback callback) { m_changeCallback = std::move(callback); }
+
+void ScreenSaverService::setLockScreenActive(bool active) {
+  m_lockScreenActive = active;
+  updateScreenSaverActive();
+}
+
+void ScreenSaverService::updateScreenSaverActive() {
+  const bool active = m_lockScreenActive || m_logindLockedHint;
+  if (active == m_screenSaverActive) {
+    return;
+  }
+  m_screenSaverActive = active;
+  kLog.debug("screensaver active: {}", active);
+  emitActiveChanged(active);
+}
 
 void ScreenSaverService::emitActiveChanged(bool active) {
   if (!m_active) {
@@ -150,6 +171,9 @@ void ScreenSaverService::registerScreenSaver() {
                   .implementedAs([this, objectPtr = object.get()](std::uint32_t cookie) {
                     onUninhibit(cookie, objectPtr->getCurrentlyProcessedMessage().getSender());
                   }),
+              sdbus::registerMethod("GetActive").withOutputParamNames("active").implementedAs([this] {
+                return m_screenSaverActive;
+              }),
               sdbus::registerSignal("ActiveChanged").withParameters<bool>("active")
           )
           .forInterface(kInterface);
@@ -204,6 +228,52 @@ void ScreenSaverService::registerLogindIdleMonitor(SystemBus* systemBus) {
     kLog.warn("logind idle inhibit monitor disabled: {}", e.what());
     m_logindProxy.reset();
   }
+}
+
+void ScreenSaverService::registerLogindSessionMonitor(SystemBus* systemBus) {
+  if (systemBus == nullptr || !systemBus->nameHasOwner("org.freedesktop.login1")) {
+    return;
+  }
+  const auto sessionPath = resolveLogindSessionPath(systemBus->connection());
+  if (!sessionPath.has_value()) {
+    kLog.warn("logind LockedHint monitor disabled: session path unavailable");
+    return;
+  }
+
+  try {
+    m_logindSessionProxy = sdbus::createProxy(systemBus->connection(), kLogindBusName, *sessionPath);
+    m_logindSessionProxy->uponSignal("PropertiesChanged")
+        .onInterface(kPropertiesInterface)
+        .call([this](
+                  const std::string& interfaceName, const std::map<std::string, sdbus::Variant>& changedProperties,
+                  const std::vector<std::string>& /*invalidatedProperties*/
+              ) {
+          if (interfaceName != kLogindSessionInterface || !changedProperties.contains("LockedHint")) {
+            return;
+          }
+          // Any peer can send this signal directly to us, so read the value from logind instead.
+          try {
+            applyLogindLockedHint(
+                m_logindSessionProxy->getProperty("LockedHint").onInterface(kLogindSessionInterface).get<bool>()
+            );
+          } catch (const sdbus::Error& e) {
+            kLog.warn("failed to read logind LockedHint: {}", e.what());
+          }
+        });
+
+    m_logindLockedHint =
+        m_logindSessionProxy->getProperty("LockedHint").onInterface(kLogindSessionInterface).get<bool>();
+    m_screenSaverActive = m_logindLockedHint;
+    kLog.info("logind LockedHint monitor active ({})", std::string(sessionPath->c_str()));
+  } catch (const std::exception& e) {
+    kLog.warn("logind LockedHint monitor disabled: {}", e.what());
+    m_logindSessionProxy.reset();
+  }
+}
+
+void ScreenSaverService::applyLogindLockedHint(bool lockedHint) {
+  m_logindLockedHint = lockedHint;
+  updateScreenSaverActive();
 }
 
 void ScreenSaverService::applyLogindBlockInhibited(const std::string& inhibits) {

@@ -2,12 +2,18 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 
 class SystemBus;
 
 namespace sdbus {
+  class IConnection;
   class IProxy;
-}
+  class ObjectPath;
+} // namespace sdbus
+
+// Object path of the logind session Noctalia runs in, from XDG_SESSION_ID or else from the process id.
+std::optional<sdbus::ObjectPath> resolveLogindSessionPath(sdbus::IConnection& connection);
 
 class LogindService {
 public:
