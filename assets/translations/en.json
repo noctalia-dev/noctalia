@@ -25,6 +25,16 @@
       "invalid-password": "Invalid password",
       "password-placeholder": "Password",
       "title": "Authentication Required"
+    },
+    "secret-prompt": {
+      "answer-placeholder": "Answer",
+      "gpg-title": "GnuPG Passphrase",
+      "mismatch": "Passphrases do not match",
+      "ok": "OK",
+      "passphrase-placeholder": "Passphrase",
+      "repeat-placeholder": "Repeat passphrase",
+      "ssh-title": "SSH Authentication",
+      "unlock": "Unlock"
     }
   },
   "bar": {
