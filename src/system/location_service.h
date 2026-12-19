@@ -99,6 +99,5 @@ private:
   std::chrono::system_clock::time_point m_nextRefreshAt;
   // Debounced auto_locate re-resolve armed by a network/VPN route change.
   std::optional<std::chrono::system_clock::time_point> m_networkRefreshAt;
-  std::string m_networkRouteKey;
-  bool m_hasNetworkRouteKey = false;
+  std::optional<std::string> m_networkRouteKey;
 };

@@ -7,6 +7,7 @@
 #include "net/http_client.h"
 #include "util/string_utils.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <format>
@@ -121,10 +122,7 @@ int LocationService::pollTimeoutMs() const {
     return -1;
   }
   const auto now = m_clock();
-  auto deadline = m_nextRefreshAt;
-  if (m_config.autoLocate && m_networkRefreshAt.has_value() && *m_networkRefreshAt < deadline) {
-    deadline = *m_networkRefreshAt;
-  }
+  const auto deadline = std::min(m_nextRefreshAt, m_networkRefreshAt.value_or(m_nextRefreshAt));
   if (deadline <= now) {
     return 0;
   }
@@ -137,7 +135,6 @@ void LocationService::tick() {
   }
   if (!networkResolutionConfigured()) {
     m_refreshQueued = false;
-    m_networkRefreshAt.reset();
     if (m_resolved || !m_error.empty()) {
       clearResolved();
       m_error.clear();
@@ -147,9 +144,6 @@ void LocationService::tick() {
   }
 
   const auto now = m_clock();
-  if (!m_config.autoLocate) {
-    m_networkRefreshAt.reset();
-  }
   const bool networkRefreshDue = m_networkRefreshAt.has_value() && *m_networkRefreshAt <= now;
   if (!networkRefreshDue && !m_refreshQueued && now < m_nextRefreshAt) {
     return;
@@ -194,17 +188,16 @@ void LocationService::onConfigReload() {
 }
 
 void LocationService::onNetworkChanged(const NetworkState& network) {
-  const std::string key = networkRouteKey(network);
-  if (m_hasNetworkRouteKey && key == m_networkRouteKey) {
+  std::string key = networkRouteKey(network);
+  if (key == m_networkRouteKey) {
     return;
   }
-  const bool firstRoute = !m_hasNetworkRouteKey;
-  m_hasNetworkRouteKey = true;
-  m_networkRouteKey = key;
+  const bool firstRoute = !m_networkRouteKey.has_value();
+  m_networkRouteKey = std::move(key);
 
   // Disconnected: nothing to resolve against until the next route change.
   // Address and manual coordinates do not follow the public IP.
-  if (firstRoute || key.empty() || !m_config.autoLocate) {
+  if (firstRoute || m_networkRouteKey->empty() || !m_config.autoLocate) {
     m_networkRefreshAt.reset();
     return;
   }
@@ -220,7 +213,6 @@ void LocationService::notifyChanged() {
 
 void LocationService::requestRefresh() {
   m_refreshQueued = true;
-  m_networkRefreshAt.reset();
   m_nextRefreshAt = Clock::time_point{};
 }
 
@@ -312,7 +304,6 @@ void LocationService::clearResolved() {
   m_latitude = 0.0;
   m_longitude = 0.0;
   m_nextRefreshAt = Clock::time_point{};
-  m_networkRefreshAt.reset();
 }
 
 bool LocationService::resolvedCoordinatesValid() const noexcept { return coordinatesValid(m_latitude, m_longitude); }
