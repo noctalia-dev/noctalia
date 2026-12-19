@@ -39,6 +39,22 @@ public:
     markPaintDirty();
   }
 
+  void setExtent(float extent) {
+    if (m_style.extent == extent) {
+      return;
+    }
+    m_style.extent = extent;
+    markPaintDirty();
+  }
+
+  void setEdgeBiasPx(float edgeBiasPx) {
+    if (m_style.edgeBiasPx == edgeBiasPx) {
+      return;
+    }
+    m_style.edgeBiasPx = edgeBiasPx;
+    markPaintDirty();
+  }
+
   void draw(RenderBackend& backend, const CustomDrawContext& context) const override;
 
 private:

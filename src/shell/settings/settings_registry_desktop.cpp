@@ -32,6 +32,13 @@ namespace settings::registry {
         sliderFor(cfg.shell.screenCorners.size, noctalia::config::schema::kScreenCornersSizeRange, true),
         "screen corners radius"
     ));
+    entries.push_back(makeEntry(
+        SettingsSection::Desktop, "screen-corners",
+        tr("settings.schema.desktop.screen-corners-align-with-compositor.label"),
+        tr("settings.schema.desktop.screen-corners-align-with-compositor.description"),
+        {"shell", "screen_corners", "align_with_compositor"},
+        ToggleSetting{cfg.shell.screenCorners.alignWithCompositor}, "screen corners compositor align squircle radius"
+    ));
 
     entries.push_back(makeEntry(
         SettingsSection::Desktop, "hot-corners", tr("settings.schema.desktop.hot-corners-enabled.label"),

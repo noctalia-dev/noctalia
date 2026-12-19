@@ -1295,6 +1295,7 @@ if build_tests
     'scrollbar_geometry',
     'secret_store',
     'security_primitives',
+    'screen_corner_geometry',
     'settings_search',
     'smart_auto_hide',
     'state_store',
