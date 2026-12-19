@@ -16,6 +16,14 @@ annotate = true
 
 **Settings → Screenshot** has three groups: **Capture** (region selection and pointer), **Annotation** (when the editor opens) and **Output** (what happens after capture, **Done**, **Copy** or **Save**). **Filename Pattern** needs **Advanced**, **Command** needs **Run Command**, and **Quality** appears for non-PNG formats.
 
+## Umbriel shortcuts
+
+Bind `screenshot-region`, `screenshot-output`, `screenshot-window` or `screenshot-all` directly in Umbriel to use native capture. The shell handles annotation, saving and copying with your screenshot settings. An explicit `--pipe` on an Umbriel action sends the PNG to that command alone.
+
+The native region selector follows `freeze_screen`. With it enabled, the shortcut freezes the desktop immediately. With it disabled, the desktop keeps updating until you confirm. Drag to select, move or resize the box, then press Enter to capture or Escape to cancel. The editor can toggle the pointer as it appeared at capture time.
+
+Region requests from the shell also honor `confirm_region`. Per-call options change only that capture. The shell uses its own region picker when you enable `remember_last_region` or when Umbriel does not offer native screenshot capture.
+
 ## Saving and copying
 
 ```toml
