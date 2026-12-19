@@ -5,6 +5,7 @@
 #include "core/ui_phase.h"
 #include "fractional-scale-v1-client-protocol.h"
 #include "render/animation/animation_manager.h"
+#include "render/core/render_math.h"
 #include "render/render_context.h"
 #include "render/scene/node.h"
 #include "util/sys_utils.h"
@@ -844,7 +845,7 @@ std::vector<InputRect> Surface::tessellateRoundedRect(
 
 std::vector<InputRect> Surface::tessellateShape(
     int x, int y, int w, int h, const CornerShapes& corners, const RectInsets& logicalInset, const Radii& radii,
-    int stripPx
+    int stripPx, float rasterScale, bool coverRasterPixels
 ) {
   std::vector<InputRect> out;
   if (w <= 0 || h <= 0) {
@@ -859,7 +860,10 @@ std::vector<InputRect> Surface::tessellateShape(
       || corners.tr == CornerShape::Concave
       || corners.br == CornerShape::Concave
       || corners.bl == CornerShape::Concave;
-  if (!anyConcave
+  const bool fractionalRaster = rasterScale != std::floor(rasterScale);
+  const bool rasterizePixels = fractionalRaster || coverRasterPixels;
+  if (!rasterizePixels
+      && !anyConcave
       && logicalInset.left <= 0.0F
       && logicalInset.top <= 0.0F
       && logicalInset.right <= 0.0F
@@ -874,17 +878,24 @@ std::vector<InputRect> Surface::tessellateShape(
   const float insetT = std::max(0.0F, logicalInset.top);
   const float insetR = std::max(0.0F, logicalInset.right);
   const float insetB = std::max(0.0F, logicalInset.bottom);
-  const int visualX = x - static_cast<int>(std::lround(insetL));
-  const int visualY = y - static_cast<int>(std::lround(insetT));
-  const int visualW = w + static_cast<int>(std::lround(insetL)) + static_cast<int>(std::lround(insetR));
-  const int visualH = h + static_cast<int>(std::lround(insetT)) + static_cast<int>(std::lround(insetB));
-
-  const auto W = static_cast<float>(visualW);
-  const auto H = static_cast<float>(visualH);
-  const float bodyMinX = std::clamp(insetL, 0.0F, W);
-  const float bodyMaxX = std::clamp(W - insetR, bodyMinX, W);
-  const float bodyMinY = std::clamp(insetT, 0.0F, H);
-  const float bodyMaxY = std::clamp(H - insetB, bodyMinY, H);
+  const auto rasterEdge = [rasterScale](int coordinate) {
+    return std::round(static_cast<float>(coordinate) * rasterScale);
+  };
+  const auto bodyEdge = [rasterScale](int coordinate, int origin) {
+    return snapToBufferPixel(static_cast<float>(coordinate), rasterScale) - static_cast<float>(origin);
+  };
+  const int originX = rasterizePixels ? x : x - static_cast<int>(std::lround(insetL));
+  const int originY = rasterizePixels ? y : y - static_cast<int>(std::lround(insetT));
+  const auto visualW = static_cast<float>(x + w + static_cast<int>(std::lround(insetR)) - originX);
+  const auto visualH = static_cast<float>(y + h + static_cast<int>(std::lround(insetB)) - originY);
+  const float bodyMinX = rasterizePixels ? bodyEdge(x, x) : std::clamp(insetL, 0.0F, visualW);
+  const float bodyMaxX = rasterizePixels ? bodyEdge(x + w, x) : std::clamp(visualW - insetR, bodyMinX, visualW);
+  const float bodyMinY = rasterizePixels ? bodyEdge(y, y) : std::clamp(insetT, 0.0F, visualH);
+  const float bodyMaxY = rasterizePixels ? bodyEdge(y + h, y) : std::clamp(visualH - insetB, bodyMinY, visualH);
+  const float visualLeft = rasterizePixels ? bodyMinX - insetL : 0.0F;
+  const float visualRight = rasterizePixels ? bodyMaxX + insetR : visualW;
+  const float visualTop = rasterizePixels ? bodyMinY - insetT : 0.0F;
+  const float visualBottom = rasterizePixels ? bodyMaxY + insetB : visualH;
   const float bodyW = bodyMaxX - bodyMinX;
   const float bodyH = bodyMaxY - bodyMinY;
   const float maxR = std::max(0.0F, std::min(bodyW, bodyH) * 0.5F);
@@ -910,9 +921,12 @@ std::vector<InputRect> Surface::tessellateShape(
   // middle — so this returns a list, not a single span.
   const auto rowSegments = [&](float yf) -> std::vector<std::pair<float, float>> {
     std::vector<std::pair<float, float>> segs;
+    if (yf < visualTop || yf > visualBottom) {
+      return segs;
+    }
     const auto pushSeg = [&](float l, float r) {
-      l = std::clamp(l, 0.0F, W);
-      r = std::clamp(r, l, W);
+      l = std::clamp(l, visualLeft, visualRight);
+      r = std::clamp(r, l, visualRight);
       if (r > l) {
         segs.emplace_back(l, r);
       }
@@ -987,26 +1001,107 @@ std::vector<InputRect> Surface::tessellateShape(
     return segs;
   };
 
-  out.reserve(static_cast<std::size_t>(visualH / stripPx + 2));
+  const int firstRow = static_cast<int>(rasterizePixels ? std::floor(visualTop) : std::ceil(visualTop));
+  const int endRow = static_cast<int>(rasterizePixels ? std::ceil(visualBottom) : std::floor(visualBottom));
+  if (endRow <= firstRow) {
+    return out;
+  }
+  out.reserve(static_cast<std::size_t>((endRow - firstRow) / stripPx + 2));
 
-  for (int row = 0; row < visualH; row += stripPx) {
-    const int rowH = std::min(stripPx, visualH - row);
-    // Conservative inside coverage = intersection of the segment sets at the
-    // strip's top and bottom edges, so the polygon stays inside the actual shape
-    // regardless of corner kind. Each set has at most two segments.
-    const auto segsTop = rowSegments(static_cast<float>(row));
-    const auto segsBot = rowSegments(static_cast<float>(row + rowH));
+  for (int row = firstRow; row < endRow; row += stripPx) {
+    const int rowH = std::min(stripPx, endRow - row);
+    // A logical strip can cover multiple texel rows. Test its first and last
+    // physical centers against the same curved outline the buffer draws.
+    const float top =
+        rasterizePixels ? (rasterEdge(y + row) + 0.5F) / rasterScale - static_cast<float>(y) : static_cast<float>(row);
+    const float bottom = rasterizePixels ? (rasterEdge(y + row + rowH) - 0.5F) / rasterScale - static_cast<float>(y)
+                                         : static_cast<float>(row + rowH);
+    // Keep every physical pixel center in the logical strip inside the shape.
+    // A cell-center test can include corner pixels beyond the visual contour.
+    auto segsTop = rowSegments(top);
+    auto segsBot = rowSegments(bottom);
+    const bool coverFill = coverRasterPixels;
+    if (coverFill) {
+      // Derive the protocol region from the visible physical pixels. Keep the
+      // shader's hard contour unchanged; only the blur cells round outward.
+      std::vector<std::pair<float, float>> covered;
+      for (float py = rasterEdge(y + row) + 0.5F; py < rasterEdge(y + row + rowH); py += 1.0F) {
+        const auto spans = rowSegments(py / rasterScale - static_cast<float>(y));
+        if (spans.empty()) {
+          continue;
+        }
+        covered.insert(covered.end(), spans.begin(), spans.end());
+      }
+      std::ranges::sort(covered);
+      std::vector<std::pair<float, float>> merged;
+      for (const auto& span : covered) {
+        if (!merged.empty() && span.first <= merged.back().second) {
+          merged.back().second = std::max(merged.back().second, span.second);
+        } else {
+          merged.push_back(span);
+        }
+      }
+      covered = std::move(merged);
+      segsTop = covered;
+      segsBot = covered;
+    }
     for (const auto& a : segsTop) {
       for (const auto& b : segsBot) {
         const float left = std::max(a.first, b.first);
         const float right = std::min(a.second, b.second);
-        const int rx = visualX + static_cast<int>(std::ceil(left));
-        const int rRight = visualX + static_cast<int>(std::floor(right));
+        if (right <= left) {
+          continue;
+        }
+        int rx = originX + static_cast<int>(rasterizePixels ? std::floor(left) : std::ceil(left));
+        int rRight = originX + static_cast<int>(rasterizePixels ? std::ceil(right) : std::floor(right));
+        if (rasterizePixels) {
+          if (coverFill) {
+            const float leftPx = (static_cast<float>(x) + left) * rasterScale;
+            const float rightPx = (static_cast<float>(x) + right) * rasterScale;
+            // Each cell is included if its last pixel is inside the left
+            // boundary and its first pixel is inside the right boundary.
+            const int minColumn = x + static_cast<int>(std::floor(visualLeft));
+            const int maxColumn = x + static_cast<int>(std::ceil(visualRight));
+            while (rx < maxColumn && rasterEdge(rx + 1) - 0.5F <= leftPx) {
+              ++rx;
+            }
+            while (rx > minColumn && rasterEdge(rx) - 0.5F > leftPx) {
+              --rx;
+            }
+            while (rRight > rx && rasterEdge(rRight - 1) + 0.5F >= rightPx) {
+              --rRight;
+            }
+            while (rRight < maxColumn && rasterEdge(rRight) + 0.5F < rightPx) {
+              ++rRight;
+            }
+          } else {
+            // Quantize only the completed row span. Choose the outermost logical
+            // edges whose first/last physical pixel centers are inside it.
+            // A neighboring logical column can qualify even when its logical
+            // edge lies outside the span, so check both directions symmetrically.
+            const float leftPx = (static_cast<float>(x) + left) * rasterScale;
+            const float rightPx = (static_cast<float>(x) + right) * rasterScale;
+            const int minColumn = x + static_cast<int>(std::floor(visualLeft));
+            const int maxColumn = x + static_cast<int>(std::ceil(visualRight));
+            while (rx < maxColumn && rasterEdge(rx) + 0.5F < leftPx) {
+              ++rx;
+            }
+            while (rx > minColumn && rasterEdge(rx - 1) + 0.5F >= leftPx) {
+              --rx;
+            }
+            while (rRight > minColumn && rasterEdge(rRight) - 0.5F > rightPx) {
+              --rRight;
+            }
+            while (rRight < maxColumn && rasterEdge(rRight + 1) - 0.5F <= rightPx) {
+              ++rRight;
+            }
+          }
+        }
         const int rw = rRight - rx;
         if (rw <= 0) {
           continue;
         }
-        const int ry = visualY + row;
+        const int ry = originY + row;
         // Vertically merge with a matching strip from the previous row. With two
         // spike columns the match may not be the very last rect, so scan back over
         // the few rects that end at this row.

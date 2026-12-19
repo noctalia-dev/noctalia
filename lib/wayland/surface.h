@@ -109,9 +109,13 @@ public:
   // rect is the body expanded outward by logicalInset (so callers don't need to
   // pre-compute the bounding box that hosts concave-corner bulges). Concave corners
   // extend outward into the inset margin; convex corners contract the body inward.
+  // At a fractional raster scale, fit strips to the snapped body.
+  // coverRasterPixels includes every logical cell containing a physical
+  // pixel center inside the hard contour. Otherwise, fractional-scale cells
+  // are included only when all their physical pixel centers lie inside.
   static std::vector<InputRect> tessellateShape(
       int x, int y, int w, int h, const CornerShapes& corners, const RectInsets& logicalInset, const Radii& radii,
-      int stripPx = 1
+      int stripPx = 1, float rasterScale = 1.0F, bool coverRasterPixels = false
   );
   // Tessellates a rounded rectangle rotated by `rotationRad` around its center
   // (`centerX`, `centerY`) into axis-aligned horizontal strips. When `rotationRad`

@@ -23,6 +23,7 @@ uniform vec2 u_rect_origin;
 uniform vec2 u_rect_size;
 uniform mat3 u_transform;
 varying vec2 v_pixel;
+varying vec2 v_surface_pixel;
 
 vec2 to_ndc(vec2 pixel_pos) {
     vec2 normalized = pixel_pos / u_surface_size;
@@ -33,6 +34,7 @@ void main() {
     vec2 local = a_position * u_quad_size;
     vec3 pixel = u_transform * vec3(local, 1.0);
     v_pixel = local - u_rect_origin;
+    v_surface_pixel = pixel.xy;
     gl_Position = vec4(to_ndc(pixel.xy), 0.0, 1.0);
 }
 )";
@@ -68,6 +70,7 @@ uniform vec4 u_shadow_exclusion_corner_shapes;
 uniform vec4 u_shadow_exclusion_logical_inset;
 uniform vec4 u_shadow_exclusion_radii;
 varying vec2 v_pixel;
+varying vec2 v_surface_pixel;
 
 // Exact Euclidean signed distance and canonical gradient (d, dd/duf, dd/dva) for
 // a single concave flare occupying uf in [-rad, 0], va in [0, rad] outside the
@@ -278,7 +281,7 @@ void main() {
         }
     }
 
-    float outer_coverage = coverage_for(outer_sdf);
+    float outer_coverage = u_no_aa == 2 ? 1.0 - step(0.0, outer_sdf.x) : coverage_for(outer_sdf);
     if (u_invert_fill == 1) outer_coverage = 1.0 - outer_coverage;
 
     if (shadow) {
@@ -605,7 +608,7 @@ void RectProgram::draw(
   glUniform4f(m_logicalInsetLocation, drawInset.left, drawInset.top, drawInset.right, drawInset.bottom);
   glUniform4f(m_radiiLocation, style.radius.tl, style.radius.tr, style.radius.br, style.radius.bl);
   glUniform1f(m_softnessLocation, style.softness);
-  glUniform1i(m_noAaLocation, style.noAa ? 1 : 0);
+  glUniform1i(m_noAaLocation, style.noAa ? 1 : (style.noOuterAa ? 2 : 0));
   glUniform1i(m_invertFillLocation, style.invertFill ? 1 : 0);
   glUniform1f(m_borderWidthLocation, drawBorderWidth);
   glUniform1i(m_axisAlignedLocation, snapUnitAligned ? 1 : 0);
