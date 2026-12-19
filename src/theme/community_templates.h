@@ -39,6 +39,9 @@ namespace noctalia::theme {
   std::filesystem::path communityTemplatesCacheDir();
   std::filesystem::path communityTemplateDir(std::string_view id);
   std::filesystem::path communityTemplateConfigPath(std::string_view id);
+  // The checksums of a cached template's files: changes when a download adds or updates a file,
+  // empty while nothing is cached.
+  std::string communityTemplateCacheState(std::string_view id);
   bool isSafeCommunityTemplateId(std::string_view id);
 
 } // namespace noctalia::theme
