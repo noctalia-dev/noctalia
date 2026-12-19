@@ -608,7 +608,7 @@ namespace {
     out.clear();
     out.reserve(candidates.size());
 
-    if (!focusedKey.empty()) {
+    if (!focusedKey.empty() && mruKeys != nullptr) {
       for (auto it = candidates.begin(); it != candidates.end(); ++it) {
         const std::string key = identityKeyForEntry(it->entry);
         if (identityKeysEqual(key, focusedKey)) {
@@ -855,14 +855,19 @@ void WindowSwitcher::showWithDirection(wl_output* output, int direction) {
   if (wasActive) {
     cycleSelection(direction);
   } else {
-    bool focusedListedFirst = false;
-    if (!focusedKey.empty() && !m_windows.empty()) {
-      const std::string frontKey = identityKeyForEntry(m_windows.front());
-      focusedListedFirst = identityKeysEqual(frontKey, focusedKey);
+    std::optional<std::size_t> focusedIndex;
+    if (!focusedKey.empty()) {
+      for (std::size_t i = 0; i < m_windows.size(); ++i) {
+        if (identityKeysEqual(identityKeyForEntry(m_windows[i]), focusedKey)) {
+          focusedIndex = i;
+          break;
+        }
+      }
     }
     m_selectedIndex = 0;
-    if (m_windows.size() > 1 && focusedListedFirst) {
-      m_selectedIndex = direction < 0 ? m_windows.size() - 1 : 1;
+    if (m_windows.size() > 1 && focusedIndex.has_value()) {
+      const std::size_t count = m_windows.size();
+      m_selectedIndex = direction < 0 ? (*focusedIndex + count - 1) % count : (*focusedIndex + 1) % count;
     }
   }
   m_active = true;
