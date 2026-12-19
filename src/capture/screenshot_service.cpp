@@ -981,6 +981,7 @@ bool ScreenshotService::overlayBusy() const noexcept {
   return (m_regionOverlay != nullptr && m_regionOverlay->isActive())
       || (m_annotationOverlay != nullptr && m_annotationOverlay->isActive())
       || (m_colorPickerOverlay != nullptr && m_colorPickerOverlay->isActive())
+      || m_nativeCapture.has_value()
       || m_freezeCaptureActive;
 }
 
@@ -1007,7 +1008,88 @@ ScreenshotService::OutputOptions ScreenshotService::outputOptionsFromConfig(cons
   return options;
 }
 
+bool ScreenshotService::requestNativeCapture(
+    UmbrielScreenshots::Kind kind, const OutputOptions& options, const std::string& connector
+) {
+  auto& native = m_wayland.extension<UmbrielScreenshots>();
+  if (!native.enabled(options.showCursor)
+      || (kind == UmbrielScreenshots::Kind::Region && options.rememberLastRegion)
+      || !native.request(kind, connector, options.confirmRegion, options.freezeScreen)) {
+    return false;
+  }
+  m_nativeCapture = options;
+  return true;
+}
+
+void ScreenshotService::finishNativeCapture(
+    UmbrielScreenshots::Result result, UmbrielScreenshots::Kind kind, bool requested, UmbrielScreenshots::Frame frame
+) {
+  auto options = requested ? std::exchange(m_nativeCapture, std::nullopt)
+                           : std::optional(outputOptionsFromConfig(m_configService.config()));
+  if (!options || result == UmbrielScreenshots::Result::Cancelled) {
+    return;
+  }
+  if (result == UmbrielScreenshots::Result::Failed) {
+    notifyError("Screenshot failed");
+    return;
+  }
+  if (!requested) {
+    if (overlayBusy()) {
+      notifyError("A screenshot overlay is already active");
+      return;
+    }
+    rememberAnnotationCaptureTarget();
+  }
+  if (!options->annotate && !hasAnyOutput(*options)) {
+    notifyError("No screenshot output enabled");
+    return;
+  }
+  const char* mode = "screenshot";
+  switch (kind) {
+  case UmbrielScreenshots::Kind::Output:
+    break;
+  case UmbrielScreenshots::Kind::Desktop:
+    mode = "desktop";
+    break;
+  case UmbrielScreenshots::Kind::Window:
+    mode = "window";
+    break;
+  case UmbrielScreenshots::Kind::Region:
+    mode = "region";
+    break;
+  }
+  playCaptureSound();
+  const auto path = needsScreenshotPath(*options) ? std::optional(makeScreenshotPath(*options, mode)) : std::nullopt;
+  capture::ScreenshotImage image{.image = std::move(frame.image)};
+  if (frame.cursor && (options->showCursor || options->annotate)) {
+    image = capture::composeCapturedCursor(std::move(image.image), std::move(*frame.cursor), options->annotate);
+    if (options->showCursor && image.alternative) {
+      std::swap(image.image, *image.alternative);
+    }
+    image.cursorVisible = options->showCursor;
+  }
+  deliverCaptureResult(std::move(image), *options, path);
+}
+
 void ScreenshotService::registerIpc(IpcService& ipc, const ConfigService& configService) {
+  // IPC overrides apply to a single request. Only the saved preference
+  // should affect later compositor shortcuts.
+  auto syncFreezeScreen = [this, alive = std::weak_ptr(m_lifetime)] {
+    if (!alive.expired()) {
+      m_wayland.extension<UmbrielScreenshots>().setFreezeScreen(m_configService.config().shell.screenshot.freezeScreen);
+    }
+  };
+  syncFreezeScreen();
+  m_configService.addReloadCallback(syncFreezeScreen, "screenshot");
+  m_wayland.extension<UmbrielScreenshots>().setCompletion([this, alive = std::weak_ptr(m_lifetime)](
+                                                              UmbrielScreenshots::Result result,
+                                                              UmbrielScreenshots::Kind kind, bool requested,
+                                                              UmbrielScreenshots::Frame frame
+                                                          ) {
+    if (!alive.expired()) {
+      finishNativeCapture(result, kind, requested, std::move(frame));
+    }
+  });
   ipc.bind(noctalia::cli::msg::screenshotRegion, [this, &ipc, &configService](const std::string& args) -> std::string {
     auto request = parseScreenshotIpcRequest(
         noctalia::cli::msg::screenshotRegion, args, outputOptionsFromConfig(configService.config()), callerCwdOf(ipc)
@@ -1108,7 +1190,8 @@ void ScreenshotService::registerIpc(IpcService& ipc, const ConfigService& config
     if (!request) {
       return request.error();
     }
-    if (!m_toplevelCapture.available()) {
+    if (!m_toplevelCapture.available()
+        && !m_wayland.extension<UmbrielScreenshots>().enabled(request->options.showCursor)) {
       return "error: window capture is not available on this compositor\n";
     }
     if (overlayBusy()) {
@@ -1120,6 +1203,10 @@ void ScreenshotService::registerIpc(IpcService& ipc, const ConfigService& config
     const auto& options = request->options;
     if (!options.annotate && !hasAnyOutput(options)) {
       return "error: no screenshot output enabled\n";
+    }
+    if (requestNativeCapture(UmbrielScreenshots::Kind::Window, options)) {
+      rememberAnnotationCaptureTarget();
+      return "ok\n";
     }
     const auto target = resolveFocusedCaptureTarget();
     if (!target.has_value()) {
@@ -1294,6 +1381,11 @@ void ScreenshotService::captureFullscreen(const OutputOptions& options, wl_outpu
     return;
   }
   rememberAnnotationCaptureTarget();
+  if (const auto* out = m_wayland.findOutputByWl(output); out
+      && !out->connectorName.empty()
+      && requestNativeCapture(UmbrielScreenshots::Kind::Output, options, out->connectorName)) {
+    return;
+  }
   playCaptureSound();
   captureOutput(output, std::nullopt, "screenshot", options);
 }
@@ -1337,6 +1429,9 @@ void ScreenshotService::beginRegionCapture(
     rememberAnnotationCaptureTarget();
   }
 
+  if (requestNativeCapture(UmbrielScreenshots::Kind::Region, options)) {
+    return;
+  }
   if (options.freezeScreen) {
     scheduleFreezeCapture();
     return;
@@ -2154,6 +2249,9 @@ void ScreenshotService::captureAllOutputs(const OutputOptions& options) {
     return;
   }
   rememberAnnotationCaptureTarget();
+  if (requestNativeCapture(UmbrielScreenshots::Kind::Desktop, options)) {
+    return;
+  }
   const auto outputs = validOutputs(m_wayland);
   if (outputs.empty()) {
     notifyError("No outputs available");

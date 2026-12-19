@@ -6,6 +6,7 @@
 #include "capture/screenshot_capture.h"
 #include "capture/screenshot_region_overlay.h"
 #include "capture/toplevel_thumbnail_capture.h"
+#include "capture/umbriel_screenshots.h"
 #include "config/config_types.h"
 
 #include <condition_variable>
@@ -132,6 +133,11 @@ private:
   void startRegionOverlay(RenderContext& renderContext);
   void startFullscreenOverlay(RenderContext& renderContext);
   bool captureBusy() const noexcept;
+  bool
+  requestNativeCapture(UmbrielScreenshots::Kind kind, const OutputOptions& options, const std::string& connector = {});
+  void finishNativeCapture(
+      UmbrielScreenshots::Result result, UmbrielScreenshots::Kind kind, bool requested, UmbrielScreenshots::Frame frame
+  );
   void scheduleFreezeCapture();
   void beginFreezeCapture();
   void startCaptureBatch(CaptureBatch batch);
@@ -214,6 +220,7 @@ private:
   std::unique_ptr<capture::ScreenshotRegionOverlay> m_regionOverlay;
   std::vector<PendingCapture> m_captureQueue;
   std::shared_ptr<CaptureBatch> m_captureBatch;
+  std::optional<OutputOptions> m_nativeCapture;
   OutputOptions m_regionOutputOptions{};
   RenderContext* m_regionRenderContext = nullptr;
   bool m_regionFullscreenPick = false;

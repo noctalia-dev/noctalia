@@ -34,6 +34,7 @@ namespace capture {
   std::optional<ScreenshotImage>
   cropScreenshotImage(const ScreenshotImage& source, int logicalWidth, int logicalHeight, LogicalRect region);
 
-  ScreenshotImage composeCapturedCursor(ScreencopyImage background, CapturedCursor cursor);
+  ScreenshotImage
+  composeCapturedCursor(ScreencopyImage background, CapturedCursor cursor, bool retainBackground = true);
 
 } // namespace capture
