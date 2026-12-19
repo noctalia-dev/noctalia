@@ -8,10 +8,12 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 class ConfigService;
 class HttpClient;
+struct HttpRequest;
 struct NetworkState;
 
 // Coordinates selected from IP geolocation, a geocoded address, or manual configuration.
@@ -65,7 +67,8 @@ private:
   void requestRefresh();
   void startGeolocate();
   void startAddressGeocode();
-  void handleResponse(const std::filesystem::path& path, bool autoLocated, bool success, std::uint64_t serial);
+  void sendRequest(HttpRequest req, bool autoLocated);
+  void handleResponse(std::string_view body, bool autoLocated, bool success, std::uint64_t serial);
   void clearResolved();
   void scheduleRetryAfterFailure();
   void loadCache();
@@ -74,7 +77,6 @@ private:
   bool manualCoordinatesValid() const noexcept;
   static bool coordinatesValid(double latitude, double longitude) noexcept;
 
-  static std::filesystem::path transportCacheDir();
   static std::filesystem::path stateCacheFilePath();
   static std::string compactLocationLabel(const std::string& name, const std::string& country);
 

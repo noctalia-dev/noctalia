@@ -217,31 +217,31 @@ void LocationService::requestRefresh() {
 }
 
 void LocationService::startGeolocate() {
-  std::error_code ec;
-  std::filesystem::create_directories(transportCacheDir(), ec);
-  const auto path = transportCacheDir() / "geolocate.json";
-  const std::uint64_t serial = ++m_requestSerial;
-  m_requestKind = RequestKind::Geolocate;
-  m_httpClient.download("https://api.noctalia.dev/geolocate", path, [this, path, serial](bool success) {
-    handleResponse(path, true, success, serial);
-  });
+  HttpRequest req;
+  req.url = "https://api.noctalia.dev/geolocate";
+  req.followRedirects = true;
+  // The public IP follows the route; a pooled connection from before a route change would answer via the old path.
+  req.freshConnection = true;
+  sendRequest(std::move(req), true);
 }
 
 void LocationService::startAddressGeocode() {
-  std::error_code ec;
-  std::filesystem::create_directories(transportCacheDir(), ec);
-  const auto path = transportCacheDir() / "geocode.json";
-  const std::string url = "https://api.noctalia.dev/geocode?city=" + StringUtils::urlEncode(m_config.address);
+  HttpRequest req;
+  req.url = "https://api.noctalia.dev/geocode?city=" + StringUtils::urlEncode(m_config.address);
+  req.followRedirects = true;
+  sendRequest(std::move(req), false);
+}
+
+void LocationService::sendRequest(HttpRequest req, bool autoLocated) {
   const std::uint64_t serial = ++m_requestSerial;
-  m_requestKind = RequestKind::GeocodeAddress;
-  m_httpClient.download(url, path, [this, path, serial](bool success) {
-    handleResponse(path, false, success, serial);
+  m_requestKind = autoLocated ? RequestKind::Geolocate : RequestKind::GeocodeAddress;
+  m_httpClient.request(std::move(req), [this, autoLocated, serial](const HttpResponse& response) {
+    const bool success = response.transportOk && response.status >= 200 && response.status < 300;
+    handleResponse(response.body, autoLocated, success, serial);
   });
 }
 
-void LocationService::handleResponse(
-    const std::filesystem::path& path, bool autoLocated, bool success, std::uint64_t serial
-) {
+void LocationService::handleResponse(std::string_view body, bool autoLocated, bool success, std::uint64_t serial) {
   if (serial != m_requestSerial) {
     return;
   }
@@ -257,8 +257,7 @@ void LocationService::handleResponse(
   }
 
   try {
-    std::ifstream file(path);
-    const auto json = nlohmann::json::parse(file);
+    const auto json = nlohmann::json::parse(body);
     const double latitude = readNumber(json, "lat");
     const double longitude = readNumber(json, "lng");
     const std::string name = autoLocated ? readString(json, "city") : readString(json, "name");
@@ -321,17 +320,6 @@ bool LocationService::coordinatesValid(double latitude, double longitude) noexce
       && latitude <= 90.0
       && longitude >= -180.0
       && longitude <= 180.0;
-}
-
-std::filesystem::path LocationService::transportCacheDir() {
-  // Per-user: other users cannot write into a shared /tmp directory created by the first user.
-  if (const char* xdg = std::getenv("XDG_CACHE_HOME"); xdg != nullptr && xdg[0] != '\0') {
-    return std::filesystem::path(xdg) / "noctalia" / "location";
-  }
-  if (const char* home = std::getenv("HOME"); home != nullptr && home[0] != '\0') {
-    return std::filesystem::path(home) / ".cache" / "noctalia" / "location";
-  }
-  return std::filesystem::path("/tmp") / "noctalia-location";
 }
 
 std::filesystem::path LocationService::stateCacheFilePath() {
