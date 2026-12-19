@@ -13,6 +13,7 @@ class Glyph;
 class Input;
 class InputArea;
 class Label;
+class Node;
 class Renderer;
 
 namespace secret_prompt {
@@ -20,9 +21,10 @@ namespace secret_prompt {
   struct QueuedPrompt;
 } // namespace secret_prompt
 
-// Shows the first secret prompt in the queue: a GnuPG pinentry or SSH_ASKPASS request, in the
-// style of the polkit prompt and at its configured placement and position. Escape or Cancel
-// settles only the prompt on screen; the next one follows.
+// Shows the first secret prompt in the queue in the polkit prompt's anatomy and at its configured
+// placement and position: a glyph saying what is asked for, a heading with the details under it,
+// gpg-agent's error, the field and the buttons. Escape or Cancel settles only the prompt on screen;
+// the next one follows.
 class SecretPromptPanel : public Panel {
 public:
   static constexpr std::string_view kId = "secret-prompt";
@@ -58,23 +60,32 @@ private:
   void cancel();
   void clearInputs();
   void setMismatch(bool mismatch);
+  void setRevealed(bool revealed);
+  // Prompts without a field: Tab moves the keyboard highlight between the buttons and Enter presses
+  // the highlighted one. It starts on Cancel, so Enter alone never confirms.
+  void moveButtonFocus(int step);
+  void setButtonFocus(Button* button);
   bool handleInputKeyEvent(Input* input, std::uint32_t sym, std::uint32_t modifiers);
 
   ConfigService* m_config = nullptr;
   secret_prompt::PromptQueue* m_queue = nullptr;
   Flex* m_rootLayout = nullptr;
   InputArea* m_focusArea = nullptr;
+  Node* m_iconContainer = nullptr;
   Glyph* m_icon = nullptr;
   Label* m_titleLabel = nullptr;
-  Label* m_descriptionLabel = nullptr;
+  Label* m_detailsLabel = nullptr;
   Label* m_errorLabel = nullptr;
+  Flex* m_fieldRow = nullptr;
   Input* m_input = nullptr;
   Input* m_repeatInput = nullptr;
+  Button* m_revealButton = nullptr;
   Label* m_mismatchLabel = nullptr;
   Flex* m_buttonRow = nullptr;
   Button* m_cancelButton = nullptr;
   Button* m_notOkButton = nullptr;
   Button* m_okButton = nullptr;
+  Button* m_focusedButton = nullptr;
   // The prompt on screen. A close settles it only while it is still the current one, so one that
   // arrives while the panel closes waits for the next open instead.
   std::string m_shownId;
