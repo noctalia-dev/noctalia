@@ -63,6 +63,7 @@ public:
   void setWallpaperFillMode(WallpaperFillMode fillMode);
   void setWallpaperCoverage(TextureCoverage coverage);
   void setWallpaperFillColor(Color fillColor);
+  void setWallpaperDither(bool dither);
   void setDesktopCapture(std::optional<ScreencopyImage> capture, bool useAsBackground);
   void configureTransition(
       std::optional<LockscreenTransitionKind> transition, const LockscreenTransitionParams& params, float durationMs
@@ -222,6 +223,7 @@ private:
   std::string m_shownWallpaperPath;
   std::string m_pendingWallpaperPath;
   WallpaperFillMode m_wallpaperFillMode = WallpaperFillMode::Crop;
+  bool m_wallpaperDither = false;
   TextureCoverage m_wallpaperCoverage;
   Color m_wallpaperFillColor = rgba(0.0F, 0.0F, 0.0F, 0.0F);
   bool m_wallpaperDirty = false;

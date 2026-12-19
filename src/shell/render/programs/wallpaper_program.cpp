@@ -1,6 +1,7 @@
 #include "shell/render/programs/wallpaper_program.h"
 
 #include "render/backend/render_backend.h"
+#include "shell/render/programs/wallpaper_dither_glsl.h"
 #include "shell/render/programs/wallpaper_sampling_glsl.h"
 
 #include <stdexcept>
@@ -518,8 +519,13 @@ void WallpaperProgram::abandon() noexcept {
 }
 
 void WallpaperProgram::initProgram(std::size_t index, const char* fragSource) {
-  const std::string fullFrag =
-      std::string(kCommonPrefix) + std::string(wallpaper_shader::kSamplingSource) + kCommonSuffix + fragSource;
+  const std::string fullFrag = std::string(kCommonPrefix)
+      + std::string(wallpaper_shader::kSamplingSource)
+      + std::string(wallpaper_shader::kDitherDeclarations)
+      + kCommonSuffix
+      + std::string(wallpaper_shader::kRenameMain)
+      + fragSource
+      + std::string(wallpaper_shader::kDitherMain);
 
   auto& pd = m_programs[index];
   pd.program.create(kVertexShader, fullFrag.c_str());
@@ -547,6 +553,7 @@ void WallpaperProgram::initProgram(std::size_t index, const char* fragSource) {
   pd.spanOffsetLoc = glGetUniformLocation(id, "u_spanOffset");
   pd.spanMonitorSizeLoc = glGetUniformLocation(id, "u_spanMonitorSize");
   pd.spanTotalSizeLoc = glGetUniformLocation(id, "u_spanTotalSize");
+  pd.ditherAmplitudeLoc = glGetUniformLocation(id, "u_ditherAmplitude");
 
   // Per-transition (may be -1 if not used by this shader)
   pd.directionLoc = glGetUniformLocation(id, "u_direction");
@@ -657,6 +664,10 @@ void WallpaperProgram::draw(const WallpaperDrawParams& p) const {
   }
   if (pd.spanTotalSizeLoc >= 0) {
     glUniform2f(pd.spanTotalSizeLoc, p.span.totalWidth, p.span.totalHeight);
+  }
+
+  if (pd.ditherAmplitudeLoc >= 0) {
+    glUniform1f(pd.ditherAmplitudeLoc, p.ditherAmplitude);
   }
 
   // Per-transition uniforms

@@ -139,6 +139,7 @@ namespace noctalia::config::schema {
         field(&WallpaperConfig::enabled, "enabled"),
         enumField(&WallpaperConfig::fillMode, "fill_mode", kWallpaperFillModes),
         colorSpecField(&WallpaperConfig::fillColor, "fill_color", /*alwaysEmit=*/true),
+        field(&WallpaperConfig::dither, "dither"),
         enumArrayField(
             &WallpaperConfig::transitions, "transition", kWallpaperTransitions, std::optional<WallpaperTransition>{}
         ),
