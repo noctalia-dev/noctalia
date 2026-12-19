@@ -427,6 +427,52 @@ int main() {
     TEST_CHECK(*droppedFailure == calendar::SyncFailure::InvalidResponse);
   }
 
+  // Hrefs differing only in query or in non-unreserved escapes are distinct resources; a
+  // collection-level 507 truncation notice does not fail the refresh.
+  {
+    const auto omitted = [](std::string_view href) {
+      return "<D:response><D:href>"
+          + std::string(href)
+          + "</D:href><D:propstat><D:prop><C:calendar-data/></D:prop>"
+            "<D:status>HTTP/1.1 404 Not Found</D:status></D:propstat></D:response>";
+    };
+    const std::string queryBody = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                                  "<D:multistatus xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:caldav\">"
+        + omitted("/calendar/event.ics?id=1")
+        + omitted("/calendar/event.ics?id=2")
+        + omitted("/calendar/a%2Fb.ics")
+        + omitted("/calendar/a%252Fb.ics")
+        + "<D:response><D:href>/calendar/</D:href><D:status>HTTP/1.1 507 Insufficient Storage</D:status>"
+          "</D:response></D:multistatus>";
+    const std::string firstOnly =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+        "<D:multistatus xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:caldav\">"
+        "<D:response><D:href>/calendar/event.ics?id=1</D:href><D:propstat><D:prop><C:calendar-data><![CDATA["
+        "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:q1\r\nSUMMARY:First\r\n"
+        "DTSTART:20240105T090000Z\r\nDTEND:20240105T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+        "]]></C:calendar-data></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>"
+        "</D:multistatus>";
+
+    std::vector<HttpRequest> sent;
+    std::optional<calendar::SyncFailure> queryFailure;
+    calendar::CalDavClient queryClient{[&](const HttpRequest& req,
+                                           const calendar::CalDavClient::ResponseCallback& callback) {
+      sent.push_back(req);
+      callback(HttpResponse{.transportOk = true, .status = 207, .body = sent.size() == 1 ? queryBody : firstOnly});
+    }};
+    queryClient.fetchEvents(
+        account, utc(2024, 1, 1), utc(2024, 2, 1), false,
+        [&](calendar::SyncFailure f, const auto&) { queryFailure = f; }
+    );
+    TEST_CHECK(drainUntil([&] { return queryFailure.has_value(); }));
+    TEST_CHECK(sent.size() == 2);
+    TEST_CHECK(sent[1].body.contains("<D:href>/calendar/event.ics?id=1</D:href>"));
+    TEST_CHECK(sent[1].body.contains("<D:href>/calendar/event.ics?id=2</D:href>"));
+    TEST_CHECK(sent[1].body.contains("<D:href>/calendar/a%2Fb.ics</D:href>"));
+    TEST_CHECK(sent[1].body.contains("<D:href>/calendar/a%252Fb.ics</D:href>"));
+    TEST_CHECK(*queryFailure == calendar::SyncFailure::InvalidResponse);
+  }
+
   // Partial 207 failure: calendar-query returns one event inline and an href for a second,
   // then calendar-multiget returns 207 with a propstat 500 for that second event's calendar-data.
   // The refresh must fail instead of returning only the inline event and dropping the second locally.

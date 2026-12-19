@@ -151,12 +151,23 @@ namespace calendar {
       return -1;
     }
 
+    bool isUnreserved(char ch) {
+      return std::isalnum(static_cast<unsigned char>(ch)) != 0 || ch == '-' || ch == '.' || ch == '_' || ch == '~';
+    }
+
     // Canonicalize a resource href for matching calendar-query entries against calendar-multiget
-    // responses. Keeps %2F encoded so path segments cannot collide while smoothing over host
-    // prefixes, trailing slashes, and minor percent-encoding differences.
+    // responses: drops the host prefix, fragment and trailing slashes, keeps the query, and applies
+    // RFC 3986 §6.2.2 normalization (decode unreserved escapes, uppercase the rest).
     std::string hrefKey(std::string_view urlOrHref) {
-      const std::string_view path = normalizedPath(urlOrHref);
-      const std::string_view base = path.empty() ? urlOrHref : path;
+      std::string_view base = urlOrHref;
+      if (const std::size_t scheme = base.find("://"); scheme != std::string_view::npos) {
+        const std::size_t slash = base.find('/', scheme + 3);
+        base = slash == std::string_view::npos ? std::string_view{} : base.substr(slash);
+      }
+      base = base.substr(0, base.find('#'));
+      while (base.size() > 1 && base.back() == '/') {
+        base.remove_suffix(1);
+      }
       std::string key;
       key.reserve(base.size());
       for (std::size_t i = 0; i < base.size(); ++i) {
@@ -165,10 +176,11 @@ namespace calendar {
           const int lo = hexValue(base[i + 2]);
           if (hi >= 0 && lo >= 0) {
             const char decoded = static_cast<char>((hi << 4) | lo);
-            if (decoded == '/') {
-              key += "%2F";
-            } else {
+            if (isUnreserved(decoded)) {
               key.push_back(decoded);
+            } else {
+              constexpr char kHex[] = "0123456789ABCDEF";
+              key += {'%', kHex[hi], kHex[lo]};
             }
             i += 2;
             continue;
@@ -382,23 +394,26 @@ namespace calendar {
           return;
         }
 
+        const bool allCollectionSelf =
+            !responseHrefs.empty() && std::ranges::all_of(responseHrefs, [&](const std::string& href) {
+              return !collectionPath.empty() && normalizedPath(href) == collectionPath;
+            });
+        if (allCollectionSelf) {
+          // The collection's own entry (e.g. a 507 truncation notice) is not an event resource.
+          return;
+        }
+
         if (isErrorStatusCode(responseStatus)) {
           recordUnreadableFailure(out.unreadableFailure, responseStatus);
           return;
         }
 
         const int propstatError = calendarDataPropstatError != 0 ? calendarDataPropstatError : fallbackPropstatError;
-        const bool allCollectionSelf =
-            !responseHrefs.empty() && std::ranges::all_of(responseHrefs, [&](const std::string& href) {
-              return !collectionPath.empty() && normalizedPath(href) == collectionPath;
-            });
 
         if (multiGetResponse) {
           // A requested resource left without calendar-data (and not confirmed deleted) makes the
           // snapshot incomplete; fail the calendar refresh so cached events are kept intact.
-          if (!allCollectionSelf) {
-            recordUnreadableFailure(out.unreadableFailure, propstatError);
-          }
+          recordUnreadableFailure(out.unreadableFailure, propstatError);
           return;
         }
 
