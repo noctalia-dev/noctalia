@@ -12,7 +12,7 @@ public:
   enum class Result : std::uint8_t { Ready, Cancelled, Failed };
   struct Frame {
     ScreencopyImage image;
-    std::optional<capture::CapturedCursor> cursor;
+    capture::CapturedCursor cursor;
   };
   using Completion = std::function<void(Result, Kind, bool, Frame)>;
 
@@ -24,13 +24,13 @@ public:
   void setCompletion(Completion completion);
   void setFreezeScreen(bool freeze);
   bool request(Kind kind, const std::string& connector, bool confirm, bool freeze);
-  bool enabled(bool showCursor) const;
+  bool enabled() const { return m_enabled; }
 
 private:
   void syncFreezeScreen();
   void receive(
       std::uint32_t serial, std::uint32_t kind, int fd, std::uint32_t width, std::uint32_t height,
-      std::optional<capture::CapturedCursor> cursor = {}
+      capture::CapturedCursor cursor = {}
   );
   void complete(std::uint32_t serial, Result result, Kind kind = Kind::Region, Frame frame = {});
   umbriel_screenshot_manager_v1* m_manager = nullptr;

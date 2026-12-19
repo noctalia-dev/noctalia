@@ -2,7 +2,6 @@
 
 #include "umbriel-screenshot-v1-client-protocol.h"
 
-#include <algorithm>
 #include <cerrno>
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -43,7 +42,7 @@ namespace {
 } // namespace
 
 void UmbrielScreenshots::onGlobal(
-    wl_registry* registry, std::uint32_t name, std::string_view interface, std::uint32_t version
+    wl_registry* registry, std::uint32_t name, std::string_view interface, std::uint32_t /*version*/
 ) {
   if (m_manager != nullptr || interface != umbriel_screenshot_manager_v1_interface.name) {
     return;
@@ -78,7 +77,7 @@ void UmbrielScreenshots::onGlobal(
   };
   m_name = name;
   m_manager = static_cast<umbriel_screenshot_manager_v1*>(
-      wl_registry_bind(registry, name, &umbriel_screenshot_manager_v1_interface, std::min(version, 3U))
+      wl_registry_bind(registry, name, &umbriel_screenshot_manager_v1_interface, 1)
   );
   umbriel_screenshot_manager_v1_add_listener(m_manager, &listener, this);
 }
@@ -101,13 +100,6 @@ void UmbrielScreenshots::releaseGlobals() {
 
 void UmbrielScreenshots::setCompletion(Completion completion) { m_completion = std::move(completion); }
 
-bool UmbrielScreenshots::enabled(bool showCursor) const {
-  return m_enabled
-      && (!showCursor
-          || umbriel_screenshot_manager_v1_get_version(m_manager)
-              >= UMBRIEL_SCREENSHOT_MANAGER_V1_IMAGE_WITH_CURSOR_SINCE_VERSION);
-}
-
 void UmbrielScreenshots::setFreezeScreen(bool freeze) {
   if (m_freezeScreen != freeze) {
     m_freezeScreen = freeze;
@@ -116,9 +108,7 @@ void UmbrielScreenshots::setFreezeScreen(bool freeze) {
 }
 
 void UmbrielScreenshots::syncFreezeScreen() {
-  if (m_enabled
-      && umbriel_screenshot_manager_v1_get_version(m_manager)
-          >= UMBRIEL_SCREENSHOT_MANAGER_V1_SET_FREEZE_SCREEN_SINCE_VERSION) {
+  if (m_enabled) {
     umbriel_screenshot_manager_v1_set_freeze_screen(m_manager, m_freezeScreen ? 1U : 0U);
   }
 }
@@ -127,37 +117,25 @@ bool UmbrielScreenshots::request(Kind kind, const std::string& connector, bool c
   if (!m_enabled || m_pending || !m_completion) {
     return false;
   }
-  if (kind == Kind::Region && !freeze) {
-    if (umbriel_screenshot_manager_v1_get_version(m_manager)
-        < UMBRIEL_SCREENSHOT_MANAGER_V1_CAPTURE_LIVE_REGION_SINCE_VERSION) {
-      return false;
-    }
-    umbriel_screenshot_manager_v1_capture_live_region(m_manager, 1, confirm ? 1U : 0U);
-  } else {
-    umbriel_screenshot_manager_v1_capture(
-        m_manager, 1, static_cast<std::uint32_t>(kind), connector.c_str(), confirm ? 1U : 0U
-    );
-  }
+  umbriel_screenshot_manager_v1_capture(
+      m_manager, 1, static_cast<std::uint32_t>(kind), connector.c_str(), confirm ? 1U : 0U, freeze ? 1U : 0U
+  );
   m_pending = true;
   return true;
 }
 
 void UmbrielScreenshots::receive(
     std::uint32_t serial, std::uint32_t kind, int fd, std::uint32_t width, std::uint32_t height,
-    std::optional<capture::CapturedCursor> cursor
+    capture::CapturedCursor cursor
 ) {
   auto image = readImage(fd, width, height);
   close(fd);
   umbriel_screenshot_manager_v1_release(m_manager);
   if (image.rgba.empty()
       || kind > UMBRIEL_SCREENSHOT_MANAGER_V1_KIND_REGION
-      || (cursor && cursor->image.rgba.empty())) {
+      || (cursor.visible && cursor.image.rgba.empty())) {
     complete(serial, Result::Failed);
     return;
-  }
-  if (!cursor && enabled(true)) {
-    // The pointer was hidden or outside the final crop.
-    cursor.emplace();
   }
   complete(serial, Result::Ready, static_cast<Kind>(kind), Frame{std::move(image), std::move(cursor)});
 }

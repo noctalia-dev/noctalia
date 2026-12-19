@@ -4,7 +4,7 @@
     Copyright 2026 Umbriel Authors
     SPDX-License-Identifier: MIT
   </copyright>
-  <interface name="umbriel_screenshot_manager_v1" version="3">
+  <interface name="umbriel_screenshot_manager_v1" version="1">
     <description summary="delegate delivery of compositor screenshots to a trusted shell">
       The compositor authorizes one receiver. Until enabled, the receiver
       must use its regular capture path. A compositor shortcut uses serial
@@ -20,19 +20,28 @@
     </enum>
     <request name="destroy" type="destructor"/>
     <request name="capture">
-      <description summary="capture the scene at activation">
-        Region requests always freeze the desktop, independent of the
-        preference for compositor shortcuts.
+      <description summary="capture an output, the desktop, a window or a region">
+        A frozen region uses the scene at activation. A live region uses
+        the scene at confirmation or release. The confirm and freeze
+        arguments apply only to regions and do not change shortcut defaults.
       </description>
       <arg name="serial" type="uint"/>
       <arg name="kind" type="uint" enum="kind"/>
       <arg name="output" type="string" summary="connector name for output, empty otherwise"/>
       <arg name="confirm" type="uint" summary="one to keep a region editable until confirmation, zero to accept on release"/>
+      <arg name="freeze" type="uint" summary="one for frozen selection, zero for live selection"/>
     </request>
     <request name="release">
       <description summary="allow the next image after consuming the previous one">
         At most one image may be outstanding. Close its fd before release.
       </description>
+    </request>
+    <request name="set_freeze_screen">
+      <description summary="set the default for delegated region shortcuts">
+        Applies to subsequent compositor shortcuts handled by this receiver.
+        The initial value is one. Disconnecting discards this preference.
+      </description>
+      <arg name="freeze" type="uint" summary="one for frozen selection, zero for live selection"/>
     </request>
     <event name="enabled"/>
     <event name="image">
@@ -53,7 +62,7 @@
     <event name="failed">
       <arg name="serial" type="uint"/>
     </event>
-    <event name="image_with_cursor" since="2">
+    <event name="image_with_cursor">
       <description summary="clean image and independently captured pointer">
         Replaces image when the visible pointer intersects the capture. The
         first file has the same layout as image. The second sealed file holds
@@ -72,21 +81,5 @@
       <arg name="cursor_width" type="uint"/>
       <arg name="cursor_height" type="uint"/>
     </event>
-    <request name="set_freeze_screen" since="3">
-      <description summary="set the default for delegated region shortcuts">
-        Applies to subsequent compositor shortcuts handled by this receiver.
-        The initial value is one. Disconnecting discards this preference.
-      </description>
-      <arg name="freeze" type="uint" summary="one for frozen selection, zero for live selection"/>
-    </request>
-    <request name="capture_live_region" since="3">
-      <description summary="select a region while the desktop keeps updating">
-        Use the same serial and confirmation rules as capture. The compositor
-        samples the selected area at confirmation or release and returns an
-        image of kind region. This does not change the shortcut preference.
-      </description>
-      <arg name="serial" type="uint"/>
-      <arg name="confirm" type="uint"/>
-    </request>
   </interface>
 </protocol>

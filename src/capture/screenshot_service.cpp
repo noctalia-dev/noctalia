@@ -1012,8 +1012,7 @@ bool ScreenshotService::requestNativeCapture(
     UmbrielScreenshots::Kind kind, const OutputOptions& options, const std::string& connector
 ) {
   auto& native = m_wayland.extension<UmbrielScreenshots>();
-  if (!native.enabled(options.showCursor)
-      || (kind == UmbrielScreenshots::Kind::Region && options.rememberLastRegion)
+  if ((kind == UmbrielScreenshots::Kind::Region && options.rememberLastRegion)
       || !native.request(kind, connector, options.confirmRegion, options.freezeScreen)) {
     return false;
   }
@@ -1061,8 +1060,8 @@ void ScreenshotService::finishNativeCapture(
   playCaptureSound();
   const auto path = needsScreenshotPath(*options) ? std::optional(makeScreenshotPath(*options, mode)) : std::nullopt;
   capture::ScreenshotImage image{.image = std::move(frame.image)};
-  if (frame.cursor && (options->showCursor || options->annotate)) {
-    image = capture::composeCapturedCursor(std::move(image.image), std::move(*frame.cursor), options->annotate);
+  if (options->showCursor || options->annotate) {
+    image = capture::composeCapturedCursor(std::move(image.image), std::move(frame.cursor), options->annotate);
     if (options->showCursor && image.alternative) {
       std::swap(image.image, *image.alternative);
     }
@@ -1190,8 +1189,7 @@ void ScreenshotService::registerIpc(IpcService& ipc, const ConfigService& config
     if (!request) {
       return request.error();
     }
-    if (!m_toplevelCapture.available()
-        && !m_wayland.extension<UmbrielScreenshots>().enabled(request->options.showCursor)) {
+    if (!m_toplevelCapture.available() && !m_wayland.extension<UmbrielScreenshots>().enabled()) {
       return "error: window capture is not available on this compositor\n";
     }
     if (overlayBusy()) {
