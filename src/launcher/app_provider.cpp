@@ -56,14 +56,14 @@ namespace {
       return localizedNameScore + kLocalizedNameMatchPriority;
     }
 
-    auto scoreList = [&](std::string_view list, double weight) {
+    auto scoreList = [&](std::string_view list) {
       double best = FuzzyMatch::noMatchScore;
       std::size_t start = 0;
       while (start < list.size()) {
         auto semi = list.find(';', start);
         auto word = (semi == std::string_view::npos) ? list.substr(start) : list.substr(start, semi - start);
         if (!word.empty()) {
-          best = std::max(best, FuzzyMatch::score(pattern, word) * weight);
+          best = std::max(best, FuzzyMatch::score(pattern, word));
         }
         if (semi == std::string_view::npos) {
           break;
@@ -82,8 +82,8 @@ namespace {
     // window's title or a browser tab's URL. Only an actual name match (above)
     // gets a structural boost, because it alone is the thing the user
     // recognizes and is plausibly typing.
-    const double keywordScore = scoreList(entry.keywordsLower, 1.0);
-    const double catScore = scoreList(entry.categoriesLower, 1.0);
+    const double keywordScore = scoreList(entry.keywordsLower);
+    const double catScore = scoreList(entry.categoriesLower);
     const double idScore = FuzzyMatch::score(pattern, entry.idLower);
     const double execScore = FuzzyMatch::score(pattern, entry.execLower);
 
