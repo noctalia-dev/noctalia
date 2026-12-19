@@ -289,24 +289,30 @@ public:
     );
 
     if (m_ap.active) {
-      header->addChild(makeRowActionButton("plug-off", ButtonVariant::Destructive, scale, [this] {
+      auto button = makeRowActionButton("plug-off", ButtonVariant::Destructive, scale, [this] {
         if (m_onDisconnect) {
           m_onDisconnect();
         }
-      }));
+      });
+      button->setTooltip(i18n::tr("control-center.network.ap-disconnect", "ssid", m_ap.ssid));
+      header->addChild(std::move(button));
     } else {
-      header->addChild(makeRowActionButton("plug", ButtonVariant::Default, scale, [this] {
+      auto button = makeRowActionButton("plug", ButtonVariant::Default, scale, [this] {
         if (m_onActivate) {
           m_onActivate(m_ap);
         }
-      }));
+      });
+      button->setTooltip(i18n::tr("control-center.network.ap-connect", "ssid", m_ap.ssid));
+      header->addChild(std::move(button));
     }
     if (saved) {
-      header->addChild(makeRowActionButton("trash", ButtonVariant::Ghost, scale, [this] {
+      auto button = makeRowActionButton("trash", ButtonVariant::Ghost, scale, [this] {
         if (m_onForget) {
           m_onForget(m_ap);
         }
-      }));
+      });
+      button->setTooltip(i18n::tr("control-center.network.ap-forget"));
+      header->addChild(std::move(button));
     }
     setHeader(std::move(header));
 
@@ -371,6 +377,8 @@ namespace {
         std::function<void(const VpnConnectionInfo&)> onDeactivate
     )
         : m_vpn(std::move(vpn)), m_onActivate(std::move(onActivate)), m_onDeactivate(std::move(onDeactivate)) {
+      const std::string actionTooltip =
+          i18n::tr(m_vpn.active ? "control-center.network.vpn-disconnect" : "control-center.network.vpn-connect");
       setDirection(FlexDirection::Horizontal);
       setAlign(FlexAlign::Center);
       setGap(Style::spaceSm * scale);
@@ -410,6 +418,7 @@ namespace {
               .glyph = m_vpn.active ? "plug-off" : "plug",
               .glyphSize = Style::baseGlyphSize * scale,
               .variant = m_vpn.active ? ButtonVariant::Destructive : ButtonVariant::Default,
+              .tooltip = actionTooltip,
               .padding = Style::spaceXs * scale,
               .styleRadius = Style::radiusSm,
               .styleRadiusScale = scale,
@@ -419,6 +428,7 @@ namespace {
 
       auto area = ui::inputArea({});
       area->setPropagateEvents(true);
+      area->setTooltip(actionTooltip);
       area->setOnEnter([this](const InputArea::PointerData& /*data*/) { applyState(); });
       area->setOnLeave([this] { applyState(); });
       area->setOnPress([this](const InputArea::PointerData& /*data*/) { applyState(); });
@@ -622,6 +632,7 @@ std::unique_ptr<Flex> NetworkTab::create() {
           .glyph = "plug-off",
           .glyphSize = Style::baseGlyphSize * scale,
           .variant = ButtonVariant::Destructive,
+          .tooltip = i18n::tr("control-center.network.current-toggle"),
           .padding = Style::spaceXs * scale,
           .styleRadius = Style::radiusSm,
           .styleRadiusScale = scale,
@@ -803,6 +814,7 @@ std::unique_ptr<Flex> NetworkTab::create() {
           .glyph = "eye",
           .glyphSize = Style::baseGlyphSize * scale,
           .variant = ButtonVariant::Ghost,
+          .tooltip = i18n::tr("control-center.network.password-show"),
           .minWidth = Style::controlHeightSm * scale,
           .minHeight = Style::controlHeightSm * scale,
           .padding = Style::spaceXs * scale,
@@ -817,6 +829,11 @@ std::unique_ptr<Flex> NetworkTab::create() {
                 m_passwordInput->setPasswordRevealed(revealed);
                 if (m_passwordRevealButton != nullptr) {
                   m_passwordRevealButton->setGlyph(revealed ? "eye-off" : "eye");
+                  m_passwordRevealButton->setTooltip(
+                      i18n::tr(
+                          revealed ? "control-center.network.password-hide" : "control-center.network.password-show"
+                      )
+                  );
                 }
               },
       }),
@@ -1536,24 +1553,24 @@ void NetworkTab::rebuildApList(Renderer& renderer) {
       });
 
       auto vpnHeader = makeCardHeaderRow(i18n::tr("control-center.network.vpns"), scale);
-      vpnHeader->addChild(
-          ui::toggle({
-              .checkedImmediate = m_vpnVisible,
-              .toggleSize = ToggleSize::Medium,
-              .scale = scale,
-              .onChange = [this, vpns](bool checked) {
-                if (!checked && m_network != nullptr) {
-                  for (const auto& vpn : vpns) {
-                    if (vpn.active) {
-                      m_network->deactivateVpnConnection(vpn);
-                    }
-                  }
+      auto vpnToggle = ui::toggle({
+          .checkedImmediate = m_vpnVisible,
+          .toggleSize = ToggleSize::Medium,
+          .scale = scale,
+          .tooltip = i18n::tr("control-center.network.vpns-toggle"),
+          .onChange = [this, vpns](bool checked) {
+            if (!checked && m_network != nullptr) {
+              for (const auto& vpn : vpns) {
+                if (vpn.active) {
+                  m_network->deactivateVpnConnection(vpn);
                 }
-                m_vpnVisible = checked;
-                PanelManager::instance().refresh();
-              },
-          })
-      );
+              }
+            }
+            m_vpnVisible = checked;
+            PanelManager::instance().refresh();
+          },
+      });
+      vpnHeader->addChild(std::move(vpnToggle));
       vpnCard->addChild(std::move(vpnHeader));
 
       if (m_vpnVisible) {
@@ -1592,6 +1609,7 @@ void NetworkTab::rebuildApList(Renderer& renderer) {
               .checkedImmediate = cellularToggleDisplayChecked(),
               .toggleSize = ToggleSize::Medium,
               .scale = scale,
+              .tooltip = i18n::tr("control-center.network.cellular-toggle"),
               .onChange = [this](bool checked) { requestCellularEnabled(checked); },
           })
       );
@@ -1627,6 +1645,7 @@ void NetworkTab::rebuildApList(Renderer& renderer) {
               .glyph = "refresh",
               .glyphSize = Style::baseGlyphSize * scale,
               .variant = ButtonVariant::Ghost,
+              .tooltip = i18n::tr("control-center.network.scan"),
               .padding = Style::spaceXs * scale,
               .styleRadius = Style::radiusSm,
               .styleRadiusScale = scale,
@@ -1644,6 +1663,7 @@ void NetworkTab::rebuildApList(Renderer& renderer) {
               .checkedImmediate = m_network->state().wirelessEnabled,
               .toggleSize = ToggleSize::Medium,
               .scale = scale,
+              .tooltip = i18n::tr("control-center.network.wifi-toggle"),
               .onChange = [this](bool checked) { requestWirelessEnabled(checked); },
           })
       );
