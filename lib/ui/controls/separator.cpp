@@ -1,9 +1,12 @@
 #include "ui/controls/separator.h"
 
+#include "render/core/render_math.h"
 #include "render/core/render_styles.h"
+#include "render/core/renderer.h"
 #include "render/scene/rect_node.h"
 #include "ui/controls/flex.h"
 
+#include <algorithm>
 #include <memory>
 
 Separator::Separator() {
@@ -84,24 +87,25 @@ LayoutSize Separator::doMeasure(Renderer& renderer, const LayoutConstraints& con
   return constraints.constrain(LayoutSize{w, h});
 }
 
-void Separator::doLayout(Renderer& /*renderer*/) {
+void Separator::doLayout(Renderer& renderer) {
+  const float pixelScale = renderer.renderScale();
   const bool horiz = ruleIsHorizontal();
   if (horiz) {
     const float w = width() > 0.0F ? width() : (parent() != nullptr ? parent()->width() : 0.0F);
     setSize(w, m_thickness + 2.0F * m_spacing);
-    const float halfW = w * 0.5F;
+    const float halfW = std::clamp(snapToBufferPixel(w * 0.5F, pixelScale), 0.0F, std::max(0.0F, w));
     m_rectStart->setPosition(0.0F, m_spacing);
     m_rectStart->setFrameSize(halfW, m_thickness);
     m_rectEnd->setPosition(halfW, m_spacing);
-    m_rectEnd->setFrameSize(w - halfW, m_thickness);
+    m_rectEnd->setFrameSize(std::max(0.0F, w - halfW), m_thickness);
   } else {
     const float lineH = height() > 0.0F ? height() : (parent() != nullptr ? parent()->height() : 0.0F);
     setSize(m_thickness + 2.0F * m_spacing, lineH);
-    const float halfH = lineH * 0.5F;
+    const float halfH = std::clamp(snapToBufferPixel(lineH * 0.5F, pixelScale), 0.0F, std::max(0.0F, lineH));
     m_rectStart->setPosition(m_spacing, 0.0F);
     m_rectStart->setFrameSize(m_thickness, halfH);
     m_rectEnd->setPosition(m_spacing, halfH);
-    m_rectEnd->setFrameSize(m_thickness, lineH - halfH);
+    m_rectEnd->setFrameSize(m_thickness, std::max(0.0F, lineH - halfH));
   }
 
   applyPalette();

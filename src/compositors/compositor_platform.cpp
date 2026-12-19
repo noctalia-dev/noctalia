@@ -484,12 +484,12 @@ namespace {
     if (numeric) {
       const auto value = std::stoul(rawKey);
       for (const auto& workspace : workspaces) {
-        if (workspace.index == value) {
+        if (workspace.index.has_value() && *workspace.index == value) {
           return workspace.id;
         }
       }
       for (const auto& workspace : workspaces) {
-        if (workspace.index == value + 1) {
+        if (workspace.index.has_value() && *workspace.index == value + 1) {
           return workspace.id;
         }
       }
@@ -2037,6 +2037,7 @@ bool CompositorPlatform::sameWorkspaceModelSnapshot(
   auto sameWorkspace = [](const Workspace& a, const Workspace& b) {
     return a.id == b.id
         && a.name == b.name
+        && a.index == b.index
         && a.coordinates == b.coordinates
         && a.active == b.active
         && a.urgent == b.urgent
