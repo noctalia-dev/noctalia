@@ -29,10 +29,14 @@
     "secret-prompt": {
       "answer-placeholder": "Answer",
       "gpg-title": "GnuPG Passphrase",
+      "hide-password": "Hide password",
       "mismatch": "Passphrases do not match",
       "ok": "OK",
       "passphrase-placeholder": "Passphrase",
+      "pin-placeholder": "PIN",
+      "repeat-pin-placeholder": "Repeat PIN",
       "repeat-placeholder": "Repeat passphrase",
+      "show-password": "Show password",
       "ssh-title": "SSH Authentication",
       "unlock": "Unlock"
     }
