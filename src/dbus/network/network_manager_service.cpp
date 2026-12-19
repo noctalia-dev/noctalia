@@ -2969,6 +2969,21 @@ void NetworkManagerService::readStateAsync(const std::function<void(NetworkState
               } catch (const sdbus::Error&) {
               }
             }
+            if (auto connectivityIt = nmProperties.find("Connectivity"); connectivityIt != nmProperties.end()) {
+              try {
+                const auto raw = connectivityIt->second.get<std::uint32_t>();
+                next->connectivity = raw <= static_cast<std::uint32_t>(NmConnectivityState::Full)
+                    ? static_cast<NmConnectivityState>(raw)
+                    : NmConnectivityState::Unknown;
+              } catch (const sdbus::Error&) {
+              }
+            }
+            if (auto checkUriIt = nmProperties.find("ConnectivityCheckUri"); checkUriIt != nmProperties.end()) {
+              try {
+                next->connectivityCheckUri = checkUriIt->second.get<std::string>();
+              } catch (const sdbus::Error&) {
+              }
+            }
           }
           readActiveConnectionState();
         });
