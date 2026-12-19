@@ -38,7 +38,7 @@ void KeyboardLayoutOsd::bindOverlay(OsdOverlay& overlay) { m_overlay = &overlay;
 
 void KeyboardLayoutOsd::prime(const CompositorPlatform& platform) {
   m_lastLayoutName = platform.currentKeyboardLayoutName();
-  m_hasLayout = true;
+  m_hasLayout = !m_lastLayoutName.empty();
 }
 
 void KeyboardLayoutOsd::onLayoutChanged(const CompositorPlatform& platform, const Config& config) {

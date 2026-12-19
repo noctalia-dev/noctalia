@@ -72,6 +72,9 @@ namespace compositors {
       if (StringUtils::containsInsensitive(hint, "kde") || StringUtils::containsInsensitive(hint, "plasma")) {
         return CompositorKind::Kde;
       }
+      if (StringUtils::containsInsensitive(hint, "zoolander")) {
+        return CompositorKind::Zoolander;
+      }
       return CompositorKind::Unknown;
     }
 
@@ -100,6 +103,8 @@ namespace compositors {
       return "KDE";
     case CompositorKind::Umbriel:
       return "Umbriel";
+    case CompositorKind::Zoolander:
+      return "Zoolander";
     case CompositorKind::Unknown:
       return "Unknown";
     }
@@ -124,6 +129,8 @@ namespace compositors {
       return "kde";
     case CompositorKind::Umbriel:
       return "umbriel";
+    case CompositorKind::Zoolander:
+      return "zoolander";
     case CompositorKind::Unknown:
       return "unknown";
     }
