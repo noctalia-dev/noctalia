@@ -264,6 +264,8 @@ A bar widget can patch the built-in glyph/text row with the imperative methods b
 | `barWidget.setFont(family [, baseline])`                  | nothing         | Sets the text font family and optional baseline mode. Load custom fonts first with [`noctalia.loadFont(path)`](/noctalia/plugins/development/runtime-api/#filesystem).                                                                                                   |
 | `barWidget.setColor(color [, mode])`                      | nothing         | Sets the text color to a palette role or `#RRGGBB` value. See [Colors](#colors).                                                                                                                                                                                         |
 | `barWidget.setGlyphColor(color [, mode])`                 | nothing         | Sets the glyph color to a palette role or `#RRGGBB` value. See [Colors](#colors).                                                                                                                                                                                        |
+| `barWidget.setCapsuleFill(color)`                         | nothing         | Replaces the configured `capsule_fill` of this widget's capsule with a palette role or `#RRGGBB` value. Pass `nil` to restore it. See [Capsule fill](#capsule-fill). Requires <PluginApiBadge feature="capsule-fill" />.                                                 |
+| `barWidget.hasCapsule()`                                  | bool            | Returns `true` when this widget sits in a capsule of its own, which is when `setCapsuleFill` has a visible effect. Requires <PluginApiBadge feature="capsule-fill" />.                                                                                                   |
 | `barWidget.setVisible(visible)`                           | nothing         | Shows or hides the entire widget capsule.                                                                                                                                                                                                                                |
 | `barWidget.isVertical()`                                  | bool            | Returns `true` when this widget's hosting bar is vertical, otherwise `false`. Use it to choose a column for a side bar and a row for a horizontal bar.                                                                                                                   |
 | `barWidget.outputName()`                                  | string or `nil` | Returns the connector name of the monitor this widget instance's bar is on, or `nil` when unknown.                                                                                                                                                                       |
@@ -292,6 +294,26 @@ Pass a [palette color role](/noctalia/theming/palette/) or a fixed `#RRGGBB` val
 barWidget.setColor("primary")
 barWidget.setGlyphColor("#FFF59B")
 barWidget.setColor("on_surface", "script")
+```
+
+### Capsule fill
+
+`setCapsuleFill(color)` recolors the widget's own bar capsule, for example to flag a state that needs attention. It takes the same palette roles and `#RRGGBB` values as `setColor`, replaces only the configured `capsule_fill`, and lasts until the next call or a script reload. `capsule_opacity`, shape, radius, padding, and border keep their configured values, and the call also works while a `render()` tree is active. Pass `nil` to return to the configured fill.
+
+The capsule belongs to the user's bar configuration, so the call has no visible effect when the widget has no capsule (`capsule = false`, the default) or shares one with other members of a capsule group, where the fill belongs to the whole group. `hasCapsule()` tells which case applies; call it from `update()`, since it reflects the bar's current layout. Pair the fill with a matching foreground through `setColor` and `setGlyphColor`, or through the `ui.*` tree's colors:
+
+```lua
+function update()
+  if pending > 0 and barWidget.hasCapsule() then
+    barWidget.setCapsuleFill("error")
+    barWidget.setColor("on_error")
+    barWidget.setGlyphColor("on_error")
+  else
+    barWidget.setCapsuleFill(nil)
+    barWidget.setColor("on_surface")
+    barWidget.setGlyphColor("on_surface")
+  end
+end
 ```
 
 ### Custom fonts
