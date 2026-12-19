@@ -178,6 +178,7 @@ public:
   std::unordered_map<std::string, std::vector<std::string>> appIdsByWorkspace(wl_output* outputFilter = nullptr) const;
   std::vector<std::string> workspaceDisplayKeys(wl_output* outputFilter = nullptr) const;
   std::vector<WorkspaceWindowAssignment> workspaceWindowAssignments(wl_output* outputFilter = nullptr) const;
+  void refreshWindowMetadata();
   // Workspace keys of the overlay workspaces currently open on `outputFilter`
   // (nullptr = every output). Empty unless the active workspace backend tracks them.
   std::vector<std::string> openOverlayWorkspaceKeys(wl_output* outputFilter = nullptr) const;

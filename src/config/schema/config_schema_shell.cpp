@@ -209,6 +209,7 @@ namespace noctalia::config::schema {
           field(&ShellConfig::WindowSwitcherConfig::colorizeIcons, "colorize_icons"),
           field(&ShellConfig::WindowSwitcherConfig::showAllOutputs, "show_all_outputs"),
           field(&ShellConfig::WindowSwitcherConfig::currentWorkspaceOnly, "current_workspace_only"),
+          field(&ShellConfig::WindowSwitcherConfig::excludeTags, "exclude_tags"),
       };
       return s;
     }

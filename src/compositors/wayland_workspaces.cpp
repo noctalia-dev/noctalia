@@ -295,6 +295,12 @@ std::vector<WorkspaceWindow> WaylandWorkspaces::workspaceWindows(wl_output* outp
   return m_activeBackend != nullptr ? m_activeBackend->workspaceWindows(output) : std::vector<WorkspaceWindow>{};
 }
 
+void WaylandWorkspaces::refreshWindowMetadata() {
+  if (m_activeBackend != nullptr) {
+    m_activeBackend->refreshWindowMetadata();
+  }
+}
+
 std::vector<std::string> WaylandWorkspaces::openOverlayWorkspaceKeys(wl_output* output) const {
   return m_activeBackend != nullptr ? m_activeBackend->openOverlayWorkspaceKeys(output) : std::vector<std::string>{};
 }
