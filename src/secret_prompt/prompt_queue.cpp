@@ -1,0 +1,219 @@
+#include "secret_prompt/prompt_queue.h"
+
+#include "core/log.h"
+
+#include <algorithm>
+#include <cerrno>
+#include <cstring>
+#include <fcntl.h>
+#include <nlohmann/json.hpp>
+#include <string>
+#include <sys/stat.h>
+#include <unistd.h>
+
+namespace secret_prompt {
+
+  namespace {
+
+    constexpr Logger kLog("secret-prompt");
+
+    void wipe(std::string& text) noexcept {
+      if (!text.empty()) {
+        ::explicit_bzero(text.data(), text.size());
+      }
+      text.clear();
+    }
+
+    std::string stringField(const nlohmann::json& object, const char* key) {
+      const auto it = object.find(key);
+      return it != object.end() && it->is_string() ? it->get<std::string>() : std::string();
+    }
+
+    bool boolField(const nlohmann::json& object, const char* key) {
+      const auto it = object.find(key);
+      return it != object.end() && it->is_boolean() && it->get<bool>();
+    }
+
+    class Fd {
+    public:
+      explicit Fd(int fd) noexcept : m_fd(fd) {}
+      ~Fd() {
+        if (m_fd >= 0) {
+          ::close(m_fd);
+        }
+      }
+      Fd(const Fd&) = delete;
+      Fd& operator=(const Fd&) = delete;
+      [[nodiscard]] int get() const noexcept { return m_fd; }
+
+    private:
+      int m_fd;
+    };
+
+  } // namespace
+
+  PromptQueue::PromptQueue(std::string baseDir) : m_baseDir(std::move(baseDir)) {}
+
+  bool PromptQueue::parseRequest(std::string_view json, QueuedPrompt& out) {
+    const auto raw = nlohmann::json::parse(json, nullptr, false);
+    if (!raw.is_object()) {
+      return false;
+    }
+    out = QueuedPrompt{};
+    out.id = stringField(raw, "id");
+    const std::string kind = stringField(raw, "kind");
+    if (!validId(out.id)) {
+      return false;
+    }
+    PromptRequest& request = out.request;
+    if (kind == "pin") {
+      request.kind = PromptKind::Pin;
+    } else if (kind == "confirm") {
+      request.kind = PromptKind::Confirm;
+    } else if (kind == "message") {
+      request.kind = PromptKind::Message;
+    } else {
+      return false;
+    }
+    request.origin = stringField(raw, "origin") == "ssh" ? PromptOrigin::Ssh : PromptOrigin::Gpg;
+    request.title = stringField(raw, "title");
+    request.description = stringField(raw, "description");
+    request.prompt = stringField(raw, "prompt");
+    request.error = stringField(raw, "error");
+    request.okLabel = stringField(raw, "ok");
+    request.cancelLabel = stringField(raw, "cancel");
+    request.notOkLabel = stringField(raw, "notok");
+    request.wantsRepeat = boolField(raw, "repeat");
+    request.repeatPrompt = stringField(raw, "repeat_prompt");
+    request.repeatError = stringField(raw, "repeat_error");
+    request.oneButton = boolField(raw, "one_button");
+    request.visibleInput = boolField(raw, "visible");
+    request.noButtons = boolField(raw, "no_buttons");
+    // A GnuPG secret is always masked and always has buttons, whatever the request says.
+    if (request.origin == PromptOrigin::Gpg) {
+      request.visibleInput = false;
+      request.noButtons = false;
+    }
+    // Only a secret is asked twice.
+    if (request.kind != PromptKind::Pin) {
+      request.wantsRepeat = false;
+    }
+    return true;
+  }
+
+  std::string PromptQueue::promptDir(std::string_view id) const { return m_baseDir + "/" + std::string(id); }
+
+  bool PromptQueue::writeFile(
+      std::string_view id, std::string_view name, std::string_view tempName, std::string_view content
+  ) const {
+    // The client's own directory: ours, private, and not a link to somewhere else.
+    const Fd dir(::open(promptDir(id).c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
+    struct stat st{};
+    if (dir.get() < 0 || ::fstat(dir.get(), &st) < 0 || st.st_uid != ::geteuid() || (st.st_mode & 077) != 0) {
+      return false;
+    }
+    const std::string target(name);
+    const std::string written = tempName.empty() ? target : std::string(tempName);
+    bool ok = false;
+    {
+      const Fd file(::openat(dir.get(), written.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600));
+      if (file.get() < 0) {
+        return false;
+      }
+      ok = true;
+      std::string_view rest = content;
+      while (ok && !rest.empty()) {
+        const auto n = ::write(file.get(), rest.data(), rest.size());
+        if (n < 0 && errno == EINTR) {
+          continue;
+        }
+        ok = n > 0;
+        if (ok) {
+          rest.remove_prefix(static_cast<std::size_t>(n));
+        }
+      }
+    }
+    if (ok && written != target) {
+      ok = ::renameat(dir.get(), written.c_str(), dir.get(), target.c_str()) == 0;
+    }
+    if (!ok) {
+      ::unlinkat(dir.get(), written.c_str(), 0);
+    }
+    return ok;
+  }
+
+  std::string PromptQueue::onRequest(std::string_view json) {
+    QueuedPrompt prompt;
+    if (!parseRequest(json, prompt)) {
+      return "error: malformed secret prompt request\n";
+    }
+    if (std::ranges::any_of(m_queue, [&prompt](const QueuedPrompt& queued) { return queued.id == prompt.id; })) {
+      return "error: duplicate secret prompt request\n";
+    }
+    if (!writeFile(prompt.id, kAckName, {}, "1")) {
+      return "error: secret prompt directory unavailable\n";
+    }
+    if (m_queue.size() >= kMaxQueued) {
+      kLog.warn("too many pending secret prompts; cancelling one");
+      (void)writeFile(prompt.id, kReplyName, kReplyTempName, "cancel");
+      return "ok\n";
+    }
+    kLog.debug("secret prompt {} queued ({} waiting)", prompt.id, m_queue.size());
+    m_queue.push_back(std::move(prompt));
+    notifyChanged();
+    return "ok\n";
+  }
+
+  std::string PromptQueue::onCancel(std::string_view id) {
+    while (!id.empty() && (id.back() == '\n' || id.back() == ' ')) {
+      id.remove_suffix(1);
+    }
+    const auto it = std::ranges::find_if(m_queue, [id](const QueuedPrompt& queued) { return queued.id == id; });
+    if (it != m_queue.end()) {
+      kLog.debug("secret prompt {} withdrawn by its client", id);
+      m_queue.erase(it);
+      notifyChanged();
+    }
+    return "ok\n";
+  }
+
+  void PromptQueue::settle(std::string_view reply) {
+    if (m_queue.empty()) {
+      return;
+    }
+    const std::string id = m_queue.front().id;
+    m_queue.pop_front();
+    kLog.debug("secret prompt {} settled: {}", id, reply.substr(0, reply.find('\n')));
+    if (!writeFile(id, kReplyName, kReplyTempName, reply)) {
+      kLog.debug("secret prompt {} went away before its answer", id);
+    }
+    notifyChanged();
+  }
+
+  void PromptQueue::answer(std::string& value) {
+    std::string reply = "ok\n";
+    reply += value;
+    wipe(value);
+    settle(reply);
+    wipe(reply);
+  }
+
+  void PromptQueue::confirm(bool confirmed) { settle(confirmed ? "ok" : "notok"); }
+
+  void PromptQueue::cancelCurrent() { settle("cancel"); }
+
+  void PromptQueue::prune() {
+    const auto gone = [this](const QueuedPrompt& queued) {
+      struct stat st{};
+      return ::lstat(promptDir(queued.id).c_str(), &st) != 0 && errno == ENOENT;
+    };
+    std::erase_if(m_queue, gone);
+  }
+
+  void PromptQueue::notifyChanged() const {
+    if (m_changed) {
+      m_changed();
+    }
+  }
+
+} // namespace secret_prompt
