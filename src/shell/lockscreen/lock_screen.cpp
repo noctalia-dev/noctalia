@@ -1,6 +1,7 @@
 #include "shell/lockscreen/lock_screen.h"
 
 #include "auth/fingerprint_authenticator.h"
+#include "auth/gaze_messages.h"
 #include "capture/screencopy_util.h"
 #include "compositors/compositor_platform.h"
 #include "config/config_service.h"
@@ -555,6 +556,15 @@ void LockScreen::onKeyboardEvent(const KeyboardEvent& event) {
     }
   }
   if (targetSurface == nullptr || !targetSurface->transitionInputReady()) {
+    return;
+  }
+
+  if (m_confirmRequest != nullptr) {
+    if (KeybindMatcher::matches(KeybindAction::Validate, event.sym, event.modifiers)) {
+      resolveConfirmation(true);
+    } else if (KeybindMatcher::matches(KeybindAction::Cancel, event.sym, event.modifiers)) {
+      resolveConfirmation(false);
+    }
     return;
   }
 
@@ -1449,6 +1459,59 @@ void LockScreen::onKeyboardLayoutChanged() {
 void LockScreen::invalidatePendingAuthentication() {
   ++m_authGeneration;
   m_authenticating = false;
+  // Release a worker waiting on the user.
+  if (m_confirmRequest != nullptr) {
+    answerConfirmation(*m_confirmRequest, false);
+    m_confirmRequest.reset();
+  }
+}
+
+bool LockScreen::requestConfirmation(std::uint64_t generation) {
+  const auto request = std::make_shared<ConfirmRequest>();
+  DeferredCall::callLater([this, generation, request] { beginConfirmation(generation, request); });
+
+  std::unique_lock lock(request->mutex);
+  request->cv.wait(lock, [&request] { return request->answered; });
+  return request->confirmed;
+}
+
+void LockScreen::answerConfirmation(ConfirmRequest& request, bool confirmed) {
+  {
+    const std::scoped_lock lock(request.mutex);
+    request.confirmed = confirmed;
+    request.answered = true;
+  }
+  request.cv.notify_all();
+}
+
+void LockScreen::beginConfirmation(std::uint64_t generation, const std::shared_ptr<ConfirmRequest>& request) {
+  if (generation != m_authGeneration || !m_locked) {
+    answerConfirmation(*request, false);
+    return;
+  }
+  m_confirmRequest = request;
+  m_status = gaze::localize(gaze::kRequireConfirmation);
+  m_statusIsError = false;
+  updatePromptOnSurfaces();
+}
+
+void LockScreen::resolveConfirmation(bool confirmed) {
+  const auto request = std::move(m_confirmRequest);
+  m_status = confirmed ? i18n::tr("lockscreen.authenticating") : std::string{};
+  m_statusIsError = false;
+  updatePromptOnSurfaces();
+  if (request != nullptr) {
+    answerConfirmation(*request, confirmed);
+  }
+}
+
+void LockScreen::showGazeMessage(std::uint64_t generation, const std::string& token, bool isError) {
+  if (generation != m_authGeneration || !m_locked || m_confirmRequest != nullptr) {
+    return;
+  }
+  m_status = gaze::localize(token);
+  m_statusIsError = isError;
+  updatePromptOnSurfaces();
 }
 
 void LockScreen::handlePasswordEdited(const std::string& value) {
@@ -1504,7 +1567,16 @@ void LockScreen::tryAuthenticate() {
   };
   std::thread([this, generation, password = std::move(password), authenticator,
                pamMessages = std::move(pamMessages)] mutable {
-    const auto result = authenticator.authenticateCurrentUser(password, pamMessages);
+    const PamAuthenticator::Hooks hooks{
+        .onMessage =
+            [this, generation](const std::string& token, bool isError) {
+              DeferredCall::callLater([this, generation, token, isError] {
+                showGazeMessage(generation, token, isError);
+              });
+            },
+        .onConfirm = [this, generation] { return requestConfirmation(generation); },
+    };
+    const auto result = authenticator.authenticateCurrentUser(password, pamMessages, hooks);
     clearSensitiveString(password);
     DeferredCall::callLater([this, generation, result] { handleAuthResult(generation, result); });
   }).detach();
@@ -1522,6 +1594,14 @@ void LockScreen::handleAuthResult(std::uint64_t generation, const PamAuthenticat
     m_statusIsError = false;
     updatePromptOnSurfaces();
     unlock();
+    return;
+  }
+
+  if (result.declined) {
+    m_status.clear();
+    m_statusIsError = false;
+    updatePromptOnSurfaces();
+    startFingerprint();
     return;
   }
 

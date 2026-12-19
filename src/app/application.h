@@ -2,6 +2,7 @@
 
 #include "app/deferred_call_poll_source.h"
 #include "app/timer_poll_source.h"
+#include "auth/gaze_registration.h"
 #include "calendar/calendar_poll_source.h"
 #include "calendar/calendar_reminder_monitor.h"
 #include "calendar/calendar_reminder_poll_source.h"
@@ -289,6 +290,8 @@ private:
   // initialized in initStyleThemeAndWayland().
   std::optional<std::string> m_earlySessionBusError;
   std::unique_ptr<SystemBus> m_systemBus;
+
+  std::unique_ptr<GazeRegistration> m_gazeRegistration;
   std::unique_ptr<LogindService> m_logindService;
   // Set on PrepareForSleep(true); cleared when the session lock engages (or the lock aborts).
   bool m_releaseSleepDelayWhenLocked = false;

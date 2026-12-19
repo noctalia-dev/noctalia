@@ -50,6 +50,7 @@ public:
   bool hasPendingRequest() const noexcept;
   PolkitRequest pendingRequest() const;
   bool isResponseRequired() const noexcept;
+  bool isConfirmMode() const noexcept;
   bool responseVisible() const noexcept;
   std::string inputPrompt() const;
   std::string supplementaryMessage() const;
