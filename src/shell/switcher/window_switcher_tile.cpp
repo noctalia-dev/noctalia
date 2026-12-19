@@ -4,6 +4,7 @@
 #include "i18n/i18n.h"
 #include "render/core/renderer.h"
 #include "render/core/texture_manager.h"
+#include "shell/app_icon_shape.h"
 #include "shell/wayland/wayland_toplevels.h"
 #include "ui/builders.h"
 #include "ui/controls/button.h"
@@ -443,6 +444,11 @@ void WindowSwitcherTile::layoutContent(Renderer& renderer) {
   }
   const float iconY = previewOverlay ? previewH - iconSize - overlayInset : (previewH - iconSize) * 0.5F;
   m_icon->setSize(iconSize, iconSize);
+  const AppIconShape iconShape = m_uploadedIconPixels != nullptr && m_uploadedIconPixels->opaqueCorners
+      ? opaqueAppIconShape(iconSize)
+      : AppIconShape{};
+  m_icon->setPadding(iconShape.padding);
+  m_icon->setStyleRadius(iconShape.radius);
   m_icon->setPosition(std::round(iconX), std::round(iconY));
   m_fallbackGlyph->setGlyphSize(iconSize);
   m_fallbackGlyph->measure(renderer);
