@@ -1597,6 +1597,8 @@ struct BrightnessMonitorOverride {
   std::optional<std::int32_t> ddcBus;            // DDC bus number, e.g. 6 for i2c-6
   std::optional<float> scheduledDayBrightness;   // overrides the global day target (0.0 to 1.0)
   std::optional<float> scheduledNightBrightness; // overrides the global night target (0.0 to 1.0)
+  std::optional<float> sdrMinBrightness;
+  std::optional<float> sdrMaxBrightness;
   bool operator==(const BrightnessMonitorOverride&) const = default;
 };
 
