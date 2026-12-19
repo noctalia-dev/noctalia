@@ -496,6 +496,56 @@ int main() {
     TEST_CHECK(harness.clipboard.history().size() == 2);
   }
 
+  {
+    // A script marks its own secret copy: the hint type is offered, serves a
+    // placeholder, and the selection that comes back never reaches history.
+    Harness harness;
+    TEST_CHECK(harness.clipboard.copyText("pw", "text/plain", true));
+    TEST_CHECK(std::ranges::find(fake.offeredMimeTypes, "text/plain") != fake.offeredMimeTypes.end());
+    TEST_CHECK(std::ranges::find(fake.offeredMimeTypes, "x-kde-passwordManagerHint") != fake.offeredMimeTypes.end());
+
+    const auto sendBytes = [&](const char* mimeType) {
+      int fds[2] = {-1, -1};
+      TEST_CHECK(::pipe(fds) == 0);
+      harness.clipboard.handleSourceSend(&gSource, mimeType, fds[1]);
+      std::string received;
+      char buffer[64];
+      ssize_t n = 0;
+      while ((n = ::read(fds[0], buffer, sizeof(buffer))) > 0) {
+        received.append(buffer, static_cast<std::size_t>(n));
+      }
+      ::close(fds[0]);
+      return received;
+    };
+    TEST_CHECK(sendBytes("x-kde-passwordManagerHint") == "secret");
+    TEST_CHECK(sendBytes("text/plain") == "pw");
+    TEST_CHECK(sendBytes("application/x-unknown").empty());
+
+    const std::size_t historyBefore = harness.clipboard.history().size();
+    fake.payload = bytesOf("pw");
+    fake.written = 0;
+    harness.clipboard.handleDataOffer(&offerIds[0]);
+    harness.clipboard.handleOfferMimeType(&offerIds[0], "text/plain");
+    harness.clipboard.handleOfferMimeType(&offerIds[0], "x-kde-passwordManagerHint");
+    harness.clipboard.handleSelection(&offerIds[0]);
+    drainReads(harness.clipboard);
+    TEST_CHECK(harness.clipboard.history().size() == historyBefore);
+    TEST_CHECK(harness.clipboard.clipboardText() == "pw");
+  }
+
+  {
+    Harness harness;
+    TEST_CHECK(harness.clipboard.copyText("pw", "text/plain"));
+    TEST_CHECK(std::ranges::find(fake.offeredMimeTypes, "x-kde-passwordManagerHint") == fake.offeredMimeTypes.end());
+
+    int fds[2] = {-1, -1};
+    TEST_CHECK(::pipe(fds) == 0);
+    harness.clipboard.handleSourceSend(&gSource, "x-kde-passwordManagerHint", fds[1]);
+    char buffer[16];
+    TEST_CHECK(::read(fds[0], buffer, sizeof(buffer)) == 0);
+    ::close(fds[0]);
+  }
+
   gFake = nullptr;
   return 0;
 }
