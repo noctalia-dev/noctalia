@@ -5,7 +5,7 @@
 
 #include <optional>
 
-struct umbriel_screenshot_manager_v1;
+struct umbriel_screenshot_manager_v2;
 class WaylandConnection;
 
 class UmbrielScreenshots final : public WaylandExtension {
@@ -34,7 +34,7 @@ private:
       capture::CapturedCursor cursor = {}
   );
   void complete(std::uint32_t serial, Result result, Kind kind = Kind::Region, Frame frame = {});
-  umbriel_screenshot_manager_v1* m_manager = nullptr;
+  umbriel_screenshot_manager_v2* m_manager = nullptr;
   std::uint32_t m_name = 0;
   std::uint32_t m_serial = 0;
   std::optional<LogicalRect> m_region;

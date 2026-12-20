@@ -306,7 +306,7 @@ foreach _p : [
     'protocols/hyprland-focus-grab-v1.xml'],
   ['hyprland-toplevel-mapping-v1',
     'protocols/hyprland-toplevel-mapping-v1.xml'],
-  ['umbriel-screenshot-v1', 'protocols/umbriel-screenshot-v1.xml'],
+  ['umbriel-screenshot-v2', 'protocols/umbriel-screenshot-v2.xml'],
   ['umbriel-toplevel-icon-v1',
     'protocols/umbriel-toplevel-icon-v1.xml'],
   ['wlr-gamma-control-unstable-v1',
