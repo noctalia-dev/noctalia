@@ -28,6 +28,7 @@ pkgs.mkShell {
     gnused
     findutils
     python3
+    nodejs
 
     # Debugging
     gdb
