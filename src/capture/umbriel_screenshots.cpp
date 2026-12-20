@@ -48,12 +48,6 @@ void UmbrielScreenshots::onGlobal(
     return;
   }
   static constexpr umbriel_screenshot_manager_v1_listener listener{
-      .enabled =
-          [](void* data, umbriel_screenshot_manager_v1*) {
-            auto* self = static_cast<UmbrielScreenshots*>(data);
-            self->m_enabled = true;
-            self->syncFreezeScreen();
-          },
       .image = [](
                    void* data, umbriel_screenshot_manager_v1*, std::uint32_t serial, std::uint32_t kind, int fd,
                    std::uint32_t width, std::uint32_t height
@@ -74,6 +68,14 @@ void UmbrielScreenshots::onGlobal(
             close(cursorFd);
             static_cast<UmbrielScreenshots*>(data)->receive(serial, kind, fd, width, height, std::move(cursor));
           },
+      .region =
+          [](void* data, umbriel_screenshot_manager_v1*, std::uint32_t serial, std::int32_t x, std::int32_t y,
+             std::int32_t width, std::int32_t height) {
+            auto* self = static_cast<UmbrielScreenshots*>(data);
+            if (self->m_pending && self->m_serial == serial) {
+              self->m_region = LogicalRect{x, y, width, height};
+            }
+          },
   };
   m_name = name;
   m_manager = static_cast<umbriel_screenshot_manager_v1*>(
@@ -89,36 +91,28 @@ void UmbrielScreenshots::onGlobalRemove(std::uint32_t name) {
 }
 
 void UmbrielScreenshots::releaseGlobals() {
-  m_enabled = false;
   if (m_manager != nullptr) {
     umbriel_screenshot_manager_v1_destroy(std::exchange(m_manager, nullptr));
   }
   if (m_pending) {
-    complete(1, Result::Cancelled);
+    complete(m_serial, Result::Cancelled);
   }
 }
 
 void UmbrielScreenshots::setCompletion(Completion completion) { m_completion = std::move(completion); }
 
-void UmbrielScreenshots::setFreezeScreen(bool freeze) {
-  if (m_freezeScreen != freeze) {
-    m_freezeScreen = freeze;
-    syncFreezeScreen();
-  }
-}
-
-void UmbrielScreenshots::syncFreezeScreen() {
-  if (m_enabled) {
-    umbriel_screenshot_manager_v1_set_freeze_screen(m_manager, m_freezeScreen ? 1U : 0U);
-  }
-}
-
-bool UmbrielScreenshots::request(Kind kind, const std::string& connector, bool confirm, bool freeze) {
-  if (!m_enabled || m_pending || !m_completion) {
+bool UmbrielScreenshots::request(
+    Kind kind, const std::string& connector, bool confirm, bool freeze, LogicalRect initial
+) {
+  if (!enabled() || m_pending || !m_completion) {
     return false;
   }
+  if (++m_serial == 0) {
+    ++m_serial;
+  }
   umbriel_screenshot_manager_v1_capture(
-      m_manager, 1, static_cast<std::uint32_t>(kind), connector.c_str(), confirm ? 1U : 0U, freeze ? 1U : 0U
+      m_manager, m_serial, static_cast<std::uint32_t>(kind), connector.c_str(), confirm ? 1U : 0U, freeze ? 1U : 0U,
+      initial.x, initial.y, initial.width, initial.height
   );
   m_pending = true;
   return true;
@@ -137,14 +131,19 @@ void UmbrielScreenshots::receive(
     complete(serial, Result::Failed);
     return;
   }
-  complete(serial, Result::Ready, static_cast<Kind>(kind), Frame{std::move(image), std::move(cursor)});
+  complete(
+      serial, Result::Ready, static_cast<Kind>(kind),
+      Frame{.image = std::move(image), .cursor = std::move(cursor), .region = std::nullopt}
+  );
 }
 
 void UmbrielScreenshots::complete(std::uint32_t serial, Result result, Kind kind, Frame frame) {
-  if (serial != 0 && (serial != 1 || !std::exchange(m_pending, false))) {
+  if (!m_pending || serial != m_serial) {
     return;
   }
+  m_pending = false;
+  frame.region = std::exchange(m_region, std::nullopt);
   if (m_completion) {
-    m_completion(result, kind, serial != 0, std::move(frame));
+    m_completion(result, kind, std::move(frame));
   }
 }

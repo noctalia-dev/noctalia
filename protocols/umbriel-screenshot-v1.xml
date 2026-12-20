@@ -5,12 +5,11 @@
     SPDX-License-Identifier: MIT
   </copyright>
   <interface name="umbriel_screenshot_manager_v1" version="1">
-    <description summary="delegate delivery of compositor screenshots to a trusted shell">
-      The compositor authorizes one receiver. Until enabled, the receiver
-      must use its regular capture path. A compositor shortcut uses serial
-      zero. A client request uses a nonzero serial and gets exactly one
-      image, image_with_cursor, cancelled or failed event carrying that
-      serial. The compositor never copies or saves a delegated image.
+    <description summary="request a screenshot from the compositor">
+      Each request has a nonzero serial and returns exactly one image,
+      image_with_cursor, cancelled or failed event to the requesting
+      resource. The client handles saving, copying and annotation.
+      Compositor shortcuts are independent of these requests.
     </description>
     <enum name="kind">
       <entry name="output" value="0" summary="named or focused output"/>
@@ -23,27 +22,26 @@
       <description summary="capture an output, the desktop, a window or a region">
         A frozen region uses the scene at activation. A live region uses
         the scene at confirmation or release. The confirm and freeze
-        arguments apply only to regions and do not change shortcut defaults.
+        arguments apply only to regions. The optional initial rectangle
+        uses global logical coordinates. Pass four zeroes for no selection
+        or for other kinds. The compositor clips the rectangle to the
+        desktop and ignores it if no output intersects it.
       </description>
       <arg name="serial" type="uint"/>
       <arg name="kind" type="uint" enum="kind"/>
       <arg name="output" type="string" summary="connector name for output, empty otherwise"/>
       <arg name="confirm" type="uint" summary="one to keep a region editable until confirmation, zero to accept on release"/>
       <arg name="freeze" type="uint" summary="one for frozen selection, zero for live selection"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
     </request>
     <request name="release">
       <description summary="allow the next image after consuming the previous one">
         At most one image may be outstanding. Close its fd before release.
       </description>
     </request>
-    <request name="set_freeze_screen">
-      <description summary="set the default for delegated region shortcuts">
-        Applies to subsequent compositor shortcuts handled by this receiver.
-        The initial value is one. Disconnecting discards this preference.
-      </description>
-      <arg name="freeze" type="uint" summary="one for frozen selection, zero for live selection"/>
-    </request>
-    <event name="enabled"/>
     <event name="image">
       <description summary="complete upright opaque RGBA image">
         The fd is a sealed memory file containing width times height
@@ -80,6 +78,17 @@
       <arg name="y" type="int"/>
       <arg name="cursor_width" type="uint"/>
       <arg name="cursor_height" type="uint"/>
+    </event>
+    <event name="region">
+      <description summary="final selection in global logical coordinates">
+        Sent before the terminal event for a nonempty region the user
+        confirmed or cancelled. The client may remember it for next time.
+      </description>
+      <arg name="serial" type="uint"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
     </event>
   </interface>
 </protocol>

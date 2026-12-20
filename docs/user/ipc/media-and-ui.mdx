@@ -119,7 +119,7 @@ The get commands report the active mode and palette, including [wallpaper favori
 
 ## Screenshots
 
-Region and fullscreen capture need compositor support for `wlr-screencopy-unstable-v1`. Window capture uses `ext-image-copy-capture-v1` and `ext-foreign-toplevel-image-capture-source-manager-v1`. Every command follows the [`[shell.screenshot]` output policy](/noctalia/desktop/screenshots/#saving-and-copying) unless [per-call options](#per-call-options) override it; window capture ignores `freeze`.
+On Umbriel, Noctalia requests [native screenshots](/noctalia/desktop/screenshots/#umbriel-shortcuts). On other compositors, region and fullscreen capture use `wlr-screencopy-unstable-v1`, and window capture uses `ext-image-copy-capture-v1` with `ext-foreign-toplevel-image-capture-source-manager-v1`. Every command follows the [`[shell.screenshot]` output policy](/noctalia/desktop/screenshots/#saving-and-copying) unless [per-call options](#per-call-options) override it; window capture ignores `freeze`.
 
 | Action                       | Command                                               | Description                                                                                                                                                                      |
 | ---------------------------- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -128,7 +128,7 @@ Region and fullscreen capture need compositor support for `wlr-screencopy-unstab
 | Fullscreen (pick monitor)    | <IpcCommand command="screenshot-fullscreen pick" />   | Open the display picker on multi-monitor setups. On a single monitor, captures immediately.                                                                                      |
 | Fullscreen (specific output) | <IpcCommand command="screenshot-fullscreen DP-2" />   | Capture one output without the picker. Pass the Wayland connector name (e.g. `DP-1`, `HDMI-A-1`) or a word-boundary match in the output description.                             |
 | Fullscreen (all monitors)    | <IpcCommand command="screenshot-fullscreen all" />    | One combined desktop image spanning every monitor.                                                                                                                               |
-| Window screenshot            | <IpcCommand command="screenshot-window" />            | Capture the focused window at native resolution. Requires `ext-image-copy-capture-v1` and `ext-foreign-toplevel-image-capture-source-manager-v1` support from the compositor.    |
+| Window screenshot            | <IpcCommand command="screenshot-window" />            | Capture the focused window at native resolution.                                                                                                                                 |
 | Annotate a frozen screen     | <IpcCommand command="screenshot-annotate" />          | Freeze every monitor and open the annotation editor over the frozen image. **Copy** and **Save** deliver the annotated image; **`[keybinds].cancel`** closes without delivering. |
 | Annotate the live screen     | <IpcCommand command="annotate" />                     | Transparent drawing overlay for presentations. Apps keep updating behind the ink; **`Z`** freezes the screen under it and reveals Blur, Crop, Copy, and Save.                    |
 | Annotate an image file       | <IpcCommand command="annotate ~/Pictures/shot.png" /> | Open an image from disk in the editor instead of the screen. No screencopy support needed.                                                                                       |
@@ -265,7 +265,7 @@ Toolbar and canvas:
 | ---------- | ----------------------------------- | ------------------------------------------------------------------------------------------- |
 | Pick color | <IpcCommand command="color-pick" /> | Freeze every monitor and pick one pixel; its color is copied to the clipboard as `#RRGGBB`. |
 
-The picker needs `wlr-screencopy-unstable-v1`, like region screenshots.
+The picker needs `wlr-screencopy-unstable-v1`.
 
 - The pointer becomes a round loupe that magnifies and outlines the sampled pixel. Its rim and the pill below take the sampled color; the pill shows hex and RGB.
 - Scroll to zoom.

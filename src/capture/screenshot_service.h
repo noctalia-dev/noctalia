@@ -136,7 +136,7 @@ private:
   bool
   requestNativeCapture(UmbrielScreenshots::Kind kind, const OutputOptions& options, const std::string& connector = {});
   void finishNativeCapture(
-      UmbrielScreenshots::Result result, UmbrielScreenshots::Kind kind, bool requested, UmbrielScreenshots::Frame frame
+      UmbrielScreenshots::Result result, UmbrielScreenshots::Kind kind, UmbrielScreenshots::Frame frame
   );
   void scheduleFreezeCapture();
   void beginFreezeCapture();
