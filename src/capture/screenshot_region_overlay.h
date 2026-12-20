@@ -15,8 +15,6 @@ struct PointerEvent;
 
 namespace capture {
 
-  enum class ConfirmAction { None, ForceClipboard, ForceSave };
-
   class ScreenshotRegionOverlay {
   public:
     using CompleteCallback = std::function<void(std::optional<LogicalRect>, wl_output* output, ConfirmAction action)>;

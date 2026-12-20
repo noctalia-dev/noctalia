@@ -119,7 +119,7 @@ The get commands report the active mode and palette, including [wallpaper favori
 
 ## Screenshots
 
-On Umbriel, Noctalia requests [native screenshots](/noctalia/desktop/screenshots/#umbriel-shortcuts). On other compositors, region and fullscreen capture use `wlr-screencopy-unstable-v1`, and window capture uses `ext-image-copy-capture-v1` with `ext-foreign-toplevel-image-capture-source-manager-v1`. Every command follows the [`[shell.screenshot]` output policy](/noctalia/desktop/screenshots/#saving-and-copying) unless [per-call options](#per-call-options) override it; window capture ignores `freeze`.
+When Umbriel advertises `umbriel-screen-capture-v1`, Noctalia requests [native screenshots](/noctalia/desktop/screenshots/#umbriel-shortcuts). Otherwise, region and fullscreen capture use `wlr-screencopy-unstable-v1`, and window capture uses `ext-image-copy-capture-v1` with `ext-foreign-toplevel-image-capture-source-manager-v1`. Every command follows the [`[shell.screenshot]` output policy](/noctalia/desktop/screenshots/#saving-and-copying) unless [per-call options](#per-call-options) override it; window capture ignores `freeze`.
 
 | Action                       | Command                                               | Description                                                                                                                                                                      |
 | ---------------------------- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -265,11 +265,13 @@ Toolbar and canvas:
 | ---------- | ----------------------------------- | ------------------------------------------------------------------------------------------- |
 | Pick color | <IpcCommand command="color-pick" /> | Freeze every monitor and pick one pixel; its color is copied to the clipboard as `#RRGGBB`. |
 
-The picker needs `wlr-screencopy-unstable-v1`.
+On Umbriel with `umbriel-screen-capture-v1`, the magnifier previews hex and RGB values. Scroll to zoom, use the arrow keys to move one device pixel or hold **Shift** to move ten. Click or press **Enter** or **Space** to copy. Press **Esc** to cancel.
 
-- The pointer becomes a round loupe that magnifies and outlines the sampled pixel. Its rim and the pill below take the sampled color; the pill shows hex and RGB.
+Without this protocol, the picker needs `wlr-screencopy-unstable-v1`. Noctalia’s loupe previews the hex and RGB values.
+
 - Scroll to zoom.
-- Click, **`[keybinds].validate`**, or **Space** copies the color and shows a notification.
-- **`[keybinds].left`**, **`right`**, **`up`**, and **`down`** move one device pixel (**Shift**: ten). Moving the mouse continues from there.
+- Click, **`[keybinds].validate`** or **Space** copies the color and shows a notification.
+- **`[keybinds].left`**, **`right`**, **`up`** and **`down`** move one device pixel. Hold **Shift** to move ten.
 - **`[keybinds].cancel`** closes without copying.
-- The command returns once the picker opens, so read the color with `noctalia msg clipboard-text`.
+
+The command returns once the picker opens, so read the color with `noctalia msg clipboard-text`.
