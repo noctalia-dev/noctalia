@@ -3499,6 +3499,10 @@
           "description": "Keep the last copied item available to paste after the application you copied it from closes",
           "label": "Keep Clipboard from Closed Apps"
         },
+        "clipboard-persist-history": {
+          "description": "Save clipboard history between sessions; when off, history is discarded when Noctalia exits and any stored history is deleted",
+          "label": "Persist History"
+        },
         "clipboard-storage": {
           "button": "Retry",
           "description-cancelled": "The Secret Service prompt was cancelled; clipboard history remains available for this session only",

@@ -17,6 +17,8 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <sys/wait.h>
+#include <unistd.h>
 #include <vector>
 
 namespace {
@@ -287,6 +289,110 @@ namespace {
     TEST_CHECK(fake->storeCount() == 1);
   }
 
+  pid_t deadPid() {
+    const pid_t child = ::fork();
+    TEST_CHECK(child >= 0);
+    if (child == 0) {
+      ::_exit(0);
+    }
+    int status = 0;
+    TEST_CHECK(::waitpid(child, &status, 0) == child);
+    return child;
+  }
+
+  void disablingPersistenceUsesThrowawayStore(const std::filesystem::path& stateHome) {
+    namespace fs = std::filesystem;
+    const fs::path clipboardDir = stateHome / "noctalia/clipboard";
+    const fs::path sessions = fs::path(::getenv("XDG_RUNTIME_DIR")) / "noctalia/clipboard-session";
+    const fs::path throwaway = sessions / std::to_string(::getpid());
+
+    seedLegacyHistory(stateHome);
+    auto backend = std::make_unique<FakeSecretStoreBackend>();
+    security::SecretStore store(std::move(backend));
+
+    {
+      ClipboardStorageHarness harness(store);
+      ClipboardService& clipboard = harness.clipboard();
+      harness.configure(StorageKeySource::SecretService);
+      dispatchCompletion(store);
+      dispatchCompletion(store);
+      TEST_CHECK(fs::exists(clipboardDir / "index.enc"));
+      clipboard.evictAllPayloads();
+      // the payload was not evicted, so this would not exercise the evicted-entry path
+      TEST_CHECK(!clipboard.history().front().payloadLoaded);
+
+      // Off mid-session: history moves to this process's throwaway directory.
+      clipboard.setPersistenceEnabled(false);
+      TEST_CHECK(fs::exists(throwaway / "index.enc"));
+      TEST_CHECK(!fs::exists(clipboardDir / "index.enc"));
+      TEST_CHECK(!fs::is_symlink(clipboardDir));
+      TEST_CHECK(!clipboard.hasEncryptedPersistence());
+      TEST_CHECK(clipboard.persistenceState() == ClipboardPersistenceState::Ready);
+      TEST_CHECK(clipboard.history().size() == 1);
+      // entry bytes are not held in memory, and not stored in the clear
+      TEST_CHECK(!clipboard.history().front().payloadLoaded);
+      for (const auto& file : fs::recursive_directory_iterator(throwaway)) {
+        if (file.is_regular_file()) {
+          TEST_CHECK(!readFile(file.path()).contains("secret"));
+        }
+      }
+      TEST_CHECK(clipboard.ensureEntryLoaded(0));
+      TEST_CHECK(newestEntryText(clipboard) == "secret");
+
+      // Back on: history returns to the saved location.
+      clipboard.setPersistenceEnabled(true);
+      TEST_CHECK(fs::exists(clipboardDir / "index.enc"));
+      TEST_CHECK(!fs::exists(throwaway));
+      TEST_CHECK(clipboard.hasEncryptedPersistence());
+      TEST_CHECK(clipboard.history().size() == 1);
+
+      clipboard.setPersistenceEnabled(false);
+      TEST_CHECK(fs::exists(throwaway));
+    }
+
+    // Destroying the service removes its directory.
+    TEST_CHECK(!fs::exists(throwaway));
+
+    // Startup clears crashed instances' directories but not running ones'.
+    const fs::path crashed = sessions / std::to_string(deadPid());
+    const fs::path running = sessions / std::to_string(::getppid());
+    for (const fs::path& dir : {crashed, running}) {
+      fs::create_directories(dir / "entries");
+      std::ofstream(dir / "index.enc", std::ios::binary | std::ios::trunc) << "x";
+    }
+    {
+      ClipboardStorageHarness harness(store);
+      TEST_CHECK(!fs::exists(crashed));
+      TEST_CHECK(fs::exists(running / "index.enc"));
+      TEST_CHECK(harness.clipboard().history().empty());
+    }
+    fs::remove_all(running);
+  }
+
+  // Without a runtime directory the throwaway store is unavailable, so history stays in memory.
+  void noRuntimeDirectoryKeepsHistoryInMemory(const std::filesystem::path& stateHome) {
+    namespace fs = std::filesystem;
+    seedLegacyHistory(stateHome);
+    auto backend = std::make_unique<FakeSecretStoreBackend>();
+    security::SecretStore store(std::move(backend));
+
+    ClipboardStorageHarness harness(store);
+    ClipboardService& clipboard = harness.clipboard();
+    harness.configure(StorageKeySource::SecretService);
+    dispatchCompletion(store);
+    dispatchCompletion(store);
+    clipboard.evictAllPayloads();
+
+    ::unsetenv("XDG_RUNTIME_DIR");
+    clipboard.setPersistenceEnabled(false);
+    TEST_CHECK(clipboard.history().size() == 1);
+    // the entry was dropped or left unreadable instead of being kept in memory
+    TEST_CHECK(clipboard.history().front().payloadLoaded);
+    TEST_CHECK(newestEntryText(clipboard) == "secret");
+    // saved history was deleted even though the throwaway store is unavailable
+    TEST_CHECK(!fs::exists(stateHome / "noctalia/clipboard/index.enc"));
+  }
+
   void unavailableProviderPreservesPlaintext(const std::filesystem::path& stateHome) {
     namespace fs = std::filesystem;
     seedLegacyHistory(stateHome);
@@ -523,6 +629,25 @@ int main() {
   const fs::path migrationHome = root / "migration";
   TEST_CHECK(::setenv("NOCTALIA_STATE_HOME", migrationHome.c_str(), 1) == 0);
   migrationAndEncryptedReload(migrationHome);
+
+  const fs::path disabledHome = root / "disabled";
+  TEST_CHECK(::setenv("NOCTALIA_STATE_HOME", disabledHome.c_str(), 1) == 0);
+  const char* previousRuntime = ::getenv("XDG_RUNTIME_DIR");
+  const std::string savedRuntime = previousRuntime != nullptr ? previousRuntime : "";
+  TEST_CHECK(::setenv("XDG_RUNTIME_DIR", (root / "runtime").c_str(), 1) == 0);
+  disablingPersistenceUsesThrowawayStore(disabledHome);
+  if (previousRuntime != nullptr) {
+    ::setenv("XDG_RUNTIME_DIR", savedRuntime.c_str(), 1);
+  } else {
+    ::unsetenv("XDG_RUNTIME_DIR");
+  }
+
+  const fs::path noRuntimeHome = root / "no-runtime";
+  TEST_CHECK(::setenv("NOCTALIA_STATE_HOME", noRuntimeHome.c_str(), 1) == 0);
+  noRuntimeDirectoryKeepsHistoryInMemory(noRuntimeHome);
+  if (previousRuntime != nullptr) {
+    ::setenv("XDG_RUNTIME_DIR", savedRuntime.c_str(), 1);
+  }
 
   const fs::path unavailableHome = root / "unavailable";
   TEST_CHECK(::setenv("NOCTALIA_STATE_HOME", unavailableHome.c_str(), 1) == 0);
