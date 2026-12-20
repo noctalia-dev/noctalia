@@ -515,6 +515,8 @@ namespace capture {
         .acceptedButtons =
             modifierMode() ? InputArea::buttonMask({BTN_LEFT, BTN_RIGHT}) : InputArea::buttonMask(BTN_LEFT),
         .cursorShape = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_CROSSHAIR,
+        .width = w,
+        .height = h,
     });
 
     if (m_fullscreenPick) {

@@ -133,8 +133,10 @@ private:
   void startRegionOverlay(RenderContext& renderContext);
   void startFullscreenOverlay(RenderContext& renderContext);
   bool captureBusy() const noexcept;
-  bool
-  requestNativeCapture(UmbrielScreenshots::Kind kind, const OutputOptions& options, const std::string& connector = {});
+  bool requestNativeCapture(
+      UmbrielScreenshots::Kind kind, const OutputOptions& options, const std::string& connector = {},
+      ext_foreign_toplevel_handle_v1* window = nullptr
+  );
   void finishNativeCapture(
       UmbrielScreenshots::Result result, UmbrielScreenshots::Kind kind, UmbrielScreenshots::Frame frame
   );
