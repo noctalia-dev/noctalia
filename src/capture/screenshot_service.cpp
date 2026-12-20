@@ -912,7 +912,9 @@ std::optional<LogicalRect> ScreenshotService::loadRememberedRegion() const {
   return region;
 }
 
-bool ScreenshotService::available() const noexcept { return m_capture.available(); }
+bool ScreenshotService::available() const noexcept {
+  return m_capture.available() || m_wayland.extension<UmbrielScreenshots>().enabled();
+}
 
 void ScreenshotService::onOutputChange() {
   if (m_regionOverlay != nullptr) {
@@ -1012,8 +1014,11 @@ bool ScreenshotService::requestNativeCapture(
     UmbrielScreenshots::Kind kind, const OutputOptions& options, const std::string& connector
 ) {
   auto& native = m_wayland.extension<UmbrielScreenshots>();
-  if ((kind == UmbrielScreenshots::Kind::Region && options.rememberLastRegion)
-      || !native.request(kind, connector, options.confirmRegion, options.freezeScreen)) {
+  LogicalRect initial{};
+  if (kind == UmbrielScreenshots::Kind::Region && options.rememberLastRegion) {
+    initial = loadRememberedRegion().value_or(LogicalRect{});
+  }
+  if (!native.request(kind, connector, options.confirmRegion, options.freezeScreen, initial)) {
     return false;
   }
   m_nativeCapture = options;
@@ -1021,23 +1026,21 @@ bool ScreenshotService::requestNativeCapture(
 }
 
 void ScreenshotService::finishNativeCapture(
-    UmbrielScreenshots::Result result, UmbrielScreenshots::Kind kind, bool requested, UmbrielScreenshots::Frame frame
+    UmbrielScreenshots::Result result, UmbrielScreenshots::Kind kind, UmbrielScreenshots::Frame frame
 ) {
-  auto options = requested ? std::exchange(m_nativeCapture, std::nullopt)
-                           : std::optional(outputOptionsFromConfig(m_configService.config()));
-  if (!options || result == UmbrielScreenshots::Result::Cancelled) {
+  auto options = std::exchange(m_nativeCapture, std::nullopt);
+  if (!options) {
+    return;
+  }
+  if (options->rememberLastRegion && frame.region) {
+    rememberRegion(*frame.region);
+  }
+  if (result == UmbrielScreenshots::Result::Cancelled) {
     return;
   }
   if (result == UmbrielScreenshots::Result::Failed) {
     notifyError("Screenshot failed");
     return;
-  }
-  if (!requested) {
-    if (overlayBusy()) {
-      notifyError("A screenshot overlay is already active");
-      return;
-    }
-    rememberAnnotationCaptureTarget();
   }
   if (!options->annotate && !hasAnyOutput(*options)) {
     notifyError("No screenshot output enabled");
@@ -1071,24 +1074,15 @@ void ScreenshotService::finishNativeCapture(
 }
 
 void ScreenshotService::registerIpc(IpcService& ipc, const ConfigService& configService) {
-  // IPC overrides apply to a single request. Only the saved preference
-  // should affect later compositor shortcuts.
-  auto syncFreezeScreen = [this, alive = std::weak_ptr(m_lifetime)] {
-    if (!alive.expired()) {
-      m_wayland.extension<UmbrielScreenshots>().setFreezeScreen(m_configService.config().shell.screenshot.freezeScreen);
-    }
-  };
-  syncFreezeScreen();
-  m_configService.addReloadCallback(syncFreezeScreen, "screenshot");
-  m_wayland.extension<UmbrielScreenshots>().setCompletion([this, alive = std::weak_ptr(m_lifetime)](
-                                                              UmbrielScreenshots::Result result,
-                                                              UmbrielScreenshots::Kind kind, bool requested,
-                                                              UmbrielScreenshots::Frame frame
-                                                          ) {
-    if (!alive.expired()) {
-      finishNativeCapture(result, kind, requested, std::move(frame));
-    }
-  });
+  m_wayland.extension<UmbrielScreenshots>().setCompletion(
+      [this, alive = std::weak_ptr(m_lifetime)](
+          UmbrielScreenshots::Result result, UmbrielScreenshots::Kind kind, UmbrielScreenshots::Frame frame
+      ) {
+        if (!alive.expired()) {
+          finishNativeCapture(result, kind, std::move(frame));
+        }
+      }
+  );
   ipc.bind(noctalia::cli::msg::screenshotRegion, [this, &ipc, &configService](const std::string& args) -> std::string {
     auto request = parseScreenshotIpcRequest(
         noctalia::cli::msg::screenshotRegion, args, outputOptionsFromConfig(configService.config()), callerCwdOf(ipc)
