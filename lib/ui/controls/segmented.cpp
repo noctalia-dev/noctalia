@@ -39,6 +39,10 @@ Segmented::Segmented() {
 
 std::size_t Segmented::addOption(std::string_view label) { return addOption(label, std::string_view{}); }
 
+Button* Segmented::segmentButton(std::size_t index) const noexcept {
+  return index < m_buttons.size() ? m_buttons[index] : nullptr;
+}
+
 std::size_t Segmented::addOption(std::string_view label, std::string_view glyph) {
   const std::size_t index = m_buttons.size();
   if (index > 0) {
@@ -55,14 +59,18 @@ std::size_t Segmented::addOption(std::string_view label, std::string_view glyph)
   return index;
 }
 
-void Segmented::setSelectedIndex(std::size_t index) {
+void Segmented::setSelectedIndex(std::size_t index) { setSelectedIndexInternal(index, true); }
+
+void Segmented::setSelectedIndexSilently(std::size_t index) { setSelectedIndexInternal(index, false); }
+
+void Segmented::setSelectedIndexInternal(std::size_t index, bool notify) {
   if (index >= m_buttons.size() || index == m_selected) {
     return;
   }
   m_selected = index;
   refreshVariants();
   m_rovingNav.notifyExternalSelectionChanged();
-  if (m_onChange) {
+  if (notify && m_onChange) {
     m_onChange(index);
   }
 }
@@ -73,7 +81,9 @@ void Segmented::setFontSize(float size) {
   for (Button* btn : m_buttons) {
     if (btn != nullptr) {
       btn->setFontSize(fs);
-      btn->setGlyphSize(fs);
+      if (btn->glyph() != nullptr) {
+        btn->setGlyphSize(fs);
+      }
     }
   }
 }
@@ -86,7 +96,9 @@ void Segmented::setScale(float scale) {
     if (btn != nullptr) {
       applyButtonMetrics(*btn);
       btn->setFontSize(fs);
-      btn->setGlyphSize(fs);
+      if (btn->glyph() != nullptr) { // an image glyph slot must not grow an empty font glyph
+        btn->setGlyphSize(fs);
+      }
     }
   }
   const float ruleW = std::max(1.0F, Style::borderWidth * m_scale);
@@ -207,6 +219,7 @@ Segmented::makeSegmentButton(std::string_view label, std::string_view glyph, std
   btn->setOnClick([this, index] { setSelectedIndex(index); });
   btn->setTabStop(false);
   btn->setFlexGrow(m_equalSegmentWidths ? 1.0F : 0.0F);
+  btn->setVariant(ButtonVariant::Tab);
   btn->setContentAlign(ButtonContentAlign::Center);
   btn->setEnabled(m_enabled);
   return btn;
@@ -238,17 +251,21 @@ void Segmented::setEqualSegmentWidths(bool equalWidths) {
 
 void Segmented::refreshVariants() {
   const std::size_t n = m_buttons.size();
+  const bool mirrored = mirrorInRtl() && Style::rtl();
+  m_radiiMirrored = mirrored;
+  const std::size_t leftmost = mirrored ? n - 1 : 0;
+  const std::size_t rightmost = mirrored ? 0 : n - 1;
   for (std::size_t i = 0; i < n; ++i) {
     if (m_buttons[i] == nullptr) {
       continue;
     }
-    m_buttons[i]->setVariant(i == m_selected ? ButtonVariant::TabActive : ButtonVariant::Tab);
+    m_buttons[i]->setSelected(i == m_selected);
     Radii radii;
     if (n == 1) {
       radii = Radii{Style::radiusMd, Style::radiusMd, Style::radiusMd, Style::radiusMd};
-    } else if (i == 0) {
+    } else if (i == leftmost) {
       radii = Radii{Style::radiusMd, 0.0F, 0.0F, Style::radiusMd};
-    } else if (i == n - 1) {
+    } else if (i == rightmost) {
       radii = Radii{0.0F, Style::radiusMd, Style::radiusMd, 0.0F};
     } else {
       radii = Radii{0.0F};
@@ -265,6 +282,9 @@ void Segmented::applyOuterStyle() {
 }
 
 void Segmented::doLayout(Renderer& renderer) {
+  if (m_radiiMirrored != (mirrorInRtl() && Style::rtl())) {
+    refreshVariants();
+  }
   Flex::doLayout(renderer);
   m_rovingNav.layoutOverlay(width(), height());
 }

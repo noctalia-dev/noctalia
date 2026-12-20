@@ -3,6 +3,7 @@
 #include "core/log.h"
 #include "render/backend/render_backend.h"
 #include "render/core/image_decoder.h"
+#include "render/core/image_effects.h"
 #include "render/core/image_source_log.h"
 #include "render/core/texture_manager.h"
 #include "render/gl_shared_context.h"
@@ -114,35 +115,29 @@ AsyncTextureCache::~AsyncTextureCache() {
 void AsyncTextureCache::initialize(GlSharedContext* sharedGl) { m_sharedGl = sharedGl; }
 
 AsyncTextureCache::ReadySubscription
-AsyncTextureCache::subscribeReady(const std::string& path, int targetSize, bool mipmap, TextureReadyCallback callback) {
-  auto key = makeKey(path, targetSize, mipmap);
-  if (key.path.empty() || !callback) {
-    return {};
-  }
-
-  if (const auto handle = peek(key.path, key.targetSize, key.mipmap); handle.id != 0) {
-    callback(handle);
+AsyncTextureCache::subscribeReady(const ImageDecodeRequest& request, TextureReadyCallback callback) {
+  if (request.path.empty() || !callback) {
     return {};
   }
 
   const std::uint64_t id = ++m_nextReadyListenerId;
-  m_readyListeners.emplace(id, ReadyListener{.key = std::move(key), .callback = std::move(callback)});
-  return ReadySubscription{this, m_lifetimeToken, id};
+  ReadySubscription subscription{this, m_lifetimeToken, id};
+  auto [listener, inserted] =
+      m_readyListeners.emplace(id, ReadyListener{.request = request, .callback = std::move(callback)});
+  if (auto it = m_entries.find(request); it != m_entries.end() && (it->second.handle.id != 0 || it->second.failed)) {
+    listener->second.callback(it->second.handle);
+  }
+  return subscription;
 }
 
-TextureHandle AsyncTextureCache::acquire(const std::string& path, int targetSize, bool mipmap) {
-  const auto key = makeKey(path, targetSize, mipmap);
-  if (key.path.empty()) {
+TextureHandle AsyncTextureCache::acquire(const ImageDecodeRequest& request) {
+  if (request.path.empty()) {
     return {};
   }
 
-  auto [it, inserted] = m_entries.try_emplace(key);
+  auto [it, inserted] = m_entries.try_emplace(request);
   Entry& entry = it->second;
-  if (inserted) {
-    entry.refCount = 1;
-  } else {
-    ++entry.refCount;
-  }
+  ++entry.refCount;
   touchEntry(entry);
 
   if (entry.handle.id != 0 || entry.failed) {
@@ -151,33 +146,28 @@ TextureHandle AsyncTextureCache::acquire(const std::string& path, int targetSize
 
   {
     std::scoped_lock lock(m_queueMutex);
-    m_canceled.erase(key);
-    if (!m_inFlight.contains(key)) {
-      m_inFlight.insert(key);
-      m_jobQueue.push_back(key);
+    m_canceled.erase(request);
+    if (!m_inFlight.contains(request)) {
+      m_inFlight.insert(request);
+      m_jobQueue.push_back(request);
     }
   }
   m_queueCv.notify_one();
   return {};
 }
 
-TextureHandle AsyncTextureCache::peek(const std::string& path, int targetSize, bool mipmap) const {
-  const auto key = makeKey(path, targetSize, mipmap);
-  if (key.path.empty()) {
-    return {};
-  }
-
-  auto it = m_entries.find(key);
+TextureHandle AsyncTextureCache::peek(const ImageDecodeRequest& request) const {
+  auto it = m_entries.find(request);
   return it != m_entries.end() ? it->second.handle : TextureHandle{};
 }
 
-void AsyncTextureCache::release(const std::string& path, int targetSize, bool mipmap) {
-  const auto key = makeKey(path, targetSize, mipmap);
-  if (key.path.empty()) {
-    return;
-  }
+bool AsyncTextureCache::failed(const ImageDecodeRequest& request) const {
+  auto it = m_entries.find(request);
+  return it != m_entries.end() && it->second.failed;
+}
 
-  auto it = m_entries.find(key);
+void AsyncTextureCache::release(const ImageDecodeRequest& request) {
+  auto it = m_entries.find(request);
   if (it == m_entries.end()) {
     return;
   }
@@ -201,13 +191,20 @@ void AsyncTextureCache::release(const std::string& path, int targetSize, bool mi
 
   {
     std::scoped_lock lock(m_queueMutex);
-    if (m_inFlight.contains(key)) {
-      m_canceled.insert(key);
+    if (m_inFlight.contains(request)) {
+      m_canceled.insert(request);
     }
   }
 
   m_entries.erase(it);
 }
+
+std::uint64_t AsyncTextureCache::generation(const std::string& path) const {
+  auto it = m_pathGenerations.find(path);
+  return it != m_pathGenerations.end() ? it->second : 0;
+}
+
+void AsyncTextureCache::invalidatePath(const std::string& path) { ++m_pathGenerations[path]; }
 
 void AsyncTextureCache::doAddPollFds(std::vector<pollfd>& fds) {
   if (m_eventFd < 0) {
@@ -241,26 +238,25 @@ void AsyncTextureCache::dispatch(const std::vector<pollfd>& fds, std::size_t sta
   bool madeCurrent = false;
 
   for (auto& job : jobs) {
-    bool dropped = false;
     {
       std::scoped_lock lock(m_queueMutex);
-      m_inFlight.erase(job.key);
-      if (auto canceled = m_canceled.find(job.key); canceled != m_canceled.end()) {
-        m_canceled.erase(canceled);
-        dropped = true;
+      if (job.reloadSerial != m_reloadSerial) {
+        continue;
+      }
+      m_inFlight.erase(job.request);
+      if (m_canceled.erase(job.request) != 0) {
+        continue;
       }
     }
-    if (dropped) {
-      continue;
-    }
 
-    auto entryIt = m_entries.find(job.key);
-    if (entryIt == m_entries.end()) {
+    auto entryIt = m_entries.find(job.request);
+    if (entryIt == m_entries.end() || entryIt->second.handle.valid() || entryIt->second.failed) {
       continue;
     }
 
     if (job.failed || job.rgba.empty() || job.width <= 0 || job.height <= 0) {
       entryIt->second.failed = true;
+      notifyReady(job.request, {});
       continue;
     }
 
@@ -269,15 +265,16 @@ void AsyncTextureCache::dispatch(const std::vector<pollfd>& fds, std::size_t sta
       madeCurrent = true;
     }
 
-    entryIt->second.handle = m_textureManager->loadFromRgba(job.rgba.data(), job.width, job.height, job.key.mipmap);
+    entryIt->second.handle = m_textureManager->loadFromRgba(job.rgba.data(), job.width, job.height, job.request.mipmap);
     if (entryIt->second.handle.id == 0) {
       entryIt->second.failed = true;
+      notifyReady(job.request, {});
       continue;
     }
     entryIt->second.handle.sourceWidth = job.sourceWidth;
     entryIt->second.handle.sourceHeight = job.sourceHeight;
     touchEntry(entryIt->second);
-    notifyReady(job.key, entryIt->second.handle);
+    notifyReady(job.request, entryIt->second.handle);
   }
 }
 
@@ -287,30 +284,39 @@ void AsyncTextureCache::abandonGpuResources() noexcept {
   if (m_textureManager != nullptr) {
     m_textureManager->abandonGpuResources();
   }
-  for (auto& [key, entry] : m_entries) {
-    (void)key;
+  for (auto& [request, entry] : m_entries) {
+    (void)request;
     entry.handle = {};
     entry.failed = false;
   }
 }
 
 void AsyncTextureCache::reloadResidentTextures() {
+  // The synchronous reload supersedes queued work and results from workers already decoding.
+  {
+    std::scoped_lock lock(m_queueMutex);
+    ++m_reloadSerial;
+    m_jobQueue.clear();
+    m_inFlight.clear();
+    m_canceled.clear();
+  }
+
   if (m_textureManager == nullptr || m_entries.empty()) {
     return;
   }
 
   makeCurrent();
 
-  std::vector<RequestKey> resident;
+  std::vector<ImageDecodeRequest> resident;
   resident.reserve(m_entries.size());
-  for (const auto& [key, entry] : m_entries) {
+  for (const auto& [request, entry] : m_entries) {
     if (entry.handle.id != 0 || entry.refCount > 0) {
-      resident.push_back(key);
+      resident.push_back(request);
     }
   }
 
-  for (const RequestKey& key : resident) {
-    auto entryIt = m_entries.find(key);
+  for (const ImageDecodeRequest& request : resident) {
+    auto entryIt = m_entries.find(request);
     if (entryIt == m_entries.end()) {
       continue;
     }
@@ -322,60 +328,100 @@ void AsyncTextureCache::reloadResidentTextures() {
     entry.handle = {};
     entry.failed = false;
 
-    auto loaded = loadImageFile(key.path, key.targetSize);
-    if (!loaded) {
+    DecodedJob decoded = decode(request);
+    if (decoded.failed) {
       entry.failed = true;
-      kLog.warn("failed to reload image: {} ({})", ImageSourceLog::describe(key.path), loaded.error());
+      notifyReady(request, {});
       continue;
     }
 
-    entry.handle = m_textureManager->loadFromRgba(loaded->rgba.data(), loaded->width, loaded->height, key.mipmap);
+    entry.handle = m_textureManager->loadFromRgba(decoded.rgba.data(), decoded.width, decoded.height, request.mipmap);
     if (entry.handle.id == 0) {
       entry.failed = true;
+      notifyReady(request, {});
       continue;
     }
-    entry.handle.sourceWidth = loaded->sourceWidth;
-    entry.handle.sourceHeight = loaded->sourceHeight;
+    entry.handle.sourceWidth = decoded.sourceWidth;
+    entry.handle.sourceHeight = decoded.sourceHeight;
     touchEntry(entry);
-    notifyReady(key, entry.handle);
+    notifyReady(request, entry.handle);
   }
 }
 
-std::size_t AsyncTextureCache::RequestKeyHash::operator()(const RequestKey& key) const noexcept {
-  std::size_t seed = std::hash<std::string>{}(key.path);
-  seed ^= std::hash<int>{}(key.targetSize) + 0x9e3779b9U + (seed << 6U) + (seed >> 2U);
-  seed ^= std::hash<bool>{}(key.mipmap) + 0x9e3779b9U + (seed << 6U) + (seed >> 2U);
+std::size_t AsyncTextureCache::RequestHash::operator()(const ImageDecodeRequest& request) const noexcept {
+  std::size_t seed = std::hash<std::string>{}(request.path);
+  const auto combine = [&seed](std::size_t value) { seed ^= value + 0x9e3779b9U + (seed << 6U) + (seed >> 2U); };
+  const auto combineColor = [&combine](const std::optional<Color>& color) {
+    combine(std::hash<bool>{}(color.has_value()));
+    if (color.has_value()) {
+      combine(std::hash<float>{}(color->r));
+      combine(std::hash<float>{}(color->g));
+      combine(std::hash<float>{}(color->b));
+      combine(std::hash<float>{}(color->a));
+    }
+  };
+  combine(std::hash<int>{}(request.targetSize));
+  combine(std::hash<bool>{}(request.mipmap));
+  combine(std::hash<bool>{}(request.centerSquareCrop));
+  combine(std::hash<int>{}(request.blurRadius));
+  combineColor(request.appIconTint);
+  combine(std::hash<bool>{}(request.appIconLightTheme));
+  combineColor(request.symbolicColor);
+  combine(std::hash<std::uint64_t>{}(request.generation));
   return seed;
+}
+
+AsyncTextureCache::DecodedJob AsyncTextureCache::decode(const ImageDecodeRequest& request) {
+  DecodedJob result;
+  result.request = request;
+
+  auto loaded = loadImageFile(request.path, request.targetSize, request.centerSquareCrop);
+  if (!loaded) {
+    result.failed = true;
+    kLog.warn("failed to decode image: {} ({})", ImageSourceLog::describe(request.path), loaded.error());
+    return result;
+  }
+
+  if (request.symbolicColor.has_value()) {
+    image_effects::symbolicMask(loaded->rgba, *request.symbolicColor);
+  }
+  if (request.appIconTint.has_value()) {
+    image_effects::colorizeAppIcon(
+        loaded->rgba.data(), loaded->width, loaded->height, *request.appIconTint, request.appIconLightTheme
+    );
+  }
+  image_effects::blur(loaded->rgba, loaded->width, loaded->height, request.blurRadius);
+
+  result.rgba = std::move(loaded->rgba);
+  result.width = loaded->width;
+  result.height = loaded->height;
+  result.sourceWidth = loaded->sourceWidth;
+  result.sourceHeight = loaded->sourceHeight;
+  return result;
 }
 
 void AsyncTextureCache::workerLoop() {
   while (true) {
-    RequestKey key;
+    ImageDecodeRequest request;
+    std::uint64_t reloadSerial = 0;
     {
       std::unique_lock<std::mutex> lock(m_queueMutex);
       m_queueCv.wait(lock, [this] { return m_shutdown.load() || !m_jobQueue.empty(); });
       if (m_shutdown.load()) {
         return;
       }
-      key = std::move(m_jobQueue.front());
+      request = std::move(m_jobQueue.front());
       m_jobQueue.pop_front();
+      if (m_canceled.erase(request) != 0) {
+        m_inFlight.erase(request);
+        continue;
+      }
+      reloadSerial = m_reloadSerial;
     }
 
-    DecodedJob result;
-    result.key = key;
-
-    if (auto loaded = loadImageFile(key.path, key.targetSize)) {
-      result.rgba = std::move(loaded->rgba);
-      result.width = loaded->width;
-      result.height = loaded->height;
-      result.sourceWidth = loaded->sourceWidth;
-      result.sourceHeight = loaded->sourceHeight;
-    } else {
-      result.failed = true;
-      kLog.warn("failed to decode image: {} ({})", ImageSourceLog::describe(key.path), loaded.error());
-    }
-
-    pushResult(std::move(result));
+    auto job = decode(request);
+    job.reloadSerial = reloadSerial;
+    pushResult(std::move(job));
   }
 }
 
@@ -418,11 +464,10 @@ void AsyncTextureCache::touchEntry(Entry& entry) { entry.lastTouch = ++m_touchSe
 
 void AsyncTextureCache::removeReadyListener(std::uint64_t id) { m_readyListeners.erase(id); }
 
-void AsyncTextureCache::notifyReady(const RequestKey& key, TextureHandle handle) {
+void AsyncTextureCache::notifyReady(const ImageDecodeRequest& request, TextureHandle handle) {
   std::vector<std::pair<std::uint64_t, TextureReadyCallback>> callbacks;
-  callbacks.reserve(m_readyListeners.size());
   for (const auto& [id, listener] : m_readyListeners) {
-    if (listener.key == key && listener.callback) {
+    if (listener.request == request && listener.callback) {
       callbacks.emplace_back(id, listener.callback);
     }
   }
@@ -435,7 +480,7 @@ void AsyncTextureCache::notifyReady(const RequestKey& key, TextureHandle handle)
 }
 
 void AsyncTextureCache::pruneUnusedEntries(std::size_t maxUnusedEntries) {
-  using It = std::unordered_map<RequestKey, Entry, RequestKeyHash>::iterator;
+  using It = std::unordered_map<ImageDecodeRequest, Entry, RequestHash>::iterator;
   std::vector<It> unused;
 
   for (auto it = m_entries.begin(); it != m_entries.end(); ++it) {
@@ -462,8 +507,4 @@ void AsyncTextureCache::pruneUnusedEntries(std::size_t maxUnusedEntries) {
     }
     m_entries.erase(unused[i]);
   }
-}
-
-AsyncTextureCache::RequestKey AsyncTextureCache::makeKey(const std::string& path, int targetSize, bool mipmap) {
-  return RequestKey{.path = path, .targetSize = std::max(0, targetSize), .mipmap = mipmap};
 }

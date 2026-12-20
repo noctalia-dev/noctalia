@@ -5,6 +5,7 @@
 #include "core/input/keybind_matcher.h"
 #include "core/log.h"
 #include "i18n/i18n.h"
+#include "render/scene/input_dispatcher.h"
 #include "shell/panel/panel_manager.h"
 #include "shell/session/countdown_ring.h"
 #include "shell/session/session_action_meta.h"
@@ -460,7 +461,9 @@ void SessionPanel::onFrameTick(float deltaMs, Renderer& /*renderer*/) {
   PanelManager::instance().refresh();
 }
 
-bool SessionPanel::handleGlobalKey(std::uint32_t sym, std::uint32_t modifiers, bool pressed, bool preedit) {
+bool SessionPanel::handleGlobalKey(
+    std::uint32_t sym, std::uint32_t modifiers, bool pressed, bool preedit, bool /*repeat*/
+) {
   if (!pressed || preedit) {
     return false;
   }
@@ -568,7 +571,7 @@ void SessionPanel::updateSelectionVisuals() {
     }
     const bool countdownActive = m_pendingCountdown.has_value() && m_pendingCountdown->index == i;
     if (countdownActive) {
-      button->setSelected(false);
+      button->setKeyboardFocusHint(false);
       button->setHoveredVisual(false);
       button->setPressedVisual(true);
       continue;
@@ -576,8 +579,10 @@ void SessionPanel::updateSelectionVisuals() {
 
     button->setHoveredVisual(false);
     button->setPressedVisual(false);
-    const bool keyboardSelected = m_selectedIndex.has_value() && i == *m_selectedIndex;
-    button->setSelected(keyboardSelected);
+    // A click arms the entry too, so the cursor shows only while the keyboard drives it.
+    const bool keyboardSelected =
+        m_selectedIndex.has_value() && i == *m_selectedIndex && InputDispatcher::keyboardModality();
+    button->setKeyboardFocusHint(keyboardSelected);
   }
 }
 

@@ -3,8 +3,10 @@
 #include "cli/help.h"
 #include "cli/parse.h"
 #include "cli/schema_plugins.h"
+#include "scripting/plugin_i18n.h"
 #include "scripting/plugin_manifest.h"
 #include "scripting/plugin_panel_shell.h"
+#include "shell/bar/widget_action.h"
 #include "util/file_utils.h"
 
 #include <algorithm>
@@ -346,12 +348,55 @@ namespace scripting {
     report.manifestPath = dir / "plugin.toml";
 
     std::string parseError;
-    auto manifest = parsePluginManifest(report.manifestPath, &parseError);
+    std::vector<std::string> problems;
+    auto manifest = parsePluginManifest(report.manifestPath, &parseError, &problems);
     if (!manifest.has_value()) {
       report.error = parseError.empty() ? "failed to parse plugin.toml" : parseError;
       return report;
     }
     report.pluginId = manifest->id;
+
+    const auto addManifestProblem = [&report](std::string message) {
+      report.findings.push_back({.kind = PluginLintFinding::Kind::ManifestProblem, .key = std::move(message)});
+    };
+    for (std::string& problem : problems) {
+      addManifestProblem(std::move(problem));
+    }
+
+    // The manifest keeps gesture bindings as raw strings; the bar parses them when it builds the widget.
+    for (const auto& entry : manifest->entries) {
+      for (const auto& [gesture, action] : entry.widgetActions) {
+        if (!noctalia::bar::parseGestureKey(gesture).has_value()) {
+          addManifestProblem(std::format("widget entry '{}': actions.{} is not a gesture", entry.id, gesture));
+        } else if (const auto parsed = noctalia::bar::parseWidgetAction(action); !parsed.has_value()) {
+          addManifestProblem(std::format("widget entry '{}': actions.{}: {}", entry.id, gesture, parsed.error()));
+        }
+      }
+    }
+
+    // Setting labels resolve against translations/en.json; a missing key shows up raw in the settings UI.
+    PluginTranslationCatalog translations;
+    translations.load(dir);
+    const auto checkTranslations = [&](std::string_view owner, const std::vector<ManifestField>& fields) {
+      for (const auto& field : fields) {
+        const auto check = [&](std::string_view what, const std::string& key) {
+          if (!key.empty() && !translations.has(key)) {
+            addManifestProblem(
+                std::format("{}setting '{}': {} '{}' is missing from translations/en.json", owner, field.key, what, key)
+            );
+          }
+        };
+        check("label_key", field.labelKey);
+        check("description_key", field.descriptionKey);
+        for (const auto& option : field.options) {
+          check("option label_key", option.labelKey);
+        }
+      }
+    };
+    checkTranslations({}, manifest->settings);
+    for (const auto& entry : manifest->entries) {
+      checkTranslations(std::format("entry '{}' ", entry.id), entry.settings);
+    }
 
     std::unordered_set<std::string> pluginKeys;
     for (const auto& field : manifest->settings) {
@@ -394,6 +439,10 @@ namespace scripting {
              .key = entry.entry}
         );
         continue;
+      }
+      if (const auto relative = entryCanonical->lexically_relative(pluginRoot);
+          relative.empty() || *relative.begin() == "..") {
+        addManifestProblem(std::format("entry '{}': '{}' is outside the plugin directory", entry.id, entry.entry));
       }
 
       std::vector<SourceToScan> pending;
@@ -567,6 +616,10 @@ namespace noctalia::plugins {
           break;
         case Kind::MissingEntryFile:
           std::println("  error  {}  entry '{}' points at a missing file '{}'", report.pluginId, f.scope, f.key);
+          ++errors;
+          break;
+        case Kind::ManifestProblem:
+          std::println("  error  plugin.toml  {}", f.key);
           ++errors;
           break;
         case Kind::DeclaredUnread: {

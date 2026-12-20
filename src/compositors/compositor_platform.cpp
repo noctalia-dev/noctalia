@@ -26,11 +26,13 @@
 #include "compositors/umbriel/umbriel_workspace_backend.h"
 #include "compositors/wayland_workspaces.h"
 #include "compositors/workspace_alert_service.h"
+#include "core/deferred_call.h"
 #include "core/log.h"
 #include "shell/wayland/compositor_globals.h"
 #include "shell/wayland/foreign_toplevels.h"
 #include "shell/wayland/hyprland/focus_grab_service.h"
 #include "shell/wayland/layer_shell.h"
+#include "shell/wayland/output_power_globals.h"
 #include "shell/wayland/output_probe.h"
 #include "shell/wayland/shell_globals.h"
 #include "system/process.h"
@@ -64,7 +66,7 @@ namespace compositors {
   public:
     virtual ~OutputPowerBackend() = default;
     virtual bool setOutputPower(WaylandConnection& wayland, bool on) const = 0;
-    virtual bool isPerOutputTargeted() const noexcept { return false; }
+    virtual bool isPerOutputTargeted(WaylandConnection& /*wayland*/) const { return false; }
   };
 
 } // namespace compositors
@@ -335,16 +337,28 @@ namespace {
     bool setOutputPower(WaylandConnection& wayland, bool on) const override {
       return m_callback && m_callback(wayland, on);
     }
-    bool isPerOutputTargeted() const noexcept override { return m_perOutputTargeted; }
+    bool isPerOutputTargeted(WaylandConnection& /*wayland*/) const override { return m_perOutputTargeted; }
 
   private:
     Callback m_callback;
     bool m_perOutputTargeted = false;
   };
 
-  [[nodiscard]] bool setGenericOutputPower(WaylandConnection& /*wayland*/, bool on) {
-    return compositors::ext_workspace::setOutputPower(on);
-  }
+  // wlr-output-power-management when the compositor provides it, wlr-randr otherwise.
+  class GenericOutputPowerBackend final : public compositors::OutputPowerBackend {
+  public:
+    bool setOutputPower(WaylandConnection& wayland, bool on) const override {
+      if (auto& outputPower = wayland.extension<OutputPowerGlobals>(); outputPower.available()) {
+        return outputPower.setMode(on);
+      }
+      return compositors::ext_workspace::setOutputPower(on);
+    }
+
+    // Only the protocol reaches a monitor connected while the others are off; wlr-randr isn't run again on hotplug.
+    bool isPerOutputTargeted(WaylandConnection& wayland) const override {
+      return wayland.extension<OutputPowerGlobals>().available();
+    }
+  };
 
   [[nodiscard]] std::unique_ptr<compositors::OutputPowerBackend>
   createOutputPowerBackend(compositors::CompositorRuntimeRegistry& runtimeRegistry) {
@@ -383,7 +397,7 @@ namespace {
     case compositors::CompositorKind::Labwc:
     case compositors::CompositorKind::Kde:
     case compositors::CompositorKind::Unknown:
-      return std::make_unique<LambdaOutputPowerBackend>(&setGenericOutputPower);
+      return std::make_unique<GenericOutputPowerBackend>();
     }
     return nullptr;
   }
@@ -470,12 +484,12 @@ namespace {
     if (numeric) {
       const auto value = std::stoul(rawKey);
       for (const auto& workspace : workspaces) {
-        if (workspace.index == value) {
+        if (workspace.index.has_value() && *workspace.index == value) {
           return workspace.id;
         }
       }
       for (const auto& workspace : workspaces) {
-        if (workspace.index == value + 1) {
+        if (workspace.index.has_value() && *workspace.index == value + 1) {
           return workspace.id;
         }
       }
@@ -732,6 +746,10 @@ std::string CompositorPlatform::requestActivationToken(wl_surface* surface) cons
   return m_wayland.requestActivationToken(surface);
 }
 
+std::string CompositorPlatform::requestActivationToken(wl_surface* surface, std::uint32_t serial) const {
+  return m_wayland.requestActivationToken(surface, serial);
+}
+
 bool CompositorPlatform::hasGammaControl() const noexcept { return m_shellGlobals.gammaControlManager() != nullptr; }
 
 const std::vector<WaylandOutput>& CompositorPlatform::outputs() const noexcept { return m_wayland.outputs(); }
@@ -925,9 +943,11 @@ std::vector<std::string> CompositorPlatform::runningAppIds(wl_output* outputFilt
     return ids;
   }
   if (compositors::isKde() && m_kwinActiveWindow != nullptr && m_kwinActiveWindow->isAvailable()) {
-    const auto ids = m_kwinActiveWindow->runningAppIds();
-    if (!ids.empty()) {
-      (void)outputFilter;
+    // Per-monitor taskbar: KWin tags every window with its output, so filter here. When a filter is
+    // set the (possibly empty) KWin answer is authoritative; falling through would list every window.
+    const std::string outputName = connectorNameForOutput(outputFilter);
+    const auto ids = m_kwinActiveWindow->runningAppIds(outputName);
+    if (!ids.empty() || !outputName.empty()) {
       return ids;
     }
   }
@@ -941,9 +961,9 @@ std::vector<ToplevelInfo> CompositorPlatform::windowsForApp(
     return enrichedWindowsForApp(idLower, wmClassLower, outputFilter);
   }
   if (compositors::isKde() && m_kwinActiveWindow != nullptr && m_kwinActiveWindow->isAvailable()) {
-    const auto kdeWindows = m_kwinActiveWindow->windowsForApp(idLower, wmClassLower);
-    if (!kdeWindows.empty()) {
-      (void)outputFilter;
+    const std::string outputName = connectorNameForOutput(outputFilter);
+    const auto kdeWindows = m_kwinActiveWindow->windowsForApp(idLower, wmClassLower, outputName);
+    if (!kdeWindows.empty() || !outputName.empty()) {
       return kdeWindows;
     }
   }
@@ -1199,6 +1219,20 @@ void CompositorPlatform::syncHyprlandToplevelMappings() {
 }
 
 void CompositorPlatform::notifyToplevelsChanged() {
+  if (m_toplevelNotifyPending) {
+    return;
+  }
+  m_toplevelNotifyPending = true;
+  DeferredCall::callLater([this, alive = std::weak_ptr<int>(m_lifetime)] {
+    if (alive.expired()) {
+      return;
+    }
+    m_toplevelNotifyPending = false;
+    dispatchToplevelsChanged();
+  });
+}
+
+void CompositorPlatform::dispatchToplevelsChanged() {
   syncHyprlandToplevelMappings();
   if (syncLabwcMetadata() && m_workspaceChangeCallback) {
     // Window open/close/focus changes occupancy on labwc: re-evaluate
@@ -1589,6 +1623,7 @@ std::vector<WorkspaceWindowAssignment> CompositorPlatform::workspaceWindowAssign
   std::vector<WorkspaceWindowAssignment> result;
   result.reserve(windows.size());
   for (const auto& window : windows) {
+    auto [iconName, iconPixels] = m_toplevels.iconForIdentifier(window.windowId);
     result.push_back(
         WorkspaceWindowAssignment{
             .windowId = window.windowId,
@@ -1597,6 +1632,8 @@ std::vector<WorkspaceWindowAssignment> CompositorPlatform::workspaceWindowAssign
             .title = window.title,
             .x = window.x,
             .y = window.y,
+            .iconName = std::move(iconName),
+            .iconPixels = std::move(iconPixels),
             .minimizeState = window.minimizeState,
         }
     );
@@ -1606,6 +1643,11 @@ std::vector<WorkspaceWindowAssignment> CompositorPlatform::workspaceWindowAssign
 
 std::vector<std::string> CompositorPlatform::openOverlayWorkspaceKeys(wl_output* outputFilter) const {
   return m_workspaces != nullptr ? m_workspaces->openOverlayWorkspaceKeys(outputFilter) : std::vector<std::string>{};
+}
+
+bool CompositorPlatform::hasOnScreenOverlay(wl_output* outputFilter) const {
+  return m_workspaceMetadataBackend != nullptr
+      && m_workspaceMetadataBackend->hasOnScreenOverlay(connectorNameForOutput(outputFilter));
 }
 
 TaskbarAssignmentMode CompositorPlatform::taskbarAssignmentMode() const noexcept {
@@ -1637,10 +1679,6 @@ std::unordered_map<std::uintptr_t, WorkspaceWindow> CompositorPlatform::assignTa
 ) const {
   return m_workspaces != nullptr ? m_workspaces->assignTaskbarWindows(windows, outputFilter)
                                  : std::unordered_map<std::uintptr_t, WorkspaceWindow>{};
-}
-
-const char* CompositorPlatform::workspaceBackendName() const noexcept {
-  return m_workspaces != nullptr ? m_workspaces->backendName() : "none";
 }
 
 void CompositorPlatform::focusCompositorWindow(const std::string& windowId, bool warpPointer) const {
@@ -1789,7 +1827,10 @@ bool CompositorPlatform::requestSessionExit() const {
   }
   case compositors::CompositorKind::Sway: {
     const auto& command = m_runtimeRegistry->sway().msgCommand();
-    return !command.empty() && process::runAsync(std::vector<std::string>{command, "exit"});
+    if (!command.empty() && process::runAsync(std::vector<std::string>{command, "exit"})) {
+      return true;
+    }
+    break;
   }
   case compositors::CompositorKind::Niri:
     return m_runtimeRegistry->niri().requestAction(
@@ -1833,14 +1874,19 @@ bool CompositorPlatform::setOutputPower(bool on) const {
   return true;
 }
 
-bool CompositorPlatform::shouldSuppressLockTransition() const {
-  if (m_outputPowerOffPending) {
-    return true;
-  }
+std::unordered_map<std::string, bool> CompositorPlatform::outputPowerStates() const {
   std::unordered_map<std::string, bool> states;
   for (const auto& backend : m_focusedOutputBackends) {
     states = backend->outputPowerStates();
   }
+  return states;
+}
+
+bool CompositorPlatform::shouldSuppressLockTransition() const {
+  if (m_outputPowerOffPending) {
+    return true;
+  }
+  const auto states = outputPowerStates();
   bool hasOutput = false;
   bool allKnown = true;
   for (const auto& output : m_wayland.outputs()) {
@@ -1918,7 +1964,7 @@ void CompositorPlatform::onOutputAdded(wl_output* output) {
     m_workspaces->onOutputAdded(output);
   }
   if (m_outputPowerBackend != nullptr
-      && m_outputPowerBackend->isPerOutputTargeted()
+      && m_outputPowerBackend->isPerOutputTargeted(m_wayland)
       && m_lastRequestedOutputPowerState.has_value()) {
     m_outputPowerBackend->setOutputPower(m_wayland, *m_lastRequestedOutputPowerState);
   }
@@ -2000,6 +2046,7 @@ bool CompositorPlatform::sameWorkspaceModelSnapshot(
   auto sameWorkspace = [](const Workspace& a, const Workspace& b) {
     return a.id == b.id
         && a.name == b.name
+        && a.index == b.index
         && a.coordinates == b.coordinates
         && a.active == b.active
         && a.urgent == b.urgent

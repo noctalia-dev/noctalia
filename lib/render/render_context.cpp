@@ -2,6 +2,7 @@
 
 #include "core/files/resource_paths.h"
 #include "core/log.h"
+#include "core/scoped_timer.h"
 #include "core/ui_phase.h"
 #include "render/backend/render_backend.h"
 #include "render/core/texture_handle.h"
@@ -29,25 +30,7 @@
 namespace {
 
   constexpr Logger kLog("render");
-  constexpr float kSlowRenderOperationDebugMs = 50.0F;
-  constexpr float kSlowRenderOperationWarnMs = 1000.0F;
   constexpr float kPaintCullSlack = 16.0F;
-
-} // namespace
-
-namespace {
-
-  float elapsedSince(std::chrono::steady_clock::time_point start) {
-    return std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count();
-  }
-
-  template <typename... Args> void logSlowRenderOperation(float ms, std::format_string<Args...> fmt, Args&&... args) {
-    if (ms >= kSlowRenderOperationWarnMs) {
-      kLog.warn(fmt, std::forward<Args>(args)...);
-    } else if (ms >= kSlowRenderOperationDebugMs) {
-      kLog.debug(fmt, std::forward<Args>(args)...);
-    }
-  }
 
   RenderScissor
   scissorForClip(float sw, float sh, float bw, float bh, float left, float top, float right, float bottom) {
@@ -96,14 +79,13 @@ void RenderContext::initialize(GlSharedContext& shared) {
   m_backend = createDefaultRenderBackend();
   m_backend->initialize(shared);
 
-  // Pango handles font fallback via Fontconfig automatically — no explicit chain.
+  // Pango handles font fallback via Fontconfig automatically; no explicit chain.
   m_backend->textureManager().probeExtensions();
   m_textRenderer.initialize(m_backend.get(), &m_backend->textureManager());
   m_glyphRenderer.initialize(
       paths::libraryAssetPath("fonts/noctalia-tabler.ttf").string(), m_backend.get(), &m_backend->textureManager()
   );
   m_textRenderer.setFontFamily(m_textFontFamily);
-  m_textRenderer.setTextScale(m_textScale);
   m_textRenderer.setBaseDirection(m_textBaseDirRtl);
   ++m_textMetricsGeneration;
   m_graphicsResetPending = false;
@@ -153,14 +135,16 @@ void RenderContext::setTextFontFamily(std::string family) {
   ++m_textMetricsGeneration;
 }
 
+float RenderContext::clampTextScale(float scale) noexcept {
+  return std::isfinite(scale) ? std::clamp(scale, 0.5F, 3.0F) : 1.0F;
+}
+
 void RenderContext::setTextScale(float scale) {
-  scale = std::clamp(scale, 0.5F, 3.0F);
+  scale = clampTextScale(scale);
   if (m_textScale == scale) {
     return;
   }
-  makeCurrentNoSurface();
   m_textScale = scale;
-  m_textRenderer.setTextScale(m_textScale);
   ++m_textMetricsGeneration;
 }
 
@@ -188,6 +172,7 @@ void RenderContext::renderScene(RenderTarget& target, Node* sceneRoot, Node* ove
     return;
   }
   const float renderScale = target.contentScale();
+  m_frameTextScale = target.textScale().value_or(m_textScale);
 
   for (Node* root : {sceneRoot, overlay}) {
     if (root != nullptr && m_gpuResourceGeneration != 0 && root->gpuResourceGeneration() != m_gpuResourceGeneration) {
@@ -204,10 +189,12 @@ void RenderContext::renderScene(RenderTarget& target, Node* sceneRoot, Node* ove
   const auto drawStart = std::chrono::steady_clock::now();
   {
     UiPhaseScope renderPhase(UiPhase::Render);
-    const auto sw = static_cast<float>(target.logicalWidth());
-    const auto sh = static_cast<float>(target.logicalHeight());
+    const float safeScale = renderScale > 0.0F ? renderScale : 1.0F;
     const auto bw = static_cast<float>(target.bufferWidth());
     const auto bh = static_cast<float>(target.bufferHeight());
+    // Project at the exact renderScale so logical positions map to fixed buffer pixels across resizes.
+    const float sw = bw / safeScale;
+    const float sh = bh / safeScale;
     for (const Node* root : {sceneRoot, overlay}) {
       if (root != nullptr) {
         renderNode(renderScale, root, Mat3::identity(), 1.0F, sw, sh, bw, bh, 0.0F, 0.0F, sw, sh, false, false, false);
@@ -215,15 +202,15 @@ void RenderContext::renderScene(RenderTarget& target, Node* sceneRoot, Node* ove
     }
   }
   float ms = elapsedSince(drawStart);
-  logSlowRenderOperation(
-      ms, "scene draw took {:.1F}ms ({}x{} logical, {}x{} buffer)", ms, target.logicalWidth(), target.logicalHeight(),
-      target.bufferWidth(), target.bufferHeight()
+  logSlowOperation(
+      kLog, ms, "scene draw took {:.1F}ms ({}x{} logical, {}x{} buffer)", ms, target.logicalWidth(),
+      target.logicalHeight(), target.bufferWidth(), target.bufferHeight()
   );
 
   m_backend->endFrame(target);
   const RenderGraphicsResetStatus resetStatus = m_backend->graphicsResetStatus();
   ms = elapsedSince(totalStart);
-  logSlowRenderOperation(ms, "renderScene took {:.1F}ms total", ms);
+  logSlowOperation(kLog, ms, "renderScene took {:.1F}ms total", ms);
   if (resetStatus != RenderGraphicsResetStatus::NoError) {
     handleGraphicsReset(resetStatus);
   }
@@ -277,6 +264,15 @@ void RenderContext::measureTextCursorStopsWrappedScaled(
     std::vector<TextCursorStop>& outStops, const TextFont& font
 ) {
   m_textRenderer.measureCursorStopsWrapped(scale, text, fontSize, byteOffsets, maxWidth, outStops, font);
+}
+
+std::unique_ptr<TextSelectionLayout> RenderContext::makeTextSelectionLayoutScaled(
+    float scale, std::string_view text, float fontSize, const TextFont& font, float maxWidth, int maxLines,
+    TextAlign align, TextEllipsize ellipsize, bool markup
+) {
+  return m_textRenderer.makeTextSelectionLayout(
+      scale, text, fontSize, font, maxWidth, maxLines, align, ellipsize, markup
+  );
 }
 
 void RenderContext::measureTextCharSpansScaled(
@@ -376,15 +372,17 @@ void RenderContext::renderNode(
         shadowColor.a *= effectiveOpacity;
         const Mat3 shadowTransform = worldTransform * Mat3::translation(text->shadowOffsetX(), text->shadowOffsetY());
         m_textRenderer.draw(
-            renderScale, sw, sh, 0.0F, 0.0F, text->text(), text->fontSize(), shadowColor, shadowTransform, font,
-            text->maxWidth(), text->maxLines(), text->textAlign(), text->ellipsize(), text->useMarkup()
+            renderScale, sw, sh, 0.0F, 0.0F, text->text(), text->fontSize() * m_frameTextScale, shadowColor,
+            shadowTransform, font, text->maxWidth(), text->maxLines(), text->textAlign(), text->ellipsize(),
+            text->useMarkup(), {renderScale, renderScale}
         );
       }
       auto color = text->color();
       color.a *= effectiveOpacity;
       m_textRenderer.draw(
-          renderScale, sw, sh, 0.0F, 0.0F, text->text(), text->fontSize(), color, worldTransform, font,
-          text->maxWidth(), text->maxLines(), text->textAlign(), text->ellipsize(), text->useMarkup()
+          renderScale, sw, sh, 0.0F, 0.0F, text->text(), text->fontSize() * m_frameTextScale, color, worldTransform,
+          font, text->maxWidth(), text->maxLines(), text->textAlign(), text->ellipsize(), text->useMarkup(),
+          {renderScale, renderScale}
       );
     }
     break;
@@ -469,8 +467,8 @@ void RenderContext::renderNode(
         CustomDrawContext{
             .surfaceWidth = sw,
             .surfaceHeight = sh,
-            .pixelScaleX = sw > 0.0F ? bw / sw : 1.0F,
-            .pixelScaleY = sh > 0.0F ? bh / sh : 1.0F,
+            .pixelScaleX = renderScale > 0.0F ? renderScale : 1.0F,
+            .pixelScaleY = renderScale > 0.0F ? renderScale : 1.0F,
             .transform = worldTransform,
             .opacity = effectiveOpacity,
             .width = node->width(),
@@ -482,7 +480,7 @@ void RenderContext::renderNode(
     break;
   }
 
-  // Fast path: children are already in zIndex order (the common case — most
+  // Fast path: children are already in zIndex order (the common case: most
   // callers never touch zIndex, or set it identically across siblings). Skip
   // allocating/sorting a side vector and iterate the child list directly.
   // Only fall back to the sorted copy when there's an actual out-of-order
@@ -546,7 +544,7 @@ void RenderContext::cleanup() {
     m_backend->makeCurrentNoSurface();
   }
 
-  // Text renderers first — they destroy GL textures and need a current context.
+  // Text renderers first: they destroy GL textures and need a current context.
   m_textRenderer.cleanup();
   m_glyphRenderer.cleanup();
 

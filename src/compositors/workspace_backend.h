@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <poll.h>
 #include <string>
@@ -20,7 +21,7 @@ struct Workspace {
   std::string id;
   std::string name;
   std::vector<std::uint32_t> coordinates;
-  std::uint32_t index = 0;
+  std::optional<std::uint32_t> index;
   bool active = false;
   bool urgent = false;
   bool occupied = false;
@@ -37,6 +38,8 @@ struct WorkspaceWindow {
   std::optional<WindowMinimizeState> minimizeState;
 };
 
+struct ToplevelIconPixels;
+
 struct WorkspaceWindowAssignment {
   std::string windowId;
   std::string workspaceKey;
@@ -44,6 +47,8 @@ struct WorkspaceWindowAssignment {
   std::string title;
   std::int32_t x = 0;
   std::int32_t y = 0;
+  std::string iconName;
+  std::shared_ptr<const ToplevelIconPixels> iconPixels;
   std::optional<WindowMinimizeState> minimizeState;
 };
 
@@ -157,6 +162,11 @@ namespace compositors {
     virtual void dispatchPoll(short /*revents*/) {}
     virtual void apply(std::vector<Workspace>& /*workspaces*/, const std::string& /*outputName*/ = {}) const {}
     virtual std::vector<std::string> workspaceKeys(const std::string& /*outputName*/ = {}) const { return {}; }
+    // Overlays this backend hides from all()/forOutput() report their presence here instead of through a
+    // workspace key: they hold windows without being workspace members. Umbriel's scratchpad answers
+    // here; a Hyprland special workspace does not, so a backend that reports neither leaves its overlays
+    // invisible to smart auto-hide.
+    virtual bool hasOnScreenOverlay(const std::string& /*outputName*/ = {}) const { return false; }
     virtual std::unordered_map<std::string, std::vector<std::string>>
     appIdsByWorkspace(const std::string& /*outputName*/ = {}) const {
       return {};

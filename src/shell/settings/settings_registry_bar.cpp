@@ -95,7 +95,10 @@ namespace settings::registry {
           section, "general", tr("settings.schema.bar.layer.label"), tr("settings.schema.bar.layer.description"),
           path("layer"),
           asSegmented(plainSelect(
-              {{"top", "settings.options.layer.top"}, {"overlay", "settings.options.layer.overlay"}}, bar.layer
+              {{"top", "settings.options.layer.top"},
+               {"overlay", "settings.options.layer.overlay"},
+               {"auto", "settings.options.layer.auto"}},
+              bar.layer
           )),
           "layer shell z-order"
       ));
@@ -107,11 +110,6 @@ namespace settings::registry {
           section, "layout", tr("settings.schema.bar.content-scale.label"),
           tr("settings.schema.bar.content-scale.description"), path("scale"),
           SliderSetting{bar.scale, 0.5F, 4.0F, 0.05F, false}, "zoom size"
-      ));
-      entries.push_back(makeEntry(
-          section, "layout", tr("settings.schema.bar.font-scale.label"),
-          tr("settings.schema.bar.font-scale.description"), path("font_scale"),
-          sliderFor(bar.fontScale, noctalia::config::schema::kBarFontScaleRange, false), "text zoom size"
       ));
       entries.push_back(makeEntry(
           section, "layout", tr("settings.schema.shared.ends-margin.label"),
@@ -243,6 +241,11 @@ namespace settings::registry {
             "font text weight"
         ));
       }
+      entries.push_back(makeEntry(
+          section, "widgets", tr("settings.schema.bar.font-scale.label"),
+          tr("settings.schema.bar.font-scale.description"), path("font_scale"),
+          sliderFor(bar.fontScale, noctalia::config::schema::kBarFontScaleRange, false), "text zoom size"
+      ));
       entries.push_back(makeEntry(
           section, "widgets", tr("settings.schema.bar.widget-spacing.label"),
           tr("settings.schema.bar.widget-spacing.description"), path("widget_spacing"),

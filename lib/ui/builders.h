@@ -16,6 +16,7 @@
 #include "ui/controls/scroll_view.h"
 #include "ui/controls/segmented.h"
 #include "ui/controls/select.h"
+#include "ui/controls/selectable_label.h"
 #include "ui/controls/separator.h"
 #include "ui/controls/slider.h"
 #include "ui/controls/spacer.h"
@@ -185,6 +186,7 @@ namespace ui {
     std::optional<std::string> badge = std::nullopt;
     std::optional<float> badgeFontSize = std::nullopt;
     std::optional<std::string> tooltip = std::nullopt;
+    bool followsCloseButtons = false;
     std::optional<float> minWidth = std::nullopt;
     std::optional<float> minHeight = std::nullopt;
     std::optional<float> maxWidth = std::nullopt;
@@ -240,6 +242,12 @@ namespace ui {
     std::optional<bool> visible = std::nullopt;
     std::optional<bool> participatesInLayout = std::nullopt;
     std::function<void(Label&)> configure = nullptr;
+  };
+
+  // `label` configures the inner Label; its node props (size, flexGrow, visibility) apply to the SelectableLabel.
+  struct SelectableLabelProps {
+    SelectableLabel** out = nullptr;
+    LabelProps label;
   };
 
   struct BoxProps {
@@ -587,6 +595,7 @@ namespace ui {
   [[nodiscard]] std::unique_ptr<InputArea> inputArea(InputAreaProps props = {});
   [[nodiscard]] std::unique_ptr<Button> button(ButtonProps props);
   [[nodiscard]] std::unique_ptr<Label> label(LabelProps props);
+  [[nodiscard]] std::unique_ptr<SelectableLabel> selectableLabel(SelectableLabelProps props);
   [[nodiscard]] std::unique_ptr<Node> node(NodeProps props = {});
   [[nodiscard]] std::unique_ptr<Box> box(BoxProps props = {});
   [[nodiscard]] std::unique_ptr<Glyph> glyph(GlyphProps props = {});

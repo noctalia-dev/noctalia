@@ -23,6 +23,7 @@ public:
   std::size_t addOption(std::string_view label, std::string_view glyph);
 
   void setSelectedIndex(std::size_t index);
+  void setSelectedIndexSilently(std::size_t index);
   std::size_t selectedIndex() const noexcept { return m_selected; }
 
   void setFontSize(float size);
@@ -47,6 +48,12 @@ public:
   void setEqualSegmentWidths(bool equalWidths);
 
   InputArea* focusArea() const noexcept { return m_focusArea; }
+  // The segment button at `index`, for a host that needs to configure the glyph
+  // slot beyond the string form (a rotated glyph or an image glyph, which need
+  // a Renderer the control does not hold).
+  Button* segmentButton(std::size_t index) const noexcept;
+  // The glyph size a string-form option gets, so an object-form option can default to it.
+  float glyphSize() const noexcept { return effectiveFontSize(); }
 
   void doLayout(Renderer& renderer) override;
 
@@ -57,6 +64,7 @@ private:
   void applyButtonMetrics(Button& button) const;
   void refreshVariants();
   void applyOuterStyle();
+  void setSelectedIndexInternal(std::size_t index, bool notify);
   float effectiveFontSize() const noexcept;
 
   RovingListNavController m_rovingNav;
@@ -73,4 +81,5 @@ private:
   float m_surfaceOpacity = 1.0F;
   ColorRole m_surfaceRole = ColorRole::SurfaceContainer;
   bool m_enabled = true;
+  bool m_radiiMirrored = false;
 };

@@ -59,8 +59,6 @@
 
 # User Interface
 # --------------
-"ui.background" = "none"
-
 "ui.cursor" = { fg = "onSecondary", bg = "secondary" }
 "ui.cursor.match" = { fg = "onTertiary", bg = "tertiary", modifiers = ["bold"] }
 "ui.cursor.primary" = { fg = "onPrimary", bg = "primary" }

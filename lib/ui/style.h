@@ -32,12 +32,12 @@ namespace Style {
   inline constexpr float cardPadding = 14.0F;
   inline constexpr float panelPadding = 14.0F;
 
-  // Default inner inset for bar widget capsules (logical px, before bar content scale).
+  // Default inner inset for capsules (logical px, before content scaling).
   inline constexpr float barCapsulePadding = 6.0F;
   inline constexpr float baseGlyphSize = 16.0F;
 
-  // Reference text sizes at a 14 px body. The renderer scales all text by the system base size
-  // (GTK font) divided by fontSizeBody, so these are proportions rather than final pixel sizes.
+  // Reference text sizes at a 14 px body. The renderer multiplies all text by the surface's text scale
+  // (RenderTarget::setTextScale, else RenderContext::setTextScale; 1 unless the app sets one).
   inline constexpr float fontSizeMini = 11.0F;
   inline constexpr float fontSizeCaption = 13.0F;
   inline constexpr float fontSizeBody = 14.0F;
@@ -62,6 +62,10 @@ namespace Style {
   inline constexpr float scrollbarMinThumbHeight = 32.0F;
   // Pointer margin on the content side of the bar, so a thin bar stays an easy grab target.
   inline constexpr float scrollbarHitSlop = 6.0F;
+
+  // Text drop shadow offset (logical px, not content-scaled).
+  inline constexpr float textShadowOffsetX = 1.0F;
+  inline constexpr float textShadowOffsetY = 2.0F;
 
   // Growth cap (logical px, before content scale) for menus/dropdowns that size to their content.
   inline constexpr float menuAutoMaxWidth = 420.0F;
@@ -130,7 +134,10 @@ namespace Style {
   void setPopupShadowsEnabled(bool enabled);
 
   bool closeButtonsEnabled() noexcept;
+  // Emits only when the setting actually changes, so close buttons already in the scene can
+  // appear or disappear without a rebuild.
   void setCloseButtonsEnabled(bool enabled);
+  Signal<>& closeButtonsChanged();
 
   float scaledRadius(float radius, float localScale = 1.0F) noexcept;
   Radii scaledRadii(const Radii& radii, float localScale = 1.0F) noexcept;

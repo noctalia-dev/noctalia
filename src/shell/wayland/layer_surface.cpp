@@ -229,7 +229,7 @@ void LayerSurface::setBlurRegion(const std::vector<InputRect>& rects) {
   }
 }
 
-void LayerSurface::clearBlurRegion() {
+void LayerSurface::releaseBlurEffect() {
   if (m_backgroundEffect == nullptr) {
     traceEvent("blur-clear-no-effect");
     return;

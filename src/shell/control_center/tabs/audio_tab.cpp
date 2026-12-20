@@ -414,29 +414,16 @@ namespace {
     return tokens;
   }
 
+  std::string_view reverseDnsAppSegment(std::string_view id) {
+    const auto lastDot = id.rfind('.');
+    if (lastDot == std::string_view::npos || lastDot + 1 >= id.size()) {
+      return {};
+    }
+    return id.substr(lastDot + 1);
+  }
+
   const DesktopEntry* findDesktopEntryByTerm(std::string_view term) {
-    const std::string trimmed = StringUtils::trim(term);
-    if (trimmed.empty()) {
-      return nullptr;
-    }
-    const std::string key = lowerIdentifier(trimmed);
-    if (isBlankSearchKey(key)) {
-      return nullptr;
-    }
-    const auto& entries = desktopEntries();
-    // Entries are sorted by name, so without this an unrelated launcher that only shares the term via
-    // its Icon (e.g. a browser-profile entry with Icon=librewolf) wins over librewolf.desktop itself.
-    for (const auto& entry : entries) {
-      if (lowerIdentifier(entry.id) == key) {
-        return &entry;
-      }
-    }
-    for (const auto& entry : entries) {
-      if (isValidDesktopMatch(key, entry)) {
-        return &entry;
-      }
-    }
-    return nullptr;
+    return AudioTab::matchDesktopEntryByTerm(term, desktopEntries());
   }
 
   struct DesktopEntryMatch {
@@ -1016,6 +1003,16 @@ namespace {
                   .width = m_iconSize,
                   .height = m_iconSize,
                   .visible = false,
+                  .configure =
+                      [this](Image& image) {
+                        image.setAsyncReadyCallback([this] {
+                          if (m_icon->loadState() == ImageLoadState::Failed) {
+                            m_icon->setVisible(false);
+                            m_lastIconPath.clear();
+                          }
+                          PanelManager::instance().requestLayout();
+                        });
+                      },
               }),
               ui::column(
                   {
@@ -1149,25 +1146,22 @@ namespace {
         // Load icons lazily during layout.
         const bool iconIdentityChanged = m_lastLoadedIconIdentity != m_iconIdentityKey;
         if (iconIdentityChanged && !m_iconIdentityKey.empty() && !m_iconCandidates.empty()) {
-          bool loaded = false;
+          bool shown = false;
           const int targetPx = static_cast<int>(std::round(m_iconSize));
           for (const std::string& candidate : m_iconCandidates) {
             const auto& resolved = audioTabIconResolver().resolve(candidate, targetPx);
             if (!resolved.empty()) {
-              if (!m_lastIconPath.empty() && resolved == m_lastIconPath) {
-                loaded = true;
-                break;
-              }
-              loaded = m_icon->setSourceFile(renderer, resolved, targetPx, true);
-              if (loaded) {
+              if (resolved != m_lastIconPath) {
+                m_icon->setSourceFile(renderer, resolved, {.targetSize = targetPx, .mipmap = true});
                 m_lastIconPath = resolved;
-                m_icon->setVisible(true);
               }
+              // Shown while loading so the slot does not pop in; the ready callback hides it if the decode fails.
+              shown = m_icon->loadState() != ImageLoadState::Failed;
               break;
             }
           }
-          if (!loaded) {
-            m_icon->setVisible(false);
+          m_icon->setVisible(shown);
+          if (!shown) {
             m_lastIconPath.clear();
           }
           m_lastLoadedIconIdentity = m_iconIdentityKey;
@@ -1222,7 +1216,9 @@ namespace {
         const AudioNode& node, const MprisPlayerInfo* player, bool isDefault, float sliderMax, bool nodeEnabled,
         std::size_t mprisPlayerCount
     ) {
-      const ResolveProgramNameResult resolved = resolveProgramDisplayName(node, player);
+      const bool isSink = node.mediaClass == "Audio/Sink";
+      const ResolveProgramNameResult resolved = isSink ? ResolveProgramNameResult{.displayName = audioDeviceLabel(node)}
+                                                       : resolveProgramDisplayName(node, player);
       const std::string& resolvedAppName = resolved.displayName;
       logDesktopEntryMatchIfChanged(m_desktopMatchLogKey, node.id, resolved.desktop);
       logProgramVolumeResolutionIfChanged(m_programResolutionLogKey, node, player, resolvedAppName, mprisPlayerCount);
@@ -1242,7 +1238,7 @@ namespace {
       if (m_appNameLabel->text() != appNameText) {
         m_appNameLabel->setText(appNameText);
       }
-      const bool showSubtitle = !title.empty() && title != resolvedAppName;
+      const bool showSubtitle = !isSink && !title.empty() && title != resolvedAppName;
       if (m_subtitleLabel->visible() != showSubtitle) {
         m_subtitleLabel->setVisible(showSubtitle);
       }
@@ -1272,7 +1268,7 @@ namespace {
       }
 
       if (m_routingButton != nullptr) {
-        m_routingButton->setEnabled(nodeEnabled);
+        m_routingButton->setEnabled(nodeEnabled && !isSink);
         m_routingButton->setVariant(node.routePinned ? ButtonVariant::Outline : ButtonVariant::Ghost);
       }
 
@@ -1438,23 +1434,6 @@ namespace {
             })
         )
     );
-  }
-
-  std::string deviceListKey(const std::vector<AudioNode>& devices) {
-    std::string key;
-    for (const auto& device : devices) {
-      key += std::to_string(device.id);
-      key.push_back(':');
-      key += device.isDefault ? '1' : '0';
-      key.push_back(':');
-      key += device.available ? '1' : '0';
-      key.push_back(':');
-      key += device.name;
-      key.push_back(':');
-      key += device.description;
-      key.push_back('\n');
-    }
-    return key;
   }
 
   std::string widestPercentLabel(float sliderMaxValue) {
@@ -2355,111 +2334,6 @@ void AudioTab::flushPendingProgramVolumes(bool) {
   m_pendingProgramSinkVolume = -1.0F;
 }
 
-void AudioTab::rebuildLists(Renderer& renderer) {
-  uiAssertNotRendering("AudioTab::rebuildLists");
-  if (m_outputList == nullptr || m_inputList == nullptr || m_outputScroll == nullptr || m_inputScroll == nullptr) {
-    return;
-  }
-
-  const float outputWidth = m_outputScroll->contentViewportWidth();
-  const float inputWidth = m_inputScroll->contentViewportWidth();
-
-  if (outputWidth <= 0.0F || inputWidth <= 0.0F) {
-    return;
-  }
-
-  const float scale = contentScale();
-  if (m_audio == nullptr) {
-    if (outputWidth == m_lastOutputWidth
-        && inputWidth == m_lastInputWidth
-        && m_lastOutputListKey == "unavailable"
-        && m_lastInputListKey == "unavailable") {
-      return;
-    }
-    while (!m_outputList->children().empty()) {
-      m_outputList->removeChild(m_outputList->children().front().get());
-    }
-    while (!m_inputList->children().empty()) {
-      m_inputList->removeChild(m_inputList->children().front().get());
-    }
-    addEmptyState(
-        *m_outputList, i18n::tr("control-center.audio.unavailable-title"),
-        i18n::tr("control-center.audio.unavailable-body"), scale
-    );
-    addEmptyState(
-        *m_inputList, i18n::tr("control-center.audio.unavailable-title"),
-        i18n::tr("control-center.audio.unavailable-body"), scale
-    );
-    m_lastOutputWidth = outputWidth;
-    m_lastInputWidth = inputWidth;
-    m_lastOutputListKey = "unavailable";
-    m_lastInputListKey = "unavailable";
-    return;
-  }
-
-  const AudioState& state = m_audio->state();
-  const std::string nextOutputListKey = state.sinks.empty() ? "empty" : deviceListKey(state.sinks);
-  const std::string nextInputListKey = state.sources.empty() ? "empty" : deviceListKey(state.sources);
-
-  if (outputWidth == m_lastOutputWidth
-      && inputWidth == m_lastInputWidth
-      && nextOutputListKey == m_lastOutputListKey
-      && nextInputListKey == m_lastInputListKey) {
-    return;
-  }
-
-  while (!m_outputList->children().empty()) {
-    m_outputList->removeChild(m_outputList->children().front().get());
-  }
-  while (!m_inputList->children().empty()) {
-    m_inputList->removeChild(m_inputList->children().front().get());
-  }
-
-  if (state.sinks.empty()) {
-    addEmptyState(
-        *m_outputList, i18n::tr("control-center.audio.no-output-devices"),
-        i18n::tr("control-center.audio.no-output-devices-body"), scale
-    );
-  } else {
-    for (const auto& sink : sortedDevices(availableDevices(state.sinks, state.defaultSinkId))) {
-      auto row = std::make_unique<AudioDeviceRow>(scale, [this, id = sink.id] {
-        if (m_audio != nullptr) {
-          m_audio->setDefaultSink(id);
-        }
-        PanelManager::instance().refresh();
-      });
-      row->setDevice(sink);
-      m_outputList->addChild(std::move(row));
-    }
-  }
-
-  if (state.sources.empty()) {
-    addEmptyState(
-        *m_inputList, i18n::tr("control-center.audio.no-input-devices"),
-        i18n::tr("control-center.audio.no-input-devices-body"), scale
-    );
-  } else {
-    for (const auto& source : sortedDevices(availableDevices(state.sources, state.defaultSourceId))) {
-      auto row = std::make_unique<AudioDeviceRow>(scale, [this, id = source.id] {
-        if (m_audio != nullptr) {
-          m_audio->setDefaultSource(id);
-        }
-        PanelManager::instance().refresh();
-      });
-      row->setDevice(source);
-      m_inputList->addChild(std::move(row));
-    }
-  }
-
-  m_outputList->layout(renderer);
-  m_inputList->layout(renderer);
-
-  m_lastOutputWidth = outputWidth;
-  m_lastInputWidth = inputWidth;
-  m_lastOutputListKey = nextOutputListKey;
-  m_lastInputListKey = nextInputListKey;
-}
-
 void AudioTab::syncValueLabelWidths(Renderer& renderer) {
   const float sliderMax = sliderMaxPercent();
   if (m_syncedPercentLabelMinWidth < 0.0F || std::abs(sliderMax - m_lastSyncedPercentLabelSliderMax) >= 0.0001F) {
@@ -2568,4 +2442,41 @@ void AudioTab::flushPendingVolumes(bool force) {
       m_inputDeviceVolume.volumeDebounceTimer.stop();
     }
   }
+}
+
+const DesktopEntry* AudioTab::matchDesktopEntryByTerm(std::string_view term, std::span<const DesktopEntry> entries) {
+  const std::string trimmed = StringUtils::trim(term);
+  if (trimmed.empty()) {
+    return nullptr;
+  }
+  const std::string key = lowerIdentifier(trimmed);
+  if (isBlankSearchKey(key)) {
+    return nullptr;
+  }
+  // Entries are sorted by name, so prefer exact id, exact name, and exact reverse-DNS app suffix
+  // before falling back to whole-token substring matching. Otherwise an unrelated launcher that
+  // shares a vendor prefix (e.g. dev.noctalia.luciole for "noctalia") or icon (e.g. a browser
+  // profile with Icon=librewolf) can win simply by sorting earlier alphabetically.
+  for (const auto& entry : entries) {
+    if (lowerIdentifier(entry.id) == key) {
+      return &entry;
+    }
+  }
+  for (const auto& entry : entries) {
+    if (lowerIdentifier(entry.name) == key) {
+      return &entry;
+    }
+  }
+  for (const auto& entry : entries) {
+    const std::string id = lowerIdentifier(entry.id);
+    if (reverseDnsAppSegment(id) == key) {
+      return &entry;
+    }
+  }
+  for (const auto& entry : entries) {
+    if (isValidDesktopMatch(key, entry)) {
+      return &entry;
+    }
+  }
+  return nullptr;
 }

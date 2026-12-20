@@ -166,7 +166,7 @@ public:
   // Public for signal handler
   static std::atomic<bool> s_shutdownRequested;
 
-  bool runShellCommand(const std::string& command);
+  bool runShellCommand(const std::string& command, const std::vector<process::EnvOverride>& env = {});
   void triggerShellAction(const std::string& action, wl_output* output = nullptr);
   // Highest layer-shell layer occupied by any bar on the given output. Hot
   // corners place their trigger surfaces on this layer.
@@ -222,6 +222,8 @@ private:
   void onSecretServiceCollectionChanged();
   void retrySecretServiceConsumers(bool defaultCollectionUnlocked = false);
   void scheduleNotificationShellRefresh();
+  // Holds template application while a wallpaper change is decoding or transitioning.
+  void holdTemplatesForWallpaperChange();
   // Enables the lockscreen DND option when locking and restores the pre-lock state on unlock.
   void syncLockScreenDoNotDisturb();
   void syncPolkitAgent();
@@ -236,7 +238,8 @@ private:
   bool setOutputPower(bool on);
   void onIconThemeChanged();
   void refreshIconConsumers();
-  // Applies the effective shell font family and system text scale to the renderer; true if either changed.
+  // Applies the effective shell font family and [accessibility] font_scale to the renderer; true if either
+  // changed. The settings window alone also follows the system font size and rebuilds itself when it changes.
   bool syncShellFont();
   void refreshFontConsumers();
   // Points SVG icons of a theme that follows the color scheme at the current palette; true when that changed
@@ -450,6 +453,7 @@ private:
   Timer m_launcherAutoPasteTimer;
   Timer m_pluginAutoUpdateTimer;
   Timer m_graphicsRecoveryTimer;
+  Timer m_templateHoldTimer;
   std::uint64_t m_greeterSyncGeneration = 0;
   int m_graphicsRecoveryAttempts = 0;
   bool m_graphicsRecoveryScheduled = false;

@@ -71,6 +71,9 @@ struct NotificationRequest {
   std::optional<std::string> icon = std::nullopt;
   bool iconIsAppIcon = false;
   std::optional<NotificationImageData> imageData = std::nullopt;
+  // Internal origin only (ignored for external).
+  bool actionIcons = false;
+  std::optional<NotificationPreview> preview = std::nullopt;
   std::optional<std::string> category = std::nullopt;
   std::optional<std::string> desktopEntry = std::nullopt;
   std::optional<uint32_t> forcedId = std::nullopt;
@@ -224,6 +227,7 @@ private:
   std::deque<Notification> m_notifications;
   std::unordered_map<uint32_t, size_t> m_idToIndex;
   std::unordered_set<uint32_t> m_suppressedIds;
+  std::deque<uint32_t> m_suppressedOrder;
   std::vector<NotificationFilterConfig> m_filters;
   /// Expired notifications with actions: NotificationClosed deferred until dismiss, action, or history removal.
   /// Maps id -> D-Bus sender, so the deferred signal still reaches the notification's owner.

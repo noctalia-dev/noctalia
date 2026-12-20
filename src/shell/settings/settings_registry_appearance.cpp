@@ -205,6 +205,12 @@ namespace settings::registry {
           std::move(slider), "rounded corners radius"
       ));
     }
+    entries.push_back(makeEntry(
+        SettingsSection::Appearance, "interface", tr("settings.schema.appearance.app-icon-source.label"),
+        tr("settings.schema.appearance.app-icon-source.description"), {"shell", "app_icon_source"},
+        enumSelect(kAppIconSources, cfg.shell.appIconSource),
+        "application icons window desktop theme dock taskbar switcher"
+    ));
     {
       const ColorSpec pickerColor = *effectiveShellAppIconColorizationTint(cfg.shell, true);
       entries.push_back(makeEntry(
@@ -223,6 +229,12 @@ namespace settings::registry {
         SettingsSection::Appearance, "accessibility", tr("settings.schema.appearance.ui-scale.label"),
         tr("settings.schema.appearance.ui-scale.description"), {"accessibility", "ui_scale"},
         sliderFor(cfg.accessibility.uiScale, noctalia::config::schema::kScaleRange, false), "size scale text panels"
+    ));
+    entries.push_back(makeEntry(
+        SettingsSection::Appearance, "accessibility", tr("settings.schema.appearance.font-scale.label"),
+        tr("settings.schema.appearance.font-scale.description"), {"accessibility", "font_scale"},
+        sliderFor(cfg.accessibility.fontScale, noctalia::config::schema::kScaleRange, false),
+        "font text size larger smaller"
     ));
     entries.push_back(makeEntry(
         SettingsSection::Appearance, "accessibility", tr("settings.schema.accessibility.high-contrast.label"),

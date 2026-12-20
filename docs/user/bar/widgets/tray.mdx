@@ -5,7 +5,7 @@ sidebar:
   order: 28
 ---
 
-System tray (StatusNotifierItem). Set `colorize_icons = true` to tint tray application icons with `[shell].app_icon_color` (see [Shell → App icon colorization](/noctalia/configuration/shell/#app-icon-colorization)); `colorize_icons` does not recolor symbolic tray icons. Symbolic/monochrome tray glyphs, the drawer chevron, and letter fallbacks follow the widget's `color` / `icon_color` (items needing attention stay in the error color).
+System tray (StatusNotifierItem). Set `colorize_icons = true` to tint tray application icons with `[shell].app_icon_color` (see [App icon colorization](/noctalia/configuration/appearance/#app-icon-colorization)); `colorize_icons` does not recolor symbolic tray icons. Symbolic/monochrome tray glyphs, the drawer chevron, and letter fallbacks follow the widget's `color` / `icon_color` (items needing attention stay in the error color).
 
 The drawer inherits the settings of the tray widget that opened it, including `colorize_icons`, even when that widget has a custom config name. Opening the drawer through IPC without a widget context uses `[widget.tray]`. Status overlay badges retain their original colors.
 
@@ -18,6 +18,8 @@ When Noctalia restarts, running applications can re-register their tray icons. N
 When an application registers only its D-Bus service name, Noctalia ignores tray paths that return no StatusNotifierItem properties. This prevents unused paths from creating blank duplicate icons. Applications with multiple valid tray items can still show multiple icons.
 
 Noctalia uses an existing `org.kde.StatusNotifierWatcher` when one is running. If that watcher exits, Noctalia takes over the watcher name and rediscovers tray items.
+
+Left-click the Cloudflare WARP tray icon to open its main window. Right-click to open its tray menu.
 
 For theme icons in `status` or `panel` directories, the tray selects SVG artwork for the displayed logical size across all roots of the first matching theme. Application icons and bitmap icons keep their normal lookup. An inherited theme cannot replace an icon already supplied by a higher-priority theme.
 

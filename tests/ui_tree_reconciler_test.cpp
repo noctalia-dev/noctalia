@@ -8,6 +8,7 @@
 #include "render/scene/ring_node.h"
 #include "scripting/ui/ui_tree.h"
 #include "scripting/ui/ui_tree_reconciler.h"
+#include "shell/render/graph_node.h"
 #include "shell/visuals/graph.h"
 #include "tests/test_check.h"
 #include "ui/controls/box.h"
@@ -16,18 +17,24 @@
 #include "ui/controls/drop_zone.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/glyph.h"
+#include "ui/controls/image.h"
 #include "ui/controls/input.h"
 #include "ui/controls/label.h"
+#include "ui/controls/progress_bar.h"
 #include "ui/controls/ring.h"
 #include "ui/controls/scroll_view.h"
+#include "ui/controls/segmented.h"
 #include "ui/controls/select.h"
+#include "ui/controls/separator.h"
 #include "ui/controls/slider.h"
 #include "ui/controls/spacer.h"
 #include "ui/controls/toggle.h"
 #include "ui/drag_drop_controller.h"
+#include "ui/palette.h"
 #include "ui/scroll_into_view.h"
 #include "ui/style.h"
 
+#include <cmath>
 #include <cstdlib>
 #include <limits>
 #include <optional>
@@ -38,7 +45,7 @@
 #include <wayland-client-protocol.h>
 
 // Satisfies the AsyncTextureCache link dependency pulled in by the Image
-// control; never invoked — this test exercises no GPU path.
+// control; never invoked, since this test exercises no GPU path.
 std::unique_ptr<TextureManager> createDefaultTextureManager() { return nullptr; }
 
 namespace {
@@ -481,8 +488,8 @@ int main() {
     }
 
     // Hover-only wrappers start with an empty button mask and never take
-    // focus. (The retained-node route to the same state — onClick removed
-    // while onHover stays — is covered by the clearing test above.)
+    // focus. (The retained-node route to the same state, onClick removed
+    // while onHover stays, is covered by the clearing test above.)
     {
       ui::UiTreeReconciler reconciler;
       Flex host;
@@ -526,7 +533,7 @@ int main() {
 
       // onClick emptied while onHover keeps the wrapper alive: wrapper input
       // handlers clear on removal (deviating from the retain-absent-props
-      // default) — a retained one would leave an invisible click-swallowing,
+      // default): a retained one would leave an invisible click-swallowing,
       // keyboard-activatable node. The wrapper drops mask, focus, and handler.
       tree.props["onClick"] = std::string();
       tree.props.emplace("onHover", std::string("h"));
@@ -546,7 +553,7 @@ int main() {
     }
 
     // An empty callback name is "unset": wiring is change-detected against the
-    // slot's empty default, so it could never fire — wrapping anyway would
+    // slot's empty default, so it could never fire; wrapping anyway would
     // swallow ancestor clicks/hover and add a dead tab stop.
     {
       ui::UiTreeReconciler reconciler;
@@ -832,6 +839,232 @@ int main() {
     TEST_CHECK(callbackName.empty() && callbackIndex.empty() && callbackText.empty());
   }
 
+  // Segmented: options are strings or { label, value?, glyph? } tables; selectedIndex
+  // is applied silently (a render must never fire the callback for its own value);
+  // onChange reports the 0-based index and the option's value (a bare string's
+  // value is the string itself); a changed option set rebuilds the retained
+  // control's segments in place and re-wires the callback against the new values.
+  {
+    ui::UiTreeReconciler reconciler;
+    Flex host;
+    std::string callbackName;
+    std::string callbackIndex;
+    std::string callbackText;
+    reconciler.setCallbackSink([&](const ui::UiTreeReconciler::ControlCallback& cb) {
+      callbackName = cb.fn;
+      callbackIndex = cb.arg1;
+      callbackText = cb.arg2;
+    });
+
+    ui::UiTreeNode tree = makeNode("segmented");
+    tree.key = "mode";
+    tree.props.emplace(
+        "options",
+        std::vector<ui::UiOption>{
+            {.label = "Thunderbolt", .glyph = {}, .value = "thunderbolt"},
+            {.label = "HDMI", .glyph = "hdmi", .value = "hdmi"},
+            {.label = "DP", .glyph = {}, .value = "DP"},
+        }
+    );
+    tree.props.emplace("selectedIndex", 1.0);
+    tree.props.emplace("onChange", std::string("onMode"));
+    TEST_CHECK(reconciler.reconcile(host, tree, renderer));
+    auto* seg = dynamic_cast<Segmented*>(host.children().front().get());
+    TEST_CHECK(seg != nullptr && seg->selectedIndex() == 1);
+    TEST_CHECK(callbackName.empty() && callbackIndex.empty() && callbackText.empty());
+
+    // A glyph option renders its glyph in the segment button; others do not.
+    Button* buttons[2] = {nullptr, nullptr};
+    if (seg != nullptr) {
+      std::size_t found = 0;
+      for (const auto& child : seg->children()) {
+        if (auto* button = dynamic_cast<Button*>(child.get()); button != nullptr && found < 2) {
+          buttons[found++] = button;
+        }
+      }
+    }
+    TEST_CHECK(buttons[0] != nullptr && buttons[1] != nullptr);
+    TEST_CHECK(buttons[0] != nullptr && buttons[0]->glyph() == nullptr);
+    TEST_CHECK(buttons[1] != nullptr && buttons[1]->glyph() != nullptr);
+
+    // A user click fires onChange with the index and the option's value.
+    seg->setSelectedIndex(2);
+    TEST_CHECK(callbackName == "onMode");
+    TEST_CHECK(callbackIndex == "2");
+    TEST_CHECK(callbackText == "DP");
+
+    // A declared selection re-applies silently.
+    callbackName.clear();
+    callbackIndex.clear();
+    callbackText.clear();
+    tree.props["selectedIndex"] = 0.0;
+    TEST_CHECK(!reconciler.reconcile(host, tree, renderer));
+    TEST_CHECK(seg->selectedIndex() == 0);
+    TEST_CHECK(callbackName.empty() && callbackIndex.empty() && callbackText.empty());
+
+    // A changed option set (bare strings included) rebuilds the segments in
+    // place; an unchanged re-render keeps them, and the callback reports the
+    // new option's value.
+    tree.props["options"] = std::vector<ui::UiOption>{
+        {.label = "dark", .glyph = {}, .value = "dark"},
+        {.label = "auto", .glyph = {}, .value = "auto"},
+    };
+    TEST_CHECK(!reconciler.reconcile(host, tree, renderer));
+    TEST_CHECK(host.children().front().get() == seg);
+    TEST_CHECK(seg->selectedIndex() == 0);
+    Button* rebuilt = seg != nullptr ? findFirst<Button>(*seg) : nullptr;
+    TEST_CHECK(rebuilt != nullptr && rebuilt != buttons[0]);
+    TEST_CHECK(!reconciler.reconcile(host, tree, renderer));
+    TEST_CHECK(findFirst<Button>(*seg) == rebuilt);
+    seg->setSelectedIndex(1);
+    TEST_CHECK(callbackText == "auto");
+
+    // A glyph-only option (no label) stays glyph-only: its tooltip lands on
+    // the segment button and onChange reports its explicit value.
+    tree.props["options"] = std::vector<ui::UiOption>{
+        {.label = "auto", .glyph = {}, .value = "auto"},
+        {.label = {}, .glyph = "moon", .value = "night", .tooltip = "Night mode"},
+    };
+    TEST_CHECK(!reconciler.reconcile(host, tree, renderer));
+    TEST_CHECK(seg->selectedIndex() == 0);
+    Button* glyphOnly = nullptr;
+    if (seg != nullptr) {
+      for (const auto& child : seg->children()) {
+        if (auto* button = dynamic_cast<Button*>(child.get()); button != nullptr && button->glyph() != nullptr) {
+          glyphOnly = button;
+        }
+      }
+    }
+    TEST_CHECK(glyphOnly != nullptr && glyphOnly->inputArea() != nullptr && glyphOnly->inputArea()->hasTooltip());
+    seg->setSelectedIndex(1);
+    TEST_CHECK(callbackText == "night");
+
+    // An explicit opacity wins over the enabled dim: Segmented::setEnabled
+    // re-dims the whole control and, without the re-application below it, an
+    // enabled toggle would clobber the declared opacity (re-enable reset it to 1).
+    tree.props["opacity"] = 0.2;
+    tree.props["enabled"] = false;
+    TEST_CHECK(!reconciler.reconcile(host, tree, renderer));
+    TEST_CHECK(seg->opacity() == 0.2F);
+    tree.props["enabled"] = true;
+    TEST_CHECK(!reconciler.reconcile(host, tree, renderer));
+    TEST_CHECK(seg->opacity() == 0.2F);
+  }
+
+  // Object-form button glyphs: a ui.glyph or ui.image node in the `glyph` prop.
+  // The glyph node rotates its icon in place (the button stays upright); the
+  // image node takes over the slot, and switching occupants across renders
+  // never leaves both children behind.
+  {
+    ui::UiTreeReconciler reconciler;
+    Flex host;
+
+    ui::UiTreeNode glyphNode = makeNode("glyph");
+    glyphNode.props.emplace("name", std::string("picture-in-picture"));
+    glyphNode.props.emplace("rotation", 90.0);
+    ui::UiTreeNode tree = makeNode("button");
+    tree.key = "pip";
+    tree.props.emplace("glyph", std::move(glyphNode));
+    TEST_CHECK(reconciler.reconcile(host, tree, renderer));
+    auto* button = dynamic_cast<Button*>(host.children().front().get());
+    TEST_CHECK(button != nullptr && button->glyph() != nullptr);
+    TEST_CHECK(button->glyphImage() == nullptr);
+    TEST_CHECK(button->rotation() == 0.0F);
+    TEST_CHECK(button->glyph() != nullptr && std::fabs(button->glyph()->rotation() - 1.5708F) < 0.001F);
+
+    // An image node takes over the slot and clears the font glyph.
+    ui::UiTreeNode imageNode = makeNode("image");
+    imageNode.props.emplace("path", std::string("corner.svg"));
+    imageNode.props.emplace("rotation", 45.0);
+    tree.props["glyph"] = std::move(imageNode);
+    TEST_CHECK(!reconciler.reconcile(host, tree, renderer));
+    TEST_CHECK(button != nullptr && host.children().front().get() == static_cast<Node*>(button));
+    TEST_CHECK(button->glyph() == nullptr);
+    TEST_CHECK(button->glyphImage() != nullptr && std::fabs(button->glyphImage()->rotation() - 0.7854F) < 0.001F);
+
+    // A bare name takes the slot back, dropping the image and the rotation.
+    tree.props["glyph"] = std::string("close");
+    TEST_CHECK(!reconciler.reconcile(host, tree, renderer));
+    TEST_CHECK(button->glyph() != nullptr && button->glyphImage() == nullptr);
+    TEST_CHECK(button->glyph()->rotation() == 0.0F);
+
+    // A nested node of another type is a loud skip that clears the slot,
+    // so the previous glyph does not survive the re-render.
+    tree.props["glyph"] = makeNode("label");
+    TEST_CHECK(!reconciler.reconcile(host, tree, renderer));
+    TEST_CHECK(button->glyph() == nullptr && button->glyphImage() == nullptr);
+
+    // A non-finite slot rotation is warned about and dropped, like the generic
+    // compositing pass, instead of reaching the child's transform.
+    ui::UiTreeNode nanNode = makeNode("glyph");
+    nanNode.props.emplace("name", std::string("close"));
+    nanNode.props.emplace("rotation", std::numeric_limits<double>::quiet_NaN());
+    tree.props["glyph"] = std::move(nanNode);
+    TEST_CHECK(!reconciler.reconcile(host, tree, renderer));
+    TEST_CHECK(button->glyph() != nullptr && button->glyph()->rotation() == 0.0F);
+  }
+
+  // Segmented object-form option glyphs: a ui.glyph node rotates the segment's
+  // icon (the segment button stays upright) and a ui.image node takes the
+  // segment's glyph slot; a changed option set rebuilds the segments with the
+  // new occupants.
+  {
+    ui::UiTreeReconciler reconciler;
+    Flex host;
+
+    ui::UiOption glyphOption;
+    glyphOption.label = "up";
+    glyphOption.value = "up";
+    glyphOption.glyphNode = makeNode("glyph");
+    glyphOption.glyphNode->props.emplace("name", std::string("arrow-up"));
+    glyphOption.glyphNode->props.emplace("rotation", 90.0);
+    glyphOption.glyphNode->props.emplace("size", 20.0);
+    ui::UiOption imageOption;
+    imageOption.label = "pic";
+    imageOption.value = "pic";
+    imageOption.glyphNode = makeNode("image");
+    imageOption.glyphNode->props.emplace("path", std::string("icon.svg"));
+    ui::UiTreeNode tree = makeNode("segmented");
+    tree.key = "mode";
+    tree.props.emplace("options", std::vector<ui::UiOption>{glyphOption, imageOption});
+    TEST_CHECK(reconciler.reconcile(host, tree, renderer));
+    auto* seg = dynamic_cast<Segmented*>(host.children().front().get());
+    TEST_CHECK(seg != nullptr);
+    Button* upButton = seg != nullptr ? seg->segmentButton(0) : nullptr;
+    Button* picButton = seg != nullptr ? seg->segmentButton(1) : nullptr;
+    TEST_CHECK(
+        upButton != nullptr
+        && upButton->glyph() != nullptr
+        && std::fabs(upButton->glyph()->rotation() - 1.5708F) < 0.001F
+    );
+    TEST_CHECK(upButton != nullptr && upButton->rotation() == 0.0F);
+    TEST_CHECK(picButton != nullptr && picButton->glyphImage() != nullptr && picButton->glyph() == nullptr);
+
+    // An unchanged re-render resets segment metrics; the node's glyph size
+    // survives it and the image segment does not grow a font glyph.
+    TEST_CHECK(!reconciler.reconcile(host, tree, renderer));
+    host.layout(renderer);
+    TEST_CHECK(upButton != nullptr && upButton->glyph() != nullptr && upButton->glyph()->width() == 20.0F);
+    TEST_CHECK(picButton != nullptr && picButton->glyph() == nullptr);
+
+    // A changed option set rebuilds the segments, dropping the old occupants.
+    ui::UiOption stringOption;
+    stringOption.label = "a";
+    stringOption.glyph = "moon";
+    stringOption.value = "a";
+    tree.props["options"] = std::vector<ui::UiOption>{stringOption};
+    TEST_CHECK(!reconciler.reconcile(host, tree, renderer));
+    TEST_CHECK(seg != nullptr && host.children().front().get() == static_cast<Node*>(seg));
+    Button* rebuilt = seg != nullptr ? seg->segmentButton(0) : nullptr;
+    TEST_CHECK(
+        rebuilt != nullptr
+        && rebuilt != upButton
+        && rebuilt->glyph() != nullptr
+        && rebuilt->glyphImage() == nullptr
+        && rebuilt->glyph()->rotation() == 0.0F
+    );
+  }
+
   // Input is uncontrolled: `value` seeds once and later renders never overwrite it.
   {
     ui::UiTreeReconciler reconciler;
@@ -849,7 +1082,7 @@ int main() {
     TEST_CHECK(in != nullptr && in->value() == "seed");
     Node* inputBefore = in;
 
-    // Re-render with a different declared value — the host-owned buffer is kept.
+    // Re-render with a different declared value; the host-owned buffer is kept.
     tree.children[0].props["value"] = std::string("changed");
     reconciler.reconcile(host, tree, renderer);
     if (column != nullptr) {
@@ -2557,6 +2790,10 @@ int main() {
     source->inputArea()->dispatchMotion(localX, localY);
     TEST_CHECK(source->dragging() && source->inputArea()->cursorShape() == WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_GRABBING);
     TEST_CHECK(zone->minWidth() == sourceWidth && zone->maxWidth() == sourceWidth && zone->minHeight() == 22.0F);
+    // A re-render mid-drag must not snap the open gap shut: the zone keeps
+    // the dragged item's width until the drag ends.
+    reconciler.reconcile(host, tree, renderer);
+    TEST_CHECK(zone->minWidth() == sourceWidth && zone->maxWidth() == sourceWidth);
     source->inputArea()->dispatchPress(localX, localY, BTN_LEFT, false);
     TEST_CHECK(zone->minWidth() == 4.0F && zone->maxWidth() == 4.0F);
     TEST_CHECK(fired.size() == 1 && fired.front() == "onPillDropped");
@@ -2625,6 +2862,252 @@ int main() {
     tree.props.erase("progress");
     reconciler.reconcile(host, tree, renderer);
     TEST_CHECK(ringNode->style().progress == 0.0F);
+  }
+
+  // Dropping a style prop on a later render resets it to the ui.* default
+  // instead of keeping the previous section's styling on the retained node
+  // (noctalia-dev/noctalia#5100): an error box disappears and the next
+  // section of the same kind takes its place, unstyled.
+  {
+    ui::UiTreeReconciler reconciler;
+    Flex host;
+
+    ui::UiTreeNode tree = makeNode("column");
+    ui::UiTreeNode section = makeNode("row");
+    section.props.emplace("fill", std::string("#ff0000"));
+    section.props.emplace("radius", 8.0);
+    section.props.emplace("border", std::string("#00ff00"));
+    section.props.emplace("borderWidth", 2.0);
+    section.props.emplace("gap", 12.0);
+    section.props.emplace("padding", 10.0);
+    section.props.emplace("align", std::string("center"));
+    section.props.emplace("justify", std::string("end"));
+    section.props.emplace("width", 200.0);
+    section.props.emplace("height", 60.0);
+    section.children.push_back(makeLabel("Styled"));
+    tree.children.push_back(std::move(section));
+    reconciler.reconcile(host, tree, renderer);
+
+    auto* column = dynamic_cast<Flex*>(host.children().front().get());
+    auto* row = column != nullptr && !column->children().empty() ? dynamic_cast<Flex*>(column->children().front().get())
+                                                                 : nullptr;
+    TEST_CHECK(row != nullptr);
+    if (row != nullptr) {
+      const auto background = std::ranges::find_if(row->children(), [](const auto& child) {
+        return dynamic_cast<const RectNode*>(child.get()) != nullptr;
+      });
+      const auto* rect =
+          background != row->children().end() ? dynamic_cast<const RectNode*>(background->get()) : nullptr;
+      TEST_CHECK(rect != nullptr && rect->style().fill == rgbHex(0xff0000));
+      TEST_CHECK(rect != nullptr && rect->style().radius == Radii(8.0F));
+      TEST_CHECK(rect != nullptr && rect->style().border == rgbHex(0x00ff00));
+      TEST_CHECK(
+          row->gap() == 12.0F
+          && row->paddingTop() == 10.0F
+          && row->align() == FlexAlign::Center
+          && row->justify() == FlexJustify::End
+          && row->minWidth() == 200.0F
+          && row->maxWidth() == 200.0F
+          && row->minHeight() == 60.0F
+          && row->maxHeight() == 60.0F
+      );
+
+      // The section is replaced by an unstyled one of the same kind (no key):
+      // the retained node must lose every style the new section does not set.
+      tree.children[0].props.erase("fill");
+      tree.children[0].props.erase("radius");
+      tree.children[0].props.erase("border");
+      tree.children[0].props.erase("borderWidth");
+      tree.children[0].props.erase("gap");
+      tree.children[0].props.erase("padding");
+      tree.children[0].props.erase("align");
+      tree.children[0].props.erase("justify");
+      tree.children[0].props.erase("width");
+      tree.children[0].props.erase("height");
+      reconciler.reconcile(host, tree, renderer);
+
+      auto* keptColumn = dynamic_cast<Flex*>(host.children().front().get());
+      auto* kept = keptColumn != nullptr && !keptColumn->children().empty()
+          ? dynamic_cast<Flex*>(keptColumn->children().front().get())
+          : nullptr;
+      TEST_CHECK(kept == row); // the node really was retained, not recreated
+      const RectNode* clearedRect = nullptr;
+      if (kept != nullptr) {
+        const auto cleared = std::ranges::find_if(kept->children(), [](const auto& child) {
+          return dynamic_cast<const RectNode*>(child.get()) != nullptr;
+        });
+        if (cleared != kept->children().end()) {
+          clearedRect = dynamic_cast<const RectNode*>(cleared->get());
+        }
+      }
+      TEST_CHECK(clearedRect != nullptr && clearedRect->style().fill == rgba(0, 0, 0, 0));
+      TEST_CHECK(clearedRect != nullptr && clearedRect->style().radius == Radii(0.0F));
+      TEST_CHECK(clearedRect != nullptr && clearedRect->style().border == rgba(0, 0, 0, 0));
+      TEST_CHECK(
+          kept != nullptr
+          && kept->gap() == 0.0F
+          && kept->paddingTop() == 0.0F
+          && kept->align() == FlexAlign::Stretch
+          && kept->justify() == FlexJustify::Start
+          && kept->minWidth() == 0.0F
+          && kept->maxWidth() == 0.0F
+          && kept->minHeight() == 0.0F
+          && kept->maxHeight() == 0.0F
+      );
+    }
+  }
+
+  // Same reset for a box: fill, radius, border, and softness.
+  {
+    ui::UiTreeReconciler reconciler;
+    Flex host;
+
+    ui::UiTreeNode tree = makeNode("column");
+    ui::UiTreeNode section = makeNode("box");
+    section.props.emplace("fill", std::string("#0000ff"));
+    section.props.emplace("radius", 6.0);
+    section.props.emplace("border", std::string("#ffff00"));
+    section.props.emplace("borderWidth", 3.0);
+    section.props.emplace("softness", 2.0);
+    tree.children.push_back(std::move(section));
+    reconciler.reconcile(host, tree, renderer);
+
+    auto* column = dynamic_cast<Flex*>(host.children().front().get());
+    auto* box = column != nullptr && !column->children().empty() ? dynamic_cast<Box*>(column->children().front().get())
+                                                                 : nullptr;
+    TEST_CHECK(box != nullptr);
+    if (box != nullptr) {
+      TEST_CHECK(box->style().fill == rgbHex(0x0000ff));
+      TEST_CHECK(box->style().radius == Radii(6.0F));
+      TEST_CHECK(box->style().border == rgbHex(0xffff00));
+      TEST_CHECK(box->style().softness == 2.0F);
+
+      tree.children[0].props.erase("fill");
+      tree.children[0].props.erase("radius");
+      tree.children[0].props.erase("border");
+      tree.children[0].props.erase("borderWidth");
+      tree.children[0].props.erase("softness");
+      reconciler.reconcile(host, tree, renderer);
+
+      auto* keptColumn = dynamic_cast<Flex*>(host.children().front().get());
+      auto* kept = keptColumn != nullptr && !keptColumn->children().empty()
+          ? dynamic_cast<Box*>(keptColumn->children().front().get())
+          : nullptr;
+      TEST_CHECK(kept == box);
+      TEST_CHECK(kept != nullptr && kept->style().fill == rgba(0, 0, 0, 0));
+      TEST_CHECK(kept != nullptr && kept->style().radius == Radii(0.0F));
+      TEST_CHECK(kept != nullptr && kept->style().border == rgba(0, 0, 0, 0));
+      TEST_CHECK(kept != nullptr && kept->style().borderWidth == 0.0F);
+      TEST_CHECK(kept != nullptr && kept->style().softness == 1.0F);
+    }
+  }
+
+  // Dropped style props on separator, progress, and graph reset to their
+  // constructor defaults, and a scroll with no radius keeps its rounded
+  // corners instead of squaring off.
+  {
+    ui::UiTreeReconciler reconciler;
+    Flex host;
+
+    ui::UiTreeNode tree = makeNode("column");
+
+    ui::UiTreeNode separator = makeNode("separator");
+    separator.props.emplace("color", std::string("#ff0000"));
+    tree.children.push_back(std::move(separator));
+
+    ui::UiTreeNode progress = makeNode("progress");
+    progress.props.emplace("fill", std::string("#00ff00"));
+    progress.props.emplace("track", std::string("#0000ff"));
+    progress.props.emplace("radius", 3.0);
+    progress.props.emplace("progress", 0.5);
+    tree.children.push_back(std::move(progress));
+
+    ui::UiTreeNode graph = makeNode("graph");
+    graph.props.emplace("values", std::vector<double>{1.0, 2.0, 3.0});
+    graph.props.emplace("color", std::string("#ff0000"));
+    graph.props.emplace("color2", std::string("#00ff00"));
+    tree.children.push_back(std::move(graph));
+
+    ui::UiTreeNode scroll = makeNode("scroll");
+    scroll.props.emplace("fill", std::string("#ff0000"));
+    scroll.children.push_back(makeLabel("in scroll"));
+    tree.children.push_back(std::move(scroll));
+
+    reconciler.reconcile(host, tree, renderer);
+
+    auto* column = dynamic_cast<Flex*>(host.children().front().get());
+    TEST_CHECK(column != nullptr && column->children().size() == 4);
+    auto* sep = column != nullptr ? dynamic_cast<Separator*>(column->children()[0].get()) : nullptr;
+    auto* prog = column != nullptr ? dynamic_cast<ProgressBar*>(column->children()[1].get()) : nullptr;
+    auto* gr = column != nullptr ? dynamic_cast<Graph*>(column->children()[2].get()) : nullptr;
+    auto* scr = column != nullptr ? dynamic_cast<ScrollView*>(column->children()[3].get()) : nullptr;
+    TEST_CHECK(sep != nullptr && prog != nullptr && gr != nullptr && scr != nullptr);
+
+    // Separator: the end rect's fill is the resolved color.
+    const RectNode* sepEnd = nullptr;
+    if (sep != nullptr && sep->children().size() == 2) {
+      sepEnd = dynamic_cast<const RectNode*>(sep->children()[1].get());
+    }
+    TEST_CHECK(sepEnd != nullptr && sepEnd->style().fill == rgbHex(0xff0000));
+
+    // Progress: track is the first child, fill lives inside the clip node.
+    const RectNode* track = nullptr;
+    const RectNode* fillRect = nullptr;
+    if (prog != nullptr && prog->children().size() >= 2) {
+      track = dynamic_cast<const RectNode*>(prog->children()[0].get());
+      const auto* clip = prog->children()[1].get();
+      if (clip != nullptr && !clip->children().empty()) {
+        fillRect = dynamic_cast<const RectNode*>(clip->children()[0].get());
+      }
+    }
+    TEST_CHECK(track != nullptr && track->style().fill == rgbHex(0x0000ff));
+    TEST_CHECK(track != nullptr && track->style().radius == Radii(3.0F));
+    TEST_CHECK(fillRect != nullptr && fillRect->style().fill == rgbHex(0x00ff00));
+
+    // Graph: the line colors live on the render node.
+    const GraphNode* graphNode = gr != nullptr ? findFirst<GraphNode>(*gr) : nullptr;
+    TEST_CHECK(graphNode != nullptr && graphNode->style().lineColor1 == rgbHex(0xff0000));
+    TEST_CHECK(graphNode != nullptr && graphNode->style().lineColor2 == rgbHex(0x00ff00));
+
+    // Scroll with a fill but no radius keeps the default rounded corners.
+    const RectNode* scrollBg = nullptr;
+    if (scr != nullptr) {
+      const auto bg = std::ranges::find_if(scr->children(), [](const auto& child) {
+        return dynamic_cast<const RectNode*>(child.get()) != nullptr;
+      });
+      if (bg != scr->children().end()) {
+        scrollBg = dynamic_cast<const RectNode*>(bg->get());
+      }
+    }
+    TEST_CHECK(scrollBg != nullptr && scrollBg->style().radius == Radii(Style::scaledRadiusMd()));
+
+    // Drop every style prop: each control goes back to its constructor default.
+    tree.children[0].props.erase("color");
+    tree.children[1].props.erase("fill");
+    tree.children[1].props.erase("track");
+    tree.children[1].props.erase("radius");
+    tree.children[2].props.erase("color");
+    tree.children[2].props.erase("color2");
+    reconciler.reconcile(host, tree, renderer);
+
+    TEST_CHECK(
+        sepEnd != nullptr && sepEnd->style().fill == resolveColorSpec(colorSpecFromRole(ColorRole::OutlineVariant))
+    );
+    TEST_CHECK(
+        track != nullptr && track->style().fill == resolveColorSpec(colorSpecFromRole(ColorRole::SurfaceContainer))
+    );
+    TEST_CHECK(track != nullptr && track->style().radius == Radii(Style::scaledRadiusSm()));
+    TEST_CHECK(
+        fillRect != nullptr && fillRect->style().fill == resolveColorSpec(colorSpecFromRole(ColorRole::Primary))
+    );
+    TEST_CHECK(
+        graphNode != nullptr && graphNode->style().lineColor1 == resolveColorSpec(colorSpecFromRole(ColorRole::Primary))
+    );
+    TEST_CHECK(
+        graphNode != nullptr
+        && graphNode->style().lineColor2 == resolveColorSpec(colorSpecFromRole(ColorRole::Secondary))
+    );
+    TEST_CHECK(scrollBg != nullptr && scrollBg->style().radius == Radii(Style::scaledRadiusMd()));
   }
 
   return 0;

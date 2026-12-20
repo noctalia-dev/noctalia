@@ -1,5 +1,6 @@
 #pragma once
 
+#include "render/core/mat3.h"
 #include "render/core/renderer.h"
 #include "render/core/texture_handle.h"
 
@@ -20,7 +21,6 @@ using PangoLayout = struct _PangoLayout;
 class RenderBackend;
 class TextureManager;
 struct Color;
-struct Mat3;
 
 // Pango/Cairo-backed text renderer.
 //
@@ -36,10 +36,10 @@ public:
     float width = 0.0F;
     float left = 0.0F;
     float right = 0.0F;
-    float top = 0.0F;       // negative — above baseline
-    float bottom = 0.0F;    // positive — below baseline
-    float inkTop = 0.0F;    // negative — visible ink above baseline
-    float inkBottom = 0.0F; // positive — visible ink below baseline
+    float top = 0.0F;       // negative: above baseline
+    float bottom = 0.0F;    // positive: below baseline
+    float inkTop = 0.0F;    // negative: visible ink above baseline
+    float inkBottom = 0.0F; // positive: visible ink below baseline
     float inkLeft = 0.0F;   // visible ink left edge relative to layout origin
     float inkRight = 0.0F;  // visible ink right edge relative to layout origin
     float capHeight = 0.0F; // measured baseline-to-cap-top of 'H' (0 if unavailable)
@@ -58,8 +58,6 @@ public:
   void cleanup();
 
   void setFontFamily(std::string family);
-  // Multiplier applied to every text size (the system font size over the reference body size).
-  void setTextScale(float scale);
   void setBaseDirection(bool rtl);
   void notifyFontConfigChanged();
 
@@ -85,16 +83,21 @@ public:
       float contentScale, std::string_view text, float fontSize, const std::vector<std::size_t>& byteOffsets,
       float maxWidth, std::vector<TextCursorStop>& outStops, const TextFont& font = {}
   );
+  std::unique_ptr<TextSelectionLayout> makeTextSelectionLayout(
+      float scale, std::string_view text, float fontSize, const TextFont& font, float maxWidth, int maxLines,
+      TextAlign align, TextEllipsize ellipsize, bool markup
+  );
   void measureCharSpans(
       float contentScale, std::string_view text, float fontSize, const std::vector<std::size_t>& byteOffsets,
       std::vector<TextCharSpan>& outSpans, const TextFont& font = {}
   );
 
+  // bufferScale is framebuffer pixels per logical pixel; zero uses contentScale.
   void draw(
       float contentScale, float surfaceWidth, float surfaceHeight, float x, float baselineY, std::string_view text,
       float fontSize, const Color& color, const Mat3& transform, const TextFont& font = {}, float maxWidth = 0.0F,
       int maxLines = 0, TextAlign align = TextAlign::Start, TextEllipsize ellipsize = TextEllipsize::End,
-      bool useMarkup = false
+      bool useMarkup = false, Vec2 bufferScale = {}
   );
 
 private:
@@ -153,7 +156,7 @@ private:
     std::size_t operator()(const FontMetricsKey& k) const noexcept;
   };
 
-  // LruList is a list of pointers into map keys — we break the otherwise
+  // LruList is a list of pointers into map keys; we break the otherwise
   // circular type dependency (CacheEntry ↔ CacheMap) this way. CacheKey* is
   // stable because unordered_map never moves key-value nodes under insert
   // (we also reserve bucket capacity upfront to avoid rehashing).
@@ -196,8 +199,8 @@ private:
   // Render a layout into a new GL texture; fills out fields of `entry`.
   // When `tinted` is true, rasterizes as CAIRO_FORMAT_A8 and uploads alpha
   // coverage so the color is applied via u_tint at draw time. When false,
-  // rasterizes as CAIRO_FORMAT_ARGB32 with `color` baked in (for COLR emoji
-  // content).
+  // rasterizes as CAIRO_FORMAT_ARGB32 with `color` as the default ink for
+  // color markup and COLR emoji content.
   void rasterizeLayout(float contentScale, PangoLayout* layout, const Color& color, bool tinted, CacheEntry& entry);
   // Extract logical metrics from a laid-out PangoLayout, dividing by PANGO_SCALE and by scale.
   TextMetrics metricsFromLayout(float contentScale, PangoLayout* layout) const;
@@ -211,13 +214,12 @@ private:
   void evictIfNeeded();
   void clearCaches();
   // Re-read fontconfig when a font has been registered (by any surface) since the
-  // last measure/draw, so newly loaded plugin fonts become resolvable here.
+  // last measure/draw, so newly loaded fonts become resolvable here.
   void maybeSyncFontConfig();
 
   bool m_fontConfigInitialized = false;
   std::uint64_t m_syncedFontGeneration = 0;
   std::string m_fontFamily = "sans-serif";
-  float m_textScale = 1.0F;
   bool m_baseDirRtl = false;
 
   PangoFontMap* m_fontMap = nullptr;      // owned

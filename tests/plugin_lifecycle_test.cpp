@@ -777,6 +777,11 @@ int main() {
 
   {
     ConfigService config;
+    // Only local fixtures participate in this test; Git workers would outlive its temporary directory.
+    for (auto source : defaultPluginSources()) {
+      source.enabled = false;
+      config.addPluginSource(source);
+    }
     config.addPluginSource(
         {.kind = PluginSourceKind::Path,
          .name = "lifecycle-test",
@@ -789,6 +794,7 @@ int main() {
     // never landed must not report as materialized.
     TEST_CHECK(manager.isMaterialized("test/plugin"));
     TEST_CHECK(!manager.isMaterialized("test/absent"));
+    TEST_CHECK(!manager.isMaterialized("other/plugin")); // same subdir, different author
     TEST_CHECK(!manager.isMaterialized("not-an-id"));
     config.addReloadCallback([&] { manager.refresh(); });
     scripting::PluginServiceHost host(api, nullptr, nullptr, nullptr);

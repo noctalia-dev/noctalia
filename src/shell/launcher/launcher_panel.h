@@ -24,6 +24,7 @@ class Label;
 class LauncherResultAdapter;
 class LauncherAppGridAdapter;
 class LauncherSectionsAdapter;
+class LauncherSidebar;
 class Renderer;
 class Segmented;
 class ScrollView;
@@ -51,6 +52,7 @@ public:
   void create() override;
   void onOpen(std::string_view context) override;
   void onClose() override;
+  bool isContextActive(std::string_view context) const override { return m_openContext == context; }
   void onIconThemeChanged() override;
 
   void clearUsage();
@@ -66,7 +68,7 @@ public:
   float preferredHeight() const override;
   LayerShellKeyboard keyboardMode() const override { return LayerShellKeyboard::Exclusive; }
   InputArea* initialFocusArea() const override;
-  bool handleGlobalKey(std::uint32_t sym, std::uint32_t modifiers, bool pressed, bool preedit) override;
+  bool handleGlobalKey(std::uint32_t sym, std::uint32_t modifiers, bool pressed, bool preedit, bool repeat) override;
   PanelPlacement panelPlacement() const noexcept override;
   bool ignorePointerEvent() const override;
 
@@ -114,6 +116,8 @@ private:
   void updateCategoryFilterModel(const std::vector<LauncherCategory>& categories);
   void rebuildCategoryFilter();
   void rebuildLauncherNavigation();
+  LauncherCategory navigationItem(std::size_t index) const;
+  void activateNavigationItem(std::size_t index);
   ActiveCategoryType defaultCategoryType() const;
   void applyDefaultView();
   void updateCategorySelectionChrome();
@@ -128,13 +132,15 @@ private:
   void queueResultsTransition(ResultsTransition transition);
   void animateResultsTransition();
   bool shouldUseAppGrid() const;
+  bool showingStartMenuPins() const;
+  bool shouldSortByUsage() const;
   bool supportsResultGrid() const;
   bool shouldUseLauncherSections() const;
   void rebuildLauncherSections();
   void selectResult(std::size_t index, bool scrollToSelection);
   void refreshLauncherAppIconColorization();
   void updateLauncherGridMetrics(Renderer& renderer);
-  void updatePinnedApplicationState();
+  bool updatePinnedApplicationState();
   void applyPinnedApplicationOrder();
   void reorderPinnedApplication(std::string_view sourcePath, std::string_view targetPath);
   void syncLauncherAvatar(Renderer& renderer);
@@ -155,6 +161,8 @@ private:
   Flex* m_resultsViewport = nullptr;
   Flex* m_launcherToolbar = nullptr;
   Segmented* m_launcherNavigation = nullptr;
+  LauncherSidebar* m_startMenuSidebar = nullptr;
+  Label* m_startMenuHeading = nullptr;
   Image* m_launcherAvatar = nullptr;
   Glyph* m_launcherAvatarFallback = nullptr;
   Button* m_launcherSettingsButton = nullptr;
@@ -173,6 +181,7 @@ private:
   std::unique_ptr<LauncherSectionsAdapter> m_launcherSectionsAdapter;
 
   std::string m_query;
+  std::string m_openContext;
   std::string m_resultProviderId;
   std::string m_scopedProviderId;
   std::string m_scopedPlaceholder;

@@ -10,6 +10,7 @@
 #include "tests/test_check.h"
 
 #include <algorithm>
+#include <array>
 #include <cerrno>
 #include <cstdint>
 #include <poll.h>
@@ -59,6 +60,8 @@ namespace {
     int writeFd = -1;
     std::vector<std::string> offeredMimeTypes;
     int claims = 0;
+    int clears = 0;
+    void* lastSelection = nullptr;
     int sources = 0;
   };
 
@@ -81,7 +84,13 @@ namespace {
   void fakeDestroySource(void*) {}
   int fakeAddSourceListener(void*, const void*, void*) { return 0; }
   void fakeSourceOffer(void*, const char* mimeType) { gFake->offeredMimeTypes.emplace_back(mimeType); }
-  void fakeDeviceSetSelection(void*, void*) { ++gFake->claims; }
+  void fakeDeviceSetSelection(void*, void* source) {
+    ++gFake->claims;
+    gFake->lastSelection = source;
+    if (source == nullptr) {
+      ++gFake->clears;
+    }
+  }
   void fakeDestroyOffer(void*) {}
   int fakeAddOfferListener(void*, const void*, void*) { return 0; }
 
@@ -141,8 +150,8 @@ namespace {
   // filler distinguishes payloads: identical bytes are deduplicated against the
   // most recent entry, so same-content images would never reach the budget.
   std::vector<std::uint8_t> pngPayloadOfSize(std::size_t bytes, bool complete, std::uint8_t filler = 0x40) {
-    std::vector<std::uint8_t> data = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
-    data.resize(bytes, filler);
+    std::vector<std::uint8_t> data(bytes, filler);
+    std::ranges::copy(std::to_array<std::uint8_t>({0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A}), data.begin());
     if (complete) {
       const std::vector<std::uint8_t> trailer = {0x00, 0x00, 0x00, 0x00, 0x49, 0x45,
                                                  0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82};
@@ -455,6 +464,36 @@ int main() {
 
     TEST_CHECK(harness.clipboard.copyText("<b>hi</b>", "text/html"));
     TEST_CHECK(fake.offeredMimeTypes == std::vector<std::string>{"text/html"});
+  }
+
+  {
+    // forgetData() drops matching unpinned history entries and clears our live
+    // selection, while leaving pinned and unrelated entries alone.
+    Harness harness;
+    const auto capture = bytesOf("png-capture-bytes");
+    const auto pinned = bytesOf("png-pinned-bytes");
+    const auto other = bytesOf("keep-me");
+
+    simulateCopy(harness.clipboard, &offerIds[0], "image/png", pinned);
+    TEST_CHECK(harness.clipboard.setEntryPinned(0, true));
+    simulateCopy(harness.clipboard, &offerIds[1], "text/plain;charset=utf-8", other);
+    TEST_CHECK(harness.clipboard.copyImagePng(capture));
+    simulateCopy(harness.clipboard, &offerIds[2], "image/png", capture);
+    TEST_CHECK(harness.clipboard.history().size() == 3);
+
+    fake.clears = 0;
+    TEST_CHECK(harness.clipboard.forgetData(ClipboardFingerprint::of(capture)));
+    TEST_CHECK(fake.clears == 1);
+    TEST_CHECK(fake.lastSelection == nullptr);
+    TEST_CHECK(harness.clipboard.history().size() == 2);
+    TEST_CHECK(std::ranges::none_of(harness.clipboard.history(), [&capture](const ClipboardEntry& entry) {
+      return entry.data == capture;
+    }));
+
+    // Pinned entries are spared and must not clear the selection again.
+    TEST_CHECK(!harness.clipboard.forgetData(ClipboardFingerprint::of(pinned)));
+    TEST_CHECK(fake.clears == 1);
+    TEST_CHECK(harness.clipboard.history().size() == 2);
   }
 
   gFake = nullptr;

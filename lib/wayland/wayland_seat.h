@@ -50,7 +50,7 @@ struct KeyboardEvent {
   std::uint32_t key = 0;       // raw Linux keycode
   std::uint32_t modifiers = 0; // KeyMod bitmask
   bool pressed = false;
-  bool preedit = false; // dead key preview (composing in progress)
+  bool preedit = false; // dead key preview, or cancellation when utf32 is zero
   bool repeat = false;  // synthesized by client-side key repeat, not a fresh press
 };
 
@@ -88,6 +88,9 @@ public:
   // Fired when the effective xkb layout name changes (group switch or new keymap).
   void setKeyboardLayoutChangeCallback(KeyboardLayoutChangeCallback callback);
   void setCursorShape(std::uint32_t serial, std::uint32_t shape);
+  // Hides the pointer over the surface it is in (wl_pointer.set_cursor with no surface) until the
+  // next setCursorShape or pointer enter.
+  void hideCursor(std::uint32_t serial);
   void forgetSurface(wl_surface* surface) noexcept;
   void cleanup();
 
@@ -199,6 +202,8 @@ private:
   wl_touch* m_touch = nullptr;
   std::int32_t m_activeTouchId = -1;
   wl_surface* m_touchSurface = nullptr;
+  double m_touchX = 0.0;
+  double m_touchY = 0.0;
   std::vector<PointerEvent> m_pendingTouchEvents;
 
   wl_seat* m_seat = nullptr;

@@ -83,7 +83,7 @@ public:
   void reevaluateAutoHide();
   // A panel closed without the pointer moving (key press, etc.). Hover state is
   // unchanged, so no hover event will re-arm the tooltip for the widget the pointer
-  // is still sitting on — do it here. No-op when the pointer is not on a bar.
+  // is still sitting on; do it here. No-op when the pointer is not on a bar.
   void rearmTooltipForHoveredWidget();
   // Grabbed popups often swallow Leave; resync pointerInside from the compositor
   // then re-run auto-hide (tray menus, same pattern as dock context menus).
@@ -107,10 +107,12 @@ public:
   std::vector<wl_surface*> caffeineAnchorSurfaces() const;
   void
   setAttachedPanelGeometry(wl_output* output, std::string_view barName, std::optional<AttachedPanelGeometry> geometry);
+  // Promotes/demotes an Auto-layer bar as an attached panel opens/closes.
+  void setAttachedPanelOpen(wl_output* output, std::string_view barName, bool open);
   bool canAttachPanelToBar(wl_output* output, std::string_view barName) const noexcept;
   std::optional<BarConfig> configForBar(wl_output* output, std::string_view barName) const;
-  // Highest layer-shell layer occupied by any enabled bar on the given output (defaults to Top when no bar is present).
-  // Hot corners use this to sit on the highest bar's layer so they are always activable.
+  // Highest resting layer-shell layer of any enabled bar on the given output (defaults to Top when no bar is present).
+  // Hot corners use this to sit on the highest bar's layer so they are always activable; an Auto bar rests on Top.
   LayerShellLayer highestLayerForOutput(wl_output* output) const noexcept;
   // True when an attached panel may start its reveal animation: non-autohide bars, or autohide
   // bars that have finished sliding into their resting position.
@@ -133,7 +135,6 @@ private:
   static bool instanceWantsSecondTicks(const BarInstance& instance);
   void syncInstances();
   void createInstance(const WaylandOutput& output, std::size_t barIndex, const BarConfig& barConfig);
-  void destroyInstance(std::uint32_t outputName);
   TaskbarWidget* findTaskbarWidget(const IpcInvocationContext& context) const;
   void populateWidgets(BarInstance& instance);
   void attachWidgetsToSections(BarInstance& instance);
@@ -162,6 +163,7 @@ private:
   void applyPendingWorkspaceReveal();
   void reevaluateSmartAutoHide();
   void startHideFadeOut(BarInstance& instance, bool immediate = false);
+  void finishAutoLayerTransition(BarInstance& instance);
   static void applyBackgroundPalette(BarInstance& instance);
   std::string showBarIpc(std::string_view args);
   std::string hideBarIpc(std::string_view args);
@@ -216,6 +218,7 @@ private:
   std::vector<BarConfig> m_lastBars;
   std::unordered_map<std::string, WidgetConfig> m_lastWidgets;
   ShadowStyle m_lastShadow;
+  AppIconSource m_lastAppIconSource = AppIconSource::DESKTOP;
   // Plugin enable/disable changes which widget types resolve, so a plugins-only
   // config change must also rebuild widgets.
   PluginsConfig m_lastPlugins;

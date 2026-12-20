@@ -178,8 +178,7 @@ namespace {
 HomeTab::HomeTab(const ControlCenterServices& services)
     : m_mpris(services.mpris), m_httpClient(services.httpClient), m_weather(services.weather),
       m_config(services.config), m_accounts(services.accounts), m_wallpaper(services.wallpaper),
-      m_thumbnails(services.thumbnails), m_asyncTextures(services.asyncTextures),
-      m_services(services.shortcutServices()) {
+      m_thumbnails(services.thumbnails), m_services(services.shortcutServices()) {
   if (m_thumbnails != nullptr) {
     m_thumbnailPendingSub = m_thumbnails->subscribePendingUpload([this] {
       if (m_wallpaperBg == nullptr) {
@@ -333,9 +332,6 @@ std::unique_ptr<Flex> HomeTab::create() {
   avatarArea->setOnLeave([this] { syncAvatarChrome(); });
   avatarArea->setOnFocusGain([this] { syncAvatarChrome(); });
   avatarArea->setOnFocusLoss([this] { syncAvatarChrome(); });
-  const auto configureUserDetailLabel = [scale](Label& label) {
-    label.setShadow(colorSpecFromRole(ColorRole::Shadow, 0.36F), 0.0F, 1.0F * scale);
-  };
   auto userRow = ui::row(
       {.align = FlexAlign::Center, .gap = Style::spaceMd * scale}, std::move(avatarArea),
       ui::column(
@@ -352,37 +348,30 @@ std::unique_ptr<Flex> HomeTab::create() {
               .fontSize = Style::fontSizeTitle * 1.12F * scale,
               .fontWeight = FontWeight::Bold,
               .color = colorSpecFromRole(ColorRole::OnSurface),
-              .configure = [scale](
-                               Label& label
-                           ) { label.setShadow(colorSpecFromRole(ColorRole::Shadow, 0.42F), 0.0F, 1.0F * scale); },
           }),
           ui::label({
               .out = &m_userHost,
               .text = userHostLine(),
               .fontSize = Style::fontSizeCaption * scale,
               .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-              .configure = configureUserDetailLabel,
           }),
           ui::label({
               .out = &m_userUptime,
               .text = "…",
               .fontSize = Style::fontSizeCaption * scale,
               .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-              .configure = configureUserDetailLabel,
           }),
           ui::label({
               .out = &m_userVersion,
               .text = noctaliaVersionLine(),
               .fontSize = Style::fontSizeCaption * scale,
               .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-              .configure = configureUserDetailLabel,
           }),
           ui::label({
               .out = &m_userCompositor,
               .text = compositorLine(std::nullopt),
               .fontSize = Style::fontSizeCaption * scale,
               .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-              .configure = configureUserDetailLabel,
           })
       )
   );
@@ -445,7 +434,11 @@ std::unique_ptr<Flex> HomeTab::create() {
               .width = artSize,
               .height = artSize,
               .participatesInLayout = false,
-              .configure = [](Image& image) { image.setZIndex(1); },
+              .configure =
+                  [](Image& image) {
+                    image.setZIndex(1);
+                    image.setAsyncReadyCallback([] { PanelManager::instance().refresh(); });
+                  },
           })
       ),
       ui::column(
@@ -955,6 +948,10 @@ void HomeTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeight)
     // Keep the final tree consistent even if an unusual layout combination hits the pass cap.
     m_rootLayout->layout(renderer);
   }
+  if (m_mediaArt != nullptr) {
+    // The art sits outside flex layout, so lay it out here to decode at its final drawn size instead of upscaling.
+    m_mediaArt->layout(renderer);
+  }
   layoutWallpaperBackground(renderer);
   layoutCardOverlays();
   if (m_weatherGlyph != nullptr) {
@@ -1082,13 +1079,15 @@ void HomeTab::layoutWallpaperBackground(Renderer& renderer) {
   const float radius = std::max(0.0F, Style::scaledRadiusXl(contentScale()) - bw);
 
   const Color surface = colorForRole(ColorRole::Surface);
-  const Color translucentSurface = rgba(surface.r, surface.g, surface.b, surface.a * 0.9F);
-  const Color transparentSurface = rgba(surface.r, surface.g, surface.b, 0.0F);
+  const Color strongSurface = rgba(surface.r, surface.g, surface.b, surface.a * 0.92F);
+  const Color midSurface = rgba(surface.r, surface.g, surface.b, surface.a * 0.85F);
+  const Color softSurface = rgba(surface.r, surface.g, surface.b, surface.a * 0.48F);
+  const Color edgeSurface = rgba(surface.r, surface.g, surface.b, surface.a * 0.16F);
   const ImageScrim scrim{
       .direction = GradientDirection::Horizontal,
       .stops =
-          {GradientStop{0.0F, translucentSurface}, GradientStop{0.25F, translucentSurface},
-           GradientStop{0.9F, transparentSurface}, GradientStop{1.0F, transparentSurface}},
+          {GradientStop{0.0F, strongSurface}, GradientStop{0.55F, midSurface}, GradientStop{0.85F, softSurface},
+           GradientStop{1.0F, edgeSurface}},
       .enabled = true,
   };
 
@@ -1470,18 +1469,17 @@ void HomeTab::sync(Renderer& renderer) {
 
   syncWallpaperBackground(renderer);
 
-  if (m_userAvatar != nullptr && m_config != nullptr && m_asyncTextures != nullptr) {
+  if (m_userAvatar != nullptr && m_config != nullptr) {
     const std::string displayPath = shell::avatarDisplayPath(m_accounts, m_config->config());
     if (displayPath.empty()) {
       m_userAvatar->clear(renderer);
     } else {
       warnOnOversizedAvatarSource(displayPath);
-      // Decode at the avatar's final on-screen size with no mipmaps: layout grows the
-      // avatar to match the user text block, and trilinear mipmap sampling softens an
-      // image displayed near 1:1. Both made the avatar look blurry. The decode runs on
-      // the async cache workers so a large source never stalls the panel open.
+      // Decode the centered square with no mipmaps and draw it pixel-aligned: a non-square source bounded by its long
+      // edge, a texture rescaled to a slightly different frame, or a fractional origin all resample the image and make
+      // it look blurry. The decode runs on the async cache workers so a large source never stalls the panel open.
       const int avatarSize = static_cast<int>(std::round(m_userAvatar->width()));
-      m_userAvatar->setSourceFileAsync(renderer, *m_asyncTextures, displayPath, avatarSize, false);
+      m_userAvatar->setSourceFile(renderer, displayPath, {.targetSize = avatarSize, .centerSquareCrop = true});
     }
   }
 
@@ -1639,8 +1637,7 @@ void HomeTab::sync(Renderer& renderer) {
         m_mediaProgress->setVisible(false);
         if (m_mediaArt != nullptr) {
           const std::string artUrl = mpris::effectiveArtUrl(*active);
-          const bool artRetry = !artUrl.empty() && !m_mediaArt->hasImage();
-          if (artUrl != m_loadedMediaArtUrl || artRetry) {
+          if (artUrl != m_loadedMediaArtUrl) {
             const std::string artPath = mpris::resolveArtworkSource(
                 m_httpClient, m_pendingArtDownloads, artUrl,
                 [this] {
@@ -1649,19 +1646,23 @@ void HomeTab::sync(Renderer& renderer) {
                 },
                 m_aliveGuard
             );
-            bool loaded = false;
             if (!artPath.empty()) {
               const int decodeSize = static_cast<int>(std::round(Style::controlHeightLg * 2.6F * contentScale()));
-              loaded = m_mediaArt->setSourceFile(renderer, artPath, decodeSize, true, true);
-              if (!loaded) {
-                m_mediaArt->clear(renderer);
-              }
+              m_mediaArt->setSourceFile(
+                  renderer, artPath, {.targetSize = decodeSize, .mipmap = true, .centerSquareCrop = true}
+              );
             } else {
               m_mediaArt->clear(renderer);
             }
-            m_mediaArt->setVisible(loaded);
-            m_mediaArtFallback->setVisible(!loaded);
-            m_loadedMediaArtUrl = loaded ? artUrl : std::string{};
+            m_loadedMediaArtUrl = artPath.empty() ? std::string{} : artUrl;
+            PanelManager::instance().requestLayout();
+          }
+          // The disc fallback stands in only when there is no art or its decode failed, not while it loads.
+          const ImageLoadState artState = m_mediaArt->loadState();
+          const bool showArt = artState == ImageLoadState::Loading || artState == ImageLoadState::Ready;
+          if (m_mediaArt->visible() != showArt || m_mediaArtFallback->visible() == showArt) {
+            m_mediaArt->setVisible(showArt);
+            m_mediaArtFallback->setVisible(!showArt);
             PanelManager::instance().requestLayout();
           }
         }

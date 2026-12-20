@@ -255,10 +255,6 @@ namespace noctalia::theme {
       FixedPalette palette{};
       for (const auto& [key, field] : kFixedPaletteJsonKeys) {
         auto color = loadHexColor(src, key);
-        // shadow is the one optional color; it defaults to the surface.
-        if (!color && key == "shadow") {
-          color = loadHexColor(src, "surface");
-        }
         if (!color) {
           err = "fixed palette json is missing required colors";
           return std::nullopt;

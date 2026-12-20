@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/timer_manager.h"
 #include "render/core/render_styles.h"
 #include "render/render_target.h"
 
@@ -164,6 +165,10 @@ protected:
   void traceRegionEvent(std::string_view event, const std::vector<InputRect>& rects) const;
   void initializeSurfaceScaleProtocol();
   void applySurfaceScaleState();
+  // Sets the viewport source crop for the buffer the next swap attaches; call right before that swap.
+  void applyViewportSource(std::uint32_t bufferWidth, std::uint32_t bufferHeight);
+  // Clears any pending viewport source crop (e.g. after a failed swap) so a later commit stays in bounds.
+  void clearViewportSource();
   // Seed the surface-local configured scale (/120 numerator) from a known output
   // before first sizing, so explicit-output roles measure at the right scale.
   void setConfiguredScaleNumerator(std::uint32_t numerator) noexcept;
@@ -171,6 +176,8 @@ protected:
   void requestFrame();
   void destroySurface();
 
+  // Roles that must map immediately can skip waiting for pending image decodes.
+  void setHoldFirstFrameForPendingContent(bool hold) noexcept { m_holdFirstFrameForPendingContent = hold; }
   void setRunning(bool running) noexcept { m_running = running; }
   void setBufferScale(std::int32_t bufferScale) noexcept { m_bufferScale = bufferScale; }
 
@@ -191,7 +198,9 @@ private:
   void cancelQueuedRender();
   void renderQueuedFrame();
   bool ensureRenderTargetReady();
+  bool holdFirstFrameForPendingContent();
   void resizeRenderTarget();
+  std::uint32_t effectiveScaleNumerator() const noexcept;
 
   RenderContext* m_renderContext = nullptr;
   RenderTarget m_renderTarget;
@@ -207,8 +216,16 @@ private:
   ScaleChangedCallback m_scaleChangedCallback;
   OutputChangedCallback m_outputChangedCallback;
   FirstFrameGate m_firstFrameGate;
+  // Pending-content hold for the first frame: bounded by a deadline, re-checked by a short repeating timer.
+  std::optional<std::chrono::steady_clock::time_point> m_pendingContentDeadline;
+  Timer m_pendingContentTimer;
+  bool m_holdFirstFrameForPendingContent = true;
+  bool m_firstFrameRendered = false;
   wl_callback* m_frameCallback = nullptr;
   wp_viewport* m_viewport = nullptr;
+  // Last wl_fixed_t source size sent on m_viewport; 0 = unset.
+  std::int32_t m_viewportSourceWidth = 0;
+  std::int32_t m_viewportSourceHeight = 0;
   wp_fractional_scale_v1* m_fractionalScale = nullptr;
   std::optional<std::chrono::steady_clock::time_point> m_lastFrameAt;
   bool m_updateRequested = false;

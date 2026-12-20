@@ -1,6 +1,7 @@
 #include "render/backend/gles_render_backend.h"
 
 #include "core/log.h"
+#include "core/scoped_timer.h"
 #include "render/backend/gles_framebuffer.h"
 #include "render/core/shader_program.h"
 #include "render/core/texture_manager.h"
@@ -21,8 +22,6 @@
 namespace {
 
   constexpr Logger kLog("render");
-  constexpr float kSlowRenderOperationDebugMs = 50.0F;
-  constexpr float kSlowRenderOperationWarnMs = 1000.0F;
   bool g_backendInfoLogged = false;
   bool g_capabilitiesVerified = false;
 
@@ -277,18 +276,6 @@ void main() {
     return *surface;
   }
 
-  float elapsedSince(std::chrono::steady_clock::time_point start) {
-    return std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count();
-  }
-
-  template <typename... Args> void logSlowRenderOperation(float ms, std::format_string<Args...> fmt, Args&&... args) {
-    if (ms >= kSlowRenderOperationWarnMs) {
-      kLog.warn(fmt, std::forward<Args>(args)...);
-    } else if (ms >= kSlowRenderOperationDebugMs) {
-      kLog.debug(fmt, std::forward<Args>(args)...);
-    }
-  }
-
 } // namespace
 
 GlesRenderBackend::~GlesRenderBackend() { cleanup(); }
@@ -371,7 +358,7 @@ bool GlesRenderBackend::makeCurrent(RenderTarget& target) {
     return false;
   }
   float ms = elapsedSince(start);
-  logSlowRenderOperation(ms, "eglMakeCurrent took {:.1F}ms", ms);
+  logSlowOperation(kLog, ms, "eglMakeCurrent took {:.1F}ms", ms);
 
   // Non-blocking swap: pacing is driven by wl_surface.frame callbacks, not by
   // eglSwapBuffers. Default interval=1 can block indefinitely when the
@@ -379,7 +366,7 @@ bool GlesRenderBackend::makeCurrent(RenderTarget& target) {
   const auto intervalStart = std::chrono::steady_clock::now();
   eglSwapInterval(m_display, 0);
   ms = elapsedSince(intervalStart);
-  logSlowRenderOperation(ms, "eglSwapInterval(0) took {:.1F}ms", ms);
+  logSlowOperation(kLog, ms, "eglSwapInterval(0) took {:.1F}ms", ms);
   surface.reapplyResize();
   return true;
 }
@@ -398,19 +385,34 @@ bool GlesRenderBackend::beginFrame(RenderTarget& target) {
 
 void GlesRenderBackend::endFrame(RenderTarget& target) {
   auto& surface = glesSurfaceTarget(target);
+  // The drawable's size is the buffer this swap attaches, which can still be the pre-resize one when a
+  // wl_egl_window resize lands after the back buffer was taken; the requested size cannot vouch for it.
+  EGLint drawableWidth = 0;
+  EGLint drawableHeight = 0;
+  if (eglQuerySurface(m_display, surface.eglSurface(), EGL_WIDTH, &drawableWidth) != EGL_TRUE
+      || eglQuerySurface(m_display, surface.eglSurface(), EGL_HEIGHT, &drawableHeight) != EGL_TRUE
+      || drawableWidth <= 0
+      || drawableHeight <= 0) {
+    // Without the buffer's size the crop cannot be matched to it, and the previous crop may exceed a smaller buffer.
+    kLog.warn("eglQuerySurface failed ({}); skipping frame", eglErrorDetail(eglGetError()));
+    return;
+  }
+  target.beforePresent(static_cast<std::uint32_t>(drawableWidth), static_cast<std::uint32_t>(drawableHeight));
   const auto swapStart = std::chrono::steady_clock::now();
   if (eglSwapBuffers(m_display, surface.eglSurface()) != EGL_TRUE) {
     // A failed swap is not fatal: during compositor teardown (session logout,
     // output removal) the wl_egl_window backing buffer can be invalidated and
     // eglSwapBuffers returns EGL_FALSE, sometimes with EGL_SUCCESS. Genuine GPU
-    // context loss is detected separately via graphicsResetStatus(). Skip this
-    // frame instead of killing the shell.
+    // context loss is detected separately via graphicsResetStatus(). Clear any
+    // pending present state (e.g. viewport source crop) so a later bufferless
+    // commit does not apply it to the old buffer.
+    target.presentFailed();
     kLog.warn("eglSwapBuffers failed ({}); skipping frame", eglErrorDetail(eglGetError()));
     return;
   }
   const float ms = elapsedSince(swapStart);
-  logSlowRenderOperation(
-      ms, "eglSwapBuffers took {:.1F}ms ({}x{} logical, {}x{} buffer)", ms, target.logicalWidth(),
+  logSlowOperation(
+      kLog, ms, "eglSwapBuffers took {:.1F}ms ({}x{} logical, {}x{} buffer)", ms, target.logicalWidth(),
       target.logicalHeight(), target.bufferWidth(), target.bufferHeight()
   );
 }
@@ -567,15 +569,15 @@ void GlesRenderBackend::drawRect(
     const Mat3& transform
 ) {
   m_rectProgram.ensureInitialized();
-  m_rectProgram.draw(surfaceWidth, surfaceHeight, width, height, style, transform);
+  m_rectProgram.draw(surfaceWidth, surfaceHeight, m_viewportWidth, m_viewportHeight, width, height, style, transform);
 }
 
 void GlesRenderBackend::drawImage(const RenderImageDraw& draw) {
   m_imageProgram.ensureInitialized();
   m_imageProgram.draw(
-      draw.texture, draw.surfaceWidth, draw.surfaceHeight, draw.width, draw.height, draw.tint, draw.monochromeTint,
-      draw.alphaMaskTint, draw.opacity, draw.radius, draw.borderColor, draw.borderWidth, static_cast<int>(draw.fitMode),
-      draw.textureWidth, draw.textureHeight, draw.transform, draw.scrim, draw.saturation
+      draw.texture, draw.surfaceWidth, draw.surfaceHeight, m_viewportWidth, m_viewportHeight, draw.width, draw.height,
+      draw.tint, draw.monochromeTint, draw.alphaMaskTint, draw.opacity, draw.radius, draw.borderColor, draw.borderWidth,
+      static_cast<int>(draw.fitMode), draw.textureWidth, draw.textureHeight, draw.transform, draw.scrim, draw.saturation
   );
 }
 
@@ -603,7 +605,9 @@ void GlesRenderBackend::drawSpinner(
     float surfaceWidth, float surfaceHeight, float width, float height, const SpinnerStyle& style, const Mat3& transform
 ) {
   m_spinnerProgram.ensureInitialized();
-  m_spinnerProgram.draw(surfaceWidth, surfaceHeight, width, height, style, transform);
+  m_spinnerProgram.draw(
+      surfaceWidth, surfaceHeight, m_viewportWidth, m_viewportHeight, width, height, style, transform
+  );
 }
 
 void GlesRenderBackend::drawFullscreenTexture(TextureId texture, bool flipY) {

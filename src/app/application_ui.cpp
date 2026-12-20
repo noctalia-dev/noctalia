@@ -105,6 +105,7 @@ void Application::initUi() {
 void Application::initUiRenderSurfacesAndSettings() {
 
   m_renderContext.initialize(m_glShared);
+  m_renderContext.setAsyncTextureCache(&m_asyncTextureCache);
   m_glShared.setGraphicsResetCallback([this](RenderGraphicsResetStatus status) { onGraphicsReset(status); });
   if (!m_glShared.hasSharedContext()) {
     m_asyncTextureCache.setMakeCurrentCallback([this] { m_renderContext.backend().makeCurrentNoSurface(); });
@@ -299,11 +300,13 @@ void Application::scheduleGreeterAutoSync() {
 bool Application::syncShellFont() {
   text::refreshSystemFont();
   std::string family = text::resolveFontFamily(m_configService.config().shell.fontFamily);
-  const float scale = text::currentSystemFont().textScale(Style::fontSizeBody);
+  const float scale = m_configService.config().accessibility.fontScale;
+  // Only the settings window follows the system font size, like other desktop apps; it rebuilds itself.
+  m_settingsWindow.setTextScale(scale * text::currentSystemFont().textScale(Style::fontSizeBody));
   if (family == m_appliedFontFamily && scale == m_appliedTextScale) {
     return false;
   }
-  kLog.info("shell font: family='{}' text scale {:.3f}", family, scale);
+  kLog.info("shell font: family='{}' text scale {:.2f}", family, scale);
   m_renderContext.setTextFontFamily(family);
   m_renderContext.setTextScale(scale);
   m_appliedFontFamily = std::move(family);
@@ -499,6 +502,8 @@ void Application::initInputDispatch() {
   m_wayland.setKeyboardModifiersCallback([this](std::uint32_t modifiers) {
     m_windowSwitcher.onKeyboardModifiers(modifiers);
     m_screenshotService.onModifiersChanged();
+    m_lockscreenWidgetsController.onKeyboardModifiers(modifiers);
+    m_desktopWidgetsController.onKeyboardModifiers(modifiers);
   });
   m_wayland.setKeyboardEventCallback([this](const KeyboardEvent& event) {
     if (m_lockScreen.isActive()) {
@@ -532,12 +537,10 @@ void Application::initInputDispatch() {
     if (m_screenshotService.onKeyboardEvent(event)) {
       return;
     }
-    if (m_lockscreenWidgetsController.isEditing()) {
-      m_lockscreenWidgetsController.onKeyboardEvent(event);
+    if (m_lockscreenWidgetsController.onKeyboardEvent(event)) {
       return;
     }
-    if (m_desktopWidgetsController.isEditing()) {
-      m_desktopWidgetsController.onKeyboardEvent(event);
+    if (m_desktopWidgetsController.onKeyboardEvent(event)) {
       return;
     }
     if (m_pluginLayerHost.onKeyboardEvent(event)) {
@@ -558,6 +561,11 @@ void Application::initInputDispatch() {
     }
     if (m_windowSwitcher.onKeyboardEvent(event)) {
       return;
+    }
+  });
+  m_wayland.setKeyboardFocusCallback([this](wl_surface* surface, bool entered) {
+    if (!entered) {
+      m_panelManager.onKeyboardFocusLost(surface);
     }
   });
 }
@@ -667,7 +675,6 @@ void Application::initPanelManagerAndPanels() {
       .clipboard = &m_clipboardService,
       .accounts = m_accountsService.get(),
       .thumbnails = &m_thumbnailService,
-      .asyncTextures = &m_asyncTextureCache,
   });
   ControlCenterPanel* controlCenterPanelPtr = controlCenterPanel.get();
   m_panelManager.registerPanel("control-center", std::move(controlCenterPanel));
@@ -812,9 +819,7 @@ void Application::initNotificationAndOsd() {
 
   TooltipManager::instance().initialize(m_wayland, &m_configService, &m_renderContext);
   m_osdOverlay.initialize(m_wayland, m_compositorPlatform, &m_configService, &m_renderContext);
-  m_windowSwitcher.initialize(
-      m_wayland, &m_renderContext, m_compositorPlatform, &m_configService, &m_asyncTextureCache
-  );
+  m_windowSwitcher.initialize(m_wayland, &m_renderContext, m_compositorPlatform, &m_configService);
   m_configService.addReloadCallback([this] { m_windowSwitcher.onConfigReload(); });
   m_configService.addReloadCallback([this] { m_osdOverlay.onConfigReload(); });
   m_scriptApi.setShowOsdHook(
@@ -976,6 +981,9 @@ void Application::initBarDockAndLayout() {
   });
   m_panelManager.setBarConfigProvider([this](wl_output* output, std::string_view barName) {
     return m_bar.configForBar(output, barName);
+  });
+  m_panelManager.setAttachedPanelStateCallback([this](wl_output* output, std::string_view barName, bool open) {
+    m_bar.setAttachedPanelOpen(output, barName, open);
   });
   m_panelManager.setAttachedPanelBarSettledCallback([this](wl_output* output, std::string_view barName) {
     return m_bar.isAttachedPanelBarSettled(output, barName);
