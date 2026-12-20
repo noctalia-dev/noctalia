@@ -3,19 +3,13 @@
 #include "config/atomic_file.h"
 #include "config/toml.h" // IWYU pragma: keep
 #include "core/log.h"
-#include "cpp/cam/hct.h"
-#include "cpp/palettes/tones.h"
-#include "cpp/scheme/scheme_content.h"
-#include "cpp/scheme/scheme_fruit_salad.h"
-#include "cpp/scheme/scheme_monochrome.h"
-#include "cpp/scheme/scheme_rainbow.h"
-#include "cpp/scheme/scheme_tonal_spot.h"
 #include "system/icon_resolver.h"
 #include "system/process.h"
 #include "theme/color.h"
 #include "theme/firefox_theme/firefox_theme.h"
 #include "theme/hook_runner.h"
 #include "theme/kde_color_scheme.h"
+#include "theme/material/dynamic_scheme.h"
 #include "theme/palette.h"
 #include "util/file_utils.h"
 #include "util/string_utils.h"
@@ -932,11 +926,11 @@ namespace noctalia::theme {
           return {};
         }
 
-        material_color_utilities::TonalPalette palette(Color::fromHex(colorIt->second).toArgb());
+        const auto palette = material::TonalPalette::fromArgb(Color::fromHex(colorIt->second).toArgb());
         ScopeArray entries;
         entries.reserve(kPaletteTones.size());
         for (int tone : kPaletteTones) {
-          const std::string hex = Color::fromArgb(palette.get(static_cast<double>(tone))).toHex();
+          const std::string hex = Color::fromArgb(palette.tone(static_cast<double>(tone))).toHex();
           ScopeMap toneEntry;
           toneEntry["default"] = ScopeValue(hex);
           toneEntry["dark"] = ScopeValue(hex);
@@ -1172,8 +1166,8 @@ namespace noctalia::theme {
           return "{{" + base + "}}";
         }
 
-        material_color_utilities::TonalPalette palette(Color::fromHex(colorIt->second).toArgb());
-        RichColor color{Color::fromArgb(palette.get(static_cast<double>(tone))), 1.0};
+        const auto palette = material::TonalPalette::fromArgb(Color::fromHex(colorIt->second).toArgb());
+        RichColor color{Color::fromArgb(palette.tone(static_cast<double>(tone))), 1.0};
 
         for (const auto& filterStr : filters) {
           auto [name, arg] = parseFilter(filterStr);
@@ -1367,29 +1361,28 @@ namespace noctalia::theme {
 
   namespace {
 
-    material_color_utilities::DynamicScheme
-    makeCustomColorScheme(std::string_view schemeType, material_color_utilities::Hct source) {
+    material::Variant customColorVariant(std::string_view schemeType) {
       if (schemeType == "tonal-spot") {
-        return material_color_utilities::SchemeTonalSpot(source, false);
+        return material::Variant::TonalSpot;
       }
       if (schemeType == "fruit-salad") {
-        return material_color_utilities::SchemeFruitSalad(source, false);
+        return material::Variant::FruitSalad;
       }
       if (schemeType == "rainbow") {
-        return material_color_utilities::SchemeRainbow(source, false);
+        return material::Variant::Rainbow;
       }
       if (schemeType == "monochrome") {
-        return material_color_utilities::SchemeMonochrome(source, false);
+        return material::Variant::Monochrome;
       }
-      return material_color_utilities::SchemeContent(source, false);
+      return material::Variant::Content;
     }
 
     std::string harmonizeHex(std::string_view srcHex, std::string_view targetHex) {
       const Color src = Color::fromHex(srcHex);
       const Color target = Color::fromHex(targetHex);
-      material_color_utilities::Hct srcHct(src.toArgb());
-      material_color_utilities::Hct targetHct(target.toArgb());
-      double diff = targetHct.get_hue() - srcHct.get_hue();
+      material::Hct srcHct(src.toArgb());
+      material::Hct targetHct(target.toArgb());
+      double diff = targetHct.hue() - srcHct.hue();
       if (diff > 180.0) {
         diff -= 360.0;
       } else if (diff < -180.0) {
@@ -1399,10 +1392,8 @@ namespace noctalia::theme {
       if (diff < 0.0) {
         rotation = -rotation;
       }
-      material_color_utilities::Hct result(
-          std::fmod(srcHct.get_hue() + rotation + 360.0, 360.0), srcHct.get_chroma(), srcHct.get_tone()
-      );
-      return Color::fromArgb(result.ToInt()).toHex();
+      material::Hct result(std::fmod(srcHct.hue() + rotation + 360.0, 360.0), srcHct.chroma(), srcHct.tone());
+      return Color::fromArgb(result.argb()).toHex();
     }
 
     std::vector<CompareColorEntry> parseColorsToCompare(const toml::node* node) {
@@ -1681,24 +1672,23 @@ namespace noctalia::theme {
           for (std::string_view mode : kTemplateModes) {
             const std::string& colorHex = (mode == "dark") ? darkHex : lightHex;
             const std::string paletteHex = (blend && !sourceHex.empty()) ? harmonizeHex(colorHex, sourceHex) : colorHex;
-            const auto scheme = makeCustomColorScheme(
-                m_options.schemeType, material_color_utilities::Hct(Color::fromHex(paletteHex).toArgb())
+            const auto palette = material::primaryPalette(
+                material::Hct(Color::fromHex(paletteHex).toArgb()), customColorVariant(m_options.schemeType)
             );
-            const auto& palette = scheme.primary_palette;
 
             auto& modeData = m_themeData[std::string(mode)];
             modeData[name + "_source"] = colorHex;
             modeData[name + "_value"] = colorHex;
             if (mode == "dark") {
-              modeData[name] = Color::fromArgb(palette.get(80.0)).toHex();
-              modeData["on_" + name] = Color::fromArgb(palette.get(20.0)).toHex();
-              modeData[name + "_container"] = Color::fromArgb(palette.get(30.0)).toHex();
-              modeData["on_" + name + "_container"] = Color::fromArgb(palette.get(90.0)).toHex();
+              modeData[name] = Color::fromArgb(palette.tone(80.0)).toHex();
+              modeData["on_" + name] = Color::fromArgb(palette.tone(20.0)).toHex();
+              modeData[name + "_container"] = Color::fromArgb(palette.tone(30.0)).toHex();
+              modeData["on_" + name + "_container"] = Color::fromArgb(palette.tone(90.0)).toHex();
             } else {
-              modeData[name] = Color::fromArgb(palette.get(40.0)).toHex();
-              modeData["on_" + name] = Color::fromArgb(palette.get(100.0)).toHex();
-              modeData[name + "_container"] = Color::fromArgb(palette.get(90.0)).toHex();
-              modeData["on_" + name + "_container"] = Color::fromArgb(palette.get(10.0)).toHex();
+              modeData[name] = Color::fromArgb(palette.tone(40.0)).toHex();
+              modeData["on_" + name] = Color::fromArgb(palette.tone(100.0)).toHex();
+              modeData[name + "_container"] = Color::fromArgb(palette.tone(90.0)).toHex();
+              modeData["on_" + name + "_container"] = Color::fromArgb(palette.tone(10.0)).toHex();
             }
           }
         }

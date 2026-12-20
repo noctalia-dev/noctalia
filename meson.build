@@ -116,14 +116,12 @@ libwebp_dep       = dependency('libwebp', required: true)
 # ── System: libsndfile (sound effect decoding) ───────────────────────────────
 sndfile_dep = dependency('sndfile', required: true)
 
-# ── fzy, Material Color Utilities, Luau ──────────────────────────────────────
+# ── Luau ──────────────────────────────────────────────────────────────────────
 # Vendored under third_party/ by default (Wuffs under lib/third_party/).
-# -Dsystem_libraries=true links system copies of all four instead. None of them
-# ship pkg-config files, so they are found by library and header name using the
+# -Dsystem_libraries=true links system copies of both instead. Neither ships
+# pkg-config files, so they are found by library and header name using the
 # vendored include layout.
 if get_option('system_libraries')
-  fzy_dep = cc.find_library('fzy', has_headers: ['fzy/match.h'])
-  mcu_dep = cpp.find_library('material-color-utilities', has_headers: ['cpp/cam/hct.h'])
   # Static archive order: dependents before their dependencies.
   luau_dep = declare_dependency(dependencies: [
     cpp.find_library('Luau.Compiler', has_headers: ['luacode.h']),
@@ -133,68 +131,8 @@ if get_option('system_libraries')
     cpp.find_library('Luau.Common'),
   ])
 
-  _fzy_selective_dep = fzy_dep
-  _mcu_selective_dep = mcu_dep
   _luau_selective_dep = luau_dep
 else
-  # ── Vendored: fzy matcher (C fuzzy scoring) ──────────────────────────────────
-  # match.h sits under include/fzy/ to match the system install layout.
-  _fzy_inc = include_directories('third_party/fzy/include', is_system: true)
-  _fzy_lib = static_library('fzy',
-    'third_party/fzy/src/match.c',
-    include_directories: include_directories('third_party/fzy/include/fzy', is_system: true),
-    c_args: ['-Wno-pedantic', '-Wno-conversion'],
-    override_options: ['warning_level=0', 'werror=false'],
-  )
-  fzy_dep = declare_dependency(
-    link_whole: _fzy_lib,
-    include_directories: _fzy_inc,
-  )
-
-  # ── Vendored: Material Color Utilities (Google) ───────────────────────────────
-  # Upstream uses #include "cpp/..." prefixes, so the include root is the
-  # material_color_utilities/ dir itself. Built as a quiet static library.
-  _mcu_sources = files(
-    'third_party/material_color_utilities/cpp/blend/blend.cc',
-    'third_party/material_color_utilities/cpp/cam/cam.cc',
-    'third_party/material_color_utilities/cpp/cam/hct.cc',
-    'third_party/material_color_utilities/cpp/cam/hct_solver.cc',
-    'third_party/material_color_utilities/cpp/cam/viewing_conditions.cc',
-    'third_party/material_color_utilities/cpp/contrast/contrast.cc',
-    'third_party/material_color_utilities/cpp/dislike/dislike.cc',
-    'third_party/material_color_utilities/cpp/dynamiccolor/dynamic_color.cc',
-    'third_party/material_color_utilities/cpp/dynamiccolor/dynamic_scheme.cc',
-    'third_party/material_color_utilities/cpp/dynamiccolor/material_dynamic_colors.cc',
-    'third_party/material_color_utilities/cpp/palettes/tones.cc',
-    'third_party/material_color_utilities/cpp/quantize/celebi.cc',
-    'third_party/material_color_utilities/cpp/quantize/lab.cc',
-    'third_party/material_color_utilities/cpp/quantize/wsmeans.cc',
-    'third_party/material_color_utilities/cpp/quantize/wu.cc',
-    'third_party/material_color_utilities/cpp/scheme/scheme_content.cc',
-    'third_party/material_color_utilities/cpp/scheme/scheme_expressive.cc',
-    'third_party/material_color_utilities/cpp/scheme/scheme_fidelity.cc',
-    'third_party/material_color_utilities/cpp/scheme/scheme_fruit_salad.cc',
-    'third_party/material_color_utilities/cpp/scheme/scheme_monochrome.cc',
-    'third_party/material_color_utilities/cpp/scheme/scheme_neutral.cc',
-    'third_party/material_color_utilities/cpp/scheme/scheme_rainbow.cc',
-    'third_party/material_color_utilities/cpp/scheme/scheme_tonal_spot.cc',
-    'third_party/material_color_utilities/cpp/scheme/scheme_vibrant.cc',
-    'third_party/material_color_utilities/cpp/score/score.cc',
-    'third_party/material_color_utilities/cpp/temperature/temperature_cache.cc',
-    'third_party/material_color_utilities/cpp/utils/utils.cc',
-  )
-  _mcu_lib = static_library('material_color_utilities',
-    _mcu_sources,
-    include_directories: include_directories('third_party/material_color_utilities', is_system: true),
-    cpp_args: ['-Wno-pedantic', '-Wno-conversion', '-Wno-shadow', '-Wno-unused-parameter']
-      + cpp.get_supported_arguments('-Wno-absolute-value'),
-    override_options: ['warning_level=0', 'werror=false'],
-  )
-  mcu_dep = declare_dependency(
-    link_whole: _mcu_lib,
-    include_directories: include_directories('third_party/material_color_utilities', is_system: true),
-  )
-
   # ── Vendored: Luau (Roblox's Lua fork) ────────────────────────────────────────
   # Built as a quiet static library; only VM + Compiler + Bytecode + Ast + Common are vendored.
   _luau_sources = files(
@@ -281,14 +219,6 @@ else
   # Tests link vendored archives selectively. The application keeps link_whole so
   # release LTO sees every member, but propagating that policy to every small test
   # would embed all vendored code in every test executable.
-  _fzy_selective_dep = declare_dependency(
-    link_with: _fzy_lib,
-    include_directories: _fzy_inc,
-  )
-  _mcu_selective_dep = declare_dependency(
-    link_with: _mcu_lib,
-    include_directories: include_directories('third_party/material_color_utilities', is_system: true),
-  )
   _luau_selective_dep = declare_dependency(
     link_with: _luau_lib,
     include_directories: _luau_inc,
@@ -376,6 +306,7 @@ foreach _p : [
     'protocols/hyprland-focus-grab-v1.xml'],
   ['hyprland-toplevel-mapping-v1',
     'protocols/hyprland-toplevel-mapping-v1.xml'],
+  ['umbriel-screenshot-v1', 'protocols/umbriel-screenshot-v1.xml'],
   ['umbriel-toplevel-icon-v1',
     'protocols/umbriel-toplevel-icon-v1.xml'],
   ['wlr-gamma-control-unstable-v1',
@@ -893,6 +824,7 @@ _noctalia_sources = files(
   'src/capture/screenshot_image.cpp',
   'src/capture/screenshot_backdrop.cpp',
   'src/capture/screenshot_service.cpp',
+  'src/capture/umbriel_screenshots.cpp',
   'src/capture/screenshot_region_gesture.cpp',
   'src/capture/screenshot_region_overlay.cpp',
   'src/capture/color_picker_overlay.cpp',
@@ -979,6 +911,10 @@ _noctalia_sources = files(
   'src/theme/palette_generator.cpp',
   'src/theme/palette_transform.cpp',
   'src/theme/m3_schemes.cpp',
+  'src/theme/material/color_utils.cpp',
+  'src/theme/material/dynamic_scheme.cpp',
+  'src/theme/material/hct.cpp',
+  'src/theme/material/quantize_wu.cpp',
   'src/theme/custom_schemes.cpp',
   'src/theme/builtin_palettes.cpp',
   'src/theme/builtin_templates.cpp',
@@ -1068,14 +1004,10 @@ _noctalia_system_dependencies = [
 ] + jemalloc_deps + (dl_dep.found() ? [dl_dep] : [])
 
 _noctalia_dependencies = _noctalia_system_dependencies + [
-  fzy_dep,
-  mcu_dep,
   luau_dep,
 ]
 
 _noctalia_test_dependencies = _noctalia_system_dependencies + [
-  _fzy_selective_dep,
-  _mcu_selective_dep,
   _luau_selective_dep,
   noctalia_ui_codecs_dep,
 ]
@@ -1221,6 +1153,7 @@ if build_tests
     'input_paste',
     'input_readline_shortcuts',
     'log',
+    'pango_caret_map',
     'string_utils',
     'virtual_grid_view_gesture',
     'virtual_grid_view_contract',
@@ -1240,6 +1173,7 @@ if build_tests
     'annotation_view',
     'animation_manager',
     'app_identity',
+    'audio_desktop_entry_match',
     'audio_glyphs',
     'audio_media_class',
     'audio_route_selection',
@@ -1279,6 +1213,7 @@ if build_tests
     'desktop_entry_launch',
     'desktop_entry_localization',
     'desktop_entry_symlink',
+    'desktop_entry_try_exec',
     'desktop_entry_watch',
     'desktop_widget_output',
     'disk_mounts',
@@ -1292,6 +1227,7 @@ if build_tests
     'fcitx_status',
     'format_units',
     'freedesktop_key_file',
+    'fuzzy_match',
     'firefox_theme_manifest',
     'fixed_palette_json',
     'font_family_catalog',
@@ -1381,6 +1317,7 @@ if build_tests
     'tray_identifier',
     'tray_theme_path_index',
     'ui_tree_reconciler',
+    'upower_battery_state',
     'upower_charge_limit',
     'upower_device_catalog',
     'uri',
@@ -1487,6 +1424,11 @@ if build_tests
     dependencies: noctalia_core_dep,
     override_options: ['b_ndebug=false'],
   )
+  tray_activation_token_integration_exe = executable('tray_activation_token_integration_test',
+    sources: files('tests/tray_activation_token_integration_test.cpp'),
+    dependencies: noctalia_core_dep,
+    override_options: ['b_ndebug=false'],
+  )
   fingerprint_integration_exe = executable('fingerprint_authenticator_integration_test',
     sources: files('tests/fingerprint_authenticator_integration_test.cpp'),
     dependencies: noctalia_core_dep,
@@ -1558,6 +1500,11 @@ if build_tests
       dbus_run_session,
       args: ['--', tray_signal_sender_integration_exe.full_path()],
       depends: tray_signal_sender_integration_exe,
+    )
+    test('tray_activation_token_integration',
+      dbus_run_session,
+      args: ['--', tray_activation_token_integration_exe.full_path()],
+      depends: tray_activation_token_integration_exe,
     )
     test('fingerprint_authenticator_integration',
       dbus_run_session,
@@ -1646,6 +1593,11 @@ if build_tests
   test('compositor_template_config',
     bash_program,
     args: ['tests/compositor_template_config_test.sh', meson.current_source_dir() / 'assets/templates'],
+    workdir: meson.current_source_dir(),
+  )
+  test('kitty_apply',
+    bash_program,
+    args: ['tests/kitty_apply_test.sh', meson.current_source_dir() / 'assets/templates/kitty/apply.sh'],
     workdir: meson.current_source_dir(),
   )
 endif # build_tests

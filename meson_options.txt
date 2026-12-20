@@ -11,5 +11,5 @@ option(
   'system_libraries',
   type: 'boolean',
   value: false,
-  description: 'Link system Wuffs, Luau, fzy, and Material Color Utilities instead of the vendored copies in third_party/',
+  description: 'Link system Wuffs and Luau instead of the vendored copies in third_party/',
 )
