@@ -530,6 +530,7 @@ location = "https://example.invalid/bad"
     c.shell.panel.transparencyMode = PanelTransparencyMode::Glass;
     c.shell.panel.floatingLayer = "top";
     c.shell.panel.launcherPlacement = PanelPlacement::Floating;
+    c.shell.launcher.enabled = false;
     c.shell.launcher.layout = ShellConfig::LauncherLayout::Simple;
     c.shell.launcher.width = 680;
     c.shell.launcher.searchPosition = ShellConfig::LauncherSearchPosition::Bottom;
@@ -1239,6 +1240,7 @@ widget_spacing = 8
   const Config probe = makeProbe();
   const toml::table serialized = config_export::serialize(probe);
   TEST_CHECK(Config{}.shell.appIconSource == AppIconSource::DESKTOP);
+  TEST_CHECK(Config{}.shell.launcher.enabled);
   TEST_CHECK(serialized["shell"]["app_icon_source"].value<std::string>() == std::optional<std::string>{"window"});
 
   {

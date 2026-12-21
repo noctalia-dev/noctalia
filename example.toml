@@ -83,6 +83,7 @@ open_near_click_wallpaper      = false # for attached/floating placement, follow
 open_near_click_session        = false # for attached/floating placement, follow the bar click instead of bar-center
 
 [shell.launcher]
+enabled = true                           # false disables the built-in launcher panel, providers, and dmenu IPC
 colorize_icons = false              # tint application icons with shell.app_icon_color
 layout = "full"                          # full | simple | startmenu
 width = 760                              # full and startmenu panel width in pixels (560–1100)

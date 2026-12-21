@@ -233,7 +233,10 @@ std::unique_ptr<Widget> WidgetFactory::create(
                 f.m_config.shell.keyboardLayout.customLabels
             );
           }},
-      {"launcher", [](const WidgetFactory&, const BuiltinWidgetContext& context) {
+      {"launcher", [](const WidgetFactory& f, const BuiltinWidgetContext& context) {
+            if (!f.m_config.shell.launcher.enabled) {
+              return std::unique_ptr<Widget>{};
+            }
             return createWidget<LauncherWidget>(
                 context.contentScale, context.output,
                 launcherWidgetDefinition().resolve(context.config, context.settingContext)

@@ -2900,6 +2900,10 @@
           "description": "Choose the view shown when the launcher opens without a search",
           "label": "Default View"
         },
+        "launcher-enabled": {
+          "description": "Enable the built-in launcher panel, its providers, and dmenu IPC",
+          "label": "Enable launcher"
+        },
         "launcher-global-calculator": {
           "description": "Also show calculator results in unprefixed search",
           "label": "Calculator in Global Search"

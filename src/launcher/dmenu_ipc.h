@@ -26,6 +26,7 @@ public:
   // Creates and binds the listening socket. Returns false if it could not be created
   // (dmenu stays unavailable; the shell is otherwise unaffected).
   bool start();
+  void stop();
 
   void setLauncherPanel(LauncherPanel* panel);
   void setPanelManager(PanelManager* panelManager);

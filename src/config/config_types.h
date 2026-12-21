@@ -1216,6 +1216,8 @@ struct ShellConfig {
   struct LauncherConfig {
     static constexpr std::int32_t kDefaultWidth = 760;
 
+    /// When false, disables the built-in launcher panel, its providers, and dmenu IPC.
+    bool enabled = true;
     LauncherLayout layout = LauncherLayout::Full;
     std::int32_t width = kDefaultWidth;
     LauncherSearchPosition searchPosition = LauncherSearchPosition::Bottom;

@@ -27,21 +27,29 @@ namespace {
 
 DmenuIpcService::DmenuIpcService() = default;
 
-DmenuIpcService::~DmenuIpcService() {
+DmenuIpcService::~DmenuIpcService() { stop(); }
+
+void DmenuIpcService::stop() {
   for (auto& session : m_sessions) {
     if (session->connFd >= 0) {
       ::close(session->connFd);
     }
   }
+  m_sessions.clear();
   if (m_listenFd >= 0) {
     ::close(m_listenFd);
+    m_listenFd = -1;
   }
   if (!m_socketPath.empty()) {
     ::unlink(m_socketPath.c_str());
+    m_socketPath.clear();
   }
 }
 
 bool DmenuIpcService::start() {
+  if (m_listenFd >= 0) {
+    return true;
+  }
   const auto socketPath = noctalia::launcher::resolveDmenuSocketPath();
   m_socketPath = socketPath.path;
   if (m_socketPath.empty()) {

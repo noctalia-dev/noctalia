@@ -1903,6 +1903,7 @@ void SettingsWindow::refreshSettingsRegistry(const Config& cfg) {
                 .glyph = "refresh",
             },
         .searchText = "launcher reset usage recently used launch count history clear",
+        .visibleWhen = [](const Config& config) { return config.shell.launcher.enabled; },
     };
     m_settingsRegistry.insert(it, std::move(btn));
   }
