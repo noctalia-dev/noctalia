@@ -1785,6 +1785,58 @@ void SettingsWindow::refreshSettingsRegistry(const Config& cfg) {
     m_settingsRegistry.insert(it, std::move(retry));
   }
 
+  if (m_clipboardService != nullptr && m_clipboardService->hasStoredHistory()) {
+    auto it = std::ranges::find_if(m_settingsRegistry, [](const settings::SettingEntry& entry) {
+      return entry.section == settings::SettingsSection::Shell && entry.group == "clipboard";
+    });
+    if (it != m_settingsRegistry.end()) {
+      ++it;
+    }
+    const bool pendingConfirmation = m_pendingClipboardHistoryDelete;
+    settings::SettingEntry deleteSaved{
+        .section = settings::SettingsSection::Shell,
+        .group = "clipboard",
+        .title = i18n::tr("settings.schema.shell.clipboard-delete-saved.label"),
+        .subtitle = i18n::tr(
+            pendingConfirmation ? "settings.schema.shell.clipboard-delete-saved.prompt"
+                                : "settings.schema.shell.clipboard-delete-saved.description"
+        ),
+        .path = {},
+        .control =
+            settings::ButtonSetting{
+                .label = i18n::tr(
+                    pendingConfirmation ? "settings.schema.shell.clipboard-delete-saved.button-confirm"
+                                        : "settings.schema.shell.clipboard-delete-saved.button"
+                ),
+                .action =
+                    [this, pendingConfirmation] {
+                      if (!pendingConfirmation) {
+                        m_pendingClipboardHistoryDelete = true;
+                        onExternalOptionsChanged();
+                        return;
+                      }
+                      m_pendingClipboardHistoryDelete = false;
+                      const bool deleted = m_clipboardService != nullptr && m_clipboardService->deleteStoredHistory();
+                      showTransientStatus(
+                          i18n::tr(
+                              deleted ? "settings.schema.shell.clipboard-delete-saved.success"
+                                      : "settings.schema.shell.clipboard-delete-saved.error"
+                          ),
+                          !deleted
+                      );
+                      onExternalOptionsChanged();
+                    },
+                .glyph = pendingConfirmation ? "warning" : "trash",
+                .variant = pendingConfirmation ? ButtonVariant::Destructive : ButtonVariant::Default,
+            },
+        .searchText = "clipboard history delete saved disk remove clear",
+        .visibleWhen = [](const Config& config) { return !config.shell.clipboardEnabled; },
+    };
+    m_settingsRegistry.insert(it, std::move(deleteSaved));
+  } else {
+    m_pendingClipboardHistoryDelete = false;
+  }
+
   const bool calendarStorageRecovery = m_calendarService != nullptr
       && (m_calendarService->cachePersistenceState() == CalendarService::CachePersistenceState::MissingKey
           || m_calendarService->cachePersistenceState() == CalendarService::CachePersistenceState::RecoveryRequired);

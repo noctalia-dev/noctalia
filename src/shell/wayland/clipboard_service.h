@@ -110,6 +110,9 @@ public:
   void retryPersistence();
   [[nodiscard]] bool clearEncryptedPersistenceForRecovery();
   bool hasEncryptedPersistence() const;
+  bool hasStoredHistory() const;
+  [[nodiscard]] bool deleteStoredHistory();
+  bool historyRetentionEnabled() const noexcept { return m_historyRetention; }
   bool ensureEntryLoaded(std::size_t index);
   std::optional<std::string> imageDataUri(std::size_t index);
   struct ImageThumbnailLookup {
