@@ -121,7 +121,7 @@ privilege_command = "ghostty -e pkexec"
 
 | Key                 | Type     | Default | Description                                                                                                                                                                                                               |
 | ------------------- | -------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `auto_sync`         | `bool`   | `false` | Sync whenever wallpaper, colors, theme mode or shell font change. Ignored when the greeter is not installed. Does not change how Polkit authorizes.                                                                       |
+| `auto_sync`         | `bool`   | `false` | Sync whenever wallpaper, colors, theme mode or shell font change, and at startup if the greeter is out of date. Ignored when the greeter is not installed. Does not change how Polkit authorizes.                         |
 | `privilege_command` | `string` | `""`    | Wraps or replaces the privilege tool for **Sync Now**. Passwordless sync must end in `pkexec` (such as `ghostty -e pkexec`); the legacy path also accepts `run0` or terminal-wrapped `sudo`. Leave empty for the default. |
 
 Settings → Lock Screen → Auto-Sync Greeter and **Greeter Sync Privilege Command** set these.

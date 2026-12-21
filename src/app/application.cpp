@@ -241,7 +241,12 @@ void Application::run(const std::function<void()>& startupReadyCallback) {
   });
 #endif
 
-  m_polkitInitTimer.start(std::chrono::milliseconds(1000), [this] { syncPolkitAgent(); });
+  m_polkitInitTimer.start(std::chrono::milliseconds(1000), [this] {
+    syncPolkitAgent();
+    // The startup theme and wallpaper are not changes, so auto-sync would miss a greeter that was never
+    // synced. Runs after the Polkit agent starts, because the sync may ask for authorization.
+    scheduleGreeterAutoSync(/*onlyIfOutdated=*/true);
+  });
 
   m_mainLoop = std::make_unique<MainLoop>(m_wayland, m_bar, [this] { return currentPollSources(); });
   if (startupReadyCallback) {

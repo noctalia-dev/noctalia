@@ -1,6 +1,7 @@
 #include "shell/greeter/greeter_appearance_sync.h"
 
 #include "compositors/compositor_platform.h"
+#include "config/atomic_file.h"
 #include "config/config_service.h"
 #include "config/config_types.h"
 #include "core/log.h"
@@ -24,6 +25,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <iterator>
 #include <linux/magic.h>
 #include <memory>
 #include <optional>
@@ -79,6 +81,9 @@ namespace {
   constexpr std::string_view kStagedOutputScalesFileName = "output_scales";
   // Staged appearance fragment; the apply helper merges it into live sync.toml.
   constexpr std::string_view kStagedSyncTomlFileName = "sync.toml";
+
+  // Kept in the user's state directory: the greeter's own state is not readable by this user.
+  constexpr std::string_view kLastSyncedFileName = "greeter-sync.toml";
 
   enum class GreeterSyncMode : std::uint8_t {
     LegacyAuthenticated,
@@ -430,15 +435,8 @@ namespace {
     return out.str();
   }
 
-  // Secure sync stages appearance only. The authenticated legacy helper also expects
-  // the previous session payload and otherwise clears its stored session commands.
-  [[nodiscard]] bool writeStagedSyncToml(
-      const std::filesystem::path& staging, const Config& config, std::string_view resolvedMode,
-      const std::string& wallpaperPath, const std::string& installedWallpaperName,
-      const std::vector<StagedOutputWallpaper>& outputWallpapers, const std::filesystem::path& installedStateDirectory,
-      const GreeterSyncMode mode
-  ) {
-    toml::table root;
+  // The wallpaper-independent part of the synced appearance.
+  toml::table buildAppearanceTable(const Config& config, std::string_view resolvedMode) {
     toml::table appearance;
     appearance.insert_or_assign("scheme", "Synced");
     appearance.insert_or_assign("theme_mode", std::string(resolvedMode));
@@ -466,6 +464,52 @@ namespace {
     putPaletteColor(palette, "hover", ::palette.hover);
     putPaletteColor(palette, "on_hover", ::palette.onHover);
     appearance.insert("palette", std::move(palette));
+    return appearance;
+  }
+
+  // Everything auto-sync reacts to, with wallpapers identified by their source path.
+  std::string describeAppearance(const ConfigService& configService, std::string_view resolvedMode) {
+    const Config& config = configService.config();
+    toml::table root = buildAppearanceTable(config, resolvedMode);
+    if (config.wallpaper.enabled) {
+      toml::table wallpaper;
+      wallpaper.insert_or_assign("path", resolveSyncWallpaperPath(configService));
+      wallpaper.insert_or_assign("fill_mode", std::string(enumToKey(kWallpaperFillModes, config.wallpaper.fillMode)));
+      if (const Color fillColor = resolveWallpaperFillColor(config.wallpaper); fillColor.a > 0.0F) {
+        wallpaper.insert_or_assign("fill_color", formatRgbHex(fillColor));
+      }
+      toml::table outputs;
+      for (const auto& [connector, path] : configService.monitorWallpaperPaths()) {
+        outputs.insert_or_assign(connector, path);
+      }
+      wallpaper.insert("outputs", std::move(outputs));
+      root.insert("wallpaper", std::move(wallpaper));
+    }
+    return formatToml(root);
+  }
+
+  std::filesystem::path lastSyncedAppearancePath() {
+    const std::string stateDir = FileUtils::stateDir();
+    return stateDir.empty() ? std::filesystem::path{} : std::filesystem::path(stateDir) / kLastSyncedFileName;
+  }
+
+  void recordSyncedAppearance(std::string_view appearance) {
+    const auto path = lastSyncedAppearancePath();
+    if (path.empty() || !writeTextFileAtomic(path, appearance)) {
+      kLog.warn("failed to record the synced greeter appearance in '{}'", path.string());
+    }
+  }
+
+  // Secure sync stages appearance only. The authenticated legacy helper also expects
+  // the previous session payload and otherwise clears its stored session commands.
+  [[nodiscard]] bool writeStagedSyncToml(
+      const std::filesystem::path& staging, const Config& config, std::string_view resolvedMode,
+      const std::string& wallpaperPath, const std::string& installedWallpaperName,
+      const std::vector<StagedOutputWallpaper>& outputWallpapers, const std::filesystem::path& installedStateDirectory,
+      const GreeterSyncMode mode
+  ) {
+    toml::table root;
+    toml::table appearance = buildAppearanceTable(config, resolvedMode);
 
     if (config.wallpaper.enabled) {
       toml::table wallpaper;
@@ -960,6 +1004,12 @@ namespace greeter {
         && (process::resolvePrivilegeEscalator().has_value() || hasPrivilegeCommandOverride(greeterSync));
   }
 
+  bool appearanceSyncOutdated(const ConfigService& config, std::string_view resolvedThemeMode) {
+    std::ifstream file(lastSyncedAppearancePath());
+    const std::string lastSynced{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+    return lastSynced != describeAppearance(config, resolvedThemeMode);
+  }
+
   GreeterSyncLaunch syncAppearanceToGreeterAsync(
       const ConfigService& configService, std::string_view resolvedThemeMode, SyncCompletion onComplete,
       const CompositorPlatform* platform, const bool logindOnSystemBus
@@ -1108,7 +1158,9 @@ namespace greeter {
     }
 
     process::RunCallbacks callbacks;
-    callbacks.onExit = [finish, mode](const process::RunResult& result) {
+    callbacks.onExit = [finish, mode,
+                        appearance =
+                            describeAppearance(configService, resolvedThemeMode)](const process::RunResult& result) {
       releaseGreeterSync();
       if (!result) {
         if (!result.err.empty()) {
@@ -1119,6 +1171,7 @@ namespace greeter {
         finish(false);
         return;
       }
+      recordSyncedAppearance(appearance);
       kLog.info(
           "synced shell {} to greeter",
           mode == GreeterSyncMode::Constrained ? "appearance" : "appearance and session actions"

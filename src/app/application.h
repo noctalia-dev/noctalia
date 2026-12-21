@@ -232,7 +232,7 @@ private:
   void syncStorageKeyProvider();
   void syncScreenTimeService();
   void performGreeterSync(bool quiet = false);
-  void scheduleGreeterAutoSync();
+  void scheduleGreeterAutoSync(bool onlyIfOutdated = false);
   bool runShellCommandBlocking(const std::string& command);
   bool runIdleAction(const IdleActionRequest& action);
   bool setOutputPower(bool on);
