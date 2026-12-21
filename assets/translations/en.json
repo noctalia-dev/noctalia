@@ -27,18 +27,35 @@
       "title": "Authentication Required"
     },
     "secret-prompt": {
+      "accept-host-keys": "Accept Updated Host Keys",
+      "allow": "Allow",
+      "allow-key": "Allow Use of SSH Key?",
       "answer-placeholder": "Answer",
+      "deny": "Deny",
+      "dismiss": "Dismiss",
       "gpg-title": "GnuPG Passphrase",
       "hide-password": "Hide password",
       "mismatch": "Passphrases do not match",
       "ok": "OK",
       "passphrase-placeholder": "Passphrase",
+      "password-placeholder": "Password",
       "pin-placeholder": "PIN",
       "repeat-pin-placeholder": "Repeat PIN",
       "repeat-placeholder": "Repeat passphrase",
       "show-password": "Show password",
+      "ssh-login": "Log In over SSH",
       "ssh-title": "SSH Authentication",
-      "unlock": "Unlock"
+      "unlock": "Unlock",
+      "unlock-security-key": "Unlock Security Key",
+      "unlock-ssh-key": "Unlock SSH Key",
+      "use-security-key": "Use Security Key",
+      "username-placeholder": "Username",
+      "verify-host-key": "Verify Host Key",
+      "wrong-answer": "Type yes or no",
+      "wrong-answer-fingerprint": "Type yes, no or the fingerprint",
+      "wrong-passphrase": "Wrong passphrase, try again",
+      "yes-no-fingerprint-placeholder": "yes/no/fingerprint",
+      "yes-no-placeholder": "yes/no"
     }
   },
   "bar": {

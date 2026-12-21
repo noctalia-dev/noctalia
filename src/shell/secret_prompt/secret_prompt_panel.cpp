@@ -7,6 +7,7 @@
 #include "i18n/i18n.h"
 #include "render/core/renderer.h"
 #include "render/scene/input_area.h"
+#include "secret_prompt/askpass_text.h"
 #include "secret_prompt/pinentry_text.h"
 #include "secret_prompt/prompt_queue.h"
 #include "shell/panel/panel_manager.h"
@@ -60,7 +61,7 @@ namespace {
     return out;
   }
 
-  // What the prompt shows: gpg-agent's texts split into a heading and its details.
+  // What the prompt shows, read out of ssh's or gpg-agent's texts.
   struct PromptView {
     std::string glyph;
     std::string heading;
@@ -68,18 +69,100 @@ namespace {
     std::string error;
     std::string placeholder;
     std::string repeatPlaceholder;
+    std::string okLabel;
+    std::string cancelLabel;
+    // A notice: no answer, only a Dismiss button.
+    bool dismissOnly = false;
   };
 
-  PromptView viewFor(const PromptRequest& request) {
+  secret_prompt::AskpassAsk askOf(const PromptRequest& request) {
+    switch (request.kind) {
+    case PromptKind::Confirm:
+      return secret_prompt::AskpassAsk::Confirm;
+    case PromptKind::Message:
+      return secret_prompt::AskpassAsk::Notify;
+    case PromptKind::Pin:
+      break;
+    }
+    return request.visibleInput ? secret_prompt::AskpassAsk::Text : secret_prompt::AskpassAsk::Secret;
+  }
+
+  // OpenSSH's prompts: a heading saying what is asked for, translated for the ones OpenSSH writes
+  // from its own fixed text, and the key, account or host under it in OpenSSH's words.
+  PromptView sshView(const PromptRequest& request) {
+    using secret_prompt::AskpassKind;
+    const secret_prompt::AskpassText text = secret_prompt::classifyAskpass(askOf(request), request.description);
+    PromptView view;
+    view.heading = !text.headingKey.empty() ? i18n::tr(text.headingKey)
+        : !text.heading.empty()             ? text.heading
+                                            : i18n::tr("auth.secret-prompt.ssh-title");
+    view.details = wrapLongRuns(joinLines(text.details));
+    view.okLabel = i18n::tr("auth.secret-prompt.ok");
+    switch (text.kind) {
+    case AskpassKind::Passphrase:
+      view.glyph = "key";
+      view.placeholder = i18n::tr("auth.secret-prompt.passphrase-placeholder");
+      view.okLabel = i18n::tr("auth.secret-prompt.unlock");
+      break;
+    case AskpassKind::Pin:
+      view.glyph = "device-usb";
+      view.placeholder = i18n::tr("auth.secret-prompt.pin-placeholder");
+      view.okLabel = i18n::tr("auth.secret-prompt.unlock");
+      break;
+    case AskpassKind::Password:
+      view.glyph = "lock";
+      view.placeholder = i18n::tr("auth.secret-prompt.password-placeholder");
+      break;
+    case AskpassKind::Unknown:
+      view.glyph = "lock";
+      view.placeholder = i18n::tr("auth.secret-prompt.answer-placeholder");
+      break;
+    case AskpassKind::Question:
+      view.glyph = "fingerprint";
+      view.placeholder = i18n::tr(
+          text.fingerprint ? "auth.secret-prompt.yes-no-fingerprint-placeholder"
+                           : "auth.secret-prompt.yes-no-placeholder"
+      );
+      break;
+    case AskpassKind::Username:
+      view.glyph = "user";
+      view.placeholder = i18n::tr("auth.secret-prompt.username-placeholder");
+      break;
+    case AskpassKind::Confirm:
+      view.glyph = "key";
+      view.okLabel = i18n::tr("auth.secret-prompt.allow");
+      view.cancelLabel = i18n::tr("auth.secret-prompt.deny");
+      break;
+    case AskpassKind::Touch:
+      view.glyph = "device-usb";
+      view.dismissOnly = true;
+      break;
+    case AskpassKind::Notify:
+      view.glyph = "info-circle";
+      view.dismissOnly = true;
+      break;
+    }
+    // An answer OpenSSH didn't take, asked again.
+    if (text.retry) {
+      if (text.kind == AskpassKind::Question) {
+        view.error = i18n::tr(
+            text.fingerprint ? "auth.secret-prompt.wrong-answer-fingerprint" : "auth.secret-prompt.wrong-answer"
+        );
+      } else {
+        view.error = i18n::tr("auth.secret-prompt.wrong-passphrase");
+      }
+    }
+    view.repeatPlaceholder = i18n::tr("auth.secret-prompt.repeat-placeholder");
+    return view;
+  }
+
+  // gpg-agent's texts split into a heading and its details.
+  PromptView gpgView(const PromptRequest& request) {
     const secret_prompt::PinentryText text =
         secret_prompt::splitPinentryText(request.title, request.description, request.error);
     const bool pin = secret_prompt::pinentryAsksForPin(request.prompt);
     PromptView view;
-    view.heading = text.heading.empty()
-        ? i18n::tr(
-              request.origin == PromptOrigin::Ssh ? "auth.secret-prompt.ssh-title" : "auth.secret-prompt.gpg-title"
-          )
-        : text.heading;
+    view.heading = text.heading.empty() ? i18n::tr("auth.secret-prompt.gpg-title") : text.heading;
     view.details = wrapLongRuns(joinLines(text.details));
     view.error = wrapLongRuns(text.error);
     switch (request.kind) {
@@ -103,14 +186,23 @@ namespace {
     }
     view.repeatPlaceholder =
         i18n::tr(pin ? "auth.secret-prompt.repeat-pin-placeholder" : "auth.secret-prompt.repeat-placeholder");
+    view.okLabel = i18n::tr(request.kind == PromptKind::Pin ? "auth.secret-prompt.unlock" : "auth.secret-prompt.ok");
     return view;
   }
 
-  std::string okLabelFor(const PromptRequest& request) {
+  PromptView viewFor(const PromptRequest& request) {
+    PromptView view = request.origin == PromptOrigin::Ssh ? sshView(request) : gpgView(request);
+    // The client's own labels win.
     if (!request.okLabel.empty()) {
-      return request.okLabel;
+      view.okLabel = request.okLabel;
     }
-    return i18n::tr(request.kind == PromptKind::Pin ? "auth.secret-prompt.unlock" : "auth.secret-prompt.ok");
+    if (!request.cancelLabel.empty()) {
+      view.cancelLabel = request.cancelLabel;
+    }
+    if (view.cancelLabel.empty()) {
+      view.cancelLabel = i18n::tr(view.dismissOnly ? "auth.secret-prompt.dismiss" : "common.actions.cancel");
+    }
+    return view;
   }
 
 } // namespace
@@ -186,7 +278,7 @@ void SecretPromptPanel::create() {
       )
   );
 
-  // gpg-agent's error (a wrong passphrase, the tries left), where polkit shows its own.
+  // gpg-agent's error, or an answer that wasn't taken, asked again, where polkit shows its own.
   root->addChild(
       ui::label({
           .out = &m_errorLabel,
@@ -344,7 +436,7 @@ bool SecretPromptPanel::handleGlobalKey(
     return true;
   }
   const auto* current = m_queue != nullptr ? m_queue->current() : nullptr;
-  if (current == nullptr || current->request.kind == PromptKind::Pin || current->request.noButtons) {
+  if (current == nullptr || current->request.kind == PromptKind::Pin) {
     // With a field, the field handles Enter.
     return false;
   }
@@ -435,16 +527,22 @@ void SecretPromptPanel::show(const secret_prompt::QueuedPrompt& prompt) {
   m_mismatchLabel->setText(request.repeatError.empty() ? i18n::tr("auth.secret-prompt.mismatch") : request.repeatError);
   setMismatch(false);
 
-  // MESSAGE and CONFIRM --one-button: a single OK.
+  // MESSAGE and CONFIRM --one-button: a single OK. A notice from ssh (SSH_ASKPASS_PROMPT=none):
+  // a single Dismiss; it also closes when ssh is done with it.
   const bool single = request.kind == PromptKind::Message || request.oneButton;
-  m_buttonRow->setVisible(!request.noButtons);
-  m_cancelButton->setVisible(!single);
-  m_cancelButton->setText(request.cancelLabel.empty() ? i18n::tr("common.actions.cancel") : request.cancelLabel);
+  m_buttonRow->setVisible(true);
+  m_cancelButton->setVisible(!single || view.dismissOnly);
+  m_cancelButton->setText(view.cancelLabel);
   m_notOkButton->setVisible(!single && request.kind == PromptKind::Confirm && !request.notOkLabel.empty());
   m_notOkButton->setText(request.notOkLabel);
-  m_okButton->setText(okLabelFor(request));
-  // A confirmation starts on Cancel; a lone OK is the only answer there is.
-  setButtonFocus(pin || request.noButtons ? nullptr : (single ? m_okButton : m_cancelButton));
+  m_okButton->setVisible(!view.dismissOnly);
+  m_okButton->setText(view.okLabel);
+  // A confirmation starts on Cancel (Deny); a lone button is the only answer there is.
+  Button* initial = nullptr;
+  if (!pin) {
+    initial = view.dismissOnly ? m_cancelButton : (single ? m_okButton : m_cancelButton);
+  }
+  setButtonFocus(initial);
 
   if (auto* manager = PanelManager::current(); manager != nullptr && manager->isOpenPanel(kId)) {
     manager->focusArea(pin ? m_input->inputArea() : m_focusArea);

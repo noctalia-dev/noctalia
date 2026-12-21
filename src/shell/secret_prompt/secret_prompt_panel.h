@@ -23,7 +23,8 @@ namespace secret_prompt {
 
 // Shows the first secret prompt in the queue in the polkit prompt's anatomy and at its configured
 // placement and position: a glyph saying what is asked for, a heading with the details under it,
-// gpg-agent's error, the field and the buttons. Escape or Cancel settles only the prompt on screen;
+// gpg-agent's error or a wrong answer asked again, the field and the buttons. Escape or Cancel
+// settles only the prompt on screen;
 // the next one follows.
 class SecretPromptPanel : public Panel {
 public:

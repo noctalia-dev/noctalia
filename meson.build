@@ -516,6 +516,7 @@ _noctalia_sources = files(
   'src/security/secret_store.cpp',
   'src/security/secure_buffer.cpp',
   'src/security/storage_key_provider.cpp',
+  'src/secret_prompt/askpass_text.cpp',
   'src/secret_prompt/pinentry_text.cpp',
   'src/secret_prompt/prompt_queue.cpp',
   'src/system/battery_warning_monitor.cpp',
@@ -1085,9 +1086,11 @@ executable('noctalia-pam-helper',
 # dependencies to libc: they run for every prompt, also without the shell.
 secret_prompt_client = static_library('secret_prompt_client',
   sources: files(
+    'src/secret_prompt/askpass_plan.cpp',
     'src/secret_prompt/assuan_session.cpp',
     'src/secret_prompt/prompt_bridge.cpp',
     'src/secret_prompt/secure_io.cpp',
+    'src/secret_prompt/sk_helper.cpp',
   ),
   include_directories: include_directories('src'),
   cpp_args: ['-DNOCTALIA_VERSION="' + meson.project_version() + '"'],
@@ -1095,6 +1098,13 @@ secret_prompt_client = static_library('secret_prompt_client',
 
 noctalia_pinentry_exe = executable('noctalia-pinentry',
   sources: files('src/secret_prompt/pinentry_main.cpp'),
+  include_directories: include_directories('src'),
+  link_with: secret_prompt_client,
+  install: true,
+)
+
+noctalia_askpass_exe = executable('noctalia-askpass',
+  sources: files('src/secret_prompt/askpass_main.cpp'),
   include_directories: include_directories('src'),
   link_with: secret_prompt_client,
   install: true,
@@ -1320,6 +1330,7 @@ if build_tests
     'screenshot_backdrop',
     'screenshot_region_gesture',
     'scrollbar_geometry',
+    'secret_prompt_askpass_text',
     'secret_prompt_pinentry_text',
     'secret_prompt_queue',
     'secret_store',
@@ -1461,7 +1472,12 @@ if build_tests
     override_options: ['b_ndebug=false'],
   )
   dbus_run_session = find_program('dbus-run-session', required: false)
-  foreach _secret_prompt_test : ['secret_prompt_assuan', 'secret_prompt_bridge']
+  foreach _secret_prompt_test : [
+    'secret_prompt_askpass_plan',
+    'secret_prompt_assuan',
+    'secret_prompt_bridge',
+    'secret_prompt_sk_helper',
+  ]
     test(_secret_prompt_test, executable(_secret_prompt_test + '_test',
       sources: files('tests' / (_secret_prompt_test + '_test.cpp')),
       include_directories: include_directories('.', 'src'),
@@ -1473,6 +1489,10 @@ if build_tests
   if _secret_prompt_python.found()
     test('secret_prompt_pinentry', _secret_prompt_python,
       args: [files('tests/secret_prompt_pinentry_test.py'), noctalia_pinentry_exe],
+      timeout: 60,
+    )
+    test('secret_prompt_clients', _secret_prompt_python,
+      args: [files('tests/secret_prompt_clients_test.py'), noctalia_askpass_exe],
       timeout: 60,
     )
   endif
