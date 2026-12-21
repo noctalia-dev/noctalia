@@ -1,4 +1,5 @@
 #include "calendar/calendar_service.h"
+#include "capture/screencopy_capture.h"
 #include "compositors/compositor_detect.h"
 #include "compositors/compositor_platform.h"
 #include "config/config_service.h"
@@ -28,7 +29,6 @@
 #include "shell/settings/settings_window.h"
 #include "shell/tooltip/tooltip_manager.h"
 #include "shell/wayland/background_effect_globals.h"
-#include "shell/wayland/capture_globals.h"
 #include "shell/wayland/clipboard_service.h"
 #include "shell/wayland/shell_globals.h"
 #include "system/battery_warning_monitor.h"
@@ -750,7 +750,7 @@ settings::RegistryEnvironment SettingsWindow::buildRegistryEnvironment() const {
     env.shellAvatarPath = shell::resolvedAvatarPath(m_accounts, m_config->config());
   }
   env.niriBackdropSupported = (m_wayland != nullptr && compositors::isNiri());
-  env.screencopySupported = m_wayland != nullptr && m_wayland->extension<ScreencopyGlobals>().manager() != nullptr;
+  env.screencopySupported = m_wayland != nullptr && ScreencopyCapture::supported(*m_wayland);
   env.backgroundEffectBlurSupported = m_wayland != nullptr && m_wayland->extension<BackgroundEffectGlobals>().hasBlur();
   env.niriOverviewTypeToLaunchSupported = (m_wayland != nullptr && compositors::isNiri());
   env.umbrielOverviewTypeToLaunchSupported = (m_wayland != nullptr && compositors::isUmbriel());

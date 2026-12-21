@@ -70,17 +70,21 @@ void ScreenshotCapture::finish(std::optional<ScreencopyImage> image, std::string
   m_timeout.stop();
   std::optional<capture::ScreenshotImage> result;
   if (image) {
+    const bool croppedToRegion = image->croppedToRegion;
     if (!screencopy::orientCaptureNative(*image, m_wayland, m_output)) {
       error = "Failed to orient screenshot";
-    } else if (!m_cursor) {
-      result = capture::ScreenshotImage{
-          .image = std::move(*image),
-          .cursorVisible = m_showCursor,
-          .cursorStatus = m_cursorStatus,
-      };
     } else {
-      result = capture::composeCapturedCursor(std::move(*image), std::move(*m_cursor));
-      if (m_region) {
+      if (!m_cursor) {
+        result = capture::ScreenshotImage{
+            .image = std::move(*image),
+            .cursorVisible = m_showCursor,
+            .cursorStatus = m_cursorStatus,
+        };
+      } else {
+        result = capture::composeCapturedCursor(std::move(*image), std::move(*m_cursor));
+      }
+
+      if (result && m_region && !croppedToRegion) {
         const auto output = std::ranges::find(m_wayland.outputs(), m_output, &WaylandOutput::output);
         if (output == m_wayland.outputs().end()) {
           result.reset();
@@ -91,7 +95,8 @@ void ScreenshotCapture::finish(std::optional<ScreencopyImage> image, std::string
           error = "Failed to crop screenshot";
         }
       }
-      if (result && m_showCursor) {
+
+      if (result && m_cursor && m_showCursor) {
         if (result->alternative) {
           std::swap(result->image, *result->alternative);
         }

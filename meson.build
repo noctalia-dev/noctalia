@@ -1120,6 +1120,24 @@ if build_tests
     command: [wayland_scanner, 'server-header', '@INPUT@', '@OUTPUT@'],
   )
 
+  _ext_image_capture_source_test_server_h = custom_target('ext-image-capture-source-v1-test-server-header',
+    input: wayland_protos_dir / 'staging/ext-image-capture-source/ext-image-capture-source-v1.xml',
+    output: 'ext-image-capture-source-v1-test-server-protocol.h',
+    command: [wayland_scanner, 'server-header', '@INPUT@', '@OUTPUT@'],
+  )
+
+  _ext_image_copy_capture_test_server_h = custom_target('ext-image-copy-capture-v1-test-server-header',
+    input: wayland_protos_dir / 'staging/ext-image-copy-capture/ext-image-copy-capture-v1.xml',
+    output: 'ext-image-copy-capture-v1-test-server-protocol.h',
+    command: [wayland_scanner, 'server-header', '@INPUT@', '@OUTPUT@'],
+  )
+
+  _xdg_output_test_server_h = custom_target('xdg-output-unstable-v1-test-server-header',
+    input: wayland_protos_dir / 'unstable/xdg-output/xdg-output-unstable-v1.xml',
+    output: 'xdg-output-unstable-v1-test-server-protocol.h',
+    command: [wayland_scanner, 'server-header', '@INPUT@', '@OUTPUT@'],
+  )
+
   _idle_test_server_h = custom_target('ext-idle-notify-v1-test-server-header',
     input: wayland_protos_dir / 'staging/ext-idle-notify/ext-idle-notify-v1.xml',
     output: 'ext-idle-notify-v1-test-server-protocol.h',
@@ -1132,7 +1150,14 @@ if build_tests
     command: [wayland_scanner, 'server-header', '@INPUT@', '@OUTPUT@'],
   )
 
-  _generated_headers += [_wlr_screencopy_test_server_h, _idle_test_server_h, _text_input_test_server_h]
+  _generated_headers += [
+    _wlr_screencopy_test_server_h,
+    _ext_image_capture_source_test_server_h,
+    _ext_image_copy_capture_test_server_h,
+    _xdg_output_test_server_h,
+    _idle_test_server_h,
+    _text_input_test_server_h,
+  ]
 
   # Tests of lib/ code link only the UI library (and its codec pack).
   _ui_test_names = [
@@ -1388,6 +1413,18 @@ if build_tests
     override_options: ['b_ndebug=false'],
   )
   test('screencopy_connection_isolation', screencopy_connection_isolation_exe)
+
+  image_copy_capture_output_exe = executable('image_copy_capture_output_test',
+    sources: files('tests/image_copy_capture_output_test.cpp') + [
+      _wlr_screencopy_test_server_h,
+      _ext_image_capture_source_test_server_h,
+      _ext_image_copy_capture_test_server_h,
+      _xdg_output_test_server_h,
+    ],
+    dependencies: [noctalia_core_dep, wayland_server_dep],
+    override_options: ['b_ndebug=false'],
+  )
+  test('image_copy_capture_output', image_copy_capture_output_exe)
 
   idle_manager_exe = executable('idle_manager_test',
     sources: files('tests/idle_manager_test.cpp') + [_idle_test_server_h],
