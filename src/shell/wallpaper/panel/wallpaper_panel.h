@@ -6,7 +6,6 @@
 #include "shell/controls/search_picker.h"
 #include "shell/panel/panel.h"
 #include "shell/wallpaper/panel/wallpaper_scanner.h"
-#include "ui/controls/color_swatch_preview.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -82,6 +81,9 @@ private:
   void syncBackButton();
   void navigateInto(const std::filesystem::path& dir);
   void navigateUp();
+  void refreshBrowseDirectory();
+  [[nodiscard]] std::optional<std::string> selectedMonitorConnector() const;
+  [[nodiscard]] ThemeMode browseThemeMode() const;
   void applyWallpaperFromEntry(const WallpaperEntry& entry);
   void applyWallpaperPath(const std::string& path);
   WallpaperFavorite activeThemeSettings() const;
