@@ -29,7 +29,7 @@ clipboard_image_action_command  = ""   # e.g. "gimp {path}" or "satty -f -"
 | `clipboard_auto_paste`            | `"auto"` | Paste after activating an entry (Enter or clicking the selected row): `off`, `auto`, `ctrl_v`, `ctrl_shift_v` or `shift_insert`. `auto` uses `Ctrl+V` for images and `Ctrl+Shift+V` for text. |
 | `clipboard_image_action_command`  | `""`     | Adds an action button to image previews. `{path}` receives a private plaintext export; `{stdin}` (expanded to `-`) or no `{path}` sends the image on stdin (`satty -f -`, `gradia`).          |
 
-- Turning history off does not delete what was saved earlier. With history off, **Settings → Shell → Clipboard → Delete Saved History** (shown while saved history exists) permanently deletes what is still stored on disk, after a confirmation.
+- Turning history off does not delete what was saved earlier. With history off, **Settings → Shell → Clipboard → Delete Saved History** (shown while saved history exists) permanently deletes what is still stored on disk, after a confirmation. `noctalia msg clipboard-clear --saved` deletes it without asking. Plain `clipboard-clear` replies with an error while saved history remains, rather than `ok`.
 - The preview's copy button always copies without pasting.
 - Without confirmation, **Clear history** removes unpinned rows and keeps pins, or clears everything when nothing is pinned. Single unpinned deletes (trash button or double-click) are immediate.
 - With confirmation on, the clear dialog offers **Keep pinned** only when both pinned and unpinned rows exist.

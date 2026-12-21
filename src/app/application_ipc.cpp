@@ -336,9 +336,31 @@ void Application::initIpc() {
     return "ok\n";
   });
 
-  m_ipcService.bind(noctalia::cli::msg::clipboardClear, [this](const std::string&) -> std::string {
+  m_ipcService.bind(noctalia::cli::msg::clipboardClear, [this](const std::string& args) -> std::string {
+    const auto first = args.find_first_not_of(" \t\r\n");
+    const std::string flag =
+        first == std::string::npos ? std::string() : args.substr(first, args.find_last_not_of(" \t\r\n") - first + 1);
+    if (!flag.empty() && flag != "--saved") {
+      return "error: unknown argument '" + flag + "'; clipboard-clear only takes --saved\n";
+    }
+    const bool historyEnabled = m_configService.config().shell.clipboardEnabled;
+
+    if (flag == "--saved") {
+      if (historyEnabled) {
+        return "error: --saved only applies while clipboard_enabled = false; clear the history normally instead\n";
+      }
+      if (!m_clipboardService.deleteStoredHistory()) {
+        return "error: failed to delete saved clipboard history\n";
+      }
+      return "ok\n";
+    }
+
     // Pinned entries survive; with nothing pinned this clears the whole history.
     m_clipboardService.clearUnpinnedHistory();
+    if (!historyEnabled && m_clipboardService.hasStoredHistory()) {
+      return "error: clipboard history is disabled and saved history is still on disk; "
+             "run clipboard-clear --saved to delete it\n";
+    }
     return "ok\n";
   });
 
