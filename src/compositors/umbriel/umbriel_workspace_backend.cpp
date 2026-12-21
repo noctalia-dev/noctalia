@@ -319,7 +319,8 @@ void UmbrielWorkspaceBackend::handleEvent(std::string_view event, const nlohmann
   }
 
   if (event == "overview") {
-    const bool open = data.value("open", false);
+    // The window switcher is not the overview and owns the keyboard until its modifier is released.
+    const bool open = data.value("open", false) && data.value("mode", "") != "switcher";
     const bool changed = !m_overviewKnown || m_overviewOpen != open;
     m_overviewKnown = true;
     m_overviewOpen = open;
