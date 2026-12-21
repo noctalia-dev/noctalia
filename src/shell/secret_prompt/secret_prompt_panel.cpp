@@ -114,7 +114,8 @@ namespace {
       view.okLabel = i18n::tr("auth.secret-prompt.unlock");
       break;
     case AskpassKind::Pin:
-      view.glyph = "device-usb";
+      // A PIN is typed, like on a keypad: the touch that may follow gets the key glyph.
+      view.glyph = "dialpad";
       view.placeholder = i18n::tr("auth.secret-prompt.pin-placeholder");
       view.okLabel = i18n::tr("auth.secret-prompt.unlock");
       // ssh-agent's PIN for a verify-required key: the touch follows.
@@ -190,7 +191,7 @@ namespace {
     setError(view, wrapLongRuns(text.error));
     switch (request.kind) {
     case PromptKind::Pin:
-      view.glyph = pin ? "device-usb" : "key";
+      view.glyph = pin ? "dialpad" : "key";
       break;
     case PromptKind::Confirm:
       view.glyph = "help-circle";
