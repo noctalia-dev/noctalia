@@ -642,6 +642,31 @@ std::unique_ptr<Flex> NetworkTab::create() {
   );
   currentCard->addChild(std::move(connRow));
 
+  auto dnsRow = ui::row(
+      {.out = &m_dnsRow, .align = FlexAlign::Center, .gap = Style::spaceSm * scale, .visible = false},
+      ui::label({
+          .out = &m_dnsModeLabel,
+          .text = i18n::tr("control-center.network.dns"),
+          .fontSize = Style::fontSizeCaption * scale,
+          .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+      }),
+      ui::input({
+          .out = &m_dnsInput,
+          .placeholder = i18n::tr("control-center.network.dns-automatic"),
+          .surfaceOpacity = panelCardOpacity(),
+          .surfaceRole = ColorRole::Surface,
+          .flexGrow = 1.0F,
+          .onChange =
+              [this](const std::string& /*text*/) {
+                if (m_dnsInput != nullptr) {
+                  m_dnsInput->setInvalid(false);
+                }
+              },
+          .onSubmit = [this](const std::string& text) { submitDns(text); },
+      })
+  );
+  currentCard->addChild(std::move(dnsRow));
+
   tab->addChild(std::move(currentCard));
 
   auto passwordCard = ui::column({
@@ -1206,6 +1231,32 @@ void NetworkTab::clearPasswordPrompt() {
 
 bool NetworkTab::networkAvailable() const noexcept { return m_network != nullptr && m_network->available(); }
 
+void NetworkTab::submitDns(const std::string& text) {
+  if (m_network == nullptr || !m_network->available()) {
+    return;
+  }
+  // Comma- or space-separated list; empty input clears the override.
+  std::vector<std::string> servers;
+  std::size_t pos = 0;
+  while (pos < text.size()) {
+    const std::size_t start = pos;
+    while (pos < text.size() && text[pos] != ',' && text[pos] != ' ' && text[pos] != '\t') {
+      ++pos;
+    }
+    if (pos > start) {
+      servers.push_back(text.substr(start, pos - start));
+    }
+    ++pos; // skip the separator
+  }
+  if (!m_network->setConnectionDns(servers)) {
+    if (m_dnsInput != nullptr) {
+      m_dnsInput->setInvalid(true);
+    }
+    return;
+  }
+  PanelManager::instance().refresh();
+}
+
 void NetworkTab::syncCurrentCard() {
   if (m_currentTitle == nullptr || m_currentDetail == nullptr) {
     return;
@@ -1251,6 +1302,40 @@ void NetworkTab::syncCurrentCard() {
     m_disconnectButton->setGlyph(s.connected ? "plug-off" : "plug");
     m_disconnectButton->setVariant(s.connected ? ButtonVariant::Destructive : ButtonVariant::Default);
     m_disconnectButton->setEnabled(!m_actionPending);
+  }
+
+  const std::optional<ConnectionDnsInfo> dnsInfo = s.connected ? m_network->activeConnectionDns() : std::nullopt;
+  if (m_dnsRow != nullptr) {
+    m_dnsRow->setVisible(dnsInfo.has_value());
+  }
+  if (dnsInfo.has_value()) {
+    std::string effective;
+    for (const auto& server : s.dnsServers) {
+      if (!effective.empty()) {
+        effective += ", ";
+      }
+      effective += server;
+    }
+    if (m_dnsModeLabel != nullptr) {
+      const std::string mode = dnsInfo->ignoreAutoDns ? i18n::tr("control-center.network.dns-manual")
+                                                      : i18n::tr("control-center.network.dns-automatic");
+      m_dnsModeLabel->setText(effective.empty() ? mode : mode + "  •  " + effective);
+    }
+    if (m_dnsInput != nullptr) {
+      const bool focused = m_dnsInput->inputArea() != nullptr && m_dnsInput->inputArea()->focused();
+      if (!focused) {
+        std::string manual;
+        for (const auto& server : dnsInfo->servers) {
+          if (!manual.empty()) {
+            manual += ", ";
+          }
+          manual += server;
+        }
+        if (m_dnsInput->value() != manual) {
+          m_dnsInput->setValue(manual);
+        }
+      }
+    }
   }
   if (m_wifiToggle != nullptr) {
     m_wifiToggle->setChecked(m_wifiTogglePending ? m_wifiToggleTarget : s.wirelessEnabled);

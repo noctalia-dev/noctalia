@@ -86,10 +86,16 @@ public:
   bool hasSavedConnection(const std::string& ssid) const override;
   std::optional<std::int32_t> connectionPriority(const std::string& ssid) const override;
   void setConnectionPriority(const std::string& ssid, std::int32_t priority) override;
+  std::optional<ConnectionDnsInfo> activeConnectionDns() const noexcept override;
+  bool setConnectionDns(const std::vector<std::string>& servers) override;
 
 private:
   void refreshAccessPoints(const std::function<void()>& onComplete);
   void refreshSavedConnections(const std::function<void()>& onComplete);
+  // Reads the active physical connection's profile once per switch and caches its
+  // DNS override for the connection card.
+  void refreshActiveDnsProfileCache(const std::string& profilePath);
+  void clearActiveDnsProfileCache();
   // Rebuilds the VPN profile list and, from one pass over NM's active
   // connections, the derived flags those profiles share with cellular
   // (m_anyVpnConnected, m_anyCellularActive).
@@ -157,6 +163,10 @@ private:
   std::string m_activeDevicePath;
   std::string m_activeApPath;
   NetworkState m_state;
+  // DNS override of the active physical connection's profile; fetched once per
+  // connection switch (see refreshActiveDnsProfileCache).
+  std::optional<ConnectionDnsInfo> m_activeDnsProfile;
+  std::string m_activeDnsProfilePath;
   std::vector<AccessPointInfo> m_accessPoints;
   std::vector<VpnConnectionInfo> m_vpnConnections;
   std::map<std::string, SavedWifi> m_savedWifi; // keyed by SSID

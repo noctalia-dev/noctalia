@@ -48,6 +48,7 @@ private:
   // A backend exists and its daemon is on the bus.
   bool networkAvailable() const noexcept;
   void syncCurrentCard();
+  void submitDns(const std::string& text);
   void beginPendingAction(bool wasConnected);
   void requestWirelessEnabled(bool enabled);
   void handleWirelessEnabledCompletion(std::uint64_t generation, bool success);
@@ -115,6 +116,9 @@ private:
   Toggle* m_wifiToggle = nullptr;
   Flex* m_currentRow = nullptr;
   Button* m_disconnectButton = nullptr;
+  Flex* m_dnsRow = nullptr;
+  Label* m_dnsModeLabel = nullptr;
+  Input* m_dnsInput = nullptr;
   Spinner* m_scanSpinner = nullptr;
   bool m_vpnVisible = true;
 

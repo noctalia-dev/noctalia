@@ -46,6 +46,7 @@ namespace {
   using ConnectionSettings = std::map<std::string, std::map<std::string, sdbus::Variant>>;
   using VariantMap = std::map<std::string, sdbus::Variant>;
   constexpr std::string_view kNmWiredConnectionType = "802-3-ethernet";
+  constexpr std::string_view kNmWifiConnectionType = "802-11-wireless";
   constexpr std::string_view kNmCellularConnectionType = "gsm";
   constexpr std::string_view kNmVpnConnectionType = "vpn";
   constexpr std::string_view kNmWireguardConnectionType = "wireguard";
@@ -144,6 +145,93 @@ namespace {
     return std::string(buf);
   }
 
+  // NameserverData rides on the IP4Config object the shell already fetches for
+  // the address; each entry carries one resolver.
+  void readNameservers(NetworkState& state, const std::map<std::string, sdbus::Variant>& ip4Properties) {
+    const auto nameserverDataIt = ip4Properties.find("NameserverData");
+    if (nameserverDataIt == ip4Properties.end()) {
+      return;
+    }
+    try {
+      const auto entries = nameserverDataIt->second.get<std::vector<std::map<std::string, sdbus::Variant>>>();
+      for (const auto& entry : entries) {
+        const auto addressIt = entry.find("address");
+        if (addressIt == entry.end()) {
+          continue;
+        }
+        try {
+          state.dnsServers.push_back(addressIt->second.get<std::string>());
+        } catch (const sdbus::Error&) {
+        }
+      }
+    } catch (const sdbus::Error&) {
+    }
+  }
+
+  // NM settings store IPv4 values ('au') as network-byte-order uint32.
+  std::string dottedQuadFromNetworkOrderUint(std::uint32_t addr) {
+    char buf[32];
+    std::snprintf(
+        buf, sizeof(buf), "%u.%u.%u.%u", (addr >> 24) & 0xffU, (addr >> 16) & 0xffU, (addr >> 8) & 0xffU, addr & 0xffU
+    );
+    return std::string(buf);
+  }
+
+  // Strict dotted-quad: four decimal octets 0-255, digits only, no signs, no extra separators.
+  std::optional<std::uint32_t> parseDottedQuad(std::string_view text) {
+    std::uint32_t value = 0;
+    std::size_t pos = 0;
+    for (int octet = 0; octet < 4; ++octet) {
+      if (octet > 0) {
+        if (pos >= text.size() || text[pos] != '.') {
+          return std::nullopt;
+        }
+        ++pos;
+      }
+      const std::size_t digitsStart = pos;
+      std::uint32_t octetValue = 0;
+      while (pos < text.size() && text[pos] >= '0' && text[pos] <= '9') {
+        octetValue = octetValue * 10U + static_cast<std::uint32_t>(text[pos] - '0');
+        if (octetValue > 255U) {
+          return std::nullopt;
+        }
+        ++pos;
+      }
+      if (pos == digitsStart || pos - digitsStart > 3) {
+        return std::nullopt;
+      }
+      value = (value << 8) | octetValue;
+    }
+    if (pos != text.size()) {
+      return std::nullopt;
+    }
+    return value;
+  }
+
+  // Manual DNS override of a connection profile, from its ipv4 settings section.
+  ConnectionDnsInfo dnsProfileFromSettings(const ConnectionSettings& cfg) {
+    ConnectionDnsInfo info;
+    const auto ipv4It = cfg.find("ipv4");
+    if (ipv4It == cfg.end()) {
+      return info;
+    }
+    if (auto dnsIt = ipv4It->second.find("dns"); dnsIt != ipv4It->second.end()) {
+      try {
+        for (const std::uint32_t addr : dnsIt->second.get<std::vector<std::uint32_t>>()) {
+          info.servers.push_back(dottedQuadFromNetworkOrderUint(addr));
+        }
+      } catch (const sdbus::Error&) {
+      }
+    }
+    if (auto ignoreIt = ipv4It->second.find("ignore-auto-dns"); ignoreIt != ipv4It->second.end()) {
+      try {
+        info.ignoreAutoDns = ignoreIt->second.get<bool>();
+      } catch (const sdbus::Error&) {
+      }
+    }
+    return info;
+  }
+
   // Tracks in-flight async refresh operations so we only emit state changes after all complete.
   struct PendingRefresh {
     std::vector<AccessPointInfo> capturedAps;
@@ -172,6 +260,7 @@ namespace {
     std::set<std::string> activatedProfilePaths; // profiles fully activated only
     std::set<std::string> vpnActivePaths;        // active-connection object paths belonging to VPN profiles
     bool anyCellularActive = false;              // a gsm active connection is activating or activated
+    bool sawPhysical = false;                    // a primary wifi/wired connection is activating or activated
     int pending = 0;
   };
 
@@ -799,6 +888,174 @@ void NetworkManagerService::handlePendingAccessPointActivationState(
     deleteUnsavedConnection(connectionPath, ssid);
   }
   refresh();
+}
+
+void NetworkManagerService::refreshActiveDnsProfileCache(const std::string& profilePath) {
+  if (profilePath == m_activeDnsProfilePath && m_activeDnsProfile.has_value()) {
+    return;
+  }
+  m_activeDnsProfilePath = profilePath;
+  m_activeDnsProfile.reset(); // stale until the fetch below completes
+  const std::weak_ptr<int> lifetimeToken = m_lifetimeToken;
+  try {
+    auto connection = std::shared_ptr<sdbus::IProxy>(
+        sdbus::createProxy(m_bus.connection(), kNmBusName, sdbus::ObjectPath{profilePath})
+    );
+    connection->callMethodAsync("GetSettings")
+        .onInterface(kNmSettingsConnectionInterface)
+        .uponReplyInvoke([this, lifetimeToken, connection, profilePath](
+                             std::optional<sdbus::Error> err, // NOLINT(performance-unnecessary-value-param)
+                             const ConnectionSettings& cfg
+                         ) {
+          if (lifetimeToken.expired()) {
+            return;
+          }
+          if (err.has_value()) {
+            kLog.debug("active connection dns profile fetch failed: {}", err->what());
+            return;
+          }
+          if (profilePath != m_activeDnsProfilePath) {
+            return; // the active connection switched while the fetch was in flight
+          }
+          m_activeDnsProfile = dnsProfileFromSettings(cfg);
+          if (m_changeCallback) {
+            m_changeCallback(m_state, NetworkChangeOrigin::External);
+          }
+        });
+  } catch (const sdbus::Error& e) {
+    kLog.debug("active connection dns profile fetch dispatch failed: {}", e.what());
+  }
+}
+
+std::optional<ConnectionDnsInfo> NetworkManagerService::activeConnectionDns() const noexcept {
+  return m_activeDnsProfile;
+}
+
+void NetworkManagerService::clearActiveDnsProfileCache() {
+  if (m_activeDnsProfilePath.empty() && !m_activeDnsProfile.has_value()) {
+    return;
+  }
+  m_activeDnsProfilePath.clear();
+  m_activeDnsProfile.reset();
+  if (m_changeCallback) {
+    m_changeCallback(m_state, NetworkChangeOrigin::External);
+  }
+}
+
+bool NetworkManagerService::setConnectionDns(const std::vector<std::string>& servers) {
+  if (!available()) {
+    return true;
+  }
+  if (m_activeDnsProfilePath.empty() || m_activeDevicePath.empty() || m_activeDevicePath == "/") {
+    return false;
+  }
+
+  std::vector<std::uint32_t> addrs;
+  addrs.reserve(servers.size());
+  for (const auto& server : servers) {
+    const auto addr = parseDottedQuad(server);
+    if (!addr.has_value()) {
+      return false;
+    }
+    addrs.push_back(*addr);
+  }
+
+  const std::weak_ptr<int> lifetimeToken = m_lifetimeToken;
+  const std::string profilePath = m_activeDnsProfilePath;
+  try {
+    auto connection = std::shared_ptr<sdbus::IProxy>(
+        sdbus::createProxy(m_bus.connection(), kNmBusName, sdbus::ObjectPath{profilePath})
+    );
+    connection->callMethodAsync("GetSettings")
+        .onInterface(kNmSettingsConnectionInterface)
+        .uponReplyInvoke([this, lifetimeToken, connection, profilePath, addrs](
+                             std::optional<sdbus::Error> err, // NOLINT(performance-unnecessary-value-param)
+                             const ConnectionSettings& cfg
+                         ) {
+          if (lifetimeToken.expired()) {
+            return;
+          }
+          if (err.has_value()) {
+            kLog.warn("set dns: GetSettings failed conn={}: {}", profilePath, err->what());
+            return;
+          }
+          if (profilePath != m_activeDnsProfilePath) {
+            return; // the active connection switched while the edit was in flight
+          }
+
+          ConnectionSettings mutableCfg = cfg;
+          auto& ipv4 = mutableCfg["ipv4"];
+          if (addrs.empty()) {
+            ipv4.erase("dns");
+            ipv4["ignore-auto-dns"] = sdbus::Variant{false};
+          } else {
+            ipv4["dns"] = sdbus::Variant{addrs};
+            ipv4["ignore-auto-dns"] = sdbus::Variant{true};
+          }
+          try {
+            connection->callMethodAsync("Update2")
+                .onInterface(kNmSettingsConnectionInterface)
+                .withArguments(mutableCfg, k_nmSettingsUpdate2FlagToDisk, VariantMap{})
+                .uponReplyInvoke(
+                    [this, lifetimeToken, connection, profilePath, addrs](
+                        std::optional<sdbus::Error> updateErr, // NOLINT(performance-unnecessary-value-param)
+                        const VariantMap&                      /*result*/
+                    ) {
+                      if (lifetimeToken.expired()) {
+                        return;
+                      }
+                      if (updateErr.has_value()) {
+                        kLog.warn("set dns failed conn={}: {}", profilePath, updateErr->what());
+                        refresh();
+                        return;
+                      }
+
+                      ConnectionDnsInfo applied;
+                      applied.ignoreAutoDns = !addrs.empty();
+                      for (const std::uint32_t addr : addrs) {
+                        applied.servers.push_back(dottedQuadFromNetworkOrderUint(addr));
+                      }
+                      m_activeDnsProfile = applied;
+
+                      const std::string devicePath = m_activeDevicePath;
+                      try {
+                        auto device = std::shared_ptr<sdbus::IProxy>(
+                            sdbus::createProxy(m_bus.connection(), kNmBusName, sdbus::ObjectPath{devicePath})
+                        );
+                        // "/" reapplies the connection currently applied on the device, whose
+                        // in-memory settings Update2 has already refreshed.
+                        device->callMethodAsync("Reapply")
+                            .onInterface(kNmDeviceInterface)
+                            .withArguments(sdbus::ObjectPath{"/"}, VariantMap{}, std::uint32_t{0})
+                            .uponReplyInvoke([this, lifetimeToken, device, devicePath](
+                                                 std::optional<sdbus::Error>
+                                                     reapplyErr // NOLINT(performance-unnecessary-value-param)
+                                             ) {
+                              if (lifetimeToken.expired()) {
+                                return;
+                              }
+                              if (reapplyErr.has_value()) {
+                                kLog.warn("reapply dns failed dev={}: {}", devicePath, reapplyErr->what());
+                              } else {
+                                kLog.info("reapplied connection dns dev={}", devicePath);
+                              }
+                              refresh();
+                            });
+                      } catch (const sdbus::Error& e) {
+                        kLog.warn("reapply dns dispatch failed dev={}: {}", devicePath, e.what());
+                        refresh();
+                      }
+                    }
+                );
+          } catch (const sdbus::Error& e) {
+            kLog.warn("set dns dispatch failed conn={}: {}", profilePath, e.what());
+          }
+        });
+  } catch (const sdbus::Error& e) {
+    kLog.warn("set dns: GetSettings dispatch failed conn={}: {}", profilePath, e.what());
+    return false;
+  }
+  return true;
 }
 
 void NetworkManagerService::persistConnectionToDisk(const std::string& connectionPath, const std::string& ssid) {
@@ -1711,6 +1968,7 @@ void NetworkManagerService::refreshVpnAndActiveConnections(const std::function<v
                     m_anyVpnConnected = false;
                     m_anyCellularActive = false;
                     reconcileVpnActiveWatchers({});
+                    clearActiveDnsProfileCache();
                     finalize();
                     return;
                   }
@@ -1730,6 +1988,7 @@ void NetworkManagerService::refreshVpnAndActiveConnections(const std::function<v
                     m_anyVpnConnected = false;
                     m_anyCellularActive = false;
                     reconcileVpnActiveWatchers({});
+                    clearActiveDnsProfileCache();
                     finalize();
                     return;
                   }
@@ -1754,6 +2013,9 @@ void NetworkManagerService::refreshVpnAndActiveConnections(const std::function<v
                       m_anyVpnConnected = anyConnected;
                       m_anyCellularActive = activeState->anyCellularActive;
                       reconcileVpnActiveWatchers(activeState->vpnActivePaths);
+                      if (!activeState->sawPhysical) {
+                        clearActiveDnsProfileCache();
+                      }
                       finalize();
                     }
                   };
@@ -1768,7 +2030,7 @@ void NetworkManagerService::refreshVpnAndActiveConnections(const std::function<v
                           .onInterface(kPropertiesInterface)
                           .withArguments(kNmActiveConnectionInterface)
                           .uponReplyInvoke(
-                              [lifetimeToken, active, vpnState, activeState, activePathStr,
+                              [this, lifetimeToken, active, vpnState, activeState, activePathStr,
                                onActiveComplete](
                                   std::optional<sdbus::Error> getAllErr, // NOLINT(performance-unnecessary-value-param)
 
@@ -1807,6 +2069,17 @@ void NetworkManagerService::refreshVpnAndActiveConnections(const std::function<v
                                       || state == kNmActiveConnectionStateActivated;
                                   if (type == kNmCellularConnectionType && activatingOrActivated) {
                                     activeState->anyCellularActive = true;
+                                  }
+
+                                  // The primary wifi/wired connection owns the resolver the
+                                  // connection card shows. Its profile is read once per switch,
+                                  // not on every refresh pass.
+                                  const bool physicalActive = activatingOrActivated
+                                      && !m_hotspotActive
+                                      && (type == kNmWiredConnectionType || type == kNmWifiConnectionType);
+                                  if (physicalActive && !profilePath.empty() && profilePath != "/") {
+                                    activeState->sawPhysical = true;
+                                    refreshActiveDnsProfileCache(std::string{profilePath});
                                   }
 
                                   if (!profilePath.empty()) {
@@ -2880,6 +3153,8 @@ void NetworkManagerService::readStateAsync(const std::function<void(NetworkState
                                 }
                               }
                             }
+
+                            readNameservers(*next, ip4Properties);
                           }
                           finishAfterIp4();
                         }

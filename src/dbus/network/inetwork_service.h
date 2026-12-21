@@ -63,5 +63,12 @@ public:
   // profile or the backend has no per-network priority (only NetworkManager has one).
   virtual std::optional<std::int32_t> connectionPriority(const std::string& /*ssid*/) const { return std::nullopt; }
   virtual void setConnectionPriority(const std::string& /*ssid*/, std::int32_t /*priority*/) {}
+  // Manual DNS override stored in the active connection's profile; nullopt when there is no active
+  // physical connection or the backend exposes none.
+  virtual std::optional<ConnectionDnsInfo> activeConnectionDns() const { return std::nullopt; }
+  // Replace the manual DNS override of the active connection's profile and apply it live. An empty
+  // list clears the override (back to DHCP-provided DNS). Returns false when the input is invalid;
+  // nothing is written then.
+  virtual bool setConnectionDns(const std::vector<std::string>& /*servers*/) { return true; }
   void registerIpc(IpcService& ipc, const WirelessFeedbackCallback& wirelessFeedback = {});
 };

@@ -135,6 +135,8 @@ The Network tab shows wireless state and connection details from the network bac
 
 **Connection line:** shows the IPv4 address, signal strength, radio band, and external IP. The band (`2.4 GHz`, `5 GHz`, `6 GHz`, or `60 GHz`) appears only when the backend reports the frequency: NetworkManager and wpa_supplicant do, iwd does when Station diagnostics give a positive frequency.
 
+**DNS (NetworkManager):** while a connection is active, the connection card shows a **DNS** row: the mode — `Automatic (DHCP)` or `Manual` — followed by the resolvers the connection reports. The field below shows the manual override stored in the connection profile; type one or more IPv4 addresses (comma or space separated) and press Enter to apply them live to the active connection, or clear the field and press Enter to go back to DHCP-provided DNS. The override is saved to the connection profile, so it survives reconnects. The wpa_supplicant and iwd backends don't show it.
+
 **Priority (NetworkManager):** unfold a saved Wi-Fi network in range (click its row) to reach its **Priority** stepper (-999 to 999, default 0). It sets the network's `connection.autoconnect-priority`: when several saved networks are in range, NetworkManager joins the highest first. It does not leave a working connection when a higher-priority network appears. The wpa_supplicant and iwd backends don't show it.
 
 **Password prompts:**
