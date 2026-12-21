@@ -1,6 +1,7 @@
 #include "ui/controls/spinner.h"
 
 #include "render/animation/animation_manager.h"
+#include "render/animation/motion_service.h"
 #include "render/scene/spinner_node.h"
 #include "ui/palette.h"
 
@@ -63,6 +64,7 @@ void Spinner::setAnimationManager(AnimationManager* mgr) {
 
 void Spinner::stop() {
   m_spinning = false;
+  m_resumeConn.disconnect();
   if (animationManager() != nullptr && m_animId != 0) {
     animationManager()->cancel(m_animId);
     m_animId = 0;
@@ -77,6 +79,15 @@ void Spinner::applyPalette() {
 
 void Spinner::startLoop() {
   if (animationManager() == nullptr || !m_spinning) {
+    return;
+  }
+
+  auto& motion = MotionService::instance();
+  if (!motion.enabled()) {
+    m_resumeConn = motion.resumed().connect([this] {
+      m_resumeConn.disconnect();
+      startLoop();
+    });
     return;
   }
 

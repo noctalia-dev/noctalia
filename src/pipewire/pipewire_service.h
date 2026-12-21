@@ -34,7 +34,7 @@ struct AudioNode {
   std::string applicationBinary;
   std::string streamTitle;
   std::string iconName;
-  std::string mediaClass; // "Audio/Sink", "Audio/Source"
+  std::string mediaClass; // "Audio/Sink", "Audio/Source", "Stream/Output/Audio"
   // Explicit output route of a program stream (metadata "target.object"): routePinned is set while
   // the stream does not follow the default sink; routeSinkId is the resolved sink node id, or 0 when
   // the pinned target no longer exists.
@@ -56,7 +56,7 @@ std::string audioDeviceLabel(const AudioNode& node);
 struct AudioState {
   std::vector<AudioNode> sinks;
   std::vector<AudioNode> sources;
-  std::vector<AudioNode> programOutputs; // "Stream/Output/Audio" (application playback streams)
+  std::vector<AudioNode> programOutputs; // Playback streams and opted-in sinks representing their streams
   std::uint32_t defaultSinkId = 0;
   std::uint32_t defaultSourceId = 0;
 
@@ -100,6 +100,7 @@ public:
   // WirePlumber mixer used for device volume/mute (keeps pavucontrol/pulse in sync). Writes made
   // before it finishes connecting are queued and flushed on activation.
   void setWirePlumberMixer(WirePlumberMixer* mixer) { m_wpMixer = mixer; }
+  void setApplicationVolumeSinks(const std::vector<std::string>& names);
 
   // Poll integration
   int fd() const noexcept;
@@ -134,7 +135,7 @@ public:
   void setMicMuted(bool muted);
   void emitVolumePreview(bool isInput, std::uint32_t id, float volume) const;
 
-  // Program/application streams (PipeWire "Stream/*/Audio")
+  // Application volume rows control either a playback stream or its sink. Only streams can move.
   void setProgramOutputVolume(std::uint32_t id, float volume);
   void setProgramOutputMuted(std::uint32_t id, bool muted);
   void moveProgramOutput(std::uint32_t programStreamId, std::uint32_t targetSinkId);
@@ -169,7 +170,9 @@ public:
     std::string mediaClass;
     std::string linkGroup;
     std::string targetObject;
+    std::string nodeTarget;
     bool nodePassive = false;
+    bool nodeVirtual = false;
     bool streamCaptureSink = false;
     bool streamClassificationReady = false;
     bool hasReadablePropsParam = false;
@@ -198,6 +201,8 @@ public:
     std::chrono::steady_clock::time_point volumeWriteGuardUntil;
     struct pw_node* proxy = nullptr;
     spa_hook* listener = nullptr;
+
+    const std::string& requestedTarget() const { return targetObject.empty() ? nodeTarget : targetObject; }
   };
   struct ClientData {
     PipeWireService* service = nullptr;
@@ -252,10 +257,11 @@ private:
   void enumDefaultAudioDeviceParams();
 
   void rebuildState();
+  void groupApplicationVolumeSinks(AudioState& state) const;
   void requestCameraScan(std::chrono::steady_clock::time_point now);
   void pollCameraApps();
-  // Resolves a metadata "target.object" value to a sink node id, or 0 when no sink matches.
-  std::uint32_t resolveTargetObjectSink(const std::string& target) const;
+  enum class NumericTarget : std::uint8_t { ObjectSerial, NodeId };
+  std::uint32_t resolveTargetSink(const std::string& target, NumericTarget numericTarget) const;
   void refreshNodeIdentity(NodeData& nd);
   void applyVolumePropsFromDict(NodeData& nd, const spa_dict* props, bool applyMixerFieldsFromDict = true);
   void recomputeEffectiveMute(NodeData& nd);
@@ -308,9 +314,10 @@ private:
   std::unordered_map<std::uint32_t, ClientData> m_clients;
   std::unordered_map<std::uint32_t, DeviceData> m_devices;
   std::unordered_map<std::uint32_t, LinkData> m_links;
+  std::vector<std::string> m_applicationVolumeSinks;
   // Explicit stream routes from the "default" metadata, keyed by subject node id. Held here rather
   // than on NodeData: the metadata is authoritative and independent of node registration order,
-  // while NodeData::targetObject is the node's own creation-time target property.
+  // while targetObject and nodeTarget are the node's own creation-time properties.
   std::unordered_map<std::uint32_t, std::string> m_metadataTargetObjects;
   std::vector<std::function<void()>> m_metadataCleanups;
   std::string m_defaultSinkName;

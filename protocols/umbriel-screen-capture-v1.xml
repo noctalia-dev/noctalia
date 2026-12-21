@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="umbriel_screen_capture_v1">
+  <copyright>
+    Copyright 2026 Umbriel Authors
+    SPDX-License-Identifier: MIT
+  </copyright>
+  <interface name="umbriel_screen_capture_manager_v1" version="1">
+    <description summary="request compositor captures">
+      One request at a time. Each nonzero serial receives one terminal
+      ready, color, cancelled or failed event only on the requesting resource.
+      The client handles annotation and delivery. Destroying the manager
+      cancels its request. Standalone compositor shortcuts are independent.
+    </description>
+    <enum name="kind">
+      <entry name="output" value="0" summary="named or focused output"/>
+      <entry name="desktop" value="1" summary="one combined desktop image"/>
+      <entry name="window" value="2" summary="given toplevel or focused window"/>
+      <entry name="region" value="3" summary="interactive desktop selection"/>
+      <entry name="pick_output" value="4" summary="interactively choose one output"/>
+      <entry name="outputs" value="5" summary="simultaneous native-resolution frames for all outputs"/>
+      <entry name="pick_color" value="6" summary="interactively sample a frozen pixel"/>
+    </enum>
+    <request name="destroy" type="destructor"/>
+    <request name="capture">
+      <description summary="request one capture">
+        Only output takes a connector name. Only window takes a toplevel,
+        which must be live and capturable. An invalid target fails.
+        A frozen selection uses the scene at activation, a live selection
+        uses the scene at confirmation. Freeze applies to region and pick_output.
+        Only region uses confirm and the initial global logical rectangle.
+        Four zeroes start without a selection. The rectangle is clipped to
+        the desktop and ignored if no output intersects it.
+      </description>
+      <arg name="serial" type="uint"/>
+      <arg name="kind" type="uint" enum="kind"/>
+      <arg name="output" type="string"/>
+      <arg name="toplevel" type="object" interface="ext_foreign_toplevel_handle_v1" allow-null="true"/>
+      <arg name="confirm" type="uint" summary="one to require confirmation, zero to accept on release"/>
+      <arg name="freeze" type="uint" summary="one for frozen selection, zero for live selection"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+    </request>
+    <request name="release">
+      <description summary="acknowledge a ready event">
+        Close all received descriptors and release once after ready, even
+        on import failure. No other terminal event requires release.
+      </description>
+    </request>
+    <event name="frame">
+      <description summary="one upright opaque RGBA image in the result">
+        Sent once per enabled output for outputs, once total otherwise.
+        Only outputs supplies connector names. Frames are in file order.
+        The combined limit is 64 frames and 67108864 pixels.
+      </description>
+      <arg name="serial" type="uint"/>
+      <arg name="output" type="string"/>
+      <arg name="width" type="uint"/>
+      <arg name="height" type="uint"/>
+    </event>
+    <event name="cursor">
+      <description summary="optional independent pointer for the preceding frame">
+        The sealed file holds the upright sprite in tightly packed
+        straight-alpha RGBA. Clip its top left (x, y) to the frame when
+        compositing. Each dimension is at most 1024 pixels.
+      </description>
+      <arg name="serial" type="uint"/>
+      <arg name="fd" type="fd"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="uint"/>
+      <arg name="height" type="uint"/>
+    </event>
+    <enum name="action">
+      <entry name="default" value="0" summary="use the requested delivery settings"/>
+      <entry name="copy" value="1" summary="the user requested clipboard delivery"/>
+      <entry name="save" value="2" summary="the user requested file delivery"/>
+    </enum>
+    <event name="ready">
+      <description summary="sealed file containing the described frames">
+        Each frame has width times height tightly packed four-byte RGBA
+        pixels, top to bottom. There is no padding between frames.
+      </description>
+      <arg name="serial" type="uint"/>
+      <arg name="fd" type="fd"/>
+      <arg name="action" type="uint" enum="action" summary="default unless the user chose Copy or Save in a region selection"/>
+    </event>
+    <event name="color">
+      <arg name="serial" type="uint"/>
+      <arg name="rgb" type="uint" summary="sampled pixel in 0x00RRGGBB format"/>
+    </event>
+    <event name="cancelled">
+      <arg name="serial" type="uint"/>
+    </event>
+    <event name="failed">
+      <arg name="serial" type="uint"/>
+    </event>
+    <event name="region">
+      <description summary="final selection in global logical coordinates">
+        Sent before the terminal event for a nonempty region the user
+        confirmed or cancelled. The client may remember it for next time.
+      </description>
+      <arg name="serial" type="uint"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+    </event>
+  </interface>
+</protocol>

@@ -25,7 +25,7 @@ struct LoadedImageFile;
 
 enum class SharedTextureKind : std::uint8_t {
   Color,
-  // Single-channel texture built from the image's first channel (desktop widget wallpaper masks).
+  // Single-channel texture built from the image's first channel.
   AlphaMask,
 };
 
@@ -177,6 +177,7 @@ private:
     bool invalidated = false;
     bool mipmapped = false;
     bool queued = false;
+    bool evictionQueued = false;
   };
 
   struct LeaseRecord {
@@ -206,6 +207,7 @@ private:
 
   void retainEntry(const EntryKey& key, std::shared_ptr<const LoadedImageFile> image = {});
   void releaseEntry(const EntryKey& key);
+  void evictEntry(std::unordered_map<EntryKey, Entry, EntryKeyHash>::iterator it);
   void releaseLease(std::uint64_t id);
   const Entry* findLeaseEntry(std::uint64_t id) const;
   void setLeaseCoverage(std::uint64_t id, TextureCoverage coverage);
@@ -259,6 +261,9 @@ private:
   std::unordered_map<std::uint64_t, LeaseRecord> m_leases;
   // Leases whose pending coverage was already resident when set; dispatch() switches them.
   std::vector<std::uint64_t> m_deferredSwitches;
+  // Resident shared-context entries whose refCount hit zero; swept at the end of dispatch() so
+  // release-then-reacquire within one layout pass reuses the GPU texture without flickering.
+  std::vector<EntryKey> m_deferredEvictions;
   std::vector<PreparedWork> m_preparedWork;
   std::uint64_t m_nextPreparedSerial = 0;
   std::uint64_t m_nextLeaseId = 0;

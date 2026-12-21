@@ -112,6 +112,8 @@ private:
   void rebindGrid(bool resetScroll = false);
   void resetSelection();
   bool hasVisibleSelection() const;
+  std::string selectedEntryPath() const;
+  void restoreSelection(std::string_view path);
   void selectVisibleIndex(std::size_t index);
   void activateSelectedEntry();
   bool handleKeyEvent(std::uint32_t sym, std::uint32_t modifiers);

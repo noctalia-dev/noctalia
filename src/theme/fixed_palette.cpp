@@ -1,11 +1,10 @@
 #include "theme/fixed_palette.h"
 
-#include "cpp/cam/cam.h"
-#include "cpp/cam/hct.h"
-#include "cpp/utils/utils.h"
 #include "render/core/color.h"
 #include "theme/color.h"
 #include "theme/contrast.h"
+#include "theme/material/color_utils.h"
+#include "theme/material/hct.h"
 
 #include <algorithm>
 #include <array>
@@ -205,15 +204,13 @@ namespace noctalia::theme {
     constexpr int kAnsiMaxSeparationSteps = 6;
     constexpr double kAnsiBrightSeparationToneStep = 2.0;
 
-    double ucsDistance(const material_color_utilities::Hct& a, const material_color_utilities::Hct& b) {
-      const material_color_utilities::Cam camA = material_color_utilities::CamFromInt(a.ToInt());
-      const material_color_utilities::Cam camB = material_color_utilities::CamFromInt(b.ToInt());
+    double ucsDistance(const material::Hct& a, const material::Hct& b) {
+      const material::Cam camA = material::camFromArgb(a.argb());
+      const material::Cam camB = material::camFromArgb(b.argb());
       return std::hypot(camA.jstar - camB.jstar, camA.astar - camB.astar, camA.bstar - camB.bstar);
     }
 
-    double nearestDistance(
-        const material_color_utilities::Hct& color, const std::vector<material_color_utilities::Hct>& taken
-    ) {
+    double nearestDistance(const material::Hct& color, const std::vector<material::Hct>& taken) {
       double nearest = std::numeric_limits<double>::max();
       for (const auto& other : taken) {
         nearest = std::min(nearest, ucsDistance(color, other));
@@ -233,23 +230,23 @@ namespace noctalia::theme {
     // hue steps first when it has a hue, then lightness steps, each alternating directions and
     // staying inside `range`. When every candidate clashes, keeps the one farthest from its
     // nearest neighbor.
-    material_color_utilities::Hct distinctColor(
-        const material_color_utilities::Hct& color, const std::vector<material_color_utilities::Hct>& taken,
-        std::uint32_t background, ToneRange range, double toneStep
+    material::Hct distinctColor(
+        const material::Hct& color, const std::vector<material::Hct>& taken, std::uint32_t background, ToneRange range,
+        double toneStep
     ) {
       const auto readable = [&](double hue, double tone) {
-        return material_color_utilities::Hct(ensureTerminalTextContrast(
-            material_color_utilities::Hct(hue, color.get_chroma(), std::clamp(tone, 0.0, 100.0)).ToInt(), background
+        return material::Hct(ensureTerminalTextContrast(
+            material::Hct(hue, color.chroma(), std::clamp(tone, 0.0, 100.0)).argb(), background
         ));
       };
-      material_color_utilities::Hct best = readable(color.get_hue(), color.get_tone());
+      material::Hct best = readable(color.hue(), color.tone());
       double bestDistance = nearestDistance(best, taken);
       const auto consider = [&](double hue, double tone) {
         if (bestDistance >= kAnsiMinDistance || !range.contains(tone)) {
           return;
         }
-        const material_color_utilities::Hct candidate = readable(hue, tone);
-        if (!range.contains(candidate.get_tone())) {
+        const material::Hct candidate = readable(hue, tone);
+        if (!range.contains(candidate.tone())) {
           return;
         }
         const double distance = nearestDistance(candidate, taken);
@@ -258,19 +255,16 @@ namespace noctalia::theme {
           bestDistance = distance;
         }
       };
-      if (color.get_chroma() >= kAnsiMinHueChroma) {
+      if (color.chroma() >= kAnsiMinHueChroma) {
         for (int step = 1; step <= kAnsiMaxSeparationSteps; ++step) {
           for (const double sign : {1.0, -1.0}) {
-            consider(
-                material_color_utilities::SanitizeDegreesDouble(color.get_hue() + sign * step * kAnsiSeparationHueStep),
-                color.get_tone()
-            );
+            consider(material::sanitizeDegrees(color.hue() + sign * step * kAnsiSeparationHueStep), color.tone());
           }
         }
       }
       for (int step = 1; step <= kAnsiMaxSeparationSteps; ++step) {
         for (const double sign : {1.0, -1.0}) {
-          consider(color.get_hue(), color.get_tone() + sign * step * toneStep);
+          consider(color.hue(), color.tone() + sign * step * toneStep);
         }
       }
       return best;
@@ -292,27 +286,26 @@ namespace noctalia::theme {
       // bright variants always have room to differ.
       const double minNormalTone = darkBackground ? 0.0 : kPaletteBrightToneStep;
       const double maxNormalTone = darkBackground ? 100.0 - kPaletteBrightToneStep : 100.0;
-      std::vector<material_color_utilities::Hct> normals;
-      std::vector<material_color_utilities::Hct> brights;
+      std::vector<material::Hct> normals;
+      std::vector<material::Hct> brights;
       normals.reserve(roles.size());
       brights.reserve(roles.size());
       std::array<AnsiPair, 6> pairs{};
       for (std::size_t i = 0; i < roles.size(); ++i) {
-        material_color_utilities::Hct role(roles[i]);
-        role.set_tone(std::clamp(role.get_tone(), minNormalTone, maxNormalTone));
-        const material_color_utilities::Hct normal =
-            distinctColor(role, normals, background, ToneRange{}, kAnsiSeparationToneStep);
-        const material_color_utilities::Hct brightBase(
-            normal.get_hue(), normal.get_chroma() * kPaletteBrightChromaScale,
-            darkBackground ? normal.get_tone() + kPaletteBrightToneStep : normal.get_tone() - kPaletteBrightToneStep
+        material::Hct role(roles[i]);
+        role.setTone(std::clamp(role.tone(), minNormalTone, maxNormalTone));
+        const material::Hct normal = distinctColor(role, normals, background, ToneRange{}, kAnsiSeparationToneStep);
+        const material::Hct brightBase(
+            normal.hue(), normal.chroma() * kPaletteBrightChromaScale,
+            darkBackground ? normal.tone() + kPaletteBrightToneStep : normal.tone() - kPaletteBrightToneStep
         );
         // Bright stays on the bright side of its normal color: lighter on dark backgrounds, darker
         // on light ones. Gray schemes leave little room there, so it searches in finer steps.
-        const ToneRange brightRange = darkBackground ? ToneRange{.min = normal.get_tone() + 1.0, .max = 100.0}
-                                                     : ToneRange{.min = 0.0, .max = normal.get_tone() - 1.0};
+        const ToneRange brightRange = darkBackground ? ToneRange{.min = normal.tone() + 1.0, .max = 100.0}
+                                                     : ToneRange{.min = 0.0, .max = normal.tone() - 1.0};
         // The bright variant must differ from the other brights. Against its own normal it only
         // needs to be visibly different, so it keeps the normal's hue whenever lightness allows.
-        material_color_utilities::Hct bright =
+        material::Hct bright =
             distinctColor(brightBase, brights, background, brightRange, kAnsiBrightSeparationToneStep);
         if (ucsDistance(bright, normal) < kAnsiMinBrightDistance) {
           brights.push_back(normal);
@@ -320,7 +313,7 @@ namespace noctalia::theme {
           brights.pop_back();
         }
         brights.push_back(bright);
-        pairs[i] = AnsiPair{.normal = normal.ToInt(), .bright = bright.ToInt()};
+        pairs[i] = AnsiPair{.normal = normal.argb(), .bright = bright.argb()};
         normals.push_back(normal);
       }
       return AnsiColors{
@@ -350,32 +343,27 @@ namespace noctalia::theme {
     constexpr double kAnsiLightNormalTone = 45.0;
 
     // Material's custom-color harmonization: rotate toward the accent by half the hue distance, at most 15 degrees.
-    double harmonizeHue(double hue, const material_color_utilities::Hct& accent) {
-      if (accent.get_chroma() < kAnsiMinHueChroma) {
+    double harmonizeHue(double hue, const material::Hct& accent) {
+      if (accent.chroma() < kAnsiMinHueChroma) {
         return hue;
       }
-      const double rotation =
-          std::min(material_color_utilities::DiffDegrees(hue, accent.get_hue()) * 0.5, kAnsiMaxHarmonizeDegrees);
-      return material_color_utilities::SanitizeDegreesDouble(
-          hue + rotation * material_color_utilities::RotationDirection(hue, accent.get_hue())
-      );
+      const double rotation = std::min(material::diffDegrees(hue, accent.hue()) * 0.5, kAnsiMaxHarmonizeDegrees);
+      return material::sanitizeDegrees(hue + rotation * material::rotationDirection(hue, accent.hue()));
     }
 
-    AnsiPair standardAnsiPair(double hue, const material_color_utilities::Hct& accent, std::uint32_t background) {
-      const double chroma = std::clamp(accent.get_chroma(), kAnsiMinChroma, kAnsiMaxChroma);
+    AnsiPair standardAnsiPair(double hue, const material::Hct& accent, std::uint32_t background) {
+      const double chroma = std::clamp(accent.chroma(), kAnsiMinChroma, kAnsiMaxChroma);
       const double harmonizedHue = harmonizeHue(hue, accent);
       const bool darkBackground = isDark(Color::fromArgb(background));
       const double normalTone = darkBackground ? kAnsiDarkNormalTone : kAnsiLightNormalTone;
       const auto at = [&](double tone) {
-        return ensureTerminalTextContrast(
-            material_color_utilities::Hct(harmonizedHue, chroma, tone).ToInt(), background
-        );
+        return ensureTerminalTextContrast(material::Hct(harmonizedHue, chroma, tone).argb(), background);
       };
       return AnsiPair{.normal = at(normalTone), .bright = at(brightTone(normalTone, darkBackground))};
     }
 
     AnsiColors standardAnsiColors(const TokenMap& tokens, std::uint32_t foreground, std::uint32_t background) {
-      const material_color_utilities::Hct accent(tokenOr(tokens, "primary", foreground));
+      const material::Hct accent(tokenOr(tokens, "primary", foreground));
       return AnsiColors{
           .red = standardAnsiPair(kAnsiRedHue, accent, background),
           .green = standardAnsiPair(kAnsiGreenHue, accent, background),
