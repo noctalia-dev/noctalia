@@ -1533,6 +1533,7 @@ bool Bar::initialize(const BarServices& services) {
   m_lastShadow = m_config->config().shell.shadow;
   m_lastAppIconSource = m_config->config().shell.appIconSource;
   m_lastPlugins = m_config->config().plugins;
+  m_lastLauncherEnabled = m_config->config().shell.launcher.enabled;
   m_config->addReloadCallback(
       [this] {
         const auto& cfg = m_config->config();
@@ -1543,7 +1544,8 @@ bool Bar::initialize(const BarServices& services) {
         if (cfg.bars == m_lastBars
             && cfg.widgets == m_lastWidgets
             && cfg.shell.shadow == m_lastShadow
-            && cfg.plugins == m_lastPlugins) {
+            && cfg.plugins == m_lastPlugins
+            && cfg.shell.launcher.enabled == m_lastLauncherEnabled) {
           return;
         }
         reload();
@@ -1616,6 +1618,7 @@ void Bar::reload() {
   m_lastWidgets = m_config->config().widgets;
   m_lastShadow = m_config->config().shell.shadow;
   m_lastPlugins = m_config->config().plugins;
+  m_lastLauncherEnabled = m_config->config().shell.launcher.enabled;
   m_widgetFactory = std::make_unique<WidgetFactory>(services());
 
   if (recreateForOrder) {

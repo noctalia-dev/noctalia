@@ -58,6 +58,7 @@ public:
   const Config& config() const noexcept { return m_config; }
   std::shared_ptr<const toml::table> configTable() const noexcept { return m_configTable; }
   bool isLockScreenEnabled() const noexcept { return ::isLockScreenEnabled(m_config.lockscreen); }
+  [[nodiscard]] bool isLauncherEnabled() const noexcept { return config().shell.launcher.enabled; }
   bool shouldLockBeforeSuspend() const noexcept { return ::shouldLockBeforeSuspend(m_config.lockscreen); }
   // Which sections changed in the reload currently being dispatched. Valid while
   // reload callbacks run; subscribers consult it to skip unaffected work.

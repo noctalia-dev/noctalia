@@ -67,6 +67,9 @@ namespace {
   constexpr Logger kLog("app");
 
   bool overviewTypeToLaunchEnabled(const ConfigService& configService) {
+    if (!configService.isLauncherEnabled()) {
+      return false;
+    }
     if (compositors::isUmbriel()) {
       return configService.config().shell.umbrielOverviewTypeToLaunchEnabled;
     }
@@ -570,6 +573,60 @@ void Application::initInputDispatch() {
   });
 }
 
+void Application::syncLauncherService() {
+  const bool enabled = m_configService.isLauncherEnabled();
+  if (enabled) {
+    if (m_launcherPanel == nullptr) {
+      auto launcherPanel =
+          std::make_unique<LauncherPanel>(&m_configService, m_accountsService.get(), &m_asyncTextureCache);
+      launcherPanel->addProvider(std::make_unique<AppProvider>(&m_configService, &m_compositorPlatform));
+      launcherPanel->addProvider(std::make_unique<WallpaperProvider>(&m_configService, &m_wayland, &m_themeService));
+      launcherPanel->addProvider(std::make_unique<WindowProvider>(&m_compositorPlatform));
+      launcherPanel->addProvider(
+          std::make_unique<PanelProvider>(&m_panelManager, m_controlCenterPanel, &m_configService)
+      );
+      launcherPanel->addProvider(std::make_unique<SessionProvider>(&m_configService, &m_sessionActionRunner));
+      launcherPanel->addProvider(std::make_unique<MathProvider>(&m_clipboardService, &m_configService, &m_httpClient));
+      launcherPanel->addProvider(std::make_unique<EmojiProvider>(&m_clipboardService));
+      launcherPanel->setCopiedActivationCallback([this] {
+        const ClipboardAutoPasteMode mode = m_configService.config().shell.launcher.autoPaste;
+        if (mode == ClipboardAutoPasteMode::Off) {
+          return;
+        }
+        m_launcherAutoPasteTimer.stop();
+        m_launcherAutoPasteTimer.start(std::chrono::milliseconds(Style::animFast + 30), [this] {
+          DeferredCall::callLater([this] {
+            const ClipboardAutoPasteMode activeMode = m_configService.config().shell.launcher.autoPaste;
+            (void)clipboard_paste::pasteEntry(false, activeMode, m_virtualKeyboardService);
+          });
+        });
+      });
+      launcherPanel->setOnAppLaunchCallback([this] {
+        if (!overviewCloseOnLaunchEnabled(m_configService)) {
+          return;
+        }
+        m_compositorPlatform.closeOverview();
+      });
+      m_launcherPanel = launcherPanel.get();
+      m_panelManager.registerPanel("launcher", std::move(launcherPanel));
+      reloadPluginLauncherProviders();
+      reloadDmenuProviders();
+    }
+    if (m_dmenuIpcReady) {
+      m_dmenuIpc.setLauncherPanel(m_launcherPanel);
+      m_dmenuIpc.start();
+    }
+  } else if (m_launcherPanel != nullptr) {
+    m_launcherAutoPasteTimer.stop();
+    m_dmenuIpc.stop();
+    m_dmenuIpc.setLauncherPanel(nullptr);
+    m_panelManager.unregisterPanel("launcher");
+    m_launcherPanel = nullptr;
+    kLog.info("launcher disabled by config");
+  }
+  m_overviewLauncherCapture.setEnabled(overviewTypeToLaunchEnabled(m_configService));
+}
+
 void Application::initPanelManagerAndPanels() {
   // Panel manager must be before bar so widgets can access PanelManager::instance()
   m_panelManager.initialize(m_compositorPlatform, &m_configService, &m_renderContext);
@@ -676,42 +733,10 @@ void Application::initPanelManagerAndPanels() {
       .accounts = m_accountsService.get(),
       .thumbnails = &m_thumbnailService,
   });
-  ControlCenterPanel* controlCenterPanelPtr = controlCenterPanel.get();
+  m_controlCenterPanel = controlCenterPanel.get();
   m_panelManager.registerPanel("control-center", std::move(controlCenterPanel));
-  {
-    auto launcherPanel =
-        std::make_unique<LauncherPanel>(&m_configService, m_accountsService.get(), &m_asyncTextureCache);
-    launcherPanel->addProvider(std::make_unique<AppProvider>(&m_configService, &m_compositorPlatform));
-    launcherPanel->addProvider(std::make_unique<WallpaperProvider>(&m_configService, &m_wayland, &m_themeService));
-    launcherPanel->addProvider(std::make_unique<WindowProvider>(&m_compositorPlatform));
-    launcherPanel->addProvider(
-        std::make_unique<PanelProvider>(&m_panelManager, controlCenterPanelPtr, &m_configService)
-    );
-    launcherPanel->addProvider(std::make_unique<SessionProvider>(&m_configService, &m_sessionActionRunner));
-    launcherPanel->addProvider(std::make_unique<MathProvider>(&m_clipboardService, &m_configService, &m_httpClient));
-    launcherPanel->addProvider(std::make_unique<EmojiProvider>(&m_clipboardService));
-    launcherPanel->setCopiedActivationCallback([this] {
-      const ClipboardAutoPasteMode mode = m_configService.config().shell.launcher.autoPaste;
-      if (mode == ClipboardAutoPasteMode::Off) {
-        return;
-      }
-      m_launcherAutoPasteTimer.stop();
-      m_launcherAutoPasteTimer.start(std::chrono::milliseconds(Style::animFast + 30), [this] {
-        DeferredCall::callLater([this] {
-          const ClipboardAutoPasteMode activeMode = m_configService.config().shell.launcher.autoPaste;
-          (void)clipboard_paste::pasteEntry(false, activeMode, m_virtualKeyboardService);
-        });
-      });
-    });
-    launcherPanel->setOnAppLaunchCallback([this] {
-      if (!overviewCloseOnLaunchEnabled(m_configService)) {
-        return;
-      }
-      m_compositorPlatform.closeOverview();
-    });
-    m_launcherPanel = launcherPanel.get();
-    m_panelManager.registerPanel("launcher", std::move(launcherPanel));
-  }
+  syncLauncherService();
+  m_configService.addReloadCallback([this] { syncLauncherService(); }, "launcher-enabled");
   m_configService.addReloadCallback(
       [this] {
         if (m_launcherPanel != nullptr) {
@@ -736,8 +761,6 @@ void Application::initPanelManagerAndPanels() {
         i18n::tr("notifications.internal.screen-time-reset-success")
     );
   });
-  reloadPluginLauncherProviders();
-  reloadDmenuProviders();
   reloadPluginPanels();
   reloadPluginLayers();
   m_configService.addReloadCallback([this] { m_pluginLayerHost.onConfigReload(); });

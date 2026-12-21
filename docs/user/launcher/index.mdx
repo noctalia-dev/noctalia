@@ -207,6 +207,7 @@ Launcher keys live in `[shell.launcher]`. Other sections also affect it:
 ```toml
 # Launcher defaults
 [shell.launcher]
+enabled = true
 layout = "full"
 width = 760
 search_position = "bottom"
@@ -235,6 +236,7 @@ provider_prefix = "/"
 
 | Key                         | Default    | Description                                                                                                                                                                                                                       |
 | --------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `enabled`                   | `true`     | Enable the built-in launcher. `false` disables the built-in launcher panel, its providers, bar and dock launcher buttons, and `noctalia dmenu` IPC.                                                                               |
 | `layout`                    | `"full"`   | `full`, `simple`, or `startmenu`. See [Layout](#layout).                                                                                                                                                                          |
 | `width`                     | `760`      | Full and Start Menu. Panel width in pixels, `560` to `1100`.                                                                                                                                                                      |
 | `search_position`           | `"bottom"` | Full only. Toolbar position: `top` or `bottom`.                                                                                                                                                                                   |

@@ -111,6 +111,7 @@ namespace sdbus {
   class IProxy;
 }
 
+class ControlCenterPanel;
 class LauncherPanel;
 class AccountsService;
 class BluetoothAgent;
@@ -229,6 +230,7 @@ private:
   void syncPolkitAgent();
   bool likelySupportsInSessionPolkit() const noexcept;
   void syncClipboardService();
+  void syncLauncherService();
   void syncStorageKeyProvider();
   void syncScreenTimeService();
   void performGreeterSync(bool quiet = false);
@@ -383,6 +385,8 @@ private:
   PanelManager m_panelManager;
   // Owned by m_panelManager; kept raw so plugin launcher providers can be re-applied.
   LauncherPanel* m_launcherPanel = nullptr;
+  // Owned by m_panelManager; kept raw so syncLauncherService() can construct PanelProvider.
+  ControlCenterPanel* m_controlCenterPanel = nullptr;
   // Ids of plugin-backed panels currently registered with m_panelManager, so a
   // reload can retire the previous set before registering the new one.
   std::vector<std::string> m_pluginPanelIds;
@@ -437,6 +441,7 @@ private:
   IpcService m_ipcService;
   IpcPollSource m_ipcPollSource{m_ipcService};
   DmenuIpcService m_dmenuIpc;
+  bool m_dmenuIpcReady = false;
   LocationService m_locationService;
   WeatherService m_weatherService;
   HttpClientPollSource m_httpClientPollSource{m_httpClient};

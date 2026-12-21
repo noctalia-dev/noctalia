@@ -83,6 +83,7 @@ private:
   AppIconSource m_lastAppIconSource = AppIconSource::DESKTOP;
   ShadowStyle m_lastShadow;
   std::vector<std::string> m_lastBarLayerStack;
+  bool m_lastLauncherEnabled = true;
   IconResolver m_iconResolver;
   struct PendingLaunchFocus {
     std::string idLower;

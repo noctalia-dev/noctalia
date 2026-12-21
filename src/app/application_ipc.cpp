@@ -62,9 +62,12 @@ void Application::initIpc() {
     kLog.warn("IPC disabled: could not bind socket");
   }
 
-  m_dmenuIpc.setLauncherPanel(m_launcherPanel);
   m_dmenuIpc.setPanelManager(&m_panelManager);
-  m_dmenuIpc.start();
+  m_dmenuIpcReady = true;
+  if (m_launcherPanel != nullptr) {
+    m_dmenuIpc.setLauncherPanel(m_launcherPanel);
+    m_dmenuIpc.start();
+  }
 
   m_ipcService.bind(
       noctalia::cli::msg::status,

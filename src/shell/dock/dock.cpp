@@ -222,6 +222,14 @@ namespace {
            });
   }
 
+  DockConfig resolveDockConfigForOutput(const ConfigService& configService, const WaylandOutput& output) {
+    DockConfig cfg = ConfigService::resolveForOutput(configService.config().dock, output);
+    if (!configService.isLauncherEnabled()) {
+      cfg.launcherPosition = DockLauncherPosition::None;
+    }
+    return cfg;
+  }
+
   std::vector<std::string> dockPinnedOverridePath(const shell::dock::DockInstance& instance) {
     if (instance.pinnedOverridden && !instance.monitorOverrideTable.empty()) {
       return {"dock", "monitor", instance.monitorOverrideTable, "pinned"};
@@ -252,10 +260,17 @@ bool Dock::initialize(CompositorPlatform& platform, ConfigService* config, Rende
         }
         const auto& newShadow = m_config->config().shell.shadow;
         const auto newBarLayerStack = barLayerStackSignature(m_config->config());
-        if (newCfg == m_lastDockConfig && newShadow == m_lastShadow && newBarLayerStack == m_lastBarLayerStack) {
+        const bool newLauncherEnabled = m_config->isLauncherEnabled();
+        if (newCfg == m_lastDockConfig
+            && newShadow == m_lastShadow
+            && newBarLayerStack == m_lastBarLayerStack
+            && newLauncherEnabled == m_lastLauncherEnabled) {
           return;
         }
-        if (newBarLayerStack != m_lastBarLayerStack && newCfg == m_lastDockConfig && newShadow == m_lastShadow) {
+        if (newBarLayerStack != m_lastBarLayerStack
+            && newCfg == m_lastDockConfig
+            && newShadow == m_lastShadow
+            && newLauncherEnabled == m_lastLauncherEnabled) {
           kLog.info("bar layer stack changed; recreating dock surfaces");
         }
         reload();
@@ -279,6 +294,7 @@ bool Dock::initialize(CompositorPlatform& platform, ConfigService* config, Rende
   m_lastAppIconSource = m_config->config().shell.appIconSource;
   m_lastShadow = m_config->config().shell.shadow;
   m_lastBarLayerStack = barLayerStackSignature(m_config->config());
+  m_lastLauncherEnabled = m_config->isLauncherEnabled();
 
   if (!dockMayBeEnabled(cfg)) {
     kLog.info("dock disabled in config");
@@ -293,6 +309,7 @@ void Dock::reload() {
   m_lastDockConfig = cfg;
   m_lastShadow = m_config->config().shell.shadow;
   m_lastBarLayerStack = barLayerStackSignature(m_config->config());
+  m_lastLauncherEnabled = m_config->isLauncherEnabled();
 
   if (!dockMayBeEnabled(cfg)) {
     closeAllInstances();
@@ -596,12 +613,11 @@ void Dock::syncInstances() {
     return;
   }
   const auto& outputs = m_platform->outputs();
-  const auto& baseConfig = m_config->config().dock;
   const auto outputAllowed = [&](const WaylandOutput& output) {
     if (!output.done || !output.hasUsableGeometry()) {
       return false;
     }
-    const DockConfig cfg = ConfigService::resolveForOutput(baseConfig, output);
+    const DockConfig cfg = resolveDockConfigForOutput(*m_config, output);
     if (!cfg.enabled) {
       return false;
     }
@@ -736,7 +752,7 @@ void Dock::createInstance(const WaylandOutput& output) {
   assertDockInitialized(m_platform, m_config, m_renderContext);
 
   const auto& baseConfig = m_config->config().dock;
-  const DockConfig cfg = ConfigService::resolveForOutput(baseConfig, output);
+  const DockConfig cfg = resolveDockConfigForOutput(*m_config, output);
   kLog.info(
       "creating dock on {} ({}) icon_size={} position={}", output.connectorName, output.description, cfg.iconSize,
       enumToKey(kDockEdges, cfg.position)

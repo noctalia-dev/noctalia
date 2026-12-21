@@ -41,6 +41,13 @@ namespace settings::registry {
 
   void addLauncherSettings(std::vector<SettingEntry>& entries, const Config& cfg) {
     using i18n::tr;
+    const SettingVisibility launcherOn = [](const Config& c) { return c.shell.launcher.enabled; };
+    entries.push_back(makeEntry(
+        SettingsSection::Launcher, "launcher", tr("settings.schema.panels.launcher-enabled.label"),
+        tr("settings.schema.panels.launcher-enabled.description"), {"shell", "launcher", "enabled"},
+        ToggleSetting{cfg.shell.launcher.enabled}, "launcher enable disable dmenu providers"
+    ));
+    const std::size_t firstDependent = entries.size();
     entries.push_back(makeEntry(
         SettingsSection::Launcher, "launcher", tr("settings.schema.panels.placement-launcher.label"),
         tr("settings.schema.panels.placement-launcher.description"), {"shell", "panel", "launcher_placement"},
@@ -255,6 +262,12 @@ namespace settings::registry {
             "launcher panels ignore hide exclude noise polkit setup wizard test"
         ));
       }
+    }
+    for (std::size_t i = firstDependent; i < entries.size(); ++i) {
+      SettingVisibility prev = std::move(entries[i].visibleWhen);
+      entries[i].visibleWhen = prev
+          ? SettingVisibility{[launcherOn, prev](const Config& c) { return launcherOn(c) && prev(c); }}
+          : launcherOn;
     }
   }
 
