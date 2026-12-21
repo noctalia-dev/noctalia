@@ -807,7 +807,7 @@ void Application::initPanelManagerAndPanels() {
         }
         const secret_prompt::AskpassText text =
             secret_prompt::classifyAskpass(secret_prompt::AskpassAsk::Notify, request.description);
-        if (text.kind != secret_prompt::AskpassKind::Notify || text.heading.empty()) {
+        if (text.kind != secret_prompt::AskpassKind::Notify || text.details.empty()) {
           return std::nullopt;
         }
         std::string body;
@@ -817,7 +817,7 @@ void Application::initPanelManagerAndPanels() {
         }
         // Shown until ssh is done with it (it then withdraws it) or the user dismisses it.
         return m_notificationManager.addInternal(
-            "OpenSSH", text.heading, std::move(body), Urgency::Normal, 0, std::string("dialog-information")
+            "OpenSSH", i18n::tr(text.headingKey), std::move(body), Urgency::Normal, 0, std::string("dialog-information")
         );
       },
       [this](std::uint32_t id) { m_notificationManager.close(id, CloseReason::ClosedByCall); }

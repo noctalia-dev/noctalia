@@ -118,4 +118,19 @@ namespace secret_prompt {
     return prompt.find("PUK") != std::string_view::npos;
   }
 
+  std::string_view pinentryTitleKey(PromptKind kind, bool asksForPin, bool wantsRepeat) {
+    switch (kind) {
+    case PromptKind::Confirm:
+      return "auth.secret-prompt.gpg-confirm";
+    case PromptKind::Message:
+      return "auth.secret-prompt.gpg-notice";
+    case PromptKind::Pin:
+      break;
+    }
+    if (wantsRepeat) {
+      return asksForPin ? "auth.secret-prompt.set-pin" : "auth.secret-prompt.set-passphrase";
+    }
+    return asksForPin ? "auth.secret-prompt.unlock-card" : "auth.secret-prompt.unlock-gpg-key";
+  }
+
 } // namespace secret_prompt

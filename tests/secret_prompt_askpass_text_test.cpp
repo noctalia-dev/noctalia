@@ -17,6 +17,16 @@ namespace {
   constexpr const char* kUnlockKey = "auth.secret-prompt.unlock-ssh-key";
   constexpr const char* kUnlockSecurityKey = "auth.secret-prompt.unlock-security-key";
   constexpr const char* kVerifyHostKey = "auth.secret-prompt.verify-host-key";
+  constexpr const char* kSshTitle = "auth.secret-prompt.ssh-title";
+
+  // A prompt in its own words: all of its lines go under the heading, the first without its colon.
+  Lines under(const std::string& first, Lines rest = {}) {
+    if (first.empty()) {
+      return rest;
+    }
+    rest.insert(rest.begin(), first);
+    return rest;
+  }
 
   bool
   is(const AskpassText& text, AskpassKind kind, const std::string& key, const std::string& heading,
@@ -90,7 +100,7 @@ namespace {
         {"", "", {}},
     };
     for (const auto& [prompt, heading, details] : cases) {
-      TEST_CHECK(is(secret(prompt), AskpassKind::Unknown, "", heading, details));
+      TEST_CHECK(is(secret(prompt), AskpassKind::Unknown, kSshTitle, "SSH Authentication", under(heading, details)));
     }
   }
 
@@ -103,7 +113,9 @@ namespace {
              {"Enter same passphrase again: ", "Enter same passphrase again"},
              {"Enter old passphrase: ", "Enter old passphrase"},
          }) {
-      TEST_CHECK(is(secret(prompt), AskpassKind::Passphrase, "", heading, {}));
+      TEST_CHECK(is(
+          secret(prompt), AskpassKind::Passphrase, "auth.secret-prompt.key-passphrase", "Key Passphrase", under(heading)
+      ));
     }
   }
 
@@ -120,7 +132,10 @@ namespace {
              {"(me@host) Password: ", "(me@host) Password"},
              {"(me@host) password: ", "(me@host) password"},
          }) {
-      TEST_CHECK(is(secret(prompt), AskpassKind::Password, "", heading, {}));
+      TEST_CHECK(
+          is(secret(prompt), AskpassKind::Password, "auth.secret-prompt.password-required", "Password Required",
+             under(heading))
+      );
     }
   }
 
@@ -153,15 +168,18 @@ namespace {
 
     TEST_CHECK(
         is(text("(me@host) Trust me\nAre you sure you want to continue connecting (yes/no)? "), AskpassKind::Question,
-           "", "(me@host) Trust me", {"Are you sure you want to continue connecting (yes/no)?"})
+           kSshTitle, "SSH Authentication",
+           {"(me@host) Trust me", "Are you sure you want to continue connecting (yes/no)?"})
     );
   }
 
   void testGitUsername() {
-    TEST_CHECK(is(
-        text("Username for 'https://github.com': "), AskpassKind::Username, "", "Username for 'https://github.com'", {}
-    ));
-    TEST_CHECK(is(text("Username: "), AskpassKind::Username, "", "Username", {}));
+    constexpr const char* kUsername = "auth.secret-prompt.username-required";
+    TEST_CHECK(
+        is(text("Username for 'https://github.com': "), AskpassKind::Username, kUsername, "Username Required",
+           {"Username for 'https://github.com'"})
+    );
+    TEST_CHECK(is(text("Username: "), AskpassKind::Username, kUsername, "Username Required", {"Username"}));
     // Only the client turns it visible: as a secret it stays unknown.
     TEST_CHECK(secret("Username for 'https://github.com': ").kind == AskpassKind::Unknown);
     for (const char* prompt :
@@ -182,8 +200,8 @@ namespace {
            {"/k/id", "Key fingerprint SHA256:abc."})
     );
     TEST_CHECK(
-        is(classifyAskpass(AskpassAsk::Confirm, "Something else?\nmore"), AskpassKind::Confirm, "", "Something else?",
-           {"more"})
+        is(classifyAskpass(AskpassAsk::Confirm, "Something else?\nmore"), AskpassKind::Confirm,
+           "auth.secret-prompt.confirm-title", "Confirmation Required", {"Something else?", "more"})
     );
   }
 
@@ -193,7 +211,10 @@ namespace {
            AskpassKind::Touch, "auth.secret-prompt.use-security-key", "Use Security Key", {"ED25519-SK SHA256:abc"})
     );
     TEST_CHECK(secret("Confirm user presence for key k").kind != AskpassKind::Touch);
-    TEST_CHECK(is(classifyAskpass(AskpassAsk::Notify, "Hello\nworld"), AskpassKind::Notify, "", "Hello", {"world"}));
+    TEST_CHECK(
+        is(classifyAskpass(AskpassAsk::Notify, "Hello\nworld"), AskpassKind::Notify, "auth.secret-prompt.ssh-notice",
+           "SSH Notice", {"Hello", "world"})
+    );
   }
 
 } // namespace

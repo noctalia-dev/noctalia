@@ -86,6 +86,17 @@ namespace {
     TEST_CHECK(!pinentryAsksForPin("PINGUIM"));
   }
 
+  void testTitleKeys() {
+    using secret_prompt::pinentryTitleKey;
+    using secret_prompt::PromptKind;
+    TEST_CHECK(pinentryTitleKey(PromptKind::Pin, false, false) == "auth.secret-prompt.unlock-gpg-key");
+    TEST_CHECK(pinentryTitleKey(PromptKind::Pin, true, false) == "auth.secret-prompt.unlock-card");
+    TEST_CHECK(pinentryTitleKey(PromptKind::Pin, false, true) == "auth.secret-prompt.set-passphrase");
+    TEST_CHECK(pinentryTitleKey(PromptKind::Pin, true, true) == "auth.secret-prompt.set-pin");
+    TEST_CHECK(pinentryTitleKey(PromptKind::Confirm, true, true) == "auth.secret-prompt.gpg-confirm");
+    TEST_CHECK(pinentryTitleKey(PromptKind::Message, false, false) == "auth.secret-prompt.gpg-notice");
+  }
+
 } // namespace
 
 int main() {
@@ -98,5 +109,6 @@ int main() {
   testWrappedSentenceHeadsWhole();
   testSshKeyIndentedLines();
   testAsksForPin();
+  testTitleKeys();
   return 0;
 }

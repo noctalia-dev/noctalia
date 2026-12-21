@@ -1,5 +1,6 @@
 #pragma once
 
+#include "shell/auth/auth_prompt_header.h"
 #include "shell/panel/panel.h"
 
 #include <cstdint>
@@ -9,11 +10,9 @@
 class Button;
 class ConfigService;
 class Flex;
-class Glyph;
 class Input;
 class InputArea;
 class Label;
-class Node;
 class Renderer;
 
 namespace secret_prompt {
@@ -21,11 +20,10 @@ namespace secret_prompt {
   struct QueuedPrompt;
 } // namespace secret_prompt
 
-// Shows the first secret prompt in the queue in the polkit prompt's anatomy and at its configured
-// placement and position: a glyph saying what is asked for, a heading with the details under it,
-// gpg-agent's error or a wrong answer asked again, the field and the buttons. Escape or Cancel
-// settles only the prompt on screen;
-// the next one follows.
+// Shows the first secret prompt in the queue at the polkit prompt's placement and position: the
+// shared header (a badge saying what is asked for, a short title, the details in ssh's or
+// gpg-agent's words, an instruction or an error), the field and the buttons. Escape or Cancel
+// settles only the prompt on screen; the next one follows.
 class SecretPromptPanel : public Panel {
 public:
   static constexpr std::string_view kId = "secret-prompt";
@@ -39,9 +37,9 @@ public:
   // so a prompt that arrives meanwhile isn't cancelled by onClose() before it was ever shown.
   void beginClose() noexcept { m_closing = true; }
 
-  float preferredWidth() const override { return scaled(440.0F); }
+  float preferredWidth() const override { return scaled(auth_prompt::kWidth); }
   // Fits its content; this is the maximum.
-  float preferredHeight() const override { return scaled(560.0F); }
+  float preferredHeight() const override { return scaled(auth_prompt::kMaxHeight); }
   bool fitsContentHeight() const noexcept override { return true; }
   float measureContentHeight(Renderer& renderer, float contentWidth) override;
   PanelPlacement panelPlacement() const noexcept override;
@@ -72,11 +70,7 @@ private:
   secret_prompt::PromptQueue* m_queue = nullptr;
   Flex* m_rootLayout = nullptr;
   InputArea* m_focusArea = nullptr;
-  Node* m_iconContainer = nullptr;
-  Glyph* m_icon = nullptr;
-  Label* m_titleLabel = nullptr;
-  Label* m_detailsLabel = nullptr;
-  Label* m_errorLabel = nullptr;
+  AuthPromptHeader m_header;
   Flex* m_fieldRow = nullptr;
   Input* m_input = nullptr;
   Input* m_repeatInput = nullptr;

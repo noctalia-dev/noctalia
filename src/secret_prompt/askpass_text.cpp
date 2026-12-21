@@ -77,12 +77,40 @@ namespace secret_prompt {
       return matches(line, kServer);
     }
 
+    // A prompt in its own words (a server's, ssh-keygen's, another program's): a translated title
+    // for its kind, and all of its lines under it.
     AskpassText ownWords(AskpassKind kind, const std::vector<std::string>& all) {
       AskpassText text;
       text.kind = kind;
+      switch (kind) {
+      case AskpassKind::Passphrase:
+        text.headingKey = "auth.secret-prompt.key-passphrase";
+        text.heading = "Key Passphrase";
+        break;
+      case AskpassKind::Password:
+        text.headingKey = "auth.secret-prompt.password-required";
+        text.heading = "Password Required";
+        break;
+      case AskpassKind::Username:
+        text.headingKey = "auth.secret-prompt.username-required";
+        text.heading = "Username Required";
+        break;
+      case AskpassKind::Confirm:
+        text.headingKey = "auth.secret-prompt.confirm-title";
+        text.heading = "Confirmation Required";
+        break;
+      case AskpassKind::Notify:
+        text.headingKey = "auth.secret-prompt.ssh-notice";
+        text.heading = "SSH Notice";
+        break;
+      default:
+        text.headingKey = "auth.secret-prompt.ssh-title";
+        text.heading = "SSH Authentication";
+        break;
+      }
       if (!all.empty()) {
-        text.heading = withoutColon(all.front());
-        text.details.assign(all.begin() + 1, all.end());
+        text.details.push_back(withoutColon(all.front()));
+        text.details.insert(text.details.end(), all.begin() + 1, all.end());
       }
       return text;
     }

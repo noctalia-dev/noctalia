@@ -1,5 +1,7 @@
 #pragma once
 
+#include "secret_prompt/protocol.h"
+
 #include <string>
 #include <string_view>
 #include <vector>
@@ -37,5 +39,11 @@ namespace secret_prompt {
   // gpg-agent's SETPROMPT asks for a card's PIN (or PUK) rather than a key's passphrase. Its text is
   // translated, but the word "PIN" stays in every catalog.
   [[nodiscard]] bool pinentryAsksForPin(std::string_view prompt);
+
+  // The prompt's title, an i18n key, from what is asked for only: gpg-agent's texts go under it.
+  //   GETPIN          -> Unlock GnuPG Key, or Unlock OpenPGP Card for a PIN;
+  //                      Set Passphrase or Set PIN when asked twice (a new one);
+  //   CONFIRM/MESSAGE -> GnuPG Confirmation / GnuPG Notice.
+  [[nodiscard]] std::string_view pinentryTitleKey(PromptKind kind, bool asksForPin, bool wantsRepeat);
 
 } // namespace secret_prompt

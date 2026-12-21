@@ -16,9 +16,11 @@
 //   "Confirm user presence for key ED25519-SK SHA256:x"
 //                                          -> Use Security Key / ED25519-SK SHA256:x
 //
-// Only prompts OpenSSH writes from its own fixed text get a translated heading. Anything else (a
-// server's keyboard-interactive prompts, ssh-keygen's, a prompt from another program) keeps its own
-// words: its first line heads and the others follow.
+// Prompts OpenSSH writes from its own fixed text get a heading of their own. Anything else (a
+// server's keyboard-interactive prompts, ssh-keygen's, a prompt from another program) gets a heading
+// for its kind (SSH Authentication, Password Required, …) and all of its lines under it:
+//
+//   "(alice@host) Verification code: "    -> SSH Authentication / (alice@host) Verification code
 namespace secret_prompt {
 
   // How ssh asks: the client's request kind (secret, visible answer, confirmation, notice).
@@ -43,9 +45,9 @@ namespace secret_prompt {
 
   struct AskpassText {
     AskpassKind kind = AskpassKind::Unknown;
-    // The i18n key of a translated heading, or empty: then `heading` is the prompt's own words.
+    // The i18n key of the heading, always set.
     std::string headingKey;
-    // The English heading for `headingKey`, or the prompt's first line without its colon.
+    // The English heading for `headingKey`.
     std::string heading;
     std::vector<std::string> details;
     // A passphrase or yes/no question asked again after an answer OpenSSH didn't take.
