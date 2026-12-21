@@ -1034,7 +1034,10 @@ bool ScreenshotService::requestNativeCapture(
     return false;
   }
   // Fall back only if the compositor has no native interface. Never retry a rejected grab.
-  if (!native.request(kind, connector, options.confirmRegion, options.freezeScreen, initial, window)) {
+  if (!native.request(
+          kind, connector, options.confirmRegion, options.freezeScreen, m_configService.config().shell.screenshot,
+          initial, window
+      )) {
     notifyError("Screenshot failed");
     if (kind == UmbrielScreenshots::Kind::Outputs) {
       finishFreezeCapture();

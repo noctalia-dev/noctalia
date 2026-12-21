@@ -24,9 +24,9 @@ The native selector honors `freeze_screen`, `confirm_region` and `remember_last_
 
 With `umbriel-screen-capture-v1`, Umbriel also handles display selection, color picking and freezing each display at its native resolution for annotation. Click to choose a display or color, use the arrow keys to fine-tune the sampled pixel, or press **Esc** to cancel.
 
-While confirming a region, press **Ctrl+C** to copy or **Ctrl+S** to save. **Enter** and **Space** keep the configured destinations. With `skip_annotate_on_copy_save`, Copy and Save bypass the editor. Umbriel’s `[screenshot]` options `show_region_hint` and `show_region_dimensions` control the instructions and selection size.
+While confirming a region, press **Ctrl+C** to copy or **Ctrl+S** to save. **Enter** keeps the configured destinations. **Space** does too unless it is the region modifier. With `skip_annotate_on_copy_save`, Copy and Save bypass the editor.
 
-On other compositors and older Umbriel versions, Noctalia uses its own capture tools where supported. The modifier, border, dimming and hint settings below apply to Noctalia’s region selector.
+With version 2 of the capture interface, Umbriel uses Noctalia’s `region_modifier`, border, dimming, hint and dimension settings for each selection. Version 1 uses the compositor’s original selector defaults. When the interface is unavailable, Noctalia uses its own selector where supported.
 
 ## Saving and copying
 
