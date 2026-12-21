@@ -461,6 +461,7 @@ location = "https://example.invalid/bad"
     c.calendar.reminders.enabled = false;
     c.calendar.reminders.useEventReminders = false;
     c.calendar.reminders.defaultLeadMinutes = 25;
+    c.calendar.reminders.lateGraceMinutes = 30;
     c.calendar.reminders.allDayDigestTime = "07:45";
     c.calendar.accounts = {
         {"acc1", "google", "Work", "#ff0000", "", "", "", {}},
@@ -656,6 +657,14 @@ location = "https://example.invalid/bad"
       Diagnostics d;
       readInto(t, r, calendarRemindersSchema(), "calendar.reminders", d);
       TEST_CHECK(r.defaultLeadMinutes == 1440);
+    }
+    // Older configurations retain five minutes. The parser clamps both ends of the slider range.
+    for (const auto& [text, expected] :
+         {std::pair{"", 5}, {"late_grace_minutes = 0", 5}, {"late_grace_minutes = 121", 120}}) {
+      CalendarConfig::Reminders reminders{};
+      Diagnostics diagnostics;
+      readInto(toml::parse(text), reminders, calendarRemindersSchema(), "calendar.reminders", diagnostics);
+      TEST_CHECK(reminders.lateGraceMinutes == expected);
     }
     // sound_volume above the max clamps to 1.0.
     {
