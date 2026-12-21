@@ -4,7 +4,7 @@
     Copyright 2026 Umbriel Authors
     SPDX-License-Identifier: MIT
   </copyright>
-  <interface name="umbriel_screen_capture_manager_v1" version="1">
+  <interface name="umbriel_screen_capture_manager_v1" version="2">
     <description summary="request compositor captures">
       One request at a time. Each nonzero serial receives one terminal
       ready, color, cancelled or failed event only on the requesting resource.
@@ -107,5 +107,36 @@
       <arg name="width" type="int"/>
       <arg name="height" type="int"/>
     </event>
+    <enum name="region_modifier" since="2">
+      <entry name="none" value="0" summary="drag the selection or its edges directly"/>
+      <entry name="super" value="1"/>
+      <entry name="ctrl" value="2"/>
+      <entry name="alt" value="3"/>
+      <entry name="shift" value="4"/>
+      <entry name="space" value="5"/>
+    </enum>
+    <request name="capture_region" since="2">
+      <description summary="select a region with client preferences">
+        Like capture with kind region, including its initial rectangle,
+        events and release rules. Options apply only to this request.
+        With a modifier, ordinary left drags always draw. Hold the
+        modifier and drag with the left button to move or the right
+        button to resize from an outer third of the selection.
+        Space cannot confirm when used as the modifier.
+        Boolean arguments must be 0 or 1. Invalid options fail the request.
+      </description>
+      <arg name="serial" type="uint"/>
+      <arg name="confirm" type="uint"/>
+      <arg name="freeze" type="uint"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+      <arg name="modifier" type="uint" enum="region_modifier"/>
+      <arg name="border_width" type="fixed" summary="0 to 20 logical pixels"/>
+      <arg name="dim_opacity" type="fixed" summary="0 to 1 outside the selection"/>
+      <arg name="show_hint" type="uint"/>
+      <arg name="show_dimensions" type="uint"/>
+    </request>
   </interface>
 </protocol>

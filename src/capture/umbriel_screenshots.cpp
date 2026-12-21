@@ -124,7 +124,7 @@ void UmbrielScreenshots::onGlobal(
   };
   m_name = name;
   m_manager = static_cast<umbriel_screen_capture_manager_v1*>(
-      wl_registry_bind(registry, name, &umbriel_screen_capture_manager_v1_interface, 1)
+      wl_registry_bind(registry, name, &umbriel_screen_capture_manager_v1_interface, std::min(version, 2U))
   );
   umbriel_screen_capture_manager_v1_add_listener(m_manager, &listener, this);
 }
@@ -147,8 +147,8 @@ void UmbrielScreenshots::releaseGlobals() {
 void UmbrielScreenshots::setCompletion(Completion completion) { m_completion = std::move(completion); }
 
 bool UmbrielScreenshots::request(
-    Kind kind, const std::string& connector, bool confirm, bool freeze, LogicalRect initial,
-    ext_foreign_toplevel_handle_v1* window
+    Kind kind, const std::string& connector, bool confirm, bool freeze, const ShellConfig::ScreenshotConfig& options,
+    LogicalRect initial, ext_foreign_toplevel_handle_v1* window
 ) {
   if (!enabled() || m_pending || !m_completion) {
     return false;
@@ -156,10 +156,20 @@ bool UmbrielScreenshots::request(
   if (++m_serial == 0) {
     ++m_serial;
   }
-  umbriel_screen_capture_manager_v1_capture(
-      m_manager, m_serial, static_cast<std::uint32_t>(kind), connector.c_str(), window, confirm ? 1U : 0U,
-      freeze ? 1U : 0U, initial.x, initial.y, initial.width, initial.height
-  );
+  if (kind == Kind::Region
+      && umbriel_screen_capture_manager_v1_get_version(m_manager)
+          >= UMBRIEL_SCREEN_CAPTURE_MANAGER_V1_CAPTURE_REGION_SINCE_VERSION) {
+    umbriel_screen_capture_manager_v1_capture_region(
+        m_manager, m_serial, confirm, freeze, initial.x, initial.y, initial.width, initial.height,
+        static_cast<std::uint32_t>(options.regionModifier), wl_fixed_from_double(options.regionBorderWidth),
+        wl_fixed_from_double(options.regionDimOpacity), options.showRegionHint, options.showRegionDimensions
+    );
+  } else {
+    umbriel_screen_capture_manager_v1_capture(
+        m_manager, m_serial, static_cast<std::uint32_t>(kind), connector.c_str(), window, confirm ? 1U : 0U,
+        freeze ? 1U : 0U, initial.x, initial.y, initial.width, initial.height
+    );
+  }
   m_kind = kind;
   m_pending = true;
   return true;

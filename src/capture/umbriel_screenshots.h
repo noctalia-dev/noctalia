@@ -2,6 +2,7 @@
 
 #include "capture/pointer_cursor_capture.h"
 #include "capture/screenshot_image.h"
+#include "config/config_types.h"
 #include "wayland/wayland_extension.h"
 
 #include <cstdint>
@@ -36,8 +37,8 @@ public:
 
   void setCompletion(Completion completion);
   bool request(
-      Kind kind, const std::string& connector, bool confirm, bool freeze, LogicalRect initial,
-      ext_foreign_toplevel_handle_v1* window = nullptr
+      Kind kind, const std::string& connector, bool confirm, bool freeze, const ShellConfig::ScreenshotConfig& options,
+      LogicalRect initial, ext_foreign_toplevel_handle_v1* window = nullptr
   );
   bool enabled() const { return m_manager != nullptr; }
 
