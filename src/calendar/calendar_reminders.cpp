@@ -156,6 +156,7 @@ namespace calendar {
       return plan;
     }
 
+    const auto lateGrace = minutes{config.lateGraceMinutes};
     const auto defaultLead = seconds{std::max(0, config.defaultLeadMinutes) * 60};
     const auto considerWake = [&plan, now](system_clock::time_point when) {
       if (when <= now) {
@@ -166,23 +167,24 @@ namespace calendar {
       }
     };
 
-    // Events are sorted by start. The scan reaches back kLateGrace so an event that has just begun is
+    // Events are sorted by start. The scan reaches back lateGrace so an event that has just begun is
     // still considered (its at-start reminder is only due at that moment), and forward only as far
     // as the widest lead can reach.
     const auto& events = snapshot.events;
     const auto scanEnd =
         std::ranges::upper_bound(events, now + seconds{kMaxLeadSeconds} + hours{24}, {}, &CalendarEvent::start);
-    const auto scanBegin = std::ranges::lower_bound(events, now - kLateGrace, {}, &CalendarEvent::start);
+    const auto scanBegin = std::ranges::lower_bound(events, now - lateGrace, {}, &CalendarEvent::start);
 
     // A reminder that is due still has to be worth showing: either the event is yet to start, or the
     // reminder only just came due. The second clause is what makes at-start reminders possible.
-    const auto relevant = [now](const CalendarEvent& event, system_clock::time_point due) {
-      return event.start > now || (now - due) <= kLateGrace;
+    const auto relevant = [now, lateGrace](const CalendarEvent& event, system_clock::time_point due) {
+      return event.start > now || (now - due) <= lateGrace;
     };
 
     for (const CalendarEvent& event : std::ranges::subrange(scanBegin, scanEnd)) {
       // All-day events are surfaced only through the digest; declined events not at all.
-      if (event.allDay || event.declined) {
+      // A missing or zero duration must not suppress an at-start reminder.
+      if (event.allDay || event.declined || (event.end > event.start && event.end <= now)) {
         continue;
       }
 
@@ -282,11 +284,11 @@ namespace calendar {
   }
 
   void pruneFiredKeys(std::unordered_set<std::string>& fired, system_clock::time_point now) {
-    // Retain keys through the grace window: a reminder that fired at its event's start can still be
+    // Retain keys through the maximum grace window: a reminder that fired at its event's start can still be
     // re-planned until the window closes, so forgetting it early would notify twice.
     std::erase_if(fired, [now](const std::string& key) {
       const auto start = reminderKeyStart(key);
-      return !start.has_value() || *start <= now - kLateGrace;
+      return !start.has_value() || *start < now - kMaxLateGrace;
     });
   }
 

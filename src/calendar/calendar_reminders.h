@@ -1,6 +1,7 @@
 #pragma once
 
 #include "calendar/calendar_types.h"
+#include "config/config_limits.h"
 #include "config/config_types.h"
 
 #include <chrono>
@@ -31,7 +32,7 @@ namespace calendar {
   // "the event has not started yet" and would be silently swallowed. It also lets a wakeup delayed
   // by suspend still deliver an alert that is only moments late. It must be at least the poll
   // ceiling, and it bounds how long a fired key must be kept to prevent a repeat.
-  inline constexpr std::chrono::seconds kLateGrace{5 * 60};
+  inline constexpr std::chrono::minutes kMaxLateGrace{noctalia::config::kReminderLateGraceMaxMinutes};
 
   // Drops negative and over-long leads, sorts ascending, deduplicates, truncates to
   // kMaxRemindersPerEvent. Applied by every producer (iCal, Google, cache) so downstream code can
@@ -94,7 +95,7 @@ namespace calendar {
   };
 
   // A reminder fires when it is due, it has not fired before, and it is still relevant, meaning its
-  // event has not started yet, or it came due within kLateGrace. That covers in-session firing,
+  // event has not started yet, or is ongoing and it came due within lateGraceMinutes. That covers in-session firing,
   // startup catch-up for missed reminders, at-start reminders, and silently dropping reminders for
   // events that began long ago.
   //
@@ -110,7 +111,7 @@ namespace calendar {
       std::chrono::system_clock::time_point now
   );
 
-  // Erases keys whose event started more than kLateGrace ago: past that point the firing rule can
+  // Erases keys whose event started more than kMaxLateGrace ago: past that point the firing rule can
   // never match again, so the key is dead weight. Keeping the grace window is what stops a just-fired
   // at-start reminder from being forgotten and immediately re-fired. This is what keeps the fired set
   // bounded without a horizon watermark.

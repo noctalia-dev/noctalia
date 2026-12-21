@@ -84,7 +84,7 @@ int main() {
   // ---- pruneFiredKeys ----
   {
     const auto now = at(1'700'000'000);
-    const CalendarEvent past = timedEvent("past", now - hours{1});
+    const CalendarEvent past = timedEvent("past", now - hours{2} - seconds{1});
     const CalendarEvent future = timedEvent("future", now + hours{1});
     std::unordered_set<std::string> fired{
         calendar::reminderKey(past, 900), calendar::reminderKey(future, 900), "garbage"
