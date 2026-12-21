@@ -195,6 +195,24 @@ namespace {
 
   std::string percentText(std::uint8_t percent) { return std::to_string(static_cast<int>(percent)) + "%"; }
 
+  std::string joinDnsServers(const std::vector<std::string>& servers) {
+    std::string out;
+    for (const auto& server : servers) {
+      if (!out.empty()) {
+        out += ", ";
+      }
+      out += server;
+    }
+    return out;
+  }
+
+  std::string dnsDetailText(const ConnectionDnsInfo& dns, const NetworkState& state) {
+    const std::string mode = dns.ignoreAutoDns ? i18n::tr("control-center.network.dns-manual")
+                                               : i18n::tr("control-center.network.dns-automatic");
+    const std::string effective = joinDnsServers(state.dnsServers);
+    return effective.empty() ? mode : mode + "  •  " + effective;
+  }
+
   std::unique_ptr<Flex> makeWifiBucketHeaderRow(const std::string& title, float scale) {
     auto row = ui::row({
         .align = FlexAlign::Center,
@@ -244,12 +262,13 @@ class AccessPointRow : public Collapsible {
 public:
   AccessPointRow(
       float scale, AccessPointInfo ap, bool saved, std::optional<std::int32_t> priority,
-      std::function<void(const AccessPointInfo&)> onActivate, std::function<void()> onDisconnect,
-      std::function<void(const AccessPointInfo&)> onForget,
-      std::function<void(const AccessPointInfo&, std::int32_t)> onPriority
+      std::optional<ConnectionDnsInfo> dns, std::function<void(const AccessPointInfo&)> onActivate,
+      std::function<void()> onDisconnect, std::function<void(const AccessPointInfo&)> onForget,
+      std::function<void(const AccessPointInfo&, std::int32_t)> onPriority,
+      std::function<bool(const std::string&)> onDns
   )
       : m_ap(std::move(ap)), m_onActivate(std::move(onActivate)), m_onDisconnect(std::move(onDisconnect)),
-        m_onForget(std::move(onForget)), m_onPriority(std::move(onPriority)) {
+        m_onForget(std::move(onForget)), m_onPriority(std::move(onPriority)), m_onDns(std::move(onDns)) {
     applyExpandableRowStyle(*this, scale);
 
     auto header = makeExpandableRowHeader(scale);
@@ -310,27 +329,59 @@ public:
     }
     setHeader(std::move(header));
 
-    if (priority.has_value()) {
+    if (priority.has_value() || dns.has_value()) {
       auto body = makeExpandableRowBody(scale);
-      // NM's autoconnect-priority range; committed (not changed) so a held button writes once.
-      body->addChild(makeExpandableRowDetail(
-          i18n::tr("control-center.network.priority"),
-          ui::stepper({
-              .minValue = -999,
-              .maxValue = 999,
-              .step = 1,
-              .value = priority,
-              // Compact: sized to the small control height so it doesn't dominate the row.
-              .scale = scale * (Style::controlHeightSm / Style::controlHeight),
-              .onValueCommitted =
-                  [this](int value) {
-                    if (m_onPriority) {
-                      m_onPriority(m_ap, value);
-                    }
-                  },
-          }),
-          scale
-      ));
+      if (priority.has_value()) {
+        // NM's autoconnect-priority range; committed (not changed) so a held button writes once.
+        body->addChild(makeExpandableRowDetail(
+            i18n::tr("control-center.network.priority"),
+            ui::stepper({
+                .minValue = -999,
+                .maxValue = 999,
+                .step = 1,
+                .value = priority,
+                // Compact: sized to the small control height so it doesn't dominate the row.
+                .scale = scale * (Style::controlHeightSm / Style::controlHeight),
+                .onValueCommitted =
+                    [this](int value) {
+                      if (m_onPriority) {
+                        m_onPriority(m_ap, value);
+                      }
+                    },
+            }),
+            scale
+        ));
+      }
+      if (dns.has_value()) {
+        auto detail = ui::row(
+            {.align = FlexAlign::Center, .gap = Style::spaceSm * scale},
+            ui::label({
+                .out = &m_dnsLabel,
+                .fontSize = Style::fontSizeCaption * scale,
+                .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+            }),
+            ui::input({
+                .out = &m_dnsInput,
+                .value = joinDnsServers(dns->servers),
+                .placeholder = i18n::tr("control-center.network.dns-automatic"),
+                .surfaceRole = ColorRole::Surface,
+                .flexGrow = 1.0F,
+                .onChange =
+                    [this](const std::string& /*text*/) {
+                      if (m_dnsInput != nullptr) {
+                        m_dnsInput->setInvalid(false);
+                      }
+                    },
+                .onSubmit =
+                    [this](const std::string& text) {
+                      if (m_onDns && !m_onDns(text) && m_dnsInput != nullptr) {
+                        m_dnsInput->setInvalid(true);
+                      }
+                    },
+            })
+        );
+        body->addChild(std::move(detail));
+      }
       setBody(std::move(body));
     }
   }
@@ -352,14 +403,32 @@ public:
     return changed;
   }
 
+  bool syncDns(const std::optional<ConnectionDnsInfo>& dns, const NetworkState& state) {
+    if (m_dnsLabel == nullptr || !dns.has_value()) {
+      return false;
+    }
+    bool changed = m_dnsLabel->setText(dnsDetailText(*dns, state));
+    if (m_dnsInput != nullptr && (m_dnsInput->inputArea() == nullptr || !m_dnsInput->inputArea()->focused())) {
+      const std::string manual = joinDnsServers(dns->servers);
+      if (m_dnsInput->value() != manual) {
+        m_dnsInput->setValue(manual);
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
 private:
   AccessPointInfo m_ap;
   std::function<void(const AccessPointInfo&)> m_onActivate;
   std::function<void()> m_onDisconnect;
   std::function<void(const AccessPointInfo&)> m_onForget;
   std::function<void(const AccessPointInfo&, std::int32_t)> m_onPriority;
+  std::function<bool(const std::string&)> m_onDns;
   Glyph* m_signalGlyph = nullptr;
   Label* m_signalValue = nullptr;
+  Label* m_dnsLabel = nullptr;
+  Input* m_dnsInput = nullptr;
 };
 
 namespace {
@@ -641,31 +710,6 @@ std::unique_ptr<Flex> NetworkTab::create() {
       })
   );
   currentCard->addChild(std::move(connRow));
-
-  auto dnsRow = ui::row(
-      {.out = &m_dnsRow, .align = FlexAlign::Center, .gap = Style::spaceSm * scale, .visible = false},
-      ui::label({
-          .out = &m_dnsModeLabel,
-          .text = i18n::tr("control-center.network.dns"),
-          .fontSize = Style::fontSizeCaption * scale,
-          .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-      }),
-      ui::input({
-          .out = &m_dnsInput,
-          .placeholder = i18n::tr("control-center.network.dns-automatic"),
-          .surfaceOpacity = panelCardOpacity(),
-          .surfaceRole = ColorRole::Surface,
-          .flexGrow = 1.0F,
-          .onChange =
-              [this](const std::string& /*text*/) {
-                if (m_dnsInput != nullptr) {
-                  m_dnsInput->setInvalid(false);
-                }
-              },
-          .onSubmit = [this](const std::string& text) { submitDns(text); },
-      })
-  );
-  currentCard->addChild(std::move(dnsRow));
 
   tab->addChild(std::move(currentCard));
 
@@ -1231,9 +1275,9 @@ void NetworkTab::clearPasswordPrompt() {
 
 bool NetworkTab::networkAvailable() const noexcept { return m_network != nullptr && m_network->available(); }
 
-void NetworkTab::submitDns(const std::string& text) {
+bool NetworkTab::submitDns(const std::string& text) {
   if (m_network == nullptr || !m_network->available()) {
-    return;
+    return true;
   }
   // Comma- or space-separated list; empty input clears the override.
   std::vector<std::string> servers;
@@ -1249,12 +1293,10 @@ void NetworkTab::submitDns(const std::string& text) {
     ++pos; // skip the separator
   }
   if (!m_network->setConnectionDns(servers)) {
-    if (m_dnsInput != nullptr) {
-      m_dnsInput->setInvalid(true);
-    }
-    return;
+    return false;
   }
   PanelManager::instance().refresh();
+  return true;
 }
 
 void NetworkTab::syncCurrentCard() {
@@ -1302,40 +1344,6 @@ void NetworkTab::syncCurrentCard() {
     m_disconnectButton->setGlyph(s.connected ? "plug-off" : "plug");
     m_disconnectButton->setVariant(s.connected ? ButtonVariant::Destructive : ButtonVariant::Default);
     m_disconnectButton->setEnabled(!m_actionPending);
-  }
-
-  const std::optional<ConnectionDnsInfo> dnsInfo = s.connected ? m_network->activeConnectionDns() : std::nullopt;
-  if (m_dnsRow != nullptr) {
-    m_dnsRow->setVisible(dnsInfo.has_value());
-  }
-  if (dnsInfo.has_value()) {
-    std::string effective;
-    for (const auto& server : s.dnsServers) {
-      if (!effective.empty()) {
-        effective += ", ";
-      }
-      effective += server;
-    }
-    if (m_dnsModeLabel != nullptr) {
-      const std::string mode = dnsInfo->ignoreAutoDns ? i18n::tr("control-center.network.dns-manual")
-                                                      : i18n::tr("control-center.network.dns-automatic");
-      m_dnsModeLabel->setText(effective.empty() ? mode : mode + "  •  " + effective);
-    }
-    if (m_dnsInput != nullptr) {
-      const bool focused = m_dnsInput->inputArea() != nullptr && m_dnsInput->inputArea()->focused();
-      if (!focused) {
-        std::string manual;
-        for (const auto& server : dnsInfo->servers) {
-          if (!manual.empty()) {
-            manual += ", ";
-          }
-          manual += server;
-        }
-        if (m_dnsInput->value() != manual) {
-          m_dnsInput->setValue(manual);
-        }
-      }
-    }
   }
   if (m_wifiToggle != nullptr) {
     m_wifiToggle->setChecked(m_wifiTogglePending ? m_wifiToggleTarget : s.wirelessEnabled);
@@ -1534,6 +1542,7 @@ void NetworkTab::rebuildApList(Renderer& renderer) {
           const bool saved = m_network != nullptr && m_network->hasSavedConnection(ap.ssid);
           auto row = std::make_unique<AccessPointRow>(
               scale, ap, saved, m_network != nullptr ? m_network->connectionPriority(ap.ssid) : std::nullopt,
+              (ap.active && m_network != nullptr) ? m_network->activeConnectionDns() : std::nullopt,
               [this](const AccessPointInfo& clicked) {
                 if (clicked.active || m_network == nullptr) {
                   return;
@@ -1563,7 +1572,8 @@ void NetworkTab::rebuildApList(Renderer& renderer) {
                 if (m_network != nullptr) {
                   m_network->setConnectionPriority(clicked.ssid, priority);
                 }
-              }
+              },
+              [this](const std::string& text) { return submitDns(text); }
           );
           auto* rowPtr = row.get();
           parent.addChild(std::move(row));
@@ -1751,9 +1761,16 @@ bool NetworkTab::syncApRows() {
     return false;
   }
   bool changed = false;
+  const NetworkState& state = m_network->state();
   for (const auto& ap : m_network->accessPoints()) {
     const auto it = m_apRows.find(ap.ssid);
-    if (it != m_apRows.end() && it->second->syncLiveMetrics(ap)) {
+    if (it == m_apRows.end()) {
+      continue;
+    }
+    if (it->second->syncLiveMetrics(ap)) {
+      changed = true;
+    }
+    if (ap.active && it->second->syncDns(m_network->activeConnectionDns(), state)) {
       changed = true;
     }
   }
