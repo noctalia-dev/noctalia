@@ -91,11 +91,13 @@ private:
   void setStatus(std::string message, bool error);
   void notifyChanged();
   void dropDeviceProxyLater();
+  void detachDeviceProxy();
   void later(std::function<void()> call);
 
   SystemBus& m_bus;
   std::unique_ptr<sdbus::IProxy> m_manager;
   std::unique_ptr<sdbus::IProxy> m_device;
+  std::string m_devicePath;
   std::shared_ptr<void> m_alive = std::make_shared<int>(0);
   ChangedCallback m_onChanged;
   Timer m_verifyTimeout;

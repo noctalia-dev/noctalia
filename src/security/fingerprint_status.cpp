@@ -63,4 +63,6 @@ namespace fingerprint {
     return std::string("settings.fingerprint.finger.").append(hand).append(finger);
   }
 
+  bool isValidFingerName(std::string_view finger) { return !fingerLabelKey(finger).empty(); }
+
 } // namespace fingerprint

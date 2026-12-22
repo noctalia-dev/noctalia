@@ -104,8 +104,17 @@ FingerprintManager::~FingerprintManager() {
   m_alive.reset();
   m_verifyTimeout.stop();
   if (m_device != nullptr && m_claimed) {
+    // Non-blocking teardown: stop any active scan and release without stalling shutdown.
+    if (m_mode == Mode::Enrolling || m_mode == Mode::Verifying) {
+      try {
+        m_device->callMethodAsync(m_mode == Mode::Enrolling ? "EnrollStop" : "VerifyStop")
+            .onInterface(kDeviceInterface)
+            .uponReplyInvoke(ignoreReply);
+      } catch (const sdbus::Error&) {
+      }
+    }
     try {
-      m_device->callMethod("Release").onInterface(kDeviceInterface);
+      m_device->callMethodAsync("Release").onInterface(kDeviceInterface).uponReplyInvoke(ignoreReply);
     } catch (const sdbus::Error&) {
     }
   }
@@ -190,9 +199,14 @@ void FingerprintManager::readDevices(const std::vector<sdbus::ObjectPath>& paths
     return;
   }
   for (std::size_t i = 0; i < probe->devices.size(); ++i) {
-    const auto done = [probe, publish] {
+    const auto done = [alive = std::weak_ptr<void>(m_alive), probe, publish] {
       if (--probe->pending == 0) {
-        publish();
+        if (alive.expired()) {
+          // Break the probe -> proxies -> reply-handler -> probe cycle even on teardown.
+          DeferredCall::callLater([probe] { probe->proxies.clear(); });
+        } else {
+          publish();
+        }
       }
     };
     try {
@@ -203,16 +217,15 @@ void FingerprintManager::readDevices(const std::vector<sdbus::ObjectPath>& paths
           .uponReplyInvoke([alive = std::weak_ptr<void>(m_alive), probe, i, done](
                                std::optional<sdbus::Error> e, const std::map<std::string, sdbus::Variant>& properties
                            ) {
-            if (alive.expired()) {
-              return;
-            }
-            if (e.has_value()) {
-              kLog.debug("could not read fingerprint reader properties: {}", e->what());
-            } else {
-              auto& device = probe->devices[i];
-              device.name = variantOr<std::string>(properties, "name", device.name);
-              device.scanType = variantOr<std::string>(properties, "scan-type", device.scanType);
-              device.enrollStages = variantOr<std::int32_t>(properties, "num-enroll-stages", -1);
+            if (!alive.expired()) {
+              if (e.has_value()) {
+                kLog.debug("could not read fingerprint reader properties: {}", e->what());
+              } else {
+                auto& device = probe->devices[i];
+                device.name = variantOr<std::string>(properties, "name", device.name);
+                device.scanType = variantOr<std::string>(properties, "scan-type", device.scanType);
+                device.enrollStages = variantOr<std::int32_t>(properties, "num-enroll-stages", -1);
+              }
             }
             done();
           });
@@ -247,16 +260,21 @@ int FingerprintManager::enrollStagesTotal() const noexcept {
 }
 
 bool FingerprintManager::ensureDeviceProxy() {
-  if (m_device != nullptr) {
-    return true;
-  }
   if (m_selectedPath.empty()) {
     return false;
   }
+  if (m_device != nullptr && m_devicePath == m_selectedPath) {
+    return true;
+  }
+  if (m_device != nullptr) {
+    detachDeviceProxy();
+  }
   try {
     m_device = sdbus::createProxy(m_bus.connection(), kFprintBusName, sdbus::ObjectPath{m_selectedPath});
+    m_devicePath = m_selectedPath;
   } catch (const sdbus::Error& e) {
     kLog.warn("could not create fingerprint reader proxy: {}", e.what());
+    m_devicePath.clear();
     return false;
   }
   m_device->uponSignal("EnrollStatus").onInterface(kDeviceInterface).call([this](const std::string& result, bool done) {
@@ -274,17 +292,24 @@ bool FingerprintManager::ensureDeviceProxy() {
   return true;
 }
 
-void FingerprintManager::dropDeviceProxyLater() {
+void FingerprintManager::detachDeviceProxy() {
   if (m_device == nullptr) {
     return;
   }
-  // Never destroy a proxy from inside one of its own handlers.
-  later([this] {
-    if (!busy()) {
-      m_device.reset();
-      m_claimed = false;
-    }
-  });
+  // Move ownership out immediately so a new device proxy can be created for the new selection,
+  // while deferring actual destruction outside any D-Bus signal or reply handler.
+  auto stale = std::make_shared<std::unique_ptr<sdbus::IProxy>>(std::move(m_device));
+  m_devicePath.clear();
+  m_claimed = false;
+  DeferredCall::callLater([stale] { stale->reset(); });
+}
+
+void FingerprintManager::dropDeviceProxyLater() {
+  // A running operation keeps its proxy: it hears from fprintd when its reader goes away.
+  // ensureDeviceProxy() swaps a stale one before the next operation.
+  if (!busy()) {
+    detachDeviceProxy();
+  }
 }
 
 void FingerprintManager::loadEnrolled() {
@@ -335,25 +360,33 @@ void FingerprintManager::claimThen(std::uint64_t generation, std::function<void(
     return;
   }
   m_claiming = true;
+  const std::string path = m_devicePath;
   m_device->callMethodAsync("Claim")
       .onInterface(kDeviceInterface)
       .withTimeout(kInteractiveTimeout)
       .withArguments(std::string{})
-      .uponReplyInvoke([this, alive = std::weak_ptr<void>(m_alive), generation,
+      .uponReplyInvoke([this, alive = std::weak_ptr<void>(m_alive), generation, path,
                         next = std::move(next)](std::optional<sdbus::Error> e) {
         if (alive.expired()) {
           return;
         }
-        m_claiming = false;
         if (generation != m_operationGeneration) {
-          // Cancelled while the claim was pending.
-          if (!e.has_value()) {
-            m_claimed = true;
-            release();
+          // Cancelled while the claim was pending: a newer operation may be claiming already, so
+          // leave m_claiming to it, and give a claim that went through back.
+          if (!e.has_value() && !m_claimed && m_device != nullptr && m_devicePath == path) {
+            m_device->callMethodAsync("Release").onInterface(kDeviceInterface).uponReplyInvoke(ignoreReply);
           }
           notifyChanged();
           return;
         }
+        if (path != m_devicePath) {
+          // The reader went away while the claim was pending: its proxy is gone with the claim.
+          m_claiming = false;
+          setStatus(i18n::tr("settings.fingerprint.error.no-device"), true);
+          finishOperation();
+          return;
+        }
+        m_claiming = false;
         if (e.has_value()) {
           failOperation("claim the fingerprint reader", *e);
           return;
@@ -380,7 +413,7 @@ void FingerprintManager::finishOperation() {
 }
 
 void FingerprintManager::deleteFinger(const std::string& finger) {
-  if (busy()) {
+  if (busy() || !fingerprint::isValidFingerName(finger)) {
     return;
   }
   clearStatus();
@@ -409,7 +442,7 @@ void FingerprintManager::deleteFinger(const std::string& finger) {
 }
 
 void FingerprintManager::startEnroll(const std::string& finger) {
-  if (busy()) {
+  if (busy() || !fingerprint::isValidFingerName(finger)) {
     return;
   }
   const std::uint64_t generation = ++m_operationGeneration;
@@ -426,7 +459,14 @@ void FingerprintManager::startEnroll(const std::string& finger) {
         .withTimeout(kInteractiveTimeout)
         .withArguments(finger)
         .uponReplyInvoke([this, alive = std::weak_ptr<void>(m_alive), generation](std::optional<sdbus::Error> e) {
-          if (alive.expired() || generation != m_operationGeneration || m_mode != Mode::Enrolling) {
+          if (alive.expired()) {
+            return;
+          }
+          if (generation != m_operationGeneration || m_mode != Mode::Enrolling) {
+            if (!e.has_value() && m_device != nullptr) {
+              m_device->callMethodAsync("EnrollStop").onInterface(kDeviceInterface).uponReplyInvoke(ignoreReply);
+              release();
+            }
             return;
           }
           if (e.has_value()) {
@@ -455,7 +495,14 @@ void FingerprintManager::startVerify() {
         .withTimeout(kInteractiveTimeout)
         .withArguments(std::string{"any"})
         .uponReplyInvoke([this, alive = std::weak_ptr<void>(m_alive), generation](std::optional<sdbus::Error> e) {
-          if (alive.expired() || generation != m_operationGeneration || m_mode != Mode::Verifying) {
+          if (alive.expired()) {
+            return;
+          }
+          if (generation != m_operationGeneration || m_mode != Mode::Verifying) {
+            if (!e.has_value() && m_device != nullptr) {
+              m_device->callMethodAsync("VerifyStop").onInterface(kDeviceInterface).uponReplyInvoke(ignoreReply);
+              release();
+            }
             return;
           }
           if (e.has_value()) {
@@ -540,6 +587,7 @@ void FingerprintManager::cancel() {
   const Mode mode = m_mode;
   m_verifyTimeout.stop();
   m_mode = Mode::Idle;
+  m_claiming = false;
   ++m_operationGeneration;
   if (m_device != nullptr && m_claimed) {
     m_device->callMethodAsync(mode == Mode::Enrolling ? "EnrollStop" : "VerifyStop")

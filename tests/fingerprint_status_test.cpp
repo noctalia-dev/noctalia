@@ -46,9 +46,14 @@ int main() {
 
   for (const auto finger : fingerprint::kLeftHandFingers) {
     TEST_CHECK(!fingerLabelKey(finger).empty());
+    TEST_CHECK(fingerprint::isValidFingerName(finger));
   }
   for (const auto finger : fingerprint::kRightHandFingers) {
     TEST_CHECK(!fingerLabelKey(finger).empty());
+    TEST_CHECK(fingerprint::isValidFingerName(finger));
   }
+  TEST_CHECK(!fingerprint::isValidFingerName(""));
+  TEST_CHECK(!fingerprint::isValidFingerName("any"));
+  TEST_CHECK(!fingerprint::isValidFingerName("left-pinky-finger"));
   return 0;
 }

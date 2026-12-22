@@ -41,4 +41,7 @@ namespace fingerprint {
   // "settings.fingerprint.finger.left-index"), or "" for anything else.
   [[nodiscard]] std::string fingerLabelKey(std::string_view finger);
 
+  // True when `finger` is one of fprintd's ten supported finger identifiers.
+  [[nodiscard]] bool isValidFingerName(std::string_view finger);
+
 } // namespace fingerprint
