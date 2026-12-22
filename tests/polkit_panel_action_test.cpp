@@ -29,6 +29,12 @@ namespace {
   void testRequestDuringCloseAnimationNeverRefreshesClosingPanel() {
     TEST_CHECK(decideAction(true, true, true, true) == Action::Open);
     TEST_CHECK(decideAction(true, false, true, true) == Action::None);
+    // Closing without an open panel still behaves as closed.
+    TEST_CHECK(decideAction(true, true, false, true) == Action::Open);
+    TEST_CHECK(decideAction(true, false, false, true) == Action::None);
+    TEST_CHECK(decideAction(false, true, true, true) == Action::None);
+    TEST_CHECK(decideAction(false, true, false, false) == Action::None);
+    TEST_CHECK(decideAction(false, true, true, false) == Action::ScheduleClose);
   }
 
 } // namespace

@@ -237,8 +237,11 @@ void PolkitPanel::onClose() {
 }
 
 void PolkitPanel::cancelAuth() {
+  if (m_closing || !m_hasTrackedRequest) {
+    return;
+  }
   PolkitAgent* agent = m_agentProvider != nullptr ? m_agentProvider() : nullptr;
-  if (agent != nullptr && agent->hasPendingRequest()) {
+  if (agent != nullptr && agent->hasPendingRequest() && agent->pendingRequest().cookie == m_trackedRequestCookie) {
     agent->cancelRequest();
   }
 }
@@ -282,6 +285,9 @@ void PolkitPanel::doLayout(Renderer& renderer, float width, float height) {
 }
 
 void PolkitPanel::doUpdate(Renderer& renderer) {
+  if (m_closing) {
+    return;
+  }
   PolkitAgent* agent = m_agentProvider != nullptr ? m_agentProvider() : nullptr;
   if (agent == nullptr
       || m_messageLabel == nullptr
@@ -294,7 +300,7 @@ void PolkitPanel::doUpdate(Renderer& renderer) {
     return;
   }
   const PolkitRequest request = agent->pendingRequest();
-  if (agent->hasPendingRequest() && !m_closing) {
+  if (agent->hasPendingRequest()) {
     m_trackedRequestCookie = request.cookie;
     m_hasTrackedRequest = true;
   }
