@@ -2,12 +2,12 @@
 
 #include "i18n/i18n.h"
 #include "security/fingerprint_manager.h"
+#include "shell/settings/fingerprint_fill.h"
 #include "ui/builders.h"
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/glyph.h"
 #include "ui/controls/label.h"
-#include "ui/controls/ring.h"
 #include "ui/controls/select.h"
 #include "ui/palette.h"
 #include "ui/style.h"
@@ -25,11 +25,8 @@ namespace settings {
 
     using Mode = FingerprintManager::Mode;
 
-    // Same glyph size as the lock screen's and the polkit panel's fingerprint cue.
-    constexpr float kCueGlyphSize = 72.0F;
-    // Enrollment ring around that glyph.
-    constexpr float kEnrollRingSize = 112.0F;
-    constexpr float kEnrollRingThickness = 4.0F;
+    // The enrollment print.
+    constexpr float kEnrollPrintSize = 112.0F;
 
     std::unique_ptr<Label>
     textLabel(std::string text, float fontSize, ColorRole role, float scale, FontWeight weight = FontWeight::Normal) {
@@ -209,31 +206,23 @@ namespace settings {
           && std::ranges::all_of(fingerprint::kRightHandFingers, enrolled);
     }
 
-    // The fingerprint glyph inside a ring that fills clockwise as the reader accepts scans.
+    // The fingerprint itself, its ridges lighting up from the core outward as the reader accepts
+    // scans: no ring or bar around it.
     std::unique_ptr<Flex> progressIndicator(float progress, ColorRole role, float scale) {
-      const float size = kEnrollRingSize * scale;
+      const float size = kEnrollPrintSize * scale;
       auto indicator = ui::column({
-          .align = FlexAlign::Center,
-          .justify = FlexJustify::Center,
           .minWidth = size,
           .minHeight = size,
           .maxWidth = size,
           .maxHeight = size,
       });
-      auto ring = std::make_unique<Ring>();
-      ring->setParticipatesInLayout(false);
-      ring->setSize(size, size);
-      ring->setThickness(kEnrollRingThickness * scale);
-      ring->setFill(colorSpecFromRole(role));
-      ring->setProgress(progress);
-      indicator->addChild(std::move(ring));
-      indicator->addChild(
-          ui::glyph({
-              .glyph = "fingerprint",
-              .glyphSize = kCueGlyphSize * scale,
-              .color = colorSpecFromRole(role),
-          })
-      );
+      auto print = std::make_unique<FingerprintFill>();
+      print->setParticipatesInLayout(false);
+      print->setSize(size, size);
+      print->setLit(colorSpecFromRole(role));
+      print->setTrack(colorSpecFromRole(ColorRole::OutlineVariant));
+      print->setProgress(progress);
+      indicator->addChild(std::move(print));
       return indicator;
     }
 
