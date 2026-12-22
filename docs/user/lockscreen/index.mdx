@@ -51,7 +51,7 @@ Blur and tint can be adjusted live from Settings while locked. For widgets on th
 
 **Settings → Security → Fingerprints** enrolls, tests and deletes your fingerprints through [fprintd](https://fprint.freedesktop.org/). The card shows only while fprintd lists a reader; Settings checks again each time it opens.
 
-- **Add Fingerprint** picks the thumb, index or middle finger of either hand, then follows the scans with a progress ring.
+- **Add Fingerprint** picks any finger of either hand, then lights the print's ridges from the core outward as the scans go in.
 - **Test Fingerprint** checks a finger against your enrolled prints for up to 30 seconds.
 - With several readers, choose the one to manage from the **Reader** list. Enrolling, testing and deleting may ask for authorization through polkit, as fprintd's own policy decides.
 - Enrolling a print does not change PAM: unlocking with it still needs `pam_fprintd` in the PAM service Noctalia uses (see the [FAQ](/noctalia/getting-started/faq/)).

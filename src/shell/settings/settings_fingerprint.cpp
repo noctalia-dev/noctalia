@@ -229,10 +229,10 @@ namespace settings {
     // Step 1: one column per hand, laid out as the hands sit palms down (left hand on the left).
     // The column heading names the hand, so the buttons carry the short finger name.
     void addFingerPicker(Flex& content, FingerprintManager& manager, const std::function<void()>& close, float scale) {
-      static constexpr std::array<const char*, 3> kShortKeys{
-          "settings.fingerprint.finger-short.thumb",
-          "settings.fingerprint.finger-short.index",
-          "settings.fingerprint.finger-short.middle",
+      static constexpr std::array<const char*, 5> kShortKeys{
+          "settings.fingerprint.finger-short.thumb",  "settings.fingerprint.finger-short.index",
+          "settings.fingerprint.finger-short.middle", "settings.fingerprint.finger-short.ring",
+          "settings.fingerprint.finger-short.little",
       };
       content.addChild(
           textLabel(i18n::tr("settings.fingerprint.choose-finger"), Style::fontSizeBody, ColorRole::OnSurface, scale)

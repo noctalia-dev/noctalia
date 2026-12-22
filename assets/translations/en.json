@@ -1446,7 +1446,9 @@
       },
       "finger-short": {
         "index": "Index",
+        "little": "Little",
         "middle": "Middle",
+        "ring": "Ring",
         "thumb": "Thumb"
       },
       "label": "Fingerprint Reader",
