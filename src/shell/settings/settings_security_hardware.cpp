@@ -941,6 +941,14 @@ namespace settings {
 
     const Op op = prompt->op;
     const bool destructive = op == Op::SshDelete;
+    // A PIN to type: a keypad, where the touch that follows shows the key.
+    content->addChild(
+        ui::glyph({
+            .glyph = "dialpad",
+            .glyphSize = Style::fontSizeHeader * 2.0F * scale,
+            .color = colorSpecFromRole(ColorRole::Primary),
+        })
+    );
     if (const std::string detail = pinOpDetail(op); !detail.empty()) {
       content->addChild(bodyLabel(detail, scale, destructive ? ColorRole::Error : ColorRole::OnSurface));
     }
