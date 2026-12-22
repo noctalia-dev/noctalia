@@ -93,7 +93,9 @@ namespace {
     }
   }
 
-  void ignoreReply(const std::optional<sdbus::Error>& /*error*/) {}
+  // sdbus-c++ hands the reply's error over by value; a function taking it by reference does not
+  // build against 2.2.
+  constexpr auto ignoreReply = [](std::optional<sdbus::Error>) {}; // NOLINT(performance-unnecessary-value-param)
 } // namespace
 
 FingerprintManager::FingerprintManager(SystemBus& bus) : m_bus(bus) {}
