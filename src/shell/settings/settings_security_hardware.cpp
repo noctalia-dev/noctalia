@@ -944,7 +944,7 @@ namespace settings {
     // A PIN to type: a keypad, where the touch that follows shows the key.
     content->addChild(
         ui::glyph({
-            .glyph = "dialpad",
+            .glyph = "lock-password",
             .glyphSize = Style::fontSizeHeader * 2.0F * scale,
             .color = colorSpecFromRole(ColorRole::Primary),
         })
