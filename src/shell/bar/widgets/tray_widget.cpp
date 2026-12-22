@@ -10,6 +10,7 @@
 #include "render/scene/node.h"
 #include "render/text/glyph_registry.h"
 #include "shell/app_icon_colorization_settings.h"
+#include "shell/tray/tray_icon_index.h"
 #include "shell/tray/tray_identifier.h"
 #include "shell/tray/tray_theme_path_index.h"
 #include "system/desktop_entry.h"
@@ -32,16 +33,6 @@ namespace {
   constexpr Logger kLog("tray");
 
   using tray::identifierVariants;
-
-  void addIconAlias(std::unordered_map<std::string, std::string>& index, std::string_view key, std::string_view icon) {
-    if (key.empty() || icon.empty()) {
-      return;
-    }
-
-    for (const auto& variant : identifierVariants(key)) {
-      index.try_emplace(variant, std::string(icon));
-    }
-  }
 
   std::string execBasename(std::string_view exec) {
     if (exec.empty()) {
@@ -913,22 +904,19 @@ bool TrayWidget::isIconOverrideBlacklisted(const TrayItemInfo& item) const {
 }
 
 void TrayWidget::buildDesktopIconIndex() {
-  m_appIcons.clear();
-  const auto& entries = desktopEntries();
-  for (const auto& entry : entries) {
-    if (entry.id.empty()) {
+  tray::IconIndex index;
+  for (const auto& entry : desktopEntries()) {
+    if (entry.id.empty() || entry.icon.empty()) {
       continue;
     }
-
-    if (!entry.icon.empty()) {
-      addIconAlias(m_appIcons, entry.id, entry.icon);
-      addIconAlias(m_appIcons, entry.name, entry.icon);
-      addIconAlias(m_appIcons, entry.nameLower, entry.icon);
-      addIconAlias(m_appIcons, entry.icon, entry.icon);
-      addIconAlias(m_appIcons, execBasename(entry.exec), entry.icon);
-      addIconAlias(m_appIcons, entry.startupWmClass, entry.icon);
-    }
+    index.add(entry.id, entry.icon, false);
+    index.add(entry.name, entry.icon, false);
+    index.add(entry.nameLower, entry.icon, false);
+    index.add(entry.icon, entry.icon, false);
+    index.add(entry.startupWmClass, entry.icon, false);
+    index.add(execBasename(entry.exec), entry.icon, true);
   }
+  m_appIcons = std::move(index.icons);
   m_desktopEntriesVersion = desktopEntriesVersion();
 }
 

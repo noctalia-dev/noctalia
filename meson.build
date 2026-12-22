@@ -1313,6 +1313,7 @@ if build_tests
     'theme_shell_mode',
     'time_format',
     'toplevel_thumbnail_capture',
+    'tray_icon_index',
     'tray_identifier',
     'tray_theme_path_index',
     'ui_tree_reconciler',
