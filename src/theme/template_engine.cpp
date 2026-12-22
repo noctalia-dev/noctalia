@@ -1859,6 +1859,7 @@ namespace noctalia::theme {
       };
 
       const bool hasOutputs = !effectiveOutputs.empty();
+      const bool hasDynamicOutputWithoutResolvedPaths = !entry.outputPathDynamic.empty() && !hasOutputs;
       if (hasOutputs) {
         runHook(entry.preHook, /*async=*/false);
       }
@@ -1894,6 +1895,11 @@ namespace noctalia::theme {
 
       if (cancelRequested()) {
         return ok;
+      }
+
+      if (hasDynamicOutputWithoutResolvedPaths) {
+        kLog.debug("template {} has no resolved dynamic output; skipping post hook", entry.name);
+        continue;
       }
 
       if (hasOutputs && outputsOk && !anyWrote && renderOptions.skipHooksWhenUnchanged) {
