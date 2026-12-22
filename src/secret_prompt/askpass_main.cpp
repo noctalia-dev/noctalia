@@ -33,18 +33,19 @@ namespace {
     return secret_prompt::writeAll(STDOUT_FILENO, secret) && secret_prompt::writeAll(STDOUT_FILENO, "\n");
   }
 
-  // How long the agent may take, once it has the PIN, to start the ssh-sk-helper that waits for
-  // the touch.
+  // How long the agent (or ssh) may take, once it has the PIN, to start the ssh-sk-helper that
+  // waits for the touch.
   constexpr auto kHelperWait = std::chrono::seconds(5);
   constexpr auto kHelperPoll = std::chrono::milliseconds(50);
-  // Set, to the agent's pid, when this program runs again to show the touch notice.
+  // Set, to the pid of the agent (or ssh) that runs the helper, when this program runs again to
+  // show the touch notice.
   constexpr const char* kTouchAgentVar = "NOCTALIA_ASKPASS_TOUCH_AGENT";
 
-  // ssh-agent shows nothing between taking a security key's PIN and the touch: show `notice` for
-  // it. The agent reads the PIN until every copy of the pipe it gave us is closed and only then
-  // signs, so the notice runs in a detached copy of this program that keeps none of our
-  // descriptors (ssh leaves the pipe open on another descriptor besides stdout) and starts from a
-  // clean state.
+  // ssh-agent shows nothing between taking a security key's PIN and the touch, nor does ssh in a
+  // terminal (it writes there instead): show `notice` for it. The agent reads the PIN until every
+  // copy of the pipe it gave us is closed and only then signs, so the notice runs in a detached
+  // copy of this program that keeps none of our descriptors (ssh leaves the pipe open on another
+  // descriptor besides stdout) and starts from a clean state.
   void touchNoticeInBackground(const std::string& notice) {
     const pid_t agent = ::getppid();
     const pid_t pid = ::fork();
@@ -163,6 +164,11 @@ int main(int argc, char** argv) {
   if (plan.mode == AskpassMode::Secret && status == 0) {
     if (const std::string notice = secret_prompt::touchNoticeAfterPin(prompt); !notice.empty()) {
       touchNoticeInBackground(notice);
+    } else if (::isatty(STDERR_FILENO) == 1) {
+      // ssh's stderr, which we share: off a terminal ssh runs us again for its own notice.
+      if (const std::string clientNotice = secret_prompt::touchNoticeAfterClientPin(prompt); !clientNotice.empty()) {
+        touchNoticeInBackground(clientNotice);
+      }
     }
   }
   return status;

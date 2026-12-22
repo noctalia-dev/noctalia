@@ -70,6 +70,27 @@ namespace {
     TEST_CHECK(touchNoticeAfterPin("Enter PIN and confirm user presence for  key SHA256:abc: ").empty());
   }
 
+  void testClientTouchNotice() {
+    using secret_prompt::touchNoticeAfterClientPin;
+    // The ssh client's own prompt, for a key file it signs with itself.
+    TEST_CHECK(
+        touchNoticeAfterClientPin("Enter PIN for ED25519-SK key /home/u/.ssh/id_ed25519_sk: ")
+        == "Confirm user presence for key ED25519-SK /home/u/.ssh/id_ed25519_sk"
+    );
+    TEST_CHECK(
+        touchNoticeAfterClientPin("Enter PIN for ECDSA-SK key /home/u/my keys/id_ecdsa_sk:\n")
+        == "Confirm user presence for key ECDSA-SK /home/u/my keys/id_ecdsa_sk"
+    );
+    // ssh-agent's prompt has its own notice; others have no touch.
+    TEST_CHECK(
+        touchNoticeAfterClientPin("Enter PIN and confirm user presence for ED25519-SK key SHA256:abc: ").empty()
+    );
+    TEST_CHECK(touchNoticeAfterClientPin("Enter PIN for authenticator: ").empty());
+    TEST_CHECK(touchNoticeAfterClientPin("Enter PIN for ED25519 key /home/u/.ssh/id_ed25519: ").empty());
+    TEST_CHECK(touchNoticeAfterClientPin("Enter PIN for ED25519-SK key : ").empty());
+    TEST_CHECK(touchNoticeAfterClientPin("Enter passphrase for key '/home/u/.ssh/id_ed25519': ").empty());
+  }
+
 } // namespace
 
 int main() {
@@ -77,5 +98,6 @@ int main() {
   testVisible();
   testConfirmAndInfo();
   testTouchNotice();
+  testClientTouchNotice();
   return 0;
 }

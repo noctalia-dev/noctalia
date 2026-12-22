@@ -47,6 +47,35 @@ namespace secret_prompt {
     return "Confirm user presence for key " + std::string(type) + " " + std::string(fingerprint);
   }
 
+  std::string touchNoticeAfterClientPin(std::string_view prompt) {
+    constexpr std::string_view kPrefix = "Enter PIN for ";
+    constexpr std::string_view kKey = " key ";
+    if (!prompt.starts_with(kPrefix)) {
+      return {};
+    }
+    std::string_view rest = prompt.substr(kPrefix.size());
+    const auto key = rest.find(kKey);
+    if (key == std::string_view::npos) {
+      return {};
+    }
+    // Only security key types ("ED25519-SK", "ECDSA-SK"), not "Enter PIN for authenticator".
+    const std::string_view type = rest.substr(0, key);
+    if (type.empty() || type.contains(' ') || !type.ends_with("-SK")) {
+      return {};
+    }
+    std::string_view file = rest.substr(key + kKey.size());
+    while (!file.empty() && (file.back() == ' ' || file.back() == '\n')) {
+      file.remove_suffix(1);
+    }
+    if (file.ends_with(':')) {
+      file.remove_suffix(1);
+    }
+    if (file.empty()) {
+      return {};
+    }
+    return "Confirm user presence for key " + std::string(type) + " " + std::string(file);
+  }
+
   AskpassPlan planAskpass(std::string_view prompt, const char* promptEnv) {
     AskpassPlan plan;
     const std::string_view mode = promptEnv != nullptr ? promptEnv : "";

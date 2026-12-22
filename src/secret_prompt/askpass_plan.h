@@ -30,4 +30,11 @@ namespace secret_prompt {
   // empty string for any other prompt.
   [[nodiscard]] std::string touchNoticeAfterPin(std::string_view prompt);
 
+  // ssh (and ssh-keygen) using a security key itself asks for its PIN as "Enter PIN for <type> key
+  // <file>: " and then announces the touch through its notifier, which runs SSH_ASKPASS only when
+  // stderr is not a terminal: on one it writes the notice there, and no panel shows it. The notice
+  // to show in that case ("Confirm user presence for key <type> <file>"), or an empty string for
+  // any other prompt.
+  [[nodiscard]] std::string touchNoticeAfterClientPin(std::string_view prompt);
+
 } // namespace secret_prompt
