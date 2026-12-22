@@ -73,6 +73,11 @@ namespace {
 
   bool barSupportsSlideBehavior(const BarConfig& cfg) noexcept { return cfg.isAutoHideEnabled(); }
 
+  void cancelSlideAnimation(BarInstance& instance) {
+    instance.animations.cancelForOwner(instance.slideRoot);
+    instance.hideAnimationRunning = false;
+  }
+
   bool barPointerHideAllowed(const BarInstance& instance) noexcept {
     if (instance.barConfig.smartAutoHide) {
       return !instance.smartAutoHidePinnedVisible;
@@ -1802,6 +1807,8 @@ void Bar::reevaluateSmartAutoHide() {
         !instance->pointerInside
         && instance->attachedPopupCount == 0
         && !suppressAutoHide
+        // Frequent window updates must let the hide finish and restore the edge input region.
+        && !instance->hideAnimationRunning
         && (instance->hideOpacity > 0.0F || pinnedChanged)
         && (!instance->barConfig.showOnWorkspaceSwitch || !isWorkspacePeekActive())
     ) {
@@ -2013,7 +2020,7 @@ void Bar::setInstanceIpcVisible(BarInstance& instance, bool visible) {
     return;
   }
   ++instance.autoLayerTransitionGeneration;
-  instance.animations.cancelForOwner(instance.slideRoot);
+  cancelSlideAnimation(instance);
   instance.slideRoot->setOpacity(1.0F);
   if (!visible) {
     clearInstancePointerState(instance);
@@ -3379,7 +3386,7 @@ void Bar::revealAutoHideBar(BarInstance& instance) {
   instance.autoHideDelayTimer.stop();
   instance.ipcLayoutReleased = false;
   ++instance.autoLayerTransitionGeneration;
-  instance.animations.cancelForOwner(instance.slideRoot);
+  cancelSlideAnimation(instance);
   const float current = instance.hideOpacity;
   wl_output* output = instance.output;
   const std::string barName = instance.barConfig.name;
@@ -3496,7 +3503,8 @@ void Bar::startHideFadeOut(BarInstance& instance, bool immediate) {
   }
   instance.autoHideDelayTimer.stop();
   ++instance.autoLayerTransitionGeneration;
-  instance.animations.cancelForOwner(instance.slideRoot);
+  cancelSlideAnimation(instance);
+  instance.hideAnimationRunning = true;
   const float current = instance.hideOpacity;
   instance.animations.animate(
       current, 0.0F, Style::animNormal, Easing::EaseInQuad,
@@ -3506,6 +3514,7 @@ void Bar::startHideFadeOut(BarInstance& instance, bool immediate) {
         syncBarSurfaceChrome(*inst);
       },
       [inst = &instance, this] {
+        inst->hideAnimationRunning = false;
         if (inst->surface == nullptr) {
           return;
         }
@@ -4307,7 +4316,7 @@ std::string Bar::setBarAutoHideIpc(std::string_view args) {
     instance.autoHideDisablePending = false;
     ++instance.autoLayerTransitionGeneration;
     instance.autoHideDelayTimer.stop();
-    instance.animations.cancelForOwner(instance.slideRoot);
+    cancelSlideAnimation(instance);
 
     instance.barConfig.autoHide = enabled;
     instance.barConfig.smartAutoHide = smart;
