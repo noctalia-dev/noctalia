@@ -7,6 +7,8 @@
 
 namespace capture {
 
+  enum class ConfirmAction : std::uint8_t { None, ForceClipboard, ForceSave };
+
   enum class CursorToggleStatus : std::uint8_t { Available, NotCaptured, CaptureFailed };
 
   struct ScreenshotImage {

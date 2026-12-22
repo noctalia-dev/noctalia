@@ -17,8 +17,6 @@ struct PointerEvent;
 
 namespace capture {
 
-  enum class ConfirmAction { None, ForceClipboard, ForceSave };
-
   // What a click or drag captures in the picker: Auto takes a dragged region, else the window under a
   // click, else the output; the others take only their own target.
   enum class PickMode : std::uint8_t { Auto, Screen, Window, Region };

@@ -694,6 +694,8 @@ namespace capture {
             modifierMode() ? InputArea::buttonMask({BTN_LEFT, BTN_RIGHT}) : InputArea::buttonMask(BTN_LEFT),
         .cursorShape =
             pointerCursor ? WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER : WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_CROSSHAIR,
+        .width = w,
+        .height = h,
     });
 
     if (m_fullscreenPick) {
