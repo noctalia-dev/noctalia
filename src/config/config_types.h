@@ -833,8 +833,19 @@ struct DesktopWidgetState {
   bool operator==(const DesktopWidgetState&) const = default;
 };
 
+enum class DesktopWidgetsLayer : std::uint8_t {
+  Bottom = 0,
+  Background = 1,
+};
+
+constexpr EnumOption<DesktopWidgetsLayer> kDesktopWidgetsLayers[] = {
+    {DesktopWidgetsLayer::Bottom, "bottom", ""},
+    {DesktopWidgetsLayer::Background, "background", ""},
+};
+
 struct DesktopWidgetsConfig {
   bool enabled = true;
+  DesktopWidgetsLayer layer = DesktopWidgetsLayer::Bottom;
   std::int32_t schemaVersion = 2;
   DesktopWidgetsGridState grid;
   std::vector<DesktopWidgetState> widgets;

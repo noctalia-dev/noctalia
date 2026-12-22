@@ -378,9 +378,14 @@ namespace config_export {
     }
 
     toml::table desktopWidgetsTable(const DesktopWidgetsConfig& desktopWidgets) {
-      return widgetsPlacementTable(
+      toml::table table = widgetsPlacementTable(
           desktopWidgets.enabled, desktopWidgets.schemaVersion, desktopWidgets.grid, desktopWidgets.widgets
       );
+      table.insert_or_assign(
+          "layer",
+          std::string(schema::enumKeyOf(kDesktopWidgetsLayers, std::size(kDesktopWidgetsLayers), desktopWidgets.layer))
+      );
+      return table;
     }
 
   } // namespace

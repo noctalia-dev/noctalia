@@ -1992,6 +1992,11 @@ void ConfigService::parseConfigTable(
     if (auto v = (*desktopWidgetsTbl)["enabled"].value<bool>()) {
       desktopWidgets.enabled = *v;
     }
+    if (auto v = (*desktopWidgetsTbl)["layer"].value<std::string>()) {
+      if (auto layer = schema::enumLookup(kDesktopWidgetsLayers, std::size(kDesktopWidgetsLayers), *v)) {
+        desktopWidgets.layer = *layer;
+      }
+    }
     if (auto schemaVersion = (*desktopWidgetsTbl)["schema_version"].value<int64_t>()) {
       desktopWidgets.schemaVersion = static_cast<std::int32_t>(*schemaVersion);
     }

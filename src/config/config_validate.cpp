@@ -603,9 +603,14 @@ namespace noctalia::config {
         return;
       }
       validateWidgetSectionTypes(*dw, "desktop_widgets", diag);
-      static const std::unordered_set<std::string> kTopLevel = {
-          "enabled", "schema_version", "grid", "widget", "widget_order"
-      };
+      if (const toml::node* layer = dw->get("layer"); layer != nullptr) {
+        const auto value = layer->value<std::string>();
+        if (!value || !schema::enumLookup(kDesktopWidgetsLayers, std::size(kDesktopWidgetsLayers), *value)) {
+          diag.warn("desktop_widgets.layer", "expected bottom or background");
+        }
+      }
+      static const std::unordered_set<std::string> kTopLevel = {"enabled", "layer",  "schema_version",
+                                                                "grid",    "widget", "widget_order"};
       for (const auto& [key, node] : *dw) {
         (void)node;
         if (!kTopLevel.contains(std::string(key.str()))) {
