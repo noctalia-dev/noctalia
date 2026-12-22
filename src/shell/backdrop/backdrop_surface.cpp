@@ -71,7 +71,6 @@ void BackdropSurface::render() {
   m_wallpaperRenderer.renderBackdropContent(*target, options);
   m_contentDirty = false;
 
-  requestFrame();
   m_wallpaperRenderer.presentTexture(target->colorTexture());
 }
 
