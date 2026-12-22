@@ -1337,6 +1337,11 @@ if build_tests
     'workspaces_widget',
   ]
 
+  # Keep the host's system config (e.g. /etc/xdg/noctalia) out of every test's ConfigService.
+  _no_system_config_dir = meson.current_build_dir() / 'no-system-config'
+  _test_env = environment()
+  _test_env.set('XDG_CONFIG_DIRS', _no_system_config_dir)
+
   foreach _test_group : [
     [_ui_test_names, _ui_test_dep],
     [_ui_codecs_test_names, _ui_codecs_test_dep],
@@ -1360,7 +1365,7 @@ if build_tests
       elif test_name == 'settings_search'
         test_args = [meson.project_source_root() / 'assets']
       endif
-      test(test_name, test_exe, args: test_args)
+      test(test_name, test_exe, args: test_args, env: _test_env)
       if test_name == 'plugin_recommendations' and git_program.found()
         recommendations_python = find_program('python3', required: false)
         recommendations_openssl = find_program('openssl', required: false)
@@ -1368,6 +1373,7 @@ if build_tests
           test('plugin_recommendations_http', recommendations_python,
             args: [files('tests/plugin_recommendations_http_test.py'), test_exe],
             workdir: meson.project_source_root(),
+            env: _test_env,
             timeout: 90,
           )
         endif
@@ -1565,6 +1571,7 @@ if build_tests
   endif
 
   config_validate_env = environment()
+  config_validate_env.set('XDG_CONFIG_DIRS', _no_system_config_dir)
   config_validate_env.set('NOCTALIA_CONFIG_HOME', meson.current_source_dir() / 'tests/config_validate/config-home')
   config_validate_env.set('NOCTALIA_STATE_HOME', meson.current_source_dir() / 'tests/config_validate/state-home')
   config_validate_env.set('NOCTALIA_DATA_HOME', meson.current_source_dir() / 'tests/config_validate/data-home')

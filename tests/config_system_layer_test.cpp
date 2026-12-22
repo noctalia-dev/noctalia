@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unistd.h>
@@ -16,6 +17,9 @@ namespace {
     explicit TestRoot(const std::string_view name)
         : m_root(std::filesystem::temp_directory_path() / (std::string(name) + "-" + std::to_string(::getpid()))) {
       std::filesystem::remove_all(m_root);
+      if (const char* prev = std::getenv("XDG_CONFIG_DIRS"); prev != nullptr) {
+        m_prevConfigDirs = prev;
+      }
       std::filesystem::create_directories(userDir());
       std::filesystem::create_directories(m_root / "state" / "noctalia");
       std::filesystem::create_directories(m_root / "data");
@@ -25,7 +29,11 @@ namespace {
     }
 
     ~TestRoot() {
-      ::unsetenv("XDG_CONFIG_DIRS");
+      if (m_prevConfigDirs.has_value()) {
+        ::setenv("XDG_CONFIG_DIRS", m_prevConfigDirs->c_str(), 1);
+      } else {
+        ::unsetenv("XDG_CONFIG_DIRS");
+      }
       ::unsetenv("NOCTALIA_CONFIG_HOME");
       ::unsetenv("NOCTALIA_STATE_HOME");
       ::unsetenv("NOCTALIA_DATA_HOME");
@@ -40,6 +48,7 @@ namespace {
 
   private:
     std::filesystem::path m_root;
+    std::optional<std::string> m_prevConfigDirs;
   };
 
   void setSystemBases(const std::string_view bases) { ::setenv("XDG_CONFIG_DIRS", std::string(bases).c_str(), 1); }
