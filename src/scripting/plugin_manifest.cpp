@@ -745,6 +745,10 @@ namespace scripting {
             error = "panel entry '" + entry.id + "': modal = true is not supported with persistent = true";
             return false;
           }
+          if (entry.panelModal && entry.panelKeyboardFocus == "none") {
+            error = "panel entry '" + entry.id + R"(': modal = true is incompatible with keyboard_focus = "none")";
+            return false;
+          }
           if (entry.panelPersistent && entry.panelHeightContent) {
             error = "panel entry '" + entry.id + R"(': height = "content" is not supported with persistent = true)";
             return false;

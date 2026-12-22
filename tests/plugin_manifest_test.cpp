@@ -879,6 +879,23 @@ int main() {
   TEST_CHECK(!scripting::parsePluginManifest(modalPersistentPath, &error).has_value());
   TEST_CHECK(error == "panel entry 'panel': modal = true is not supported with persistent = true");
 
+  const auto modalNoKeyboardPath = root / "modal-no-keyboard/plugin.toml";
+  TEST_CHECK(writeManifest(
+      modalNoKeyboardPath,
+      "id = \"me/modal-no-keyboard\"\n"
+      "name = \"Modal No Keyboard\"\n"
+      "plugin_api = 10\n"
+      "[[panel]]\n"
+      "id = \"panel\"\n"
+      "entry = \"panel.luau\"\n"
+      "dismiss_on_outside_click = false\n"
+      "keyboard_focus = \"none\"\n"
+      "modal = true\n"
+  ));
+  error.clear();
+  TEST_CHECK(!scripting::parsePluginManifest(modalNoKeyboardPath, &error).has_value());
+  TEST_CHECK(error == R"(panel entry 'panel': modal = true is incompatible with keyboard_focus = "none")");
+
   const auto persistentAttachedPath = root / "persistent-attached/plugin.toml";
   TEST_CHECK(writeManifest(
       persistentAttachedPath,

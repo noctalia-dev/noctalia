@@ -78,7 +78,9 @@ bool PanelModalBackdrop::ensureBuffer(std::uint8_t alpha) {
   return m_buffer != nullptr;
 }
 
-void PanelModalBackdrop::activate(const std::vector<wl_output*>& outputs, LayerShellLayer layer, float dim) {
+void PanelModalBackdrop::activate(
+    const std::vector<wl_output*>& outputs, LayerShellLayer layer, float dim, bool absorbOutsideClicks
+) {
   if (m_wayland == nullptr) {
     return;
   }
@@ -93,7 +95,21 @@ void PanelModalBackdrop::activate(const std::vector<wl_output*>& outputs, LayerS
   // after this call: keep it only when nothing about it changes.
   const bool sameOutputs = outputs.size() == m_surfaces.size()
       && std::ranges::all_of(outputs, [this](wl_output* output) { return m_surfaces.contains(output); });
-  if (isActive() && sameOutputs && m_layer == layerValue && m_bufferAlpha == alpha) {
+  if (isActive()
+      && sameOutputs
+      && m_layer == layerValue
+      && m_bufferAlpha == alpha
+      && m_absorbOutsideClicks == absorbOutsideClicks) {
+    // Clear stale panel input rects from the previous modal panel before the new one publishes its own.
+    for (auto& [output, instance] : m_surfaces) {
+      if (instance && instance->panelInputRect.has_value()) {
+        instance->panelInputRect.reset();
+        if (instance->configured && instance->surface != nullptr) {
+          applyInputRegion(*instance);
+          wl_surface_commit(instance->surface);
+        }
+      }
+    }
     return;
   }
 
@@ -111,12 +127,40 @@ void PanelModalBackdrop::activate(const std::vector<wl_output*>& outputs, LayerS
   }
 
   m_layer = layerValue;
+  m_absorbOutsideClicks = absorbOutsideClicks;
   for (wl_output* output : outputs) {
     if (output == nullptr || m_surfaces.contains(output)) {
       continue;
     }
     if (auto instance = createInstance(output, layer)) {
       m_surfaces.emplace(output, std::move(instance));
+    }
+  }
+}
+
+void PanelModalBackdrop::setPanelInputRect(wl_output* output, InputRect rect) {
+  const auto it = m_surfaces.find(output);
+  if (it == m_surfaces.end() || it->second == nullptr) {
+    return;
+  }
+  Instance& instance = *it->second;
+  instance.panelInputRect = rect;
+  if (instance.configured && instance.surface != nullptr) {
+    applyInputRegion(instance);
+    wl_surface_commit(instance.surface);
+  }
+}
+
+void PanelModalBackdrop::setLayer(LayerShellLayer layer) {
+  const auto layerValue = static_cast<std::uint32_t>(layer);
+  if (m_layer == layerValue) {
+    return;
+  }
+  m_layer = layerValue;
+  for (auto& [output, instance] : m_surfaces) {
+    if (instance && instance->layerSurface != nullptr && instance->surface != nullptr) {
+      zwlr_layer_surface_v1_set_layer(instance->layerSurface, layerValue);
+      wl_surface_commit(instance->surface);
     }
   }
 }
@@ -157,7 +201,7 @@ PanelModalBackdrop::createInstance(wl_output* output, LayerShellLayer layer) {
       instance->layerSurface, static_cast<std::uint32_t>(LayerShellKeyboard::None)
   );
 
-  // Click-through for its whole life.
+  // Start click-through until configured with dimensions (and panelInputRect when absorbing clicks).
   if (wl_region* emptyRegion = wl_compositor_create_region(m_wayland->compositor()); emptyRegion != nullptr) {
     wl_surface_set_input_region(instance->surface, emptyRegion);
     wl_region_destroy(emptyRegion);
@@ -175,6 +219,7 @@ void PanelModalBackdrop::deactivate() {
     }
   }
   m_surfaces.clear();
+  m_absorbOutsideClicks = false;
 }
 
 void PanelModalBackdrop::destroyInstance(Instance& instance) {
@@ -220,6 +265,8 @@ void PanelModalBackdrop::applyConfigured(Instance& instance, std::uint32_t width
   if (instance.surface == nullptr) {
     return;
   }
+  instance.width = static_cast<std::int32_t>(width);
+  instance.height = static_cast<std::int32_t>(height);
   if (!instance.bufferAttached && m_buffer != nullptr) {
     wl_surface_attach(instance.surface, m_buffer, 0, 0);
     wl_surface_set_buffer_scale(instance.surface, 1);
@@ -229,5 +276,26 @@ void PanelModalBackdrop::applyConfigured(Instance& instance, std::uint32_t width
   if (instance.viewport != nullptr && width > 0 && height > 0) {
     wp_viewport_set_destination(instance.viewport, static_cast<std::int32_t>(width), static_cast<std::int32_t>(height));
   }
+  instance.configured = true;
+  applyInputRegion(instance);
   wl_surface_commit(instance.surface);
+}
+
+void PanelModalBackdrop::applyInputRegion(Instance& instance) {
+  if (m_wayland == nullptr || m_wayland->compositor() == nullptr || instance.surface == nullptr) {
+    return;
+  }
+  wl_region* region = wl_compositor_create_region(m_wayland->compositor());
+  if (region == nullptr) {
+    return;
+  }
+  if (m_absorbOutsideClicks && instance.width > 0 && instance.height > 0) {
+    wl_region_add(region, 0, 0, instance.width, instance.height);
+    if (instance.panelInputRect.has_value()) {
+      const auto& r = *instance.panelInputRect;
+      wl_region_subtract(region, r.x, r.y, r.width, r.height);
+    }
+  }
+  wl_surface_set_input_region(instance.surface, region);
+  wl_region_destroy(region);
 }
