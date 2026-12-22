@@ -4,12 +4,15 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <chrono>
 #include <csignal>
 #include <fcntl.h>
 #include <format>
+#include <poll.h>
 #include <spawn.h>
 #ifdef __linux__
 #include <sys/prctl.h>
+#include <sys/syscall.h>
 #endif
 #include <sys/resource.h>
 #include <sys/wait.h>
@@ -36,7 +39,24 @@ namespace secret_prompt {
     wipe(out);
     out.resize(max + 1);
     std::size_t len = 0;
+    const auto deadline = std::chrono::steady_clock::now() + kChildTimeout;
     while (len < out.size()) {
+      const auto now = std::chrono::steady_clock::now();
+      if (now >= deadline) {
+        break;
+      }
+      const auto remainingMs = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
+      pollfd pfd{.fd = fd, .events = POLLIN, .revents = 0};
+      const int ready = ::poll(&pfd, 1, static_cast<int>(std::min<long long>(remainingMs, 1000)));
+      if (ready < 0 && errno == EINTR) {
+        continue;
+      }
+      if (ready == 0) {
+        continue;
+      }
+      if (ready < 0) {
+        break;
+      }
       const auto n = ::read(fd, out.data() + len, out.size() - len);
       if (n < 0 && errno == EINTR) {
         continue;
@@ -77,7 +97,8 @@ namespace secret_prompt {
   }
 
   int Child::start(
-      const std::vector<std::string>& args, unsigned pipes, const std::vector<std::pair<std::string, std::string>>& env
+      const std::vector<std::string>& args, unsigned pipes, const std::vector<std::pair<std::string, std::string>>& env,
+      int inheritFd, int inheritTargetFd
   ) {
     std::vector<char*> argv;
     argv.reserve(args.size() + 1);
@@ -118,6 +139,7 @@ namespace secret_prompt {
 
     int error = 0;
     int childEnds[3] = {-1, -1, -1};
+    int dupedInherit = -1;
     for (int stream = 0; stream < 3 && error == 0; ++stream) {
       if ((pipes & (1U << stream)) == 0) {
         error = ::posix_spawn_file_actions_addopen(&actions, stream, "/dev/null", stream == 0 ? O_RDONLY : O_WRONLY, 0);
@@ -133,11 +155,29 @@ namespace secret_prompt {
       m_fds[stream] = ends[1 - childSide];
       error = ::posix_spawn_file_actions_adddup2(&actions, childEnds[stream], stream);
     }
+    if (error == 0 && inheritFd >= 0 && inheritTargetFd >= 3) {
+      int sourceFd = inheritFd;
+      // dup2(fd, fd) does not clear FD_CLOEXEC; dup to a distinct fd first if needed.
+      if (sourceFd == inheritTargetFd) {
+        dupedInherit = ::fcntl(inheritFd, F_DUPFD_CLOEXEC, inheritTargetFd + 1);
+        if (dupedInherit < 0) {
+          error = errno;
+        } else {
+          sourceFd = dupedInherit;
+        }
+      }
+      if (error == 0) {
+        error = ::posix_spawn_file_actions_adddup2(&actions, sourceFd, inheritTargetFd);
+      }
+    }
     if (error == 0) {
       error = ::posix_spawn(&m_pid, argv[0], &actions, &attributes, argv.data(), envp.data());
       if (error != 0) {
         m_pid = -1;
       }
+    }
+    if (dupedInherit >= 0) {
+      ::close(dupedInherit);
     }
     for (const int fd : childEnds) {
       if (fd >= 0) {
@@ -149,20 +189,84 @@ namespace secret_prompt {
     return error;
   }
 
-  int Child::wait() {
+  int Child::wait(std::chrono::milliseconds timeout) {
     for (int i = 0; i < 3; ++i) {
       closeFd(i);
     }
     if (m_pid < 0) {
       return -1;
     }
-    int status = 0;
-    pid_t done = -1;
-    do {
-      done = ::waitpid(m_pid, &status, 0);
-    } while (done < 0 && errno == EINTR);
+    const pid_t pid = m_pid;
     m_pid = -1;
-    return done > 0 && WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+
+    int status = 0;
+    const auto deadline = std::chrono::steady_clock::now() + std::max(timeout, std::chrono::milliseconds(0));
+
+#ifdef SYS_pidfd_open
+    const int pidfd = static_cast<int>(::syscall(SYS_pidfd_open, pid, 0));
+    if (pidfd >= 0) {
+      bool exited = false;
+      while (true) {
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= deadline) {
+          break;
+        }
+        const auto remainingMs = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
+        pollfd pfd{.fd = pidfd, .events = POLLIN, .revents = 0};
+        const int ready = ::poll(&pfd, 1, static_cast<int>(std::min<long long>(remainingMs, 1000)));
+        if (ready < 0 && errno == EINTR) {
+          continue;
+        }
+        if (ready > 0) {
+          exited = true;
+          break;
+        }
+      }
+      ::close(pidfd);
+      if (exited) {
+        pid_t done = -1;
+        do {
+          done = ::waitpid(pid, &status, 0);
+        } while (done < 0 && errno == EINTR);
+        return done > 0 && WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+      }
+      ::kill(pid, SIGTERM);
+      for (int i = 0; i < 10; ++i) {
+        if (::waitpid(pid, &status, WNOHANG) == pid) {
+          return -1;
+        }
+        ::poll(nullptr, 0, 10);
+      }
+      ::kill(pid, SIGKILL);
+      while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {
+      }
+      return -1;
+    }
+#endif
+
+    while (true) {
+      const pid_t done = ::waitpid(pid, &status, WNOHANG);
+      if (done == pid) {
+        return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+      }
+      if (done < 0 && errno != EINTR) {
+        return -1;
+      }
+      if (std::chrono::steady_clock::now() >= deadline) {
+        ::kill(pid, SIGTERM);
+        for (int i = 0; i < 10; ++i) {
+          if (::waitpid(pid, &status, WNOHANG) == pid) {
+            return -1;
+          }
+          ::poll(nullptr, 0, 10);
+        }
+        ::kill(pid, SIGKILL);
+        while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {
+        }
+        return -1;
+      }
+      ::poll(nullptr, 0, 10);
+    }
   }
 
 } // namespace secret_prompt

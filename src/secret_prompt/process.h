@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <string>
 #include <string_view>
 #include <sys/types.h>
@@ -7,6 +8,11 @@
 #include <vector>
 
 namespace secret_prompt {
+
+  // How long secret-tool or ssh-keygen may take before it is given up on. Long enough for the
+  // keyring's own unlock prompt, which a lookup may raise; a hung keyring then falls back to the
+  // panel instead of holding the client forever.
+  inline constexpr auto kChildTimeout = std::chrono::seconds(60);
 
   // Writes everything to `fd`, with no buffer that would keep a copy. False on error.
   bool writeAll(int fd, std::string_view data);
@@ -29,10 +35,11 @@ namespace secret_prompt {
     Child& operator=(const Child&) = delete;
 
     // `args` includes the program, by absolute path. `env` overrides or (empty value) removes
-    // variables. Returns 0 or an errno.
+    // variables. If `inheritFd >= 0`, it is duplicated onto `inheritTargetFd` (>= 3) in the child
+    // without O_CLOEXEC. Returns 0 or an errno.
     [[nodiscard]] int start(
         const std::vector<std::string>& args, unsigned pipes,
-        const std::vector<std::pair<std::string, std::string>>& env = {}
+        const std::vector<std::pair<std::string, std::string>>& env = {}, int inheritFd = -1, int inheritTargetFd = 3
     );
 
     [[nodiscard]] int in() const noexcept { return m_fds[0]; }
@@ -41,8 +48,9 @@ namespace secret_prompt {
     void closeIn() { closeFd(0); }
     void closeOut() { closeFd(1); }
 
-    // Closes the pipes and waits: the exit status, or -1 when it did not exit by itself.
-    int wait();
+    // Closes the pipes and waits up to `timeout` (terminating the child if it stalls): the exit
+    // status, or -1 when it did not exit by itself or timed out.
+    int wait(std::chrono::milliseconds timeout = kChildTimeout);
 
   private:
     void closeFd(int index);

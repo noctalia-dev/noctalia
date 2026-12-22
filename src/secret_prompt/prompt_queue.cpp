@@ -161,7 +161,7 @@ namespace secret_prompt {
     request.visibleInput = boolField(raw, "visible");
     request.noButtons = boolField(raw, "no_buttons");
     request.offerSave = boolField(raw, "save");
-    request.saveLabel = stringField(raw, "save_label");
+    request.saveLabel = displayField(raw, "save_label", kMaxShortFieldBytes, false);
     // A GnuPG secret is always masked and always has buttons, whatever the request says.
     if (request.origin == PromptOrigin::Gpg) {
       request.visibleInput = false;

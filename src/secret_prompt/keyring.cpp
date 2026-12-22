@@ -4,10 +4,12 @@
 #include "secret_prompt/process.h"
 
 #include <cerrno>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <format>
+#include <poll.h>
 #include <print>
 #include <unistd.h>
 
@@ -16,16 +18,33 @@ namespace secret_prompt {
   namespace {
 
     std::vector<std::string> command(const std::string& program, const char* action, const KeyringItem& item) {
-      std::vector<std::string> args{program, action};
+      std::vector<std::string> args{program, action, "--"};
       args.insert(args.end(), item.match.begin(), item.match.end());
       return args;
     }
 
-    // The first line of what secret-tool complained about, fit for a log.
+    // The first line of what secret-tool complained about, fit for a log, bounded by timeout.
     std::string complaint(int fd) {
       char buf[1024];
       std::size_t len = 0;
+      const auto deadline = std::chrono::steady_clock::now() + kChildTimeout;
       while (len < sizeof(buf)) {
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= deadline) {
+          return "timed out waiting for keyring";
+        }
+        const auto remainingMs = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
+        pollfd pfd{.fd = fd, .events = POLLIN, .revents = 0};
+        const int ready = ::poll(&pfd, 1, static_cast<int>(std::min<long long>(remainingMs, 1000)));
+        if (ready < 0 && errno == EINTR) {
+          continue;
+        }
+        if (ready == 0) {
+          continue;
+        }
+        if (ready < 0) {
+          break;
+        }
         const auto n = ::read(fd, buf + len, sizeof(buf) - len);
         if (n < 0 && errno == EINTR) {
           continue;
@@ -34,6 +53,18 @@ namespace secret_prompt {
           break;
         }
         len += static_cast<std::size_t>(n);
+      }
+      // Drain any remaining stderr briefly so secret-tool does not hit SIGPIPE before exit.
+      char discard[512];
+      while (std::chrono::steady_clock::now() < deadline) {
+        pollfd pfd{.fd = fd, .events = POLLIN, .revents = 0};
+        if (::poll(&pfd, 1, 50) <= 0) {
+          break;
+        }
+        const auto n = ::read(fd, discard, sizeof(discard));
+        if (n <= 0) {
+          break;
+        }
       }
       std::string text;
       for (const char ch : std::string_view(buf, len)) {
@@ -122,7 +153,7 @@ namespace secret_prompt {
       fail("save", "passphrase too long");
       return;
     }
-    std::vector<std::string> args{m_program, "store", "--label=" + item.label, "--collection=default"};
+    std::vector<std::string> args{m_program, "store", "--label=" + item.label, "--collection=default", "--"};
     args.insert(args.end(), item.match.begin(), item.match.end());
     args.insert(args.end(), item.extra.begin(), item.extra.end());
     Child child;

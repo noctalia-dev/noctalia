@@ -155,6 +155,7 @@ namespace secret_prompt {
     dropPendingSave();
     m_request.origin = m_origin;
     m_waiting = false;
+    m_lookedUp = false;
   }
 
   void AssuanSession::beginPrompt(PromptKind kind) {
@@ -294,7 +295,11 @@ namespace secret_prompt {
       return Action::None;
     }
     if (command == "SETKEYINFO") {
-      m_request.keyInfo = parseKeyInfo(args);
+      std::string next = parseKeyInfo(args);
+      if (next != m_request.keyInfo) {
+        m_lookedUp = false;
+      }
+      m_request.keyInfo = std::move(next);
       ok(out);
       return Action::None;
     }

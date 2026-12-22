@@ -142,14 +142,14 @@ class Pinentry(Case):
         out = self.pinentry(f"{ALLOW}{KEY}GETPIN\nBYE\n").stdout
         self.assertIn("S PASSWORD_FROM_CACHE\nD sé %25cret\nOK\n", out)
         self.assertEqual(self.shell.requests, [])
-        self.assertEqual(self.calls(), [f"lookup {GPG_ITEM}"])
+        self.assertEqual(self.calls(), [f"lookup -- {GPG_ITEM}"])
 
     def test_wrong_saved_passphrase_is_tried_once(self):
         self.start_shell("ok\nx", "ok\ny")
         self.keyring(FOUND)
         out = self.pinentry(f"{ALLOW}{KEY}GETPIN\nSETERROR Bad\nGETPIN\nGETPIN\nBYE\n").stdout
         self.assertEqual(out.count("PASSWORD_FROM_CACHE"), 1)
-        self.assertEqual(self.calls(), [f"lookup {GPG_ITEM}"])
+        self.assertEqual(self.calls(), [f"lookup -- {GPG_ITEM}"])
         self.assertEqual(self.shell.requests[0]["error"], "Bad")
         self.assertTrue(self.shell.requests[0]["save"])
 
@@ -161,12 +161,27 @@ class Pinentry(Case):
         self.assertEqual(
             self.calls(),
             [
-                f"lookup {GPG_ITEM}",
-                "store --label=GnuPG: n/ABCDEF --collection=default "
+                f"lookup -- {GPG_ITEM}",
+                "store --label=GnuPG: n/ABCDEF --collection=default -- "
                 f"{GPG_ITEM} stored-by GnuPG Pinentry",
             ],
         )
         self.assertEqual(self.read("stored"), SECRET)
+
+    def test_reset_or_new_keyinfo_re_enables_keyring_lookup(self):
+        self.start_shell()
+        self.keyring(FOUND)
+        out = self.pinentry(
+            f"{ALLOW}{KEY}GETPIN\nRESET\nSETKEYINFO n/123456\nGETPIN\nBYE\n"
+        ).stdout
+        self.assertEqual(out.count("PASSWORD_FROM_CACHE"), 2)
+        self.assertEqual(
+            self.calls(),
+            [
+                f"lookup -- {GPG_ITEM}",
+                "lookup -- xdg:schema org.gnupg.Passphrase keygrip n/123456",
+            ],
+        )
 
     def test_only_the_last_passphrase_and_only_if_still_asked_to(self):
         retry = "GETPIN\nSETERROR Bad\nGETPIN\nBYE\n"
@@ -266,7 +281,7 @@ class Pinentry(Case):
                 self.keyring(body)
                 out = self.pinentry(f"CLEARPASSPHRASE {arg}\nBYE\n").stdout
                 self.assertTrue(out.splitlines()[1].startswith(reply), out)
-        self.assertEqual(self.calls(), [f"clear {GPG_ITEM}"] * 3)
+        self.assertEqual(self.calls(), [f"clear -- {GPG_ITEM}"] * 3)
 
 
 @unittest.skipIf(shutil.which("ssh-keygen") is None, "needs ssh-keygen")
@@ -293,7 +308,7 @@ class Askpass(Case):
         ):
             result = self.ask(prompt)
             self.assertEqual((result.returncode, result.stdout), (0, SECRET + "\n"), result.stderr)
-        self.assertEqual(self.calls(), [f"lookup {self.item}"] * 3)
+        self.assertEqual(self.calls(), [f"lookup -- {self.item}"] * 3)
 
     def test_wrong_saved_passphrase_is_replaced(self):
         self.start_shell(f"ok save\n{SECRET}")
@@ -305,11 +320,23 @@ class Askpass(Case):
         self.assertEqual(
             self.calls(),
             [
-                f"lookup {self.item}",
-                f"store --label=Unlock password for: {self.key} --collection=default {self.item}",
+                f"lookup -- {self.item}",
+                f"clear -- {self.item}",
+                f"store --label=Unlock password for: {self.key} --collection=default -- {self.item}",
             ],
         )
         self.assertEqual(self.read("stored"), SECRET)
+
+    def test_unencrypted_key_is_never_saved_as_unlocked(self):
+        plain_key = f"{self.dir}/id_plain"
+        subprocess.run(
+            ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", plain_key], check=True
+        )
+        self.start_shell("ok save\narbitrary-secret")
+        self.keyring(NOT_FOUND)
+        result = self.ask(f"Enter passphrase for {plain_key}: ")
+        self.assertEqual(result.stdout, "arbitrary-secret\n")
+        self.assertIsNone(self.read("stored"))
 
     def test_saved_only_when_asked_and_right(self):
         for reply, out in (
@@ -322,7 +349,7 @@ class Askpass(Case):
                 self.start_shell(reply)
                 self.keyring(NOT_FOUND)
                 self.assertEqual(self.ask().stdout, out)
-                self.assertEqual(self.calls(), [f"lookup {self.item}"])
+                self.assertEqual(self.calls(), [f"lookup -- {self.item}"])
 
     def test_asking_again_skips_the_lookup(self):
         self.start_shell("ok\nx")

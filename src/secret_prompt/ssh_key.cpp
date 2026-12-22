@@ -2,9 +2,12 @@
 
 #include "secret_prompt/process.h"
 
+#include <cerrno>
 #include <cstdlib>
+#include <fcntl.h>
 #include <filesystem>
 #include <system_error>
+#include <unistd.h>
 
 namespace secret_prompt {
 
@@ -128,11 +131,17 @@ namespace secret_prompt {
     return key;
   }
 
-  bool unlocksKey(const SshKey& key, std::string_view secret) {
+  KeyCheck checkPassphrase(const SshKey& key, std::string_view secret) {
     std::error_code ec;
     const auto self = std::filesystem::read_symlink("/proc/self/exe", ec);
     if (ec) {
-      return false;
+      return KeyCheck::Unknown;
+    }
+    // The relay writes one byte here once ssh-keygen ran it, which tells a key that asked for the
+    // passphrase from one that has none (ssh-keygen -y opens that one without asking).
+    int ack[2] = {-1, -1};
+    if (::pipe2(ack, O_CLOEXEC | O_NONBLOCK) < 0) {
+      return KeyCheck::Unknown;
     }
     const char* program = std::getenv("NOCTALIA_SSH_KEYGEN");
     Child child;
@@ -143,15 +152,29 @@ namespace secret_prompt {
             {"SSH_ASKPASS_REQUIRE", "force"},
             {"SSH_ASKPASS_PROMPT", ""},
             {kAskpassRelayVar, "1"},
-        }
+            {kAskpassRelayAckFdVar, std::to_string(kAskpassRelayAckFd)},
+        },
+        ack[1], kAskpassRelayAckFd
     );
+    ::close(ack[1]);
     if (error != 0) {
-      return false;
+      ::close(ack[0]);
+      return KeyCheck::Unknown;
     }
     // ssh-keygen may exit without reading it.
     const bool written = writeAll(child.in(), secret);
     child.closeIn();
-    return child.wait() == 0 && written;
+    const int status = child.wait();
+    char byte = 0;
+    ssize_t n = 0;
+    do {
+      n = ::read(ack[0], &byte, 1); // never blocks: a relay still running wrote nothing usable
+    } while (n < 0 && errno == EINTR);
+    ::close(ack[0]);
+    if (n != 1 || byte != '1' || !written || status < 0) {
+      return KeyCheck::Unknown;
+    }
+    return status == 0 ? KeyCheck::Unlocks : KeyCheck::Rejects;
   }
 
 } // namespace secret_prompt

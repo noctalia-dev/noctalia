@@ -37,12 +37,22 @@ namespace {
     return secret_prompt::writeAll(STDOUT_FILENO, secret) && secret_prompt::writeAll(STDOUT_FILENO, "\n");
   }
 
-  // Run by ssh-keygen while unlocksKey() tries a passphrase.
+  // Run by ssh-keygen while checkPassphrase() tries a passphrase.
   int relay() {
     std::string secret;
     const bool ok = secret_prompt::readSecret(STDIN_FILENO, secret, secret_prompt::kSavedSecretMax)
         && secret_prompt::writeAll(STDOUT_FILENO, secret);
     secret_prompt::wipe(secret);
+    if (ok) {
+      if (const char* ackVar = std::getenv(secret_prompt::kAskpassRelayAckFdVar); ackVar != nullptr) {
+        int ackFd = -1;
+        const std::string_view text(ackVar);
+        const auto [end, ec] = std::from_chars(text.data(), text.data() + text.size(), ackFd);
+        if (ec == std::errc{} && end == text.data() + text.size() && ackFd >= 3) {
+          (void)secret_prompt::writeAll(ackFd, "1");
+        }
+      }
+    }
     return ok ? 0 : 1;
   }
 
@@ -136,6 +146,7 @@ int main(int argc, char** argv) {
   using secret_prompt::AskpassMode;
   using secret_prompt::AssuanSession;
   using secret_prompt::BridgeStatus;
+  using secret_prompt::KeyCheck;
 
   std::signal(SIGPIPE, SIG_IGN);
   secret_prompt::forbidCoreDumps();
@@ -158,13 +169,17 @@ int main(int argc, char** argv) {
     key = secret_prompt::keyFromPrompt(prompt);
   }
   if (std::string saved; key && !key->retry && keyring.lookup(secret_prompt::sshKeyringItem(key->path), saved)) {
-    const bool good = secret_prompt::unlocksKey(*key, saved);
-    const bool printed = good && printSecret(saved);
+    const auto check = secret_prompt::checkPassphrase(*key, saved);
+    const bool printed = check == KeyCheck::Unlocks && printSecret(saved);
     secret_prompt::wipe(saved);
-    if (good) {
+    if (check == KeyCheck::Unlocks) {
       return printed ? 0 : 1;
     }
-    std::println(stderr, "noctalia-askpass: the saved passphrase doesn't unlock this key");
+    if (check == KeyCheck::Rejects) {
+      // Out of date (the key's passphrase changed): drop it rather than try it on every use.
+      std::println(stderr, "noctalia-askpass: the saved passphrase doesn't unlock this key; forgetting it");
+      (void)keyring.clear(secret_prompt::sshKeyringItem(key->path));
+    }
   }
 
   if (!secret_prompt::shellReachable()) {
@@ -205,7 +220,9 @@ int main(int argc, char** argv) {
     if (status == 0) {
       if (!printSecret(answer.value)) {
         status = 1;
-      } else if (answer.save && secret_prompt::unlocksKey(*key, answer.value)) {
+      } else if (
+          answer.save && key.has_value() && secret_prompt::checkPassphrase(*key, answer.value) == KeyCheck::Unlocks
+      ) {
         // ssh waits for us to exit. A wrong passphrase is not saved; ssh asks again.
         keyring.store(secret_prompt::sshKeyringItem(key->path), answer.value);
       }
