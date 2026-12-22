@@ -17,7 +17,7 @@ When an operation needs the key's PIN, a sheet asks for it, then waits for the t
 
 ## Sign in with a security key
 
-Noctalia does not configure PAM. Add `pam_u2f.so` to the PAM services that should accept the key, at least `/etc/pam.d/sudo` and `/etc/pam.d/polkit-1`, the way your distribution documents it. The page reads their `pam_u2f.so` lines to know where the keys go.
+Noctalia does not configure PAM. Add `pam_u2f.so` to the PAM services that should accept the key, at least `/etc/pam.d/sudo` and `/etc/pam.d/polkit-1`, the way your distribution documents it. The page reads their `pam_u2f.so` lines, following `include`, `@include` and `substack`, to know where the keys go, and registers keys for the line's `origin=` when it sets one.
 
 When both services use pam_u2f's per-user default, `~/.config/Yubico/u2f_keys`, the page registers keys there. It never writes anywhere else, and it explains why it can't register instead when:
 
@@ -33,7 +33,7 @@ When the lines set `pinverification=1`, a key without a PIN is refused, since it
 
 The block shows the card and its key's fingerprint, and whether that key is in your keyring and linked to the card.
 
-- **Import** fetches the public key from the URL stored on the card, or from gpg's keyservers when the card has none, then links it to the card (`gpg --card-status`). With `shell.offline_mode` on, it refuses and says so. **Import from file** reads an exported public key instead, without the network.
+- **Import** fetches the public key from the URL stored on the card when it is `https://` or `hkps://`, or else from gpg's keyservers, then links it to the card (`gpg --card-status`). With `shell.offline_mode` on, it refuses and says so. **Import from file** reads an exported public key instead, without the network; it refuses a file that also holds a secret key.
 - **Trust** marks the key as ultimately trusted, which is what you want for your own card.
 - **Remove from keyring** deletes the public key again. The page refuses when a secret part of the key is on disk, so it never deletes a private key.
 

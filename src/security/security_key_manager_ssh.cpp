@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
+#include <format>
 #include <pwd.h>
 #include <sodium.h>
 #include <sys/stat.h>
@@ -51,27 +52,41 @@ cat "$pin" && rm -f "$pin"
     return out.empty() ? std::string(fallback) : out;
   }
 
+  // A folder of the user's own, made 0700 when missing; false when the path is a link, not a
+  // folder, or someone else's. `tighten` also makes an existing one 0700 (ssh's control sockets).
+  bool ensurePrivateDir(const std::filesystem::path& path, bool tighten = false) {
+    if (::mkdir(path.c_str(), 0700) != 0 && errno != EEXIST) {
+      return false;
+    }
+    const int fd = ::open(path.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0) {
+      return false;
+    }
+    struct stat st{};
+    const bool ok = ::fstat(fd, &st) == 0
+        && S_ISDIR(st.st_mode)
+        && st.st_uid == ::geteuid()
+        && (!tighten || (st.st_mode & 077) == 0 || ::fchmod(fd, 0700) == 0);
+    ::close(fd);
+    return ok;
+  }
+
+  // The PIN file goes here: the user's private runtime folder, never a shared /tmp.
   std::string runtimeDir() {
+    std::string candidate;
     if (const char* dir = std::getenv("XDG_RUNTIME_DIR"); dir != nullptr && *dir != '\0') {
-      return dir;
+      candidate = dir;
+    } else {
+      candidate = std::format("/run/user/{}", ::getuid());
     }
-    return std::filesystem::temp_directory_path().string();
-  }
-
-  bool isDirectoryNotLink(const std::filesystem::path& path) {
-    std::error_code ec;
-    return std::filesystem::is_directory(std::filesystem::symlink_status(path, ec));
-  }
-
-  // A private folder (0700); false when the path is a link or not a folder.
-  bool ensurePrivateDir(const std::filesystem::path& path) {
-    std::error_code ec;
-    if (!std::filesystem::exists(std::filesystem::symlink_status(path, ec))) {
-      if (::mkdir(path.c_str(), 0700) != 0 && errno != EEXIST) {
-        return false;
-      }
+    const int fd = ::open(candidate.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0) {
+      return {};
     }
-    return isDirectoryNotLink(path);
+    struct stat st{};
+    const bool ok = ::fstat(fd, &st) == 0 && S_ISDIR(st.st_mode) && st.st_uid == ::geteuid() && (st.st_mode & 077) == 0;
+    ::close(fd);
+    return ok ? candidate : std::string{};
   }
 } // namespace
 
@@ -292,12 +307,11 @@ std::string_view SecurityKeyManager::applyHost(const std::optional<HostChange>& 
     auto control = sshDir();
     for (const auto& part : std::filesystem::path(security_hw::kControlDir)) {
       control /= part;
-      if (!ensurePrivateDir(control)) {
+      if (!ensurePrivateDir(control, /*tighten=*/true)) {
         detail = "~/.ssh/" + std::string(security_hw::kControlDir);
         return "ssh-config-foreign";
       }
     }
-    ::chmod(control.c_str(), 0700);
   }
   if (!security_hw::files::replaceFile(change->path, *change->text, 0600)) {
     detail = change->path.string();
@@ -384,7 +398,11 @@ void SecurityKeyManager::installPairs(
 }
 
 std::optional<std::filesystem::path> SecurityKeyManager::makeWorkdir(const std::string& pin) {
-  std::string tmpl = (std::filesystem::path(runtimeDir()) / "noctalia-security-keys-XXXXXX").string();
+  const std::string runtime = runtimeDir();
+  if (runtime.empty()) {
+    return std::nullopt;
+  }
+  std::string tmpl = (std::filesystem::path(runtime) / "noctalia-security-keys-XXXXXX").string();
   if (::mkdtemp(tmpl.data()) == nullptr) {
     return std::nullopt;
   }
@@ -393,8 +411,13 @@ std::optional<std::filesystem::path> SecurityKeyManager::makeWorkdir(const std::
   if (!security_hw::files::writeNewFile(dir / "askpass", kAskpassScript, 0700)) {
     return std::nullopt;
   }
-  if (!pin.empty() && !security_hw::files::writeNewFile(dir / "pin", pin + "\n", 0600)) {
-    return std::nullopt;
+  if (!pin.empty()) {
+    std::string pinLine = pin + "\n";
+    const bool written = security_hw::files::writeNewFile(dir / "pin", pinLine, 0600);
+    sodium_memzero(pinLine.data(), pinLine.size());
+    if (!written) {
+      return std::nullopt;
+    }
   }
   return dir;
 }
@@ -678,7 +701,7 @@ void SecurityKeyManager::runSshDelete(const std::string& pin) {
   setStage("touch");
   // Without a terminal fido2-token reads the PIN from stdin, once per run.
   const bool started =
-      run({"fido2-token", "-L", "-k", pub->application, devicePath},
+      run({"fido2-token", "-L", "-k", pub->application, "--", devicePath},
           [this, name, pin, devicePath, credential = handle->credential,
            change = plan.change](const process::RunResult& listing) {
             if (cancelled()) {
@@ -706,7 +729,7 @@ void SecurityKeyManager::runSshDelete(const std::string& pin) {
               return;
             }
             const bool deleting =
-                run({"fido2-token", "-D", "-i", matches.front().id, devicePath},
+                run({"fido2-token", "-D", "-i", matches.front().id, "--", devicePath},
                     [this, name, change](const process::RunResult& result) {
                       if (cancelled()) {
                         finishOp();

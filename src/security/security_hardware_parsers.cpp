@@ -376,6 +376,8 @@ namespace security_hw {
       for (const auto& word : splitWhitespace(line)) {
         if (word.starts_with("authfile=")) {
           state.authfile = word.substr(9);
+        } else if (word.starts_with("origin=")) {
+          state.origin = word.substr(7);
         } else if (word == "pinverification=1") {
           state.pin = true;
         } else if (word == "pinverification=0") {
@@ -385,6 +387,35 @@ namespace security_hw {
       return state;
     }
     return {};
+  }
+
+  std::vector<std::string> pamIncludedServices(std::string_view text) {
+    std::vector<std::string> services;
+    const auto validService = [](std::string_view name) {
+      if (name.empty() || name.front() == '-' || name.contains('/') || name.contains("..")) {
+        return false;
+      }
+      return std::ranges::all_of(name, [](char ch) {
+        return std::isalnum(static_cast<unsigned char>(ch)) != 0 || ch == '-' || ch == '_' || ch == '.';
+      });
+    };
+    for (const auto& raw : splitLines(text)) {
+      const auto line = trim(raw);
+      if (line.empty() || line.starts_with('#')) {
+        continue;
+      }
+      const auto words = splitWhitespace(line);
+      if (words.size() >= 2 && words[0] == "@include") {
+        if (validService(words[1])) {
+          services.emplace_back(words[1]);
+        }
+      } else if (words.size() >= 3 && (words[1] == "include" || words[1] == "substack")) {
+        if (validService(words[2])) {
+          services.emplace_back(words[2]);
+        }
+      }
+    }
+    return services;
   }
 
   namespace {
@@ -441,6 +472,33 @@ namespace security_hw {
       }
       const std::string_view token = fields.size() > 14 ? fields[14] : std::string_view{};
       return token.empty() || token == "+";
+    });
+  }
+
+  bool hasSecretKeyMaterial(std::string_view colons) {
+    return std::ranges::any_of(splitLines(colons), [](std::string_view line) {
+      const auto fields = StringUtils::split(line, ':');
+      return !fields.empty() && (fields.front() == "sec" || fields.front() == "ssb");
+    });
+  }
+
+  bool isSecureKeyUrl(std::string_view url) {
+    constexpr std::string_view kHttps = "https://";
+    constexpr std::string_view kHkps = "hkps://";
+    std::size_t prefixLen = 0;
+    if (url.starts_with(kHttps)) {
+      prefixLen = kHttps.size();
+    } else if (url.starts_with(kHkps)) {
+      prefixLen = kHkps.size();
+    } else {
+      return false;
+    }
+    if (url.size() <= prefixLen || url.size() > 2048) {
+      return false;
+    }
+    return std::ranges::all_of(url, [](char ch) {
+      const auto byte = static_cast<unsigned char>(ch);
+      return byte > 0x20 && byte < 0x7f;
     });
   }
 

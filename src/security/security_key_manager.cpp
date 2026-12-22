@@ -14,10 +14,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
-#include <fstream>
 #include <pwd.h>
+#include <set>
 #include <sodium.h>
-#include <sstream>
 #include <string_view>
 #include <sys/stat.h>
 #include <system_error>
@@ -84,12 +83,29 @@ namespace {
         && std::ranges::all_of(text, [](char c) { return std::isxdigit(static_cast<unsigned char>(c)) != 0; });
   }
 
-  std::string currentUserName() {
-    if (const char* user = std::getenv("USER"); user != nullptr && *user != '\0') {
-      return user;
+  constexpr std::size_t kAuthfileLimit = 1024 * 1024;
+  constexpr std::size_t kPamFileLimit = 64 * 1024;
+  constexpr int kMaxPamIncludeDepth = 8;
+
+  bool isValidUserName(std::string_view name) {
+    if (name.empty() || name.size() > 256) {
+      return false;
     }
+    return std::ranges::all_of(name, [](char ch) {
+      const auto byte = static_cast<unsigned char>(ch);
+      return byte > 0x20 && byte < 0x7f && ch != ':' && ch != '/';
+    });
+  }
+
+  std::string currentUserName() {
+    // Prefer the authoritative passwd database entry over the mutable $USER environment variable.
     if (const passwd* pw = ::getpwuid(::getuid()); pw != nullptr && pw->pw_name != nullptr) {
-      return pw->pw_name;
+      if (isValidUserName(pw->pw_name)) {
+        return pw->pw_name;
+      }
+    }
+    if (const char* user = std::getenv("USER"); user != nullptr && isValidUserName(user)) {
+      return user;
     }
     return {};
   }
@@ -113,11 +129,28 @@ namespace {
     return {};
   }
 
-  std::string readSmallFile(const std::filesystem::path& path) {
-    std::ifstream in(path);
-    std::stringstream text;
-    text << in.rdbuf();
-    return text.str();
+  security_hw::PamU2f
+  resolvePamU2fRecursive(std::string_view service, std::set<std::string, std::less<>>& visited, int depth) {
+    if (depth >= kMaxPamIncludeDepth || !visited.emplace(service).second) {
+      return {};
+    }
+    const auto path = pamFile(service);
+    if (path.empty()) {
+      return {};
+    }
+    const auto text = security_hw::files::readLimited(path, /*follow=*/true, kPamFileLimit);
+    if (!text.has_value()) {
+      return {};
+    }
+    if (const auto direct = security_hw::parsePamU2f(*text); direct.u2f) {
+      return direct;
+    }
+    for (const auto& included : security_hw::pamIncludedServices(*text)) {
+      if (const auto nested = resolvePamU2fRecursive(included, visited, depth + 1); nested.u2f) {
+        return nested;
+      }
+    }
+    return {};
   }
 
   std::string errorKey(std::string_view code) { return "settings.security-keys.error." + std::string(code); }
@@ -137,6 +170,7 @@ namespace {
         "test-no-key",
         "import-failed",
         "import-file-failed",
+        "import-file-secret",
         "trust-failed",
         "remove-failed",
         "secret-on-disk",
@@ -456,7 +490,7 @@ void SecurityKeyManager::loadDeviceInfo(
   }
   const std::string path = (*found)[index].path;
   const bool started =
-      run({"fido2-token", "-I", path},
+      run({"fido2-token", "-I", "--", path},
           [this, found, index, generation, then](const process::RunResult& result) {
             if (generation != m_devicesGeneration) {
               return;
@@ -474,18 +508,17 @@ void SecurityKeyManager::loadDeviceInfo(
 
 std::vector<std::string> SecurityKeyManager::readOwnCredentials(std::vector<std::string>* others) const {
   std::vector<std::string> mine;
-  std::ifstream in(authfilePath());
-  std::string line;
-  while (std::getline(in, line)) {
-    if (!line.empty() && line.back() == '\r') {
-      line.pop_back();
-    }
+  const auto text = security_hw::files::readLimited(authfilePath(), /*follow=*/true, kAuthfileLimit);
+  if (!text.has_value()) {
+    return mine;
+  }
+  for (const auto line : splitLines(*text)) {
     if (line.starts_with(m_user + ":")) {
       for (auto& credential : security_hw::credentialHandles(line, m_user)) {
         mine.push_back(std::move(credential));
       }
-    } else if (others != nullptr && line.find_first_not_of(" \t") != std::string::npos) {
-      others->push_back(line);
+    } else if (others != nullptr && line.find_first_not_of(" \t") != std::string_view::npos) {
+      others->emplace_back(line);
     }
   }
   return mine;
@@ -494,11 +527,18 @@ std::vector<std::string> SecurityKeyManager::readOwnCredentials(std::vector<std:
 void SecurityKeyManager::loadFidoState() {
   std::vector<security_hw::PamU2f> services;
   for (const auto service : kPamServices) {
-    const auto path = pamFile(service);
-    services.push_back(path.empty() ? security_hw::PamU2f{} : security_hw::parsePamU2f(readSmallFile(path)));
+    std::set<std::string, std::less<>> visited;
+    services.push_back(resolvePamU2fRecursive(service, visited, 0));
   }
   const std::string own = authfilePath().string();
   m_target = security_hw::fidoTarget(services, own);
+  m_pamOrigin.clear();
+  for (const auto& s : services) {
+    if (s.u2f && !s.origin.empty()) {
+      m_pamOrigin = s.origin;
+      break;
+    }
+  }
   m_pinRequired = std::ranges::any_of(services, [](const security_hw::PamU2f& s) { return s.u2f && s.pin; });
   m_pinOff = std::ranges::any_of(services, [](const security_hw::PamU2f& s) { return s.u2f && s.pinOff; });
   const bool unused = !security_hw::pamUsesFile(services, own, own);
@@ -518,12 +558,11 @@ void SecurityKeyManager::loadFidoState() {
 
   m_otherCount = 0;
   if (m_target.kind == security_hw::FidoTargetKind::OtherFile) {
-    std::ifstream in(m_target.path);
-    if (!in) {
+    const auto text = security_hw::files::readLimited(m_target.path, /*follow=*/true, kAuthfileLimit);
+    if (!text.has_value()) {
       m_otherCount = -1;
     } else {
-      std::string line;
-      while (std::getline(in, line)) {
+      for (const auto line : splitLines(*text)) {
         m_otherCount += static_cast<int>(security_hw::credentialHandles(line, m_user).size());
       }
     }
@@ -588,10 +627,11 @@ void SecurityKeyManager::checkAlreadyRegistered(
   // (another origin, a key that refuses to answer) just isn't a match.
   std::array<unsigned char, 32> challenge{};
   randombytes_buf(challenge.data(), challenge.size());
+  const std::string origin = m_pamOrigin.empty() ? ("pam://" + hostName()) : m_pamOrigin;
   const std::string input =
-      Base64::encode(challenge.data(), challenge.size()) + "\npam://" + hostName() + "\n" + (*handles)[index] + "\n";
+      Base64::encode(challenge.data(), challenge.size()) + "\n" + origin + "\n" + (*handles)[index] + "\n";
   const bool started =
-      run({"fido2-assert", "-G", "-t", "up=false", device()->path},
+      run({"fido2-assert", "-G", "-t", "up=false", "--", device()->path},
           [this, handles, index, then](const process::RunResult& result) {
             if (cancelled()) {
               then(false);
@@ -657,6 +697,10 @@ void SecurityKeyManager::runRegister(const std::string& pin) {
     }
     const bool first = m_credentials.empty();
     std::vector<std::string> args{"pamu2fcfg", "-u", m_user};
+    if (!m_pamOrigin.empty()) {
+      args.emplace_back("-o");
+      args.push_back(m_pamOrigin);
+    }
     if (withPin) {
       args.emplace_back("-N");
     }
@@ -765,9 +809,13 @@ void SecurityKeyManager::setPinForSignIn(bool required) {
 
 void SecurityKeyManager::loadCard(const std::function<void()>& then) {
   m_cardLoading = true;
+  const std::uint64_t generation = ++m_cardGeneration;
   const bool started =
-      run({"gpg", "--card-status", "--with-colons"},
-          [this, then](const process::RunResult& result) {
+      run({"gpg", "--batch", "--no-tty", "--card-status", "--with-colons"},
+          [this, generation, then](const process::RunResult& result) {
+            if (generation != m_cardGeneration) {
+              return;
+            }
             m_cardLoading = false;
             if (!result) {
               m_card.reset();
@@ -807,7 +855,7 @@ void SecurityKeyManager::loadCard(const std::function<void()>& then) {
               }
             }
             m_card = std::move(card);
-            loadKeyState(then);
+            loadKeyState(generation, then);
           },
           {.timeoutSeconds = kProbeTimeoutSeconds});
   if (!started) {
@@ -818,7 +866,7 @@ void SecurityKeyManager::loadCard(const std::function<void()>& then) {
   }
 }
 
-void SecurityKeyManager::loadKeyState(const std::function<void()>& then) {
+void SecurityKeyManager::loadKeyState(std::uint64_t generation, const std::function<void()>& then) {
   const auto done = [this](const std::function<void()>& next) {
     notifyChanged();
     if (next) {
@@ -834,8 +882,11 @@ void SecurityKeyManager::loadKeyState(const std::function<void()>& then) {
   }
   const std::string fpr = m_card->fingerprints.front();
   const bool started =
-      run({"gpg", "--list-keys", "--with-colons", fpr},
-          [this, fpr, then, done](const process::RunResult& pub) {
+      run({"gpg", "--batch", "--no-tty", "--list-keys", "--with-colons", "--", fpr},
+          [this, generation, fpr, then, done](const process::RunResult& pub) {
+            if (generation != m_cardGeneration) {
+              return;
+            }
             m_trusted = false;
             m_primaryFingerprint.clear();
             if (!pub) {
@@ -855,8 +906,11 @@ void SecurityKeyManager::loadKeyState(const std::function<void()>& then) {
               }
             }
             const bool listing =
-                run({"gpg", "--list-secret-keys", "--with-colons", fpr},
-                    [this, then, done](const process::RunResult& secret) {
+                run({"gpg", "--batch", "--no-tty", "--list-secret-keys", "--with-colons", "--", fpr},
+                    [this, generation, then, done](const process::RunResult& secret) {
+                      if (generation != m_cardGeneration) {
+                        return;
+                      }
                       m_keyState = secret && !lastLine(secret.out).empty() ? KeyState::Ready : KeyState::PublicOnly;
                       done(then);
                     },
@@ -887,15 +941,13 @@ void SecurityKeyManager::importPublicKey(bool offline) {
   const bool updating = m_keyState == KeyState::Ready;
   setStage("fetch");
   const std::string url = m_card->url;
-  if (!(url.starts_with("https://")
-        || url.starts_with("http://")
-        || url.starts_with("hkps://")
-        || url.starts_with("hkp://"))) {
+  // Require TLS-protected URLs (https:// or hkps://) to prevent MITM keyring poisoning.
+  if (!security_hw::isSecureKeyUrl(url)) {
     fetchFromKeyserver(updating);
     return;
   }
   const bool started = run(
-      {"gpg", "--fetch-keys", url},
+      {"gpg", "--batch", "--no-tty", "--fetch-keys", "--", url},
       [this, updating](const process::RunResult& result) {
         if (cancelled()) {
           finishOp();
@@ -923,7 +975,7 @@ void SecurityKeyManager::fetchFromKeyserver(bool updating) {
   }
   // The keyserver configured for gpg/dirmngr.
   const bool started = run(
-      {"gpg", "--recv-keys", m_card->fingerprints.front()},
+      {"gpg", "--batch", "--no-tty", "--recv-keys", "--", m_card->fingerprints.front()},
       [this, updating](const process::RunResult& result) {
         if (cancelled()) {
           finishOp();
@@ -957,22 +1009,47 @@ void SecurityKeyManager::importPublicKeyFromFile(const std::filesystem::path& fi
     return;
   }
   setStage("import");
-  const bool started =
-      run({"gpg", "--batch", "--import", file.string()},
-          [this](const process::RunResult& result) {
+  const std::string fileStr = file.string();
+  // Inspect before importing so a backup containing private key packets is never written to disk.
+  const bool inspecting =
+      run({"gpg", "--batch", "--no-tty", "--with-colons", "--show-keys", "--", fileStr},
+          [this, fileStr](const process::RunResult& inspected) {
             if (cancelled()) {
               finishOp();
               return;
             }
-            if (result) {
-              linkCard(i18n::tr("settings.security-keys.gpg.imported"));
+            if (!inspected) {
+              fail(Area::Gpg, "import-file-failed", lastLine(inspected.err));
+              finishOp();
               return;
             }
-            fail(Area::Gpg, "import-file-failed", lastLine(result.err));
-            finishOp();
+            if (security_hw::hasSecretKeyMaterial(inspected.out)) {
+              fail(Area::Gpg, "import-file-secret");
+              finishOp();
+              return;
+            }
+            const bool started =
+                run({"gpg", "--batch", "--no-tty", "--import", "--", fileStr},
+                    [this](const process::RunResult& result) {
+                      if (cancelled()) {
+                        finishOp();
+                        return;
+                      }
+                      if (result) {
+                        linkCard(i18n::tr("settings.security-keys.gpg.imported"));
+                        return;
+                      }
+                      fail(Area::Gpg, "import-file-failed", lastLine(result.err));
+                      finishOp();
+                    },
+                    {.timeoutSeconds = kGpgTimeoutSeconds});
+            if (!started) {
+              fail(Area::Gpg, "start-failed", "gpg");
+              finishOp();
+            }
           },
           {.timeoutSeconds = kGpgTimeoutSeconds});
-  if (!started) {
+  if (!inspecting) {
     fail(Area::Gpg, "start-failed", "gpg");
     finishOp();
   }
@@ -982,7 +1059,7 @@ void SecurityKeyManager::linkCard(std::string message) {
   // Reading the card with the public key in the keyring creates the secret-key stubs that point
   // gpg at it.
   const bool started =
-      run({"gpg", "--card-status"},
+      run({"gpg", "--batch", "--no-tty", "--card-status"},
           [this, message](const process::RunResult&) {
             succeed(Area::Gpg, message);
             loadCard([this] { finishOp(); });
@@ -1005,15 +1082,16 @@ void SecurityKeyManager::trustKey() {
       finishOp();
       return;
     }
+    const std::uint64_t generation = m_cardGeneration;
     const bool started =
-        run({"gpg", "--import-ownertrust"},
-            [this](const process::RunResult& result) {
+        run({"gpg", "--batch", "--no-tty", "--import-ownertrust"},
+            [this, generation](const process::RunResult& result) {
               if (result) {
                 succeed(Area::Gpg, i18n::tr("settings.security-keys.gpg.trusted-done"));
               } else {
                 fail(Area::Gpg, "trust-failed", lastLine(result.err));
               }
-              loadKeyState([this] { finishOp(); });
+              loadKeyState(generation, [this] { finishOp(); });
             },
             {.stdinData = m_primaryFingerprint + ":6:\n", .timeoutSeconds = kGpgTimeoutSeconds});
     if (!started) {
@@ -1035,7 +1113,7 @@ void SecurityKeyManager::removeKey() {
     }
     const std::string primary = m_primaryFingerprint;
     const bool started =
-        run({"gpg", "--list-secret-keys", "--with-colons", primary},
+        run({"gpg", "--batch", "--no-tty", "--list-secret-keys", "--with-colons", "--", primary},
             [this, primary](const process::RunResult& secret) {
               const bool hasSecret = secret && !lastLine(secret.out).empty();
               // Only ever stubs: a secret part kept on disk would be lost for good.
@@ -1045,8 +1123,8 @@ void SecurityKeyManager::removeKey() {
                 return;
               }
               const bool deleting =
-                  run({"gpg", "--batch", "--yes", hasSecret ? "--delete-secret-and-public-keys" : "--delete-keys",
-                       primary},
+                  run({"gpg", "--batch", "--no-tty", "--yes",
+                       hasSecret ? "--delete-secret-and-public-keys" : "--delete-keys", "--", primary},
                       [this](const process::RunResult& result) {
                         if (result) {
                           succeed(Area::Gpg, i18n::tr("settings.security-keys.gpg.removed"));

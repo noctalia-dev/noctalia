@@ -101,8 +101,16 @@ namespace {
       ok = expect(!devices[0].residentKeys && !devices[0].clientPin && devices[0].pinRetries == -1, "no pin") && ok;
     }
 
-    const auto pam = parsePamU2f("auth sufficient pam_u2f.so cue authfile=/etc/fido2/fido2\n");
-    ok = expect(pam.u2f && pam.authfile == "/etc/fido2/fido2" && !pam.pin, "pam authfile") && ok;
+    const auto pam = parsePamU2f("auth sufficient pam_u2f.so cue authfile=/etc/fido2/fido2 origin=pam://host\n");
+    ok = expect(pam.u2f && pam.authfile == "/etc/fido2/fido2" && pam.origin == "pam://host" && !pam.pin, "pam authfile")
+        && ok;
+    const auto includes = pamIncludedServices(
+        "# auth include ignored\nauth include system-auth\n@include common-auth\nauth substack system-local-login\n"
+        "auth include ../escape\nauth include -bad\n"
+    );
+    ok =
+        expect(includes == std::vector<std::string>{"system-auth", "common-auth", "system-local-login"}, "pam includes")
+        && ok;
     ok = expect(!parsePamU2f("#auth sufficient pam_u2f.so\nauth include system-auth\n").u2f, "pam comment") && ok;
     ok = expect(parsePamU2f("auth sufficient pam_u2f.so cue pinverification=1 userpresence=1\n").pin, "pam pin") && ok;
     ok = expect(!parsePamU2f("auth sufficient pam_u2f.so cue pinverification=0\n").pin, "pam no pin") && ok;
@@ -164,6 +172,15 @@ namespace {
         expect(secretOnDisk(record("sec", "D2760001240100000006203732350000") + record("ssb", "")), "one secret") && ok;
     ok = expect(!secretOnDisk(record("sec", "D2760001240100000006203732350000") + record("ssb", "#")), "stubs only")
         && ok;
+    ok = expect(hasSecretKeyMaterial(record("sec", "+")), "has secret key material") && ok;
+    ok = expect(!hasSecretKeyMaterial(record("pub", "") + record("sub", "")), "public only has no secret material")
+        && ok;
+    ok = expect(isSecureKeyUrl("https://keys.example.org/alice.asc"), "https url allowed") && ok;
+    ok = expect(isSecureKeyUrl("hkps://keys.openpgp.org"), "hkps url allowed") && ok;
+    ok = expect(!isSecureKeyUrl("http://keys.example.org/alice.asc"), "http url rejected") && ok;
+    ok = expect(!isSecureKeyUrl("hkp://keys.openpgp.org"), "hkp url rejected") && ok;
+    ok = expect(!isSecureKeyUrl("https://keys.example.org/a b"), "whitespace url rejected") && ok;
+    ok = expect(!isSecureKeyUrl("https://"), "empty host rejected") && ok;
     ok = expectEqual(
              formatFingerprint("aaaabbbbccccddddeeeeffff0000111122223333"),
              "AAAA BBBB CCCC DDDD EEEE  FFFF 0000 1111 2222 3333", "fingerprint format"

@@ -236,7 +236,7 @@ private:
   void runRegister(const std::string& pin);
 
   void loadCard(const std::function<void()>& then = {});
-  void loadKeyState(const std::function<void()>& then = {});
+  void loadKeyState(std::uint64_t generation, const std::function<void()>& then = {});
   void fetchFromKeyserver(bool updating);
   void linkCard(std::string message);
 
@@ -313,11 +313,13 @@ private:
 
   std::vector<Credential> m_credentials;
   security_hw::FidoTarget m_target;
+  std::string m_pamOrigin;
   int m_otherCount = 0;
   bool m_pinRequired = false;
   bool m_pinForSignIn = false;
   bool m_pinOff = false;
 
+  std::uint64_t m_cardGeneration = 0;
   std::optional<CardInfo> m_card;
   bool m_cardLoading = false;
   std::string m_primaryFingerprint;

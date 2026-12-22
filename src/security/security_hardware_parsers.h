@@ -53,10 +53,13 @@ namespace security_hw {
   struct PamU2f {
     bool u2f = false;     // the file uses pam_u2f
     std::string authfile; // "authfile=…", empty for pam_u2f's per-user default
+    std::string origin;   // "origin=…", empty for pam_u2f's default "pam://<hostname>"
     bool pin = false;     // pinverification=1
     bool pinOff = false;  // pinverification=0: never the PIN, whatever the credential says
   };
   PamU2f parsePamU2f(std::string_view text);
+  // Service names referenced by PAM include / @include / substack directives in <text>.
+  std::vector<std::string> pamIncludedServices(std::string_view text);
 
   // Where a key registered now would go, and whether sudo and polkit would read it.
   enum class FidoTargetKind : std::uint8_t {
@@ -83,6 +86,10 @@ namespace security_hw {
   // keyring rather than on a card (field 15: the card serial for a stub, "#" for a stub whose
   // card is away, "+" or empty for a real secret).
   bool secretOnDisk(std::string_view colons);
+  // Whether a `gpg --with-colons --show-keys` listing contains any secret key record (sec/ssb).
+  bool hasSecretKeyMaterial(std::string_view colons);
+  // True only for TLS-protected key URLs (https:// or hkps://) without whitespace/control chars.
+  bool isSecureKeyUrl(std::string_view url);
   // gpg's own grouping: ten blocks of four, with an extra space in the middle.
   std::string formatFingerprint(std::string_view fpr);
 

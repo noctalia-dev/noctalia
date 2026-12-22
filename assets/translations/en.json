@@ -3998,6 +3998,7 @@
         "generic": "Something went wrong: {detail}",
         "import-failed": "Couldn't find the public key at the card's URL or on the keyservers. Import it from a file",
         "import-file-failed": "Import failed: {detail}",
+        "import-file-secret": "This file holds a secret key: only a public key is imported here, so nothing was imported",
         "no-card": "No OpenPGP card is connected",
         "no-device": "The security key isn't connected",
         "no-file": "No such file: {detail}",

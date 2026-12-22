@@ -34,7 +34,7 @@ namespace security_hw::files {
 
   bool replaceFile(const std::filesystem::path& path, std::string_view text, mode_t mode) {
     std::string tmpl = (path.parent_path() / ("." + path.filename().string() + "-XXXXXX")).string();
-    const int fd = ::mkstemp(tmpl.data());
+    const int fd = ::mkostemp(tmpl.data(), O_CLOEXEC);
     if (fd < 0) {
       return false;
     }
