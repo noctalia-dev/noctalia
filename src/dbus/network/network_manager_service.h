@@ -78,6 +78,7 @@ public:
 
   // Disconnect the active physical connection.
   void disconnect() override;
+  bool deactivateAccessPoint(const AccessPointInfo& ap) override;
 
   // Delete every saved connection whose 802-11-wireless SSID matches.
   void forgetSsid(const std::string& ssid) override;
@@ -130,8 +131,8 @@ private:
   );
   void tryActivateWiredConnection(const std::shared_ptr<std::vector<std::string>>& candidates, std::size_t index);
   void tryActivateCellularConnection(const std::shared_ptr<std::vector<std::string>>& candidates, std::size_t index);
-  // Shared deactivate-by-profile-paths machinery used by the VPN and cellular
-  // toggles. Deactivates active (or stuck-activating) connections whose profile
+  // Shared deactivate-by-profile-paths machinery used by the VPN, cellular, and
+  // Wi-Fi controls. Deactivates active (or stuck-activating) connections whose profile
   // path is in the set. Returns false only on an immediate dispatch error.
   bool deactivateConnectionsByProfilePaths(const std::set<std::string>& profilePaths, std::string_view kindTag);
   // Subscribe to the running NetworkManager and read its state.

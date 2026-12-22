@@ -967,6 +967,14 @@ bool NetworkManagerService::deactivateCellularConnection() {
   return deactivateConnectionsByProfilePaths(profilePaths, "cellular");
 }
 
+bool NetworkManagerService::deactivateAccessPoint(const AccessPointInfo& ap) {
+  const auto it = m_savedWifi.find(ap.ssid);
+  if (it == m_savedWifi.end()) {
+    return false;
+  }
+  return deactivateConnectionsByProfilePaths({it->second.paths.begin(), it->second.paths.end()}, "wifi");
+}
+
 bool NetworkManagerService::deactivateConnectionsByProfilePaths(
     const std::set<std::string>& profilePaths, std::string_view kindTag
 ) {
