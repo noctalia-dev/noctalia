@@ -16,27 +16,27 @@ namespace KeySymbol {
 
   inline bool isBackspace(std::uint32_t sym) noexcept { return sym == XKB_KEY_BackSpace; }
 
-  inline bool isDelete(std::uint32_t sym) noexcept { return sym == XKB_KEY_Delete; }
+  inline bool isDelete(std::uint32_t sym) noexcept { return sym == XKB_KEY_Delete || sym == XKB_KEY_KP_Delete; }
 
   inline bool isBackspaceOrDelete(std::uint32_t sym) noexcept { return isBackspace(sym) || isDelete(sym); }
 
-  inline bool isInsert(std::uint32_t sym) noexcept { return sym == XKB_KEY_Insert; }
+  inline bool isInsert(std::uint32_t sym) noexcept { return sym == XKB_KEY_Insert || sym == XKB_KEY_KP_Insert; }
 
-  inline bool isLeft(std::uint32_t sym) noexcept { return sym == XKB_KEY_Left; }
+  inline bool isLeft(std::uint32_t sym) noexcept { return sym == XKB_KEY_Left || sym == XKB_KEY_KP_Left; }
 
-  inline bool isRight(std::uint32_t sym) noexcept { return sym == XKB_KEY_Right; }
+  inline bool isRight(std::uint32_t sym) noexcept { return sym == XKB_KEY_Right || sym == XKB_KEY_KP_Right; }
 
-  inline bool isUp(std::uint32_t sym) noexcept { return sym == XKB_KEY_Up; }
+  inline bool isUp(std::uint32_t sym) noexcept { return sym == XKB_KEY_Up || sym == XKB_KEY_KP_Up; }
 
-  inline bool isDown(std::uint32_t sym) noexcept { return sym == XKB_KEY_Down; }
+  inline bool isDown(std::uint32_t sym) noexcept { return sym == XKB_KEY_Down || sym == XKB_KEY_KP_Down; }
 
   inline bool isPageUp(std::uint32_t sym) noexcept { return sym == XKB_KEY_Page_Up || sym == XKB_KEY_KP_Page_Up; }
 
   inline bool isPageDown(std::uint32_t sym) noexcept { return sym == XKB_KEY_Page_Down || sym == XKB_KEY_KP_Page_Down; }
 
-  inline bool isHome(std::uint32_t sym) noexcept { return sym == XKB_KEY_Home; }
+  inline bool isHome(std::uint32_t sym) noexcept { return sym == XKB_KEY_Home || sym == XKB_KEY_KP_Home; }
 
-  inline bool isEnd(std::uint32_t sym) noexcept { return sym == XKB_KEY_End; }
+  inline bool isEnd(std::uint32_t sym) noexcept { return sym == XKB_KEY_End || sym == XKB_KEY_KP_End; }
 
   inline bool isTab(std::uint32_t sym) noexcept { return sym == XKB_KEY_Tab || sym == XKB_KEY_ISO_Left_Tab; }
 
