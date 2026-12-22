@@ -20,28 +20,15 @@ namespace {
   // A ring in the card's colour around the emblem, so it stands out of the badge.
   constexpr float kEmblemRing = 2.0F;
 
+  // One pair for every glyph (a key, a PIN, a fingerprint, a security key, the shield), whether
+  // the prompt waits for typing or for a touch: the status line says which. Only an error changes
+  // the badge.
   ColorRole badgeFill(BadgeState state) {
-    switch (state) {
-    case BadgeState::Waiting:
-      return ColorRole::Primary;
-    case BadgeState::Error:
-      return ColorRole::ErrorContainer;
-    case BadgeState::Neutral:
-      break;
-    }
-    return ColorRole::PrimaryContainer;
+    return state == BadgeState::Error ? ColorRole::ErrorContainer : ColorRole::PrimaryContainer;
   }
 
   ColorRole badgeInk(BadgeState state) {
-    switch (state) {
-    case BadgeState::Waiting:
-      return ColorRole::OnPrimary;
-    case BadgeState::Error:
-      return ColorRole::OnErrorContainer;
-    case BadgeState::Neutral:
-      break;
-    }
-    return ColorRole::OnPrimaryContainer;
+    return state == BadgeState::Error ? ColorRole::OnErrorContainer : ColorRole::OnPrimaryContainer;
   }
 
 } // namespace

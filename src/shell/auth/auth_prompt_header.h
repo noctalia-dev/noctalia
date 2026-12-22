@@ -16,8 +16,9 @@ class Renderer;
 // What the shell's authentication prompts share, so they look alike: the same size, and the same
 // centred header on top of their fields:
 //
-//   a round badge with a glyph saying what is asked for (its colours follow the state: waiting for
-//   a touch or a finger, an error), the asking app's icon as an emblem on its corner (polkit);
+//   a round badge with a glyph saying what is asked for, in the same colours for every glyph and
+//   the error colours after a failed answer, the asking app's icon as an emblem on its corner
+//   (polkit);
 //   a short translated title;
 //   the details in the asker's own words (the action, the key, the host);
 //   a status line: an instruction while waiting, or an error.
