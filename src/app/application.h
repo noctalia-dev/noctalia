@@ -229,6 +229,7 @@ private:
   void syncPolkitAgent();
   bool likelySupportsInSessionPolkit() const noexcept;
   void syncClipboardService();
+  void syncClipboardHistoryLimit();
   void syncStorageKeyProvider();
   void syncScreenTimeService();
   void performGreeterSync(bool quiet = false);
