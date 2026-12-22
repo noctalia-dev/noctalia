@@ -7,6 +7,7 @@
 #include <chrono>
 #include <climits>
 #include <csignal>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
@@ -159,28 +160,42 @@ namespace secret_prompt {
       return "pin";
     }
 
-    // Reads and removes `path`. False when it doesn't exist yet.
-    bool takeFile(const std::string& path, std::string& contents) {
+    enum class Take : std::uint8_t {
+      Missing, // not written yet
+      Whole,   // read and removed
+      Bad,     // removed, but unreadable or longer than kReplyMax: nothing usable in it
+    };
+
+    // Reads and removes `path`.
+    Take takeFile(const std::string& path, std::string& contents) {
       const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
       if (fd < 0) {
-        return false;
+        return Take::Missing;
       }
-      contents.clear();
-      char buf[4096];
-      while (contents.size() < kReplyMax) {
-        const auto n = ::read(fd, buf, sizeof(buf));
+      // The whole buffer up front: growing it would leave copies of the secret behind.
+      wipe(contents);
+      contents.resize(kReplyMax + 1);
+      std::size_t len = 0;
+      bool whole = false;
+      while (len < contents.size()) {
+        const auto n = ::read(fd, contents.data() + len, contents.size() - len);
         if (n < 0 && errno == EINTR) {
           continue;
         }
         if (n <= 0) {
+          whole = n == 0;
           break;
         }
-        contents.append(buf, static_cast<std::size_t>(n));
+        len += static_cast<std::size_t>(n);
       }
-      ::explicit_bzero(buf, sizeof(buf));
       ::close(fd);
       ::unlink(path.c_str());
-      return true;
+      if (!whole) {
+        wipe(contents);
+        return Take::Bad;
+      }
+      contents.resize(len);
+      return Take::Whole;
     }
 
     class PromptDir {
@@ -344,12 +359,16 @@ namespace secret_prompt {
 
     while (true) {
       std::string contents;
-      if (!acked && takeFile(ackPath, contents)) {
+      if (!acked && takeFile(ackPath, contents) != Take::Missing) {
         acked = true;
       }
-      if (takeFile(replyPath, contents)) {
+      if (const Take reply = takeFile(replyPath, contents); reply == Take::Whole) {
         parseReply(contents, answer);
         wipe(contents);
+        break;
+      } else if (reply == Take::Bad) {
+        // Never a cut-off secret: the asker gets a cancel and may ask again.
+        answer.status = BridgeStatus::Cancelled;
         break;
       }
 

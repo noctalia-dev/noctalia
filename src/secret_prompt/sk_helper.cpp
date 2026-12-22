@@ -4,7 +4,9 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <sys/stat.h>
 #include <system_error>
+#include <unistd.h>
 
 namespace secret_prompt {
 
@@ -42,6 +44,10 @@ namespace secret_prompt {
       pid_t pid = 0;
       const auto [end, error] = std::from_chars(dir.data(), dir.data() + dir.size(), pid);
       if (error != std::errc{} || end != dir.data() + dir.size()) {
+        continue;
+      }
+      struct stat st{};
+      if (::lstat(entry.path().c_str(), &st) != 0 || st.st_uid != ::geteuid()) {
         continue;
       }
       std::ifstream file(entry.path() / "stat");

@@ -24,9 +24,71 @@ namespace secret_prompt {
       text.clear();
     }
 
+    constexpr std::size_t kMaxShortFieldBytes = 256;
+    constexpr std::size_t kMaxBodyFieldBytes = 4096;
+
+    // Strips ASCII control characters (keeping \n and \t when multiline is allowed) and Unicode
+    // BiDi control/override code points (U+061C, U+200E..U+200F, U+202A..U+202E, U+2066..U+2069)
+    // to prevent visual spoofing of prompt details, hosts, or filenames.
+    std::string sanitizeDisplayText(std::string_view raw, std::size_t maxBytes, bool allowNewlines) {
+      std::string out;
+      out.reserve(std::min(raw.size(), maxBytes));
+      for (std::size_t i = 0; i < raw.size() && out.size() < maxBytes;) {
+        const auto b0 = static_cast<unsigned char>(raw[i]);
+        if (b0 < 0x80) {
+          ++i;
+          if (b0 == '\n' && allowNewlines) {
+            out.push_back('\n');
+          } else if (b0 == '\t') {
+            out.push_back(' ');
+          } else if (b0 >= 0x20 && b0 != 0x7f) {
+            out.push_back(static_cast<char>(b0));
+          }
+          continue;
+        }
+        // Check 2-byte U+061C (D8 9C) and 3-byte BiDi controls (E2 80 8E..8F, E2 80 AA..AE, E2 81 A6..A9).
+        if (b0 == 0xD8 && i + 1 < raw.size() && static_cast<unsigned char>(raw[i + 1]) == 0x9C) {
+          i += 2;
+          continue;
+        }
+        if (b0 == 0xE2 && i + 2 < raw.size()) {
+          const auto b1 = static_cast<unsigned char>(raw[i + 1]);
+          const auto b2 = static_cast<unsigned char>(raw[i + 2]);
+          const bool bidi = (b1 == 0x80 && ((b2 >= 0x8E && b2 <= 0x8F) || (b2 >= 0xAA && b2 <= 0xAE)))
+              || (b1 == 0x81 && (b2 >= 0xA6 && b2 <= 0xA9));
+          if (bidi) {
+            i += 3;
+            continue;
+          }
+        }
+        // Copy a complete UTF-8 sequence without splitting multibyte chars at maxBytes.
+        std::size_t seqLen = 1;
+        if ((b0 & 0xE0U) == 0xC0U) {
+          seqLen = 2;
+        } else if ((b0 & 0xF0U) == 0xE0U) {
+          seqLen = 3;
+        } else if ((b0 & 0xF8U) == 0xF0U) {
+          seqLen = 4;
+        }
+        if (i + seqLen > raw.size()) {
+          break;
+        }
+        if (out.size() + seqLen > maxBytes) {
+          break;
+        }
+        out.append(raw.substr(i, seqLen));
+        i += seqLen;
+      }
+      return out;
+    }
+
     std::string stringField(const nlohmann::json& object, const char* key) {
       const auto it = object.find(key);
       return it != object.end() && it->is_string() ? it->get<std::string>() : std::string();
+    }
+
+    std::string displayField(const nlohmann::json& object, const char* key, std::size_t maxBytes, bool allowNewlines) {
+      return sanitizeDisplayText(stringField(object, key), maxBytes, allowNewlines);
     }
 
     bool boolField(const nlohmann::json& object, const char* key) {
@@ -76,16 +138,16 @@ namespace secret_prompt {
       return false;
     }
     request.origin = stringField(raw, "origin") == "ssh" ? PromptOrigin::Ssh : PromptOrigin::Gpg;
-    request.title = stringField(raw, "title");
-    request.description = stringField(raw, "description");
-    request.prompt = stringField(raw, "prompt");
-    request.error = stringField(raw, "error");
-    request.okLabel = stringField(raw, "ok");
-    request.cancelLabel = stringField(raw, "cancel");
-    request.notOkLabel = stringField(raw, "notok");
+    request.title = displayField(raw, "title", kMaxShortFieldBytes, false);
+    request.description = displayField(raw, "description", kMaxBodyFieldBytes, true);
+    request.prompt = displayField(raw, "prompt", kMaxShortFieldBytes, false);
+    request.error = displayField(raw, "error", kMaxBodyFieldBytes, true);
+    request.okLabel = displayField(raw, "ok", kMaxShortFieldBytes, false);
+    request.cancelLabel = displayField(raw, "cancel", kMaxShortFieldBytes, false);
+    request.notOkLabel = displayField(raw, "notok", kMaxShortFieldBytes, false);
     request.wantsRepeat = boolField(raw, "repeat");
-    request.repeatPrompt = stringField(raw, "repeat_prompt");
-    request.repeatError = stringField(raw, "repeat_error");
+    request.repeatPrompt = displayField(raw, "repeat_prompt", kMaxShortFieldBytes, false);
+    request.repeatError = displayField(raw, "repeat_error", kMaxShortFieldBytes, false);
     request.oneButton = boolField(raw, "one_button");
     request.visibleInput = boolField(raw, "visible");
     request.noButtons = boolField(raw, "no_buttons");

@@ -14,16 +14,30 @@
 #include <cstring>
 #include <print>
 #include <string>
+#include <sys/stat.h>
 #include <unistd.h>
 
 namespace {
 
+  bool isSameExecutable(const char* program) {
+    struct stat selfSt{};
+    struct stat targetSt{};
+    return ::stat("/proc/self/exe", &selfSt) == 0
+        && ::stat(program, &targetSt) == 0
+        && selfSt.st_dev == targetSt.st_dev
+        && selfSt.st_ino == targetSt.st_ino;
+  }
+
   [[noreturn]] void fallback(char** argv) {
     const char* program = std::getenv("NOCTALIA_PINENTRY_FALLBACK");
     if (program != nullptr && program[0] != '\0') {
-      argv[0] = const_cast<char*>(program);
-      ::execv(program, argv);
-      std::println(stderr, "noctalia-pinentry: cannot run {}: {}", program, std::strerror(errno));
+      if (isSameExecutable(program)) {
+        std::println(stderr, "noctalia-pinentry: refusing recursive fallback to {}", program);
+      } else {
+        argv[0] = const_cast<char*>(program);
+        ::execv(program, argv);
+        std::println(stderr, "noctalia-pinentry: cannot run {}: {}", program, std::strerror(errno));
+      }
     } else {
       std::println(stderr, "noctalia-pinentry: Noctalia is not reachable and no fallback is set");
     }
@@ -67,11 +81,11 @@ int main(int /*argc*/, char** argv) {
   using secret_prompt::AssuanSession;
 
   std::signal(SIGPIPE, SIG_IGN);
+  secret_prompt::forbidCoreDumps();
   if (!secret_prompt::shellReachable()) {
     fallback(argv);
   }
 
-  secret_prompt::forbidCoreDumps();
   AssuanSession session(secret_prompt::PromptOrigin::Gpg);
   if (!secret_prompt::writeAll(STDOUT_FILENO, AssuanSession::greeting())) {
     return 1;

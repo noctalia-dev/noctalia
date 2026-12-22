@@ -22,6 +22,7 @@
 #include <print>
 #include <string>
 #include <string_view>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <system_error>
 #include <thread>
@@ -66,12 +67,22 @@ namespace {
     ::_exit(0);
   }
 
+  bool isSameExecutable(const char* program) {
+    struct stat selfSt{};
+    struct stat targetSt{};
+    return ::stat("/proc/self/exe", &selfSt) == 0
+        && ::stat(program, &targetSt) == 0
+        && selfSt.st_dev == targetSt.st_dev
+        && selfSt.st_ino == targetSt.st_ino;
+  }
+
   // The copy started above: the notice stays while the agent's ssh-sk-helper runs, that is, until
   // the key is touched or gives up. Nothing is shown when no helper turns up.
   int touchNotice(const std::string& notice, const char* agentText) {
     pid_t agent = 0;
     const std::string_view text(agentText);
-    if (std::from_chars(text.data(), text.data() + text.size(), agent).ec != std::errc{} || agent <= 1) {
+    const auto [end, ec] = std::from_chars(text.data(), text.data() + text.size(), agent);
+    if (ec != std::errc{} || end != text.data() + text.size() || agent <= 1) {
       return 1;
     }
     std::optional<pid_t> helper;
@@ -85,6 +96,11 @@ namespace {
     const int pidfd = static_cast<int>(::syscall(SYS_pidfd_open, *helper, 0));
     if (pidfd < 0) {
       return 0; // already gone
+    }
+    // Re-verify after opening pidfd to rule out PID reuse between findChild() and pidfd_open().
+    if (secret_prompt::findChild(agent, secret_prompt::kSkHelperName) != *helper) {
+      ::close(pidfd);
+      return 0;
     }
     const auto plan = secret_prompt::planAskpass(notice, "none");
     secret_prompt::AssuanSession session(secret_prompt::PromptOrigin::Ssh);
@@ -120,6 +136,10 @@ int main(int argc, char** argv) {
 
   if (!secret_prompt::shellReachable()) {
     if (const char* program = std::getenv("NOCTALIA_ASKPASS_FALLBACK"); program != nullptr && program[0] != '\0') {
+      if (isSameExecutable(program)) {
+        std::println(stderr, "noctalia-askpass: refusing recursive fallback to {}", program);
+        return 1;
+      }
       argv[0] = const_cast<char*>(program);
       ::execv(program, argv);
       std::println(stderr, "noctalia-askpass: cannot run {}: {}", program, std::strerror(errno));

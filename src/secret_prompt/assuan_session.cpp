@@ -91,7 +91,8 @@ namespace secret_prompt {
 
   std::string percentEncode(std::string_view text) {
     std::string out;
-    out.reserve(text.size());
+    // Reserve worst-case size upfront so encoding a secret never reallocates and leaves copies behind.
+    out.reserve(text.size() * 3);
     for (const char ch : text) {
       const auto byte = static_cast<unsigned char>(ch);
       if (ch == '%' || byte < 0x20) {
@@ -240,9 +241,10 @@ namespace secret_prompt {
       return setField(m_request.repeatError);
     }
     if (command == "SETTIMEOUT") {
+      constexpr int kMaxTimeoutSeconds = 86400;
       int seconds = 0;
       const auto [ptr, ec] = std::from_chars(args.data(), args.data() + args.size(), seconds);
-      if (ec != std::errc{} || seconds < 0) {
+      if (ec != std::errc{} || ptr != args.data() + args.size() || seconds < 0 || seconds > kMaxTimeoutSeconds) {
         err(out, kErrSyntax, "Invalid value");
         return Action::None;
       }

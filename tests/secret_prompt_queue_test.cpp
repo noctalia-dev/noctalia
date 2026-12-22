@@ -94,6 +94,14 @@ namespace {
     TEST_CHECK(PromptQueue::parseRequest(confirm, prompt));
     TEST_CHECK(prompt.request.kind == PromptKind::Confirm && !prompt.request.wantsRepeat);
     TEST_CHECK(prompt.request.description.empty());
+
+    // BiDi override and ASCII control characters are stripped to prevent prompt spoofing.
+    const std::string spoof = std::string(R"({"id":")")
+        + kIdA
+        + R"(","origin":"ssh","kind":"pin","title":"Host \u202emoc.buhtig","description":"Line1\n\u202eEvil\u0007"})";
+    TEST_CHECK(PromptQueue::parseRequest(spoof, prompt));
+    TEST_CHECK(prompt.request.title == "Host moc.buhtig");
+    TEST_CHECK(prompt.request.description == "Line1\nEvil");
   }
 
   void testAnswer() {

@@ -2,6 +2,9 @@
 
 #include <algorithm>
 #include <cerrno>
+#ifdef __linux__
+#include <sys/prctl.h>
+#endif
 #include <sys/resource.h>
 #include <unistd.h>
 
@@ -22,6 +25,10 @@ namespace secret_prompt {
   }
 
   void forbidCoreDumps() {
+#ifdef __linux__
+    // Also blocks ptrace and /proc/<pid>/mem inspection by other same-UID processes.
+    (void)::prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
+#endif
     rlimit limit{};
     if (::getrlimit(RLIMIT_CORE, &limit) == 0) {
       // 1 byte: at 0 the kernel still pipes the core to systemd-coredump.

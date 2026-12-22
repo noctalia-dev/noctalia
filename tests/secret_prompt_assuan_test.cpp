@@ -116,6 +116,8 @@ namespace {
     std::string out;
     TEST_CHECK(feed(session, "SETTIMEOUT 30", out) == AssuanSession::Action::None && out == "OK\n");
     TEST_CHECK(feed(session, "SETTIMEOUT nope", out) == AssuanSession::Action::None && out.starts_with("ERR "));
+    TEST_CHECK(feed(session, "SETTIMEOUT 10abc", out) == AssuanSession::Action::None && out.starts_with("ERR "));
+    TEST_CHECK(feed(session, "SETTIMEOUT 9999999", out) == AssuanSession::Action::None && out.starts_with("ERR "));
     TEST_CHECK(feed(session, "GETPIN", out) == AssuanSession::Action::Prompt);
     TEST_CHECK(session.request().timeoutSeconds == 30);
     out.clear();
