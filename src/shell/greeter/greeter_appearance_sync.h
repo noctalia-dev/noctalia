@@ -40,6 +40,9 @@ namespace greeter {
   // True when noctalia-greeter and the privileged apply helper are installed.
   bool appearanceSyncAvailable(const ShellGreeterSyncConfig& greeterSync) noexcept;
 
+  // True when the current appearance differs from the last one synced successfully, or none was synced yet.
+  bool appearanceSyncOutdated(const ConfigService& config, std::string_view resolvedThemeMode);
+
   // Negotiates the installed helper protocol before staging. Current helpers receive
   // an appearance-only payload through pkexec and --sync; older helpers retain the
   // administrator-authenticated positional mode and its session payload. Returns Busy
