@@ -52,8 +52,13 @@ namespace security_hw::files {
   }
 
   std::optional<std::string> readLimited(const std::filesystem::path& path, bool follow, std::size_t limit) {
-    const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC | (follow ? 0 : O_NOFOLLOW));
+    const int fd = ::open(path.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC | (follow ? 0 : O_NOFOLLOW));
     if (fd < 0) {
+      return std::nullopt;
+    }
+    struct stat st{};
+    if (::fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+      ::close(fd);
       return std::nullopt;
     }
     std::string data;
@@ -77,6 +82,19 @@ namespace security_hw::files {
       return std::nullopt;
     }
     return data;
+  }
+
+  // Only a missing file starts empty. Replacing a managed symlink would detach it.
+  std::optional<std::string> readForUpdate(const std::filesystem::path& path, std::size_t limit) {
+    std::error_code ec;
+    const auto status = std::filesystem::symlink_status(path, ec);
+    if (status.type() == std::filesystem::file_type::not_found) {
+      return std::string{};
+    }
+    if (ec || !std::filesystem::is_regular_file(status)) {
+      return std::nullopt;
+    }
+    return readLimited(path, false, limit);
   }
 
 } // namespace security_hw::files

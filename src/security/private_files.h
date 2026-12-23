@@ -24,4 +24,7 @@ namespace security_hw::files {
   // symbolic link unless <follow>.
   std::optional<std::string> readLimited(const std::filesystem::path& path, bool follow, std::size_t limit);
 
+  // Only a missing file starts empty. Replacing a managed symlink would detach it.
+  std::optional<std::string> readForUpdate(const std::filesystem::path& path, std::size_t limit);
+
 } // namespace security_hw::files

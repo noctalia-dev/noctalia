@@ -228,7 +228,7 @@ private:
   );
   void probe();
   void loadFidoState();
-  std::vector<std::string> readOwnCredentials(std::vector<std::string>* others) const;
+  std::optional<std::vector<std::string>> readOwnCredentials(std::vector<std::string>* others) const;
   bool writeCredentials(const std::vector<std::string>& mine, const std::vector<std::string>& others);
   void checkAlreadyRegistered(
       std::shared_ptr<std::vector<std::string>> handles, std::size_t index, std::function<void(bool)> then

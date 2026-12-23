@@ -156,7 +156,7 @@ namespace {
   std::string errorKey(std::string_view code) { return "settings.security-keys.error." + std::string(code); }
 
   bool knownError(std::string_view code) {
-    static constexpr std::array<std::string_view, 34> kKnown{
+    static constexpr std::string_view kKnown[]{
         "pin-required",
         "pin-invalid",
         "pin-blocked",
@@ -506,11 +506,12 @@ void SecurityKeyManager::loadDeviceInfo(
 
 // -- FIDO2/U2F ----------------------------------------------------------------------------------
 
-std::vector<std::string> SecurityKeyManager::readOwnCredentials(std::vector<std::string>* others) const {
+std::optional<std::vector<std::string>> SecurityKeyManager::readOwnCredentials(std::vector<std::string>* others) const {
   std::vector<std::string> mine;
-  const auto text = security_hw::files::readLimited(authfilePath(), /*follow=*/true, kAuthfileLimit);
+  const auto text = others == nullptr ? security_hw::files::readLimited(authfilePath(), true, kAuthfileLimit)
+                                      : security_hw::files::readForUpdate(authfilePath(), kAuthfileLimit);
   if (!text.has_value()) {
-    return mine;
+    return std::nullopt;
   }
   for (const auto line : splitLines(*text)) {
     if (line.starts_with(m_user + ":")) {
@@ -544,7 +545,7 @@ void SecurityKeyManager::loadFidoState() {
   const bool unused = !security_hw::pamUsesFile(services, own, own);
 
   m_credentials.clear();
-  const auto mine = readOwnCredentials(nullptr);
+  const auto mine = readOwnCredentials(nullptr).value_or(std::vector<std::string>{});
   m_pinForSignIn = !mine.empty()
       && std::ranges::all_of(mine, [](const std::string& raw) { return security_hw::credentialRequiresPin(raw); });
   for (const auto& raw : mine) {
@@ -592,7 +593,7 @@ bool SecurityKeyManager::writeCredentials(
     text += '\n';
   }
   // Written whole or not at all, with a private temporary file next to it.
-  if (!security_hw::files::replaceFile(path, text, 0600)) {
+  if (text.size() > kAuthfileLimit || !security_hw::files::replaceFile(path, text, 0600)) {
     kLog.warn("could not replace {}", path.string());
     return false;
   }
@@ -676,7 +677,14 @@ void SecurityKeyManager::runRegister(const std::string& pin) {
     return;
   }
   auto handles = std::make_shared<std::vector<std::string>>();
-  for (const auto& credential : readOwnCredentials(nullptr)) {
+  std::vector<std::string> ignoredLines;
+  const auto existing = readOwnCredentials(&ignoredLines);
+  if (!existing) {
+    fail(Area::Fido, "write-failed", authfilePath().string());
+    finishOp();
+    return;
+  }
+  for (const auto& credential : *existing) {
     handles->push_back(security_hw::credentialKeyHandle(credential));
   }
   checkAlreadyRegistered(handles, 0, [this, pin, withPin](bool registered) {
@@ -729,7 +737,7 @@ void SecurityKeyManager::runRegister(const std::string& pin) {
               }
               std::vector<std::string> others;
               const auto mine = readOwnCredentials(&others);
-              if (!writeCredentials(security_hw::mergeCredentials(mine, added), others)) {
+              if (!mine || !writeCredentials(security_hw::mergeCredentials(*mine, added), others)) {
                 fail(Area::Fido, "write-failed", authfilePath().string());
               } else {
                 succeed(
@@ -757,7 +765,13 @@ void SecurityKeyManager::removeCredential(const std::string& handle) {
   }
   // By key handle: a list that changed meanwhile can't make it remove another key.
   std::vector<std::string> others;
-  const auto mine = readOwnCredentials(&others);
+  const auto current = readOwnCredentials(&others);
+  if (!current) {
+    fail(Area::Fido, "write-failed", authfilePath().string());
+    finishOp();
+    return;
+  }
+  const auto& mine = *current;
   std::vector<std::string> kept;
   for (const auto& credential : mine) {
     if (security_hw::credentialKeyHandle(credential) != handle) {
@@ -786,7 +800,13 @@ void SecurityKeyManager::setPinForSignIn(bool required) {
     return;
   }
   std::vector<std::string> others;
-  const auto mine = readOwnCredentials(&others);
+  const auto current = readOwnCredentials(&others);
+  if (!current) {
+    fail(Area::Fido, "write-failed", authfilePath().string());
+    finishOp();
+    return;
+  }
+  const auto& mine = *current;
   std::vector<std::string> changed;
   changed.reserve(mine.size());
   for (const auto& credential : mine) {
@@ -1018,7 +1038,7 @@ void SecurityKeyManager::importPublicKeyFromFile(const std::filesystem::path& fi
               finishOp();
               return;
             }
-            if (!inspected) {
+            if (!inspected || inspected.outTruncated) {
               fail(Area::Gpg, "import-file-failed", lastLine(inspected.err));
               finishOp();
               return;

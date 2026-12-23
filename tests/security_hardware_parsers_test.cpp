@@ -1,11 +1,14 @@
+#include "security/private_files.h"
 #include "security/security_hardware_parsers.h"
 #include "util/base64.h"
 
 #include <cstdio>
+#include <cstdlib>
 #include <print>
 #include <sodium.h>
 #include <string>
 #include <string_view>
+#include <sys/stat.h>
 #include <vector>
 
 using namespace security_hw;
@@ -379,7 +382,25 @@ int main() {
   if (sodium_init() < 0) {
     return 1;
   }
-  bool ok = fido();
+  char dir[] = "/tmp/noctalia-authfile-XXXXXX";
+  if (!::mkdtemp(dir)) {
+    return 1;
+  }
+  const auto file = std::filesystem::path(dir) / "keys";
+  const auto link = file.parent_path() / "link";
+  bool ok = expect(files::readForUpdate(file, 4) == "", "new file starts empty");
+  std::filesystem::create_symlink(file, link);
+  ok &= expect(!files::readForUpdate(link, 4), "refuse dangling link");
+  ok &= expect(files::writeNewFile(file, "abcd", 0600), "create fixture");
+  ok &= expect(files::readForUpdate(file, 4) == "abcd", "exact limit");
+  ok &= expect(!files::readForUpdate(file, 3), "oversized is not empty");
+  ok &= expect(
+      !files::readForUpdate(link, 4) && files::readLimited(link, true, 4) == "abcd", "managed file is read only"
+  );
+  const auto fifo = file.parent_path() / "fifo";
+  ok &= expect(::mkfifo(fifo.c_str(), 0600) == 0 && !files::readLimited(fifo, true, 4), "reject FIFO");
+  std::filesystem::remove_all(dir);
+  ok = fido() && ok;
   ok = gpg() && ok;
   ok = ssh() && ok;
   ok = dropIns() && ok;
