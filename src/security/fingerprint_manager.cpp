@@ -353,7 +353,16 @@ void FingerprintManager::loadEnrolled() {
       .uponReplyInvoke([this, alive = std::weak_ptr<void>(m_alive), proxy,
                         generation =
                             m_operationGeneration](std::optional<sdbus::Error> e, std::vector<std::string> fingers) {
-        if (alive.expired() || m_device.get() != proxy || generation != m_operationGeneration) {
+        if (alive.expired() || m_device.get() != proxy) {
+          return;
+        }
+        // A scan or deletion may have changed the list since this call started.
+        if (generation != m_operationGeneration) {
+          if (busy()) {
+            m_refreshPending = true;
+          } else {
+            later([this] { refresh(); });
+          }
           return;
         }
         if (e.has_value()) {
