@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fcntl.h>
 #include <format>
 #include <poll.h>
 #include <print>
@@ -23,67 +24,98 @@ namespace secret_prompt {
       return args;
     }
 
-    // The first line of what secret-tool complained about, fit for a log, bounded by timeout.
-    std::string complaint(int fd) {
-      char buf[1024];
-      std::size_t len = 0;
-      const auto deadline = std::chrono::steady_clock::now() + kChildTimeout;
-      while (len < sizeof(buf)) {
-        const auto now = std::chrono::steady_clock::now();
-        if (now >= deadline) {
-          return "timed out waiting for keyring";
-        }
-        const auto remainingMs = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
-        pollfd pfd{.fd = fd, .events = POLLIN, .revents = 0};
-        const int ready = ::poll(&pfd, 1, static_cast<int>(std::min<long long>(remainingMs, 1000)));
-        if (ready < 0 && errno == EINTR) {
-          continue;
-        }
-        if (ready == 0) {
-          continue;
-        }
-        if (ready < 0) {
-          break;
-        }
-        const auto n = ::read(fd, buf + len, sizeof(buf) - len);
-        if (n < 0 && errno == EINTR) {
-          continue;
-        }
-        if (n <= 0) {
-          break;
-        }
-        len += static_cast<std::size_t>(n);
+    // secret-tool may fill stderr before writing stdout or reading stdin. Keep all
+    // three moving under one deadline, and retain only the first diagnostic line.
+    bool finish(Child& child, std::string& why, std::string* output = nullptr, std::string_view input = {}) {
+      using Clock = std::chrono::steady_clock;
+      const auto deadline = Clock::now() + kChildTimeout;
+      if (output != nullptr) {
+        wipe(*output);
+        output->resize(kSavedSecretMax + 1);
       }
-      // Drain any remaining stderr briefly so secret-tool does not hit SIGPIPE before exit.
-      char discard[512];
-      while (std::chrono::steady_clock::now() < deadline) {
-        pollfd pfd{.fd = fd, .events = POLLIN, .revents = 0};
-        if (::poll(&pfd, 1, 50) <= 0) {
-          break;
+      std::size_t used = 0;
+      bool firstLine = true;
+      if (input.empty()) {
+        child.closeIn();
+      }
+      pollfd streams[] = {{child.in(), POLLOUT, 0}, {child.out(), POLLIN, 0}, {child.err(), POLLIN, 0}};
+      auto& [writer, reader, errors] = streams;
+      const auto abortRun = [&](const char* message) {
+        why = message;
+        (void)child.wait(std::chrono::milliseconds::zero());
+        return false;
+      };
+      if (writer.fd >= 0 && ::fcntl(writer.fd, F_SETFL, O_NONBLOCK) < 0) {
+        return abortRun("cannot configure keyring pipe");
+      }
+      while (writer.fd >= 0 || reader.fd >= 0 || errors.fd >= 0) {
+        const auto remaining = std::chrono::ceil<std::chrono::milliseconds>(deadline - Clock::now());
+        if (remaining.count() <= 0) {
+          return abortRun("timed out waiting for keyring");
         }
-        const auto n = ::read(fd, discard, sizeof(discard));
-        if (n <= 0) {
-          break;
+        if (::poll(streams, 3, static_cast<int>(remaining.count())) < 0) {
+          if (errno == EINTR) {
+            continue;
+          }
+          return abortRun("keyring poll failed");
+        }
+        if (writer.revents != 0) {
+          const auto n = ::write(writer.fd, input.data(), input.size());
+          if (n < 0 && (errno == EINTR || errno == EAGAIN)) {
+            continue;
+          }
+          if (n <= 0) {
+            return abortRun("keyring write failed");
+          }
+          input.remove_prefix(static_cast<std::size_t>(n));
+          if (input.empty()) {
+            child.closeIn();
+            writer.fd = -1;
+          }
+        }
+        if (reader.revents != 0 && output != nullptr) {
+          const auto n = ::read(reader.fd, output->data() + used, output->size() - used);
+          if (n < 0 && errno == EINTR) {
+            continue;
+          }
+          if (n < 0) {
+            return abortRun("keyring read failed");
+          }
+          used += static_cast<std::size_t>(n);
+          if (used == output->size()) {
+            return abortRun("saved passphrase too long");
+          }
+          if (n == 0) {
+            reader.fd = -1;
+          }
+        }
+        if (errors.revents != 0) {
+          char buf[4096];
+          const auto n = ::read(errors.fd, buf, sizeof(buf));
+          if (n < 0 && errno == EINTR) {
+            continue;
+          }
+          if (n < 0) {
+            return abortRun("keyring diagnostic read failed");
+          }
+          if (n == 0) {
+            errors.fd = -1;
+          }
+          for (const char ch : std::string_view(buf, static_cast<std::size_t>(n))) {
+            if (!firstLine || ch == '\n' || why.size() == 1024) {
+              firstLine = false;
+              break;
+            }
+            if (static_cast<unsigned char>(ch) >= 0x20 && ch != 0x7f) {
+              why.push_back(ch);
+            }
+          }
         }
       }
-      std::string text;
-      for (const char ch : std::string_view(buf, len)) {
-        if (ch == '\n') {
-          break;
-        }
-        const auto byte = static_cast<unsigned char>(ch);
-        if (byte >= 0x20 && byte != 0x7f) {
-          text.push_back(ch);
-        }
+      if (output != nullptr) {
+        output->resize(used);
       }
-      return text;
-    }
-
-    // Waits for secret-tool. It exits with 1 both when nothing matches and when the keyring
-    // fails, but explains itself only in the second case: `why` is then set.
-    bool finish(Child& child, std::string& why) {
-      why = complaint(child.err());
-      const int status = child.wait();
+      const int status = child.wait(std::chrono::ceil<std::chrono::milliseconds>(deadline - Clock::now()));
       if (status == 0) {
         why.clear();
         return true;
@@ -126,14 +158,8 @@ namespace secret_prompt {
       fail("look up", std::strerror(error));
       return false;
     }
-    const bool complete = readSecret(child.out(), secret, kSavedSecretMax);
-    // Closed before waiting, so a child still writing cannot hang this.
-    child.closeOut();
     std::string why;
-    const bool found = finish(child, why);
-    if (!complete) {
-      why = "saved passphrase too long";
-    }
+    const bool found = finish(child, why, &secret);
     if (!why.empty()) {
       wipe(secret);
       fail("look up", why);
@@ -161,10 +187,8 @@ namespace secret_prompt {
       fail("save", std::strerror(error));
       return;
     }
-    const bool written = writeAll(child.in(), secret);
-    child.closeIn();
     std::string why;
-    if (!finish(child, why) || !written) {
+    if (!finish(child, why, nullptr, secret)) {
       fail("save", why.empty() ? "secret-tool failed" : why);
     }
   }

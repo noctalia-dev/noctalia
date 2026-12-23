@@ -144,6 +144,13 @@ class Pinentry(Case):
         self.assertEqual(self.shell.requests, [])
         self.assertEqual(self.calls(), [f"lookup -- {GPG_ITEM}"])
 
+    def test_lookup_drains_diagnostics_before_secret(self):
+        self.start_shell()
+        self.keyring("head -c 262144 /dev/zero >&2; " + FOUND)
+        out = self.pinentry(f"{ALLOW}{KEY}GETPIN\nBYE\n").stdout
+        self.assertIn("S PASSWORD_FROM_CACHE\nD sé %25cret\nOK\n", out)
+        self.assertEqual(self.shell.requests, [])
+
     def test_wrong_saved_passphrase_is_tried_once(self):
         self.start_shell("ok\nx", "ok\ny")
         self.keyring(FOUND)
