@@ -84,7 +84,7 @@ int main() {
   // ---- pruneFiredKeys ----
   {
     const auto now = at(1'700'000'000);
-    const CalendarEvent past = timedEvent("past", now - hours{1});
+    const CalendarEvent past = timedEvent("past", now - hours{2} - seconds{1});
     const CalendarEvent future = timedEvent("future", now + hours{1});
     std::unordered_set<std::string> fired{
         calendar::reminderKey(past, 900), calendar::reminderKey(future, 900), "garbage"
@@ -156,6 +156,55 @@ int main() {
     const auto snapshot = snapshotOf({timedEvent("a", now - minutes{1}, {900})});
     const auto plan = calendar::planReminders(snapshot, defaultConfig(), {}, std::nullopt, now);
     TEST_CHECK(plan.due.empty());
+  }
+
+  // A 09:50 reminder for a 10:00 event is thirteen minutes late at 10:03.
+  {
+    const auto start = at(1'700'000'000);
+    const auto snapshot = snapshotOf({timedEvent("a", start, {600})});
+    auto config = defaultConfig();
+    const auto dueCount = [&](system_clock::time_point now) {
+      return calendar::planReminders(snapshot, config, {}, std::nullopt, now).due.size();
+    };
+    TEST_CHECK(dueCount(start + minutes{3}) == 0);
+    config.lateGraceMinutes = 15;
+    TEST_CHECK(dueCount(start + minutes{3}) == 1);
+    TEST_CHECK(dueCount(start + minutes{5}) == 1);
+    TEST_CHECK(dueCount(start + minutes{5} + seconds{1}) == 0);
+  }
+
+  // An extended window must scan past five minutes but stop at the event's end.
+  {
+    const auto start = at(1'700'000'000);
+    const auto snapshot = snapshotOf({timedEvent("a", start)});
+    auto config = defaultConfig();
+    config.lateGraceMinutes = 120;
+    const auto beforeEnd = start + hours{1} - seconds{1};
+    TEST_CHECK(calendar::planReminders(snapshot, config, {}, std::nullopt, beforeEnd).due.size() == 1);
+    TEST_CHECK(calendar::planReminders(snapshot, config, {}, std::nullopt, start + hours{1}).due.empty());
+    TEST_CHECK(calendar::planReminders(snapshot, config, {}, std::nullopt, start + hours{1} + minutes{1}).due.empty());
+  }
+
+  // A zero-duration event can still notify at its start.
+  {
+    const auto now = at(1'700'000'000);
+    auto event = timedEvent("instant", now, {0});
+    event.end = now;
+    TEST_CHECK(calendar::planReminders(snapshotOf({event}), defaultConfig(), {}, std::nullopt, now).due.size() == 1);
+  }
+
+  // Increasing the grace period after pruning must not replay a fired at-start reminder.
+  {
+    const auto now = at(1'700'000'000);
+    auto event = timedEvent("a", now - hours{2}, {0});
+    event.end = now + minutes{1};
+    const auto snapshot = snapshotOf({event});
+    std::unordered_set<std::string> fired{calendar::reminderKey(event, 0)};
+    calendar::pruneFiredKeys(fired, now);
+    auto config = defaultConfig();
+    config.lateGraceMinutes = 120;
+    TEST_CHECK(calendar::planReminders(snapshot, config, {}, std::nullopt, now).due.size() == 1);
+    TEST_CHECK(calendar::planReminders(snapshot, config, fired, std::nullopt, now).due.empty());
   }
 
   // ---- a missed reminder for a still future event fires exactly once ----

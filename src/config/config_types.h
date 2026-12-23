@@ -1463,6 +1463,8 @@ struct CalendarConfig {
     bool useEventReminders = true;
     // Fallback lead for events that carry no reminder of their own. 0 = notify at event start.
     std::int32_t defaultLeadMinutes = 10;
+    // Maximum delay from the reminder's due time once the event has started.
+    std::int32_t lateGraceMinutes = 5;
     // "HH:MM" local time for the once-a-day all-day event digest; empty disables it.
     std::string allDayDigestTime = "09:00";
 

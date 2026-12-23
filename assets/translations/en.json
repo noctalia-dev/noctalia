@@ -3188,6 +3188,10 @@
           "description": "How often to sync calendar events (minutes)",
           "label": "Refresh Interval"
         },
+        "calendar-reminder-late-grace": {
+          "description": "After an event starts, show missed reminders up to this many minutes after they were due. Skip events that have ended.",
+          "label": "Late Reminder Grace Period"
+        },
         "calendar-reminder-lead": {
           "description": "How far ahead to notify for events that set no reminder of their own.",
           "label": "Default Reminder Lead"
