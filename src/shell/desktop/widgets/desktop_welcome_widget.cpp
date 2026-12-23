@@ -39,11 +39,11 @@ DesktopWelcomeWidget::DesktopWelcomeWidget(AccountsService* accounts, ConfigServ
 
 void DesktopWelcomeWidget::create() {
   auto rootNode = ui::node({});
-  rootNode->setClipChildren(true);
 
   auto avatar = ui::image({
       .out = &m_avatar,
       .fit = ImageFit::Cover,
+      .visible = false,
       .configure = [this](Image& image) { image.setAsyncReadyCallback([this] { requestLayout(); }); },
   });
   rootNode->addChild(std::move(avatar));
@@ -60,7 +60,6 @@ void DesktopWelcomeWidget::create() {
 
   auto nameLabel = ui::label(
       {.out = &m_nameLabel,
-       .text = std::string{},
        .fontSize = nameFontSize(contentScale()),
        .fontWeight = FontWeight::Bold,
        .color = m_color,
@@ -68,8 +67,6 @@ void DesktopWelcomeWidget::create() {
        .textAlign = TextAlign::Start}
   );
   rootNode->addChild(std::move(nameLabel));
-
-  m_avatar->setVisible(false);
 
   setRoot(std::move(rootNode));
   syncName();
@@ -93,6 +90,7 @@ bool DesktopWelcomeWidget::applySetting(
     if (const auto* v = std::get_if<bool>(&value)) {
       m_showName = *v;
       syncName();
+      requestLayout();
       return true;
     }
     return false;
@@ -101,6 +99,7 @@ bool DesktopWelcomeWidget::applySetting(
     if (const auto* v = std::get_if<std::string>(&value)) {
       m_nameText = *v;
       syncName();
+      requestLayout();
       return true;
     }
     return false;
@@ -171,10 +170,7 @@ void DesktopWelcomeWidget::onFontFamilyChanged(const std::string& family, Render
   }
 }
 
-void DesktopWelcomeWidget::doUpdate(Renderer& renderer) {
-  refreshAvatar(renderer);
-  syncName();
-}
+void DesktopWelcomeWidget::doUpdate(Renderer& renderer) { refreshAvatar(renderer); }
 
 void DesktopWelcomeWidget::refreshAvatar(Renderer& renderer) {
   if (m_avatar == nullptr) {
@@ -185,24 +181,16 @@ void DesktopWelcomeWidget::refreshAvatar(Renderer& renderer) {
   if (m_showAvatar && m_config != nullptr) {
     displayPath = shell::avatarDisplayPath(m_accounts, m_config->config());
   }
-  const bool hasAvatar = !displayPath.empty();
-  if (hasAvatar != m_avatarVisible) {
-    m_avatarVisible = hasAvatar;
-    m_avatar->setVisible(hasAvatar);
-    requestLayout();
-  }
-
-  if (displayPath.empty()) {
-    if (!m_lastAvatarPath.empty()) {
-      m_avatar->clear(renderer);
-      m_lastAvatarPath.clear();
-    }
-    return;
-  }
-
-  m_lastAvatarPath = displayPath;
   const int avatarPx = static_cast<int>(std::round(static_cast<float>(m_avatarSize) * contentScale()));
   m_avatar->setSourceFile(renderer, displayPath, {.targetSize = avatarPx, .centerSquareCrop = true});
+
+  // An unset or unreadable avatar gives its space back to the text.
+  const ImageLoadState state = m_avatar->loadState();
+  const bool showAvatar = state == ImageLoadState::Loading || state == ImageLoadState::Ready;
+  if (showAvatar != m_avatar->visible()) {
+    m_avatar->setVisible(showAvatar);
+    requestLayout();
+  }
 }
 
 void DesktopWelcomeWidget::syncName() {
@@ -210,16 +198,8 @@ void DesktopWelcomeWidget::syncName() {
     return;
   }
   const std::string name = m_showName ? (m_nameText.empty() ? sessionUserName() : m_nameText) : std::string{};
-  if (name == m_lastName) {
-    return;
-  }
-  const bool visibilityChanged = name.empty() != m_lastName.empty();
-  m_lastName = name;
   m_nameLabel->setText(name);
   m_nameLabel->setVisible(!name.empty());
-  if (visibilityChanged) {
-    requestLayout();
-  }
 }
 
 void DesktopWelcomeWidget::doLayout(Renderer& renderer) {
@@ -232,7 +212,7 @@ void DesktopWelcomeWidget::doLayout(Renderer& renderer) {
   const float spacing = kSpacing * scale;
   const float textGap = kTextGap * scale;
   const float maxWidth = std::max(1.0F, kMaxTextWidth * scale);
-  const bool showAvatar = m_avatarVisible;
+  const bool showAvatar = m_avatar->visible();
 
   float textX = 0.0F;
   if (showAvatar) {
@@ -313,9 +293,5 @@ void DesktopWelcomeWidget::applyAvatarChrome() {
   if (m_avatar == nullptr) {
     return;
   }
-  if (m_showAvatarBorder) {
-    m_avatar->setBorder(colorSpecFromRole(ColorRole::Primary), Style::borderWidth * 3.0F);
-    return;
-  }
-  m_avatar->setBorder(colorSpecFromRole(ColorRole::Primary), 0.0F);
+  m_avatar->setBorder(colorSpecFromRole(ColorRole::Primary), m_showAvatarBorder ? Style::borderWidth * 3.0F : 0.0F);
 }

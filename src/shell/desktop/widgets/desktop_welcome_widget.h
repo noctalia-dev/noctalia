@@ -3,6 +3,7 @@
 #include "shell/desktop/desktop_widget.h"
 #include "ui/palette.h"
 
+#include <cstdint>
 #include <string>
 
 class AccountsService;
@@ -59,9 +60,6 @@ private:
   bool m_showAvatarBorder;
   ColorSpec m_color;
   bool m_shadow;
-  bool m_avatarVisible = false;
-  std::string m_lastName;
-  std::string m_lastAvatarPath;
   Image* m_avatar = nullptr;
   Label* m_greetingLabel = nullptr;
   Label* m_nameLabel = nullptr;
