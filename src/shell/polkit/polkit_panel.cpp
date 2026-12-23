@@ -98,6 +98,7 @@ void PolkitPanel::create() {
           .out = &m_input,
           .placeholder = i18n::tr("auth.polkit.password-placeholder"),
           .passwordMode = true,
+          .revealButtonEnabled = true,
           .surfaceOpacity = panelCardOpacity(),
           .onChange =
               [this](const std::string& value) {
@@ -108,6 +109,13 @@ void PolkitPanel::create() {
           .onSubmit = [this](const std::string& value) { submit(value); },
           .onKeyEvent =
               [this](std::uint32_t sym, std::uint32_t modifiers) { return handleInputKeyEvent(sym, modifiers); },
+          // Typing goes on in the field after the eye, by pointer or keyboard.
+          .onRevealToggled =
+              [this](bool /*revealed*/) {
+                if (auto* manager = PanelManager::current(); manager != nullptr && m_input != nullptr) {
+                  manager->focusArea(m_input->inputArea());
+                }
+              },
       }),
       ui::label({
           .out = &m_supplementaryLabel,
@@ -157,6 +165,7 @@ void PolkitPanel::onOpen(std::string_view /*context*/) {
   }
   if (m_input != nullptr) {
     m_input->setValue("");
+    m_input->setPasswordRevealed(false);
   }
 }
 
@@ -231,6 +240,10 @@ void PolkitPanel::doUpdate(Renderer& renderer) {
   }
   const PolkitRequest request = agent->pendingRequest();
   if (agent->hasPendingRequest()) {
+    if (!m_hasTrackedRequest || m_trackedRequestCookie != request.cookie) {
+      m_input->setValue("");
+      m_lastResponseRequired = false;
+    }
     m_trackedRequestCookie = request.cookie;
     m_hasTrackedRequest = true;
   }
@@ -255,9 +268,16 @@ void PolkitPanel::doUpdate(Renderer& renderer) {
   m_supplementaryLabel->setText(supplementaryText);
   m_supplementaryLabel->setVisible(!supplementaryText.empty());
   m_input->setVisible(needsInput);
+  if (needsInput) {
+    m_input->setPasswordMode(!agent->responseVisible());
+  } else {
+    m_input->setPasswordRevealed(false);
+  }
   m_submitButton->setVisible(needsInput);
   m_submitButton->setEnabled(needsInput && !m_input->value().empty());
   if (needsInput && !m_lastResponseRequired) {
+    // Only the current prompt may opt into showing its response.
+    m_input->setPasswordRevealed(false);
     if (auto* manager = PanelManager::current(); manager != nullptr && manager->isOpenPanel("polkit")) {
       manager->focusArea(m_input->inputArea());
     }
@@ -299,12 +319,20 @@ void PolkitPanel::submit(std::string_view response) {
   if (agent == nullptr || m_input == nullptr) {
     return;
   }
+  // The agent may have replaced the request before the next panel update.
+  if (!m_hasTrackedRequest
+      || !agent->isResponseRequired()
+      || !agent->hasPendingRequest()
+      || agent->pendingRequest().cookie != m_trackedRequestCookie) {
+    return;
+  }
   const std::string password = response.empty() ? m_input->value() : std::string(response);
   if (password.empty()) {
     return;
   }
-  agent->submitResponse(password);
   m_input->setValue("");
+  m_input->setPasswordRevealed(false);
+  agent->submitResponse(password);
 }
 
 bool PolkitPanel::handleInputKeyEvent(std::uint32_t sym, std::uint32_t modifiers) {
