@@ -197,6 +197,9 @@ namespace shell::dock {
         if (dockItem.customIconPixels == nullptr && window.iconPixels != nullptr) {
           dockItem.customIconPixels = window.iconPixels;
         }
+        if (window.handle != nullptr) {
+          dockItem.handles.push_back(window.handle);
+        }
       }
       dockItem.allMinimized = !windows.empty() && dockItem.minimizedCount == windows.size();
       if (dockItem.allMinimized) {
