@@ -58,10 +58,8 @@ bool ToplevelSurface::initialize(wl_output* output, const ToplevelSurfaceConfig&
 
   m_pendingWidth = std::max<std::uint32_t>(1, config.width);
   m_pendingHeight = std::max<std::uint32_t>(1, config.height);
-  m_lastToplevelWidth = 0;
-  m_lastToplevelHeight = 0;
-  m_maximized = m_fullscreen = m_activated = false;
-  m_pendingMaximized = m_pendingFullscreen = m_pendingActivated = false;
+  m_maximized = m_fullscreen = m_activated = m_suspended = false;
+  m_pendingMaximized = m_pendingFullscreen = m_pendingActivated = m_pendingSuspended = false;
 
   m_xdgSurface = xdg_wm_base_get_xdg_surface(m_connection.xdgWmBase(), m_surface);
   if (m_xdgSurface == nullptr) {
@@ -206,32 +204,22 @@ void ToplevelSurface::handleXdgSurfaceConfigure(void* data, xdg_surface* surface
   auto* self = static_cast<ToplevelSurface*>(data);
   xdg_surface_ack_configure(surface, serial);
 
-  std::uint32_t width = self->m_pendingWidth;
-  std::uint32_t height = self->m_pendingHeight;
-  if (self->m_lastToplevelWidth > 0) {
-    width = static_cast<std::uint32_t>(self->m_lastToplevelWidth);
-  }
-  if (self->m_lastToplevelHeight > 0) {
-    height = static_cast<std::uint32_t>(self->m_lastToplevelHeight);
-  }
-  width = std::max<std::uint32_t>(1, width);
-  height = std::max<std::uint32_t>(1, height);
   self->m_maximized = self->m_pendingMaximized;
   self->m_fullscreen = self->m_pendingFullscreen;
   self->m_activated = self->m_pendingActivated;
-  self->Surface::onConfigure(width, height);
+  self->m_suspended = self->m_pendingSuspended;
+  self->Surface::onConfigure(self->m_pendingWidth, self->m_pendingHeight);
 }
 
 void ToplevelSurface::handleToplevelConfigure(
     void* data, xdg_toplevel* /*toplevel*/, std::int32_t width, std::int32_t height, wl_array* states
 ) {
   auto* self = static_cast<ToplevelSurface*>(data);
-  self->m_lastToplevelWidth = width;
-  self->m_lastToplevelHeight = height;
   const auto values = std::span(static_cast<const std::uint32_t*>(states->data), states->size / sizeof(std::uint32_t));
   self->m_pendingMaximized = std::ranges::contains(values, XDG_TOPLEVEL_STATE_MAXIMIZED);
   self->m_pendingFullscreen = std::ranges::contains(values, XDG_TOPLEVEL_STATE_FULLSCREEN);
   self->m_pendingActivated = std::ranges::contains(values, XDG_TOPLEVEL_STATE_ACTIVATED);
+  self->m_pendingSuspended = std::ranges::contains(values, XDG_TOPLEVEL_STATE_SUSPENDED);
   if (width > 0) {
     self->m_pendingWidth = static_cast<std::uint32_t>(width);
   }

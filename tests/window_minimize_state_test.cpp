@@ -1,6 +1,6 @@
 #include "compositors/umbriel/umbriel_runtime.h"
 #include "compositors/umbriel/umbriel_workspace_backend.h"
-#include "test_check.h"
+#include "tests/test_check.h"
 
 #include <algorithm>
 #include <array>
@@ -25,7 +25,8 @@ namespace {
   nlohmann::json windowSnapshot(std::string_view id, bool minimized, bool minimizable) {
     return {
         {"id", id},
-        {"workspace", "DP-1:1"},
+        {"workspace", "ws-1"},
+        {"output", "DP-1"},
         {"app_id", "sample.app"},
         {"title", "Shared title"},
         {"active", false},
@@ -108,6 +109,43 @@ namespace {
     TEST_CHECK(fixture.windowChanges == 6);
   }
 
+  void checkOutputTransfer() {
+    Fixture fixture;
+    auto snapshot =
+        nlohmann::json::array({windowSnapshot("first", false, true), windowSnapshot("second", false, true)});
+    snapshot[1]["workspace"] = "ws-2";
+    snapshot[1]["output"] = "DP-2";
+    snapshot[1]["app_id"] = "other.app";
+    fixture.backend.handleEvent("windows", snapshot);
+
+    const auto firstOutput = fixture.backend.workspaceWindows("DP-1");
+    const auto secondOutput = fixture.backend.workspaceWindows("DP-2");
+    TEST_CHECK(firstOutput.size() == 1);
+    TEST_CHECK(secondOutput.size() == 1);
+    TEST_CHECK(firstOutput[0].windowId == "first");
+    TEST_CHECK(firstOutput[0].outputName == "DP-1");
+    TEST_CHECK(secondOutput[0].windowId == "second");
+    TEST_CHECK(fixture.backend.workspaceWindows().size() == 2);
+    TEST_CHECK(fixture.backend.appIdsByWorkspace("DP-1").at("ws-1") == std::vector<std::string>{"sample.app"});
+
+    snapshot[0]["output"] = "DP-2";
+    fixture.backend.handleEvent("windows", snapshot);
+    TEST_CHECK(fixture.workspaceChanges == 2);
+    TEST_CHECK(fixture.windowChanges == 2);
+    TEST_CHECK(fixture.backend.workspaceWindows("DP-1").empty());
+    TEST_CHECK(fixture.backend.appIdsByWorkspace("DP-1").empty());
+    const auto transferred = fixture.backend.workspaceWindows("DP-2");
+    TEST_CHECK(transferred.size() == 2);
+    const auto& moved = windowForId(transferred, "first");
+    TEST_CHECK(moved.workspaceKey == "ws-1");
+    TEST_CHECK(moved.outputName == "DP-2");
+    TEST_CHECK(fixture.backend.appIdsByWorkspace("DP-2").at("ws-1") == std::vector<std::string>{"sample.app"});
+
+    fixture.backend.handleEvent("windows", snapshot);
+    TEST_CHECK(fixture.workspaceChanges == 2);
+    TEST_CHECK(fixture.windowChanges == 2);
+  }
+
   void checkMalformedStates() {
     Fixture fixture;
     const auto valid = nlohmann::json::array({windowSnapshot("first", true, true)});
@@ -147,10 +185,127 @@ namespace {
     TEST_CHECK(fixture.windowChanges == changesBeforeInvalidSnapshot + 1);
   }
 
+  void checkWorkspaceSnapshots() {
+    Fixture fixture;
+    std::vector<Workspace> firstOutput{{.id = "ws-1", .active = true}, {.id = "ws-2"}};
+    std::vector<Workspace> secondOutput{{.id = "ws-3"}};
+    auto snapshot = nlohmann::json::array({
+        {{"id", "ws-1"}, {"occupied", false}},
+        {{"id", "ws-2"}, {"occupied", true}},
+        {{"id", "ws-3"}, {"occupied", true}},
+    });
+
+    fixture.backend.handleEvent("workspaces", snapshot);
+    TEST_CHECK(fixture.workspaceChanges == 1);
+    TEST_CHECK(fixture.windowChanges == 0);
+    fixture.backend.apply(firstOutput, "DP-1");
+    fixture.backend.apply(secondOutput, "DP-2");
+    TEST_CHECK(!firstOutput[0].occupied);
+    TEST_CHECK(firstOutput[1].occupied);
+    TEST_CHECK(secondOutput[0].occupied);
+
+    // A pinned window has a workspace ID without making that workspace occupied.
+    fixture.backend.handleEvent("windows", nlohmann::json::array({windowSnapshot("pinned", false, false)}));
+    fixture.backend.apply(firstOutput, "DP-1");
+    TEST_CHECK(!firstOutput[0].occupied);
+    TEST_CHECK(firstOutput[1].occupied);
+    const int changesBeforeRepeat = fixture.workspaceChanges;
+    fixture.backend.handleEvent("workspaces", snapshot);
+    TEST_CHECK(fixture.workspaceChanges == changesBeforeRepeat);
+
+    const std::array<nlohmann::json, 4> invalidSnapshots = {
+        nlohmann::json::object(),
+        nlohmann::json::array({nullptr}),
+        nlohmann::json::array({{{"id", "ws-2"}}}),
+        nlohmann::json::array({{{"id", "ws-2"}, {"occupied", "true"}}}),
+    };
+    for (const auto& invalid : invalidSnapshots) {
+      fixture.backend.handleEvent("workspaces", invalid);
+      fixture.backend.apply(firstOutput, "DP-1");
+      TEST_CHECK(firstOutput[1].occupied);
+      TEST_CHECK(fixture.workspaceChanges == changesBeforeRepeat);
+    }
+
+    snapshot[1]["occupied"] = false;
+    fixture.backend.handleEvent("workspaces", snapshot);
+    fixture.backend.apply(firstOutput, "DP-1");
+    fixture.backend.apply(secondOutput, "DP-2");
+    TEST_CHECK(!firstOutput[1].occupied);
+    TEST_CHECK(secondOutput[0].occupied);
+    TEST_CHECK(fixture.workspaceChanges == changesBeforeRepeat + 1);
+
+    snapshot.erase(2);
+    fixture.backend.handleEvent("workspaces", snapshot);
+    fixture.backend.apply(secondOutput, "DP-2");
+    TEST_CHECK(!secondOutput[0].occupied);
+
+    snapshot[0]["occupied"] = true;
+    fixture.backend.handleEvent("workspaces", snapshot);
+    fixture.backend.handleStreamReset();
+    fixture.backend.apply(firstOutput, "DP-1");
+    TEST_CHECK(!firstOutput[0].occupied);
+    TEST_CHECK(!firstOutput[1].occupied);
+  }
+
+  void checkWorkspaceNotificationRouting() {
+    Fixture fixture;
+    auto snapshot = nlohmann::json::array({windowSnapshot("first", false, true)});
+    snapshot[0]["active"] = true;
+    fixture.backend.handleEvent("windows", snapshot);
+    TEST_CHECK(fixture.workspaceChanges == 1);
+
+    snapshot[0]["x"] = 50;
+    snapshot[0]["y"] = 60;
+    fixture.backend.handleEvent("windows", snapshot);
+    TEST_CHECK(fixture.workspaceChanges == 1);
+    TEST_CHECK(fixture.windowChanges == 2);
+    const auto windows = fixture.backend.workspaceWindows();
+    TEST_CHECK(windowForId(windows, "first").x == 50);
+    TEST_CHECK(windowForId(windows, "first").y == 60);
+
+    snapshot[0]["minimizable"] = false;
+    fixture.backend.handleEvent("windows", snapshot);
+    TEST_CHECK(fixture.workspaceChanges == 1);
+    TEST_CHECK(fixture.windowChanges == 3);
+    checkState(fixture.backend, "first", false, false);
+
+    snapshot[0]["active"] = false;
+    fixture.backend.handleEvent("windows", snapshot);
+    TEST_CHECK(fixture.workspaceChanges == 2);
+    TEST_CHECK(!fixture.backend.focusedWindowId().has_value());
+
+    snapshot[0]["workspace"] = "ws-3";
+    fixture.backend.handleEvent("windows", snapshot);
+    TEST_CHECK(fixture.workspaceChanges == 3);
+
+    snapshot[0]["title"] = "Updated title";
+    fixture.backend.handleEvent("windows", snapshot);
+    TEST_CHECK(fixture.workspaceChanges == 4);
+
+    fixture.backend.handleEvent("windows", nlohmann::json::array());
+    TEST_CHECK(fixture.workspaceChanges == 5);
+    TEST_CHECK(fixture.windowChanges == 7);
+  }
+
+  void checkTabOrder() {
+    Fixture fixture;
+    // Every tab of a group reports the same box, so only its tab index orders it.
+    auto snapshot = nlohmann::json::array({windowSnapshot("tab1", false, true), windowSnapshot("tab0", false, true)});
+    snapshot[0]["tab_index"] = 1;
+    snapshot[1]["tab_index"] = 0;
+    fixture.backend.handleEvent("windows", snapshot);
+    const auto windows = fixture.backend.workspaceWindows();
+    TEST_CHECK(windowForId(windows, "tab0").y < windowForId(windows, "tab1").y);
+  }
+
 } // namespace
 
 int main() {
   checkSnapshotChanges();
+  checkOutputTransfer();
   checkMalformedStates();
+  checkWorkspaceSnapshots();
+  checkWorkspaceNotificationRouting();
+  checkTabOrder();
   return 0;
 }

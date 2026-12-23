@@ -45,6 +45,8 @@ When a value an entry read through `getSetting` changes, the entry's `onConfigCh
 
 `outputs()` uses the DRM connector name in `name`; that is the same connector string expected by compositor tools such as `mpvpaper`. A `[[service]]` may also define `onOutputsChanged()`, which Noctalia calls whenever the output set or geometry changes.
 
+`width`, `height`, `x`, and `y` are in logical (scaled) coordinates, and `scale` is the integer Wayland output scale. For the size in pixels, read `pixelWidth` and `pixelHeight`: the output as displayed (after rotation) at its effective scale, which is also the pixel size of a full-output wallpaper. `scaleFactor` is that effective scale and can be fractional (for example `1.5`). These three fields require <PluginApiBadge feature="output-pixel-size" />.
+
 `setWallpaper(path)` behaves like the built-in wallpaper panel. Prefer it and `togglePanel(id)` over shelling out to the `noctalia` CLI from a plugin; the API path runs in-process and avoids an IPC round trip.
 
 Wallpaper masks use the wallpaper source's intrinsic pixel dimensions and Noctalia's configured fill mode, so plugins must not pre-crop or project them to output geometry. Pixel value `0` leaves widgets visible, `255` erases them, and intermediate values feather the boundary. `wallpaperPath` must exactly match `noctalia.wallpaperPath(connector)`; stale, malformed, unreadable, and dimension-mismatched masks are rejected. One plugin runtime owns an output mask at a time. The owner may replace or clear it, and Noctalia clears all of that runtime's masks when it unloads.
@@ -94,8 +96,10 @@ The returned path plugs straight into a `ui.image` `path` prop. Resolution scans
 | `noctalia.dateFormat()`                               | string          | Current `[shell].date_format` (for example `"%A, %x"`). Requires <PluginApiBadge feature="format-time-timezone" />.                                                                                                               |
 | `noctalia.isValidTimezone(name)`                      | bool            | True when `name` is empty (system local) or a known IANA timezone. Requires <PluginApiBadge feature="format-time-timezone" />.                                                                                                    |
 | `noctalia.nowMs()`                                    | number          | Wall-clock milliseconds since the Unix epoch. Requires <PluginApiBadge feature="system-stats" />.                                                                                                                                 |
-| `noctalia.notify(title, body)`                        | nothing         | Shows an informational notification. `body` is optional.                                                                                                                                                                          |
-| `noctalia.notifyError(title, body)`                   | nothing         | Shows an error notification. `body` is optional.                                                                                                                                                                                  |
+| `noctalia.notify(title, body, options)`               | nothing         | Shows an informational notification. `body` and `options` are optional; `options` adds buttons, see [Notification buttons](#notification-buttons).                                                                                |
+| `noctalia.notifyError(title, body, options)`          | nothing         | Shows an error notification. `body` and `options` are optional.                                                                                                                                                                   |
+| `noctalia.openPath(path)`                             | nothing         | Opens a file or folder with its default application. Requires <PluginApiBadge feature="notification-actions" />.                                                                                                                  |
+| `noctalia.revealPath(path)`                           | nothing         | Opens the file manager with the file selected, or its parent folder when no file manager supports selection. Requires <PluginApiBadge feature="notification-actions" />.                                                          |
 | `noctalia.copyToClipboard(text, mime)`                | bool            | Copies text to the clipboard with an explicit MIME type, for example `"text/plain"` or `"text/uri-list"`.                                                                                                                         |
 | `noctalia.clipboardText()`                            | string or `nil` | Latest text clipboard content (`nil` when empty or non-text).                                                                                                                                                                     |
 | `noctalia.calendarEvents()`                           | table or `nil`  | Synced calendar events, or `nil` before the first successful sync. Requires <PluginApiBadge feature="calendar-events" />.                                                                                                         |
@@ -104,6 +108,39 @@ The returned path plugs straight into a `ui.image` `path` prop. Resolution scans
 `%s` in `formatTime()` expands to Unix epoch seconds.
 
 `formatTime()` and Luau's own `os.time()` are both whole-second. `nowMs()` is the only way to see sub-second time, for example to phase an entry's updates onto a second boundary.
+
+`openPath()` and `revealPath()` resolve paths like the [filesystem](#filesystem) helpers.
+
+### Notification buttons
+
+Requires <PluginApiBadge feature="notification-actions" />. The `options` table of `notify()` and `notifyError()` adds up to six buttons to the toast:
+
+| Field      | Type                              | Description                                                                                                                                                         |
+| ---------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `actions`  | array                             | 1 to 6 `{ id, label }` tables. Ids must be unique; `"inline-reply"` is reserved. An action with id `"default"` gets no button: clicking the toast body triggers it. |
+| `onAction` | string                            | Name of the global function called as `onAction(id, context)` in the entry that posted the notification.                                                            |
+| `context`  | string, number, boolean, or `nil` | Passed as the second argument to `onAction`.                                                                                                                        |
+
+Clicking a button dismisses the toast and calls the handler. Plugin notifications are toast-only, so buttons work only while the toast is visible, and `[notification] show_actions = false` hides them. The handler is looked up by name when the button is clicked, so it still works after a hot reload. Inside the handler, `openPath()` and `revealPath()` pass the click's activation token on, so the opened window gets focus.
+
+```lua
+noctalia.notify("Recording saved", path, {
+  actions = {
+    { id = "open", label = "Open" },
+    { id = "reveal", label = "Show in folder" },
+  },
+  onAction = "onSavedAction",
+  context = path,
+})
+
+function onSavedAction(id, savedPath)
+  if id == "open" then
+    noctalia.openPath(savedPath)
+  else
+    noctalia.revealPath(savedPath)
+  end
+end
+```
 
 ## Calendar
 
@@ -196,7 +233,7 @@ end
 | `ram.usagePercent`, `ram.usedMb`, `ram.totalMb`                            | number |                                                                                                                                                                                                                                                                |
 | `swap.usedMb`, `swap.totalMb`                                              | number |                                                                                                                                                                                                                                                                |
 | `gpu.tempC`, `gpu.usagePercent`, `gpu.vramUsedBytes`, `gpu.vramTotalBytes` | number | Each is absent when that GPU probe is unavailable.                                                                                                                                                                                                             |
-| `net.rxBytesPerSec`, `net.txBytesPerSec`                                   | number | Totalled across interfaces.                                                                                                                                                                                                                                    |
+| `net.rxBytesPerSec`, `net.txBytesPerSec`                                   | number | Totalled across physical interfaces, or all non-loopback ones when there are none.                                                                                                                                                                             |
 | `net.interfaces`                                                           | table  | Receive/transmit rates keyed by interface name. Requires <PluginApiBadge feature="extended-system-stats" />.                                                                                                                                                   |
 | `loadAvg`                                                                  | array  | The 1, 5, and 15 minute load averages.                                                                                                                                                                                                                         |
 
@@ -258,18 +295,19 @@ Cores are in `/proc/stat` order. Offline cores are absent from that file, so the
 
 ## Subprocesses and environment
 
-| Method                                    | Returns         | Description                                                                                                                                                                                            |
-| ----------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `noctalia.runAsync(cmdOrArgv)`            | bool            | Starts a detached process and returns whether it launched. No output is captured.                                                                                                                      |
-| `noctalia.runAsync(cmdOrArgv, cb)`        | bool            | Runs a process with output capture, then calls `cb(result)`.                                                                                                                                           |
-| `noctalia.runStream(cmd, onLine)`         | bool            | Runs a long-lived shell command and calls `onLine(line)` for each stdout line.                                                                                                                         |
-| `noctalia.runInTerminal(cmd)`             | bool            | Starts a shell command in a terminal. Uses `$TERMINAL` when set (no `-e` in the value), otherwise discovers a terminal on `PATH`. See [Shell settings](/noctalia/configuration/shell/#shell-settings). |
-| `noctalia.commandExists(name)`            | bool            | Checks whether an executable is available on `PATH`.                                                                                                                                                   |
-| `noctalia.processMatches(cb, ...needles)` | bool            | Asynchronously checks running processes; `cb(matched)` receives a boolean.                                                                                                                             |
-| `noctalia.flatpakAppInstalled(id)`        | bool            | Checks whether a Flatpak app id is installed.                                                                                                                                                          |
-| `noctalia.portalAvailable()`              | bool            | Checks whether the desktop portal is available.                                                                                                                                                        |
-| `noctalia.getenv(name)`                   | string or `nil` | Reads an environment variable.                                                                                                                                                                         |
-| `noctalia.expandPath(path)`               | string          | Expands a path such as `~/Pictures` to an absolute user path.                                                                                                                                          |
+| Method                                        | Returns         | Description                                                                                                                                                                                          |
+| --------------------------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `noctalia.runAsync(cmdOrArgv)`                | bool            | Starts a detached process and returns whether it launched. No output is captured.                                                                                                                    |
+| `noctalia.runAsync(cmdOrArgv, cb)`            | bool            | Runs a process with output capture, then calls `cb(result)`.                                                                                                                                         |
+| `noctalia.runAsync(cmdOrArgv, cb, timeoutMs)` | bool            | Same, with a time limit other than the default 5000 ms.                                                                                                                                              |
+| `noctalia.runStream(cmd, onLine)`             | bool            | Runs a long-lived shell command and calls `onLine(line)` for each stdout line.                                                                                                                       |
+| `noctalia.runInTerminal(cmd)`                 | bool            | Starts a shell command in a terminal. Uses `$TERMINAL` when set (no `-e` in the value), otherwise discovers a terminal on `PATH`. See [Applications](/noctalia/configuration/general/#applications). |
+| `noctalia.commandExists(name)`                | bool            | Checks whether an executable is available on `PATH`.                                                                                                                                                 |
+| `noctalia.processMatches(cb, ...needles)`     | bool            | Asynchronously checks running processes; `cb(matched)` receives a boolean.                                                                                                                           |
+| `noctalia.flatpakAppInstalled(id)`            | bool            | Checks whether a Flatpak app id is installed.                                                                                                                                                        |
+| `noctalia.portalAvailable()`                  | bool            | Checks whether the desktop portal is available.                                                                                                                                                      |
+| `noctalia.getenv(name)`                       | string or `nil` | Reads an environment variable.                                                                                                                                                                       |
+| `noctalia.expandPath(path)`                   | string          | Expands a path such as `~/Pictures` to an absolute user path.                                                                                                                                        |
 
 `runAsync()` accepts either a shell command string or an argument array. The argument-array form requires <PluginApiBadge feature="direct-argv" />. A string runs through `/bin/sh -c`. An argument array executes the program directly and passes every later value as one argument, without shell parsing. Use the argument-array form whenever settings, user input, paths, URLs, or other dynamic values are involved:
 
@@ -295,6 +333,8 @@ Shell operators such as pipes, redirections, variable expansion, and command sub
   stderrTruncated = false,
 }
 ```
+
+The time limit defaults to 5000 ms and is clamped to between 50 and 60000 ms, so a larger value still stops the process after 60 seconds. When the limit is reached, the process and its process group receive `SIGTERM`, then `SIGKILL` within about 100 ms, and `cb` runs with `timedOut = true` and whatever output was read. Use `runStream()` for work that can run longer.
 
 `runStream()` is meant for long-running processes. The runtime terminates active streams when the script reloads, the entry is removed, or Noctalia stops the plugin.
 
@@ -378,6 +418,71 @@ By default a watch honors idle inhibitors: apps holding a Wayland idle inhibitor
 
 Watching never changes the `[idle]` behaviors (lock, screen off, suspend).
 
+## Night light
+
+| Method                                       | Returns | Description                                                                                                                                                    |
+| -------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `noctalia.nightlight.state()`                | table   | Returns the current night-light snapshot.                                                                                                                      |
+| `noctalia.nightlight.setEnabled(enabled)`    | nothing | Enables or disables night light at runtime.                                                                                                                    |
+| `noctalia.nightlight.toggle()`               | nothing | Toggles night light at runtime.                                                                                                                                |
+| `noctalia.nightlight.setForce(force)`        | nothing | Forces the night temperature regardless of the schedule.                                                                                                       |
+| `noctalia.nightlight.toggleForce()`          | nothing | Toggles the forced night temperature.                                                                                                                          |
+| `noctalia.nightlight.setTemperature(kelvin)` | nothing | Shows `kelvin` instead of the scheduled or forced temperature. Pass `nil` to clear the override. Requires <PluginApiBadge feature="nightlight-temperature" />. |
+| `noctalia.nightlight.watch(callback)`        | number  | Calls `callback(state)` immediately and whenever the snapshot changes. Returns a watch id.                                                                     |
+| `noctalia.nightlight.unwatch(id)`            | boolean | Removes a watch. Returns `false` for an unknown id.                                                                                                            |
+
+All methods require <PluginApiBadge feature="nightlight" /> unless noted.
+
+`state()` returns:
+
+| Field                 | Type   | Description                                                                                                                                                                            |
+| --------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `enabled`             | bool   | Whether night light is enabled (including a runtime override).                                                                                                                         |
+| `force`               | bool   | Whether the forced night temperature is active.                                                                                                                                        |
+| `active`              | bool   | Whether the shell is currently tinting the screen.                                                                                                                                     |
+| `transitioning`       | bool   | Whether the scheduled day/night fade is in progress.                                                                                                                                   |
+| `phase`               | string | `"day"` or `"night"`.                                                                                                                                                                  |
+| `currentTemperature`  | number | Current gamma temperature in Kelvin, or `-1` when no gamma is applied.                                                                                                                 |
+| `targetTemperature`   | number | Target temperature in Kelvin, or `-1` when the schedule is unavailable.                                                                                                                |
+| `dayTemperature`      | number | Configured day temperature in Kelvin.                                                                                                                                                  |
+| `nightTemperature`    | number | Configured night temperature in Kelvin.                                                                                                                                                |
+| `temperatureOverride` | number | Override temperature in Kelvin from `setTemperature()` or `nightlight-temperature-set`, or `-1` when no override is set. Requires <PluginApiBadge feature="nightlight-temperature" />. |
+
+Actions use the same runtime overrides as the built-in night-light widget and the `noctalia` CLI; they do not write `config.toml`. A watch receives the current snapshot immediately and then on every change, including temperature updates while the fade is running, so plugins do not need to poll `state()`. One entry runtime holds at most eight watches; a ninth raises `noctalia.nightlight.watch: at most 8 watches per entry`. Watches are released automatically when the runtime reloads or stops.
+
+```lua
+local watchId = noctalia.nightlight.watch(function(state)
+  noctalia.log(`night light {state.phase} at {state.currentTemperature}K`)
+end)
+
+noctalia.nightlight.toggleForce()
+noctalia.nightlight.unwatch(watchId)
+```
+
+### Temperature override
+
+`setTemperature(kelvin)` lets a plugin drive the temperature itself, for example to follow the sun's elevation instead of the built-in schedule. `kelvin` is an integer between `1000` and `10000`; anything else raises an error. It may be any value in that range, including the configured day temperature, and is not tied to `dayTemperature` or `nightTemperature`.
+
+While an override is set and night light is enabled, the screen shows that temperature without a fade, whatever the schedule or the force state says; `targetTemperature` reports it, `transitioning` is `false`, and `active` is `true` unless the override equals `dayTemperature`. The override does not enable night light: while night light is off the screen stays untinted.
+
+Setting a temperature never shows the night-light OSD. A plugin setting the value that is already in effect does nothing, so a plugin can call it on a timer.
+
+The override is shared by all plugins and the `noctalia msg nightlight-temperature-set` command (the last call wins), and lasts until one of the following clears it:
+
+- `setTemperature(nil)` or `noctalia msg nightlight-temperature-clear`.
+- Any enable, disable, toggle or force action, even one that leaves the state unchanged: `setEnabled()`, `toggle()`, `setForce()`, `toggleForce()`, the night-light widget, the control center shortcut, the `nightlight-enable`, `nightlight-disable`, `nightlight-toggle` and `nightlight-force-toggle` commands, or a change to `[nightlight] enabled` or `force` in the config. To enable night light and set a temperature, call `setEnabled(true)` first.
+- The runtime that set it reloads or stops, unless another plugin has set a different temperature since or the command has set one. A temperature set by the command does not belong to a plugin, so no runtime clears it, even one that set the same value.
+
+A plugin that keeps the temperature under its control watches `temperatureOverride` and decides whether to set it again when it returns to `-1`:
+
+```lua
+noctalia.nightlight.watch(function(state)
+  if state.enabled and not state.force and state.temperatureOverride == -1 then
+    noctalia.nightlight.setTemperature(4800)
+  end
+end)
+```
+
 ## Umbriel
 
 | Method                                                                                    | Returns | Description                                                                                                                   |
@@ -397,7 +502,55 @@ noctalia.umbriel.action({ action = "workspace-set-layout", layout = "dwindle" },
   end
 end)
 
-noctalia.umbriel.action({ action = "workspace-switch", workspace = "WEB", output = "DP-1" })
+noctalia.umbriel.action({ action = "workspace-switch", workspace = 2, output = "DP-1" })
+```
+
+To follow Umbriel's state, subscribe to its event stream with [`noctalia.compositor.subscribe`](#compositor).
+
+## Compositor
+
+| Method                                                                                       | Returns | Description                                                                                                                                                    |
+| -------------------------------------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `noctalia.compositor.name()`                                                                 | string  | The detected session compositor: `"umbriel"`, `"niri"`, `"hyprland"`, `"sway"`, `"mango"`, `"dwl"`, `"labwc"`, `"kde"`, or `"unknown"`.                        |
+| `noctalia.compositor.subscribe(options: table?, callback: (event: string, data: any) -> ())` | number? | Opens a connection to the compositor's event stream and calls `callback(event, data)` for every message. Returns a subscription id, or `nil` when unsupported. |
+| `noctalia.compositor.unsubscribe(id: number)`                                                | boolean | Closes a subscription. Returns `false` for an unknown id.                                                                                                      |
+
+All methods require <PluginApiBadge feature="compositor-subscribe" />.
+
+Each subscription opens its own socket to the compositor, separate from the shell's own connection, and passes every message through as the compositor sends it. It starts no process, so the compositor's command-line tool does not need to be on `PATH`. Umbriel, niri, and Hyprland are supported:
+
+| Compositor | Connection                                                                                                   | `options`                                                                                | `event`                                                               | `data`                                         |
+| ---------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------- |
+| Umbriel    | `UMBRIEL_SOCKET`, otherwise `$XDG_RUNTIME_DIR/umbriel-$WAYLAND_DISPLAY.sock`; sends `{"cmd":"subscribe"}`    | `events` (required): the event families to stream, such as `{ "workspaces", "windows" }` | The message's `event` field                                           | Its decoded `data`, or `nil` for a JSON `null` |
+| niri       | `$NIRI_SOCKET`; sends the `EventStream` request and skips its reply                                          | Ignored                                                                                  | The message's single key, such as `"WorkspacesChanged"`               | The decoded value under that key               |
+| Hyprland   | `.socket2.sock` in `$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE` (or `/tmp/hypr/…` on older releases) | Ignored                                                                                  | The part of each `name>>data` line before `>>`, such as `"workspace"` | The rest of the line, as a string              |
+
+On any other compositor `subscribe()` opens nothing and returns `nil`; use `name()` to pick a fallback. The message formats are the compositors' own; for Umbriel see its [IPC reference](/umbriel/ipc/).
+
+The shell caches and replays nothing, so a subscription first sees whatever the compositor sends after the handshake: Umbriel and niri start with a snapshot of the current state, while Hyprland only reports later changes. When the connection drops (the compositor exits or restarts, closes the socket, or sends a line longer than 1 MiB), the callback receives `("reset", nil)`: drop cached state. The subscription then reconnects on its own, first after one second and then doubling the delay up to 30 seconds, and the compositor's fresh snapshot follows the new handshake. When Umbriel rejects the request, for example for an unknown event family, the callback receives `("error", message)` followed by `("reset", nil)`, and every retry sends the same request.
+
+A plugin never continues from a stream with a gap in it. If it falls behind and its event queue is full, the shell drops that subscription's connection and any lines still buffered. Checking once a second, it then delivers `("reset", nil)` as soon as the queue has room and resubscribes right after. After any `reset`, discard all state built from earlier messages: Umbriel and niri send a fresh snapshot after the new handshake, but Hyprland sends no initial state, so query it again yourself (for example `hyprctl -j workspaces` through `noctalia.runAsync`).
+
+On Umbriel a missing or empty `options.events`, or a non-string entry, is a Lua error. One entry runtime holds at most four subscriptions; a fifth raises `noctalia.compositor.subscribe: at most 4 subscriptions per entry`. Subscriptions are released automatically when the runtime reloads or stops.
+
+Because the other compositors ignore `options`, one call covers all three:
+
+```lua
+local workspaces = {}
+
+local subscriptionId = noctalia.compositor.subscribe({ events = { "workspaces" } }, function(event, data)
+  if event == "workspaces" then
+    workspaces = data
+  elseif event == "WorkspacesChanged" then
+    workspaces = data.workspaces
+  elseif event == "reset" then
+    workspaces = {}
+  end
+end)
+
+if subscriptionId == nil then
+  noctalia.log(`no compositor event stream on {noctalia.compositor.name()}`)
+end
 ```
 
 ## Layers
@@ -459,7 +612,9 @@ A wrong `opts` type, or a wrong `progress` or `inactive` type, raises an error a
 
 `allow_insecure_tls` requires <PluginApiBadge feature="allow-insecure-tls" />. When true, it disables certificate-chain and hostname verification for the request, including any HTTPS redirects. Keep it false unless the endpoint is explicitly trusted and cannot use a publicly trusted certificate. The option applies to both `http()` and `httpStream()` and does not disable HTTPS proxy certificate verification.
 
-Only `url` is required. `http()` calls `cb(response)` once with:
+Only `url` is required. With `method = "POST"`, both `http()` and `httpStream()` send a zero-length body if you omit `body` or set it to `""`.
+
+`http()` calls `cb(response)` once with:
 
 ```lua
 {
@@ -468,6 +623,8 @@ Only `url` is required. `http()` calls `cb(response)` once with:
   body = "...",
 }
 ```
+
+`http()` holds the whole response in memory, so bodies over 64 MiB fail with `ok = false`. Use `download()` or `httpStream()` for larger responses; neither has a size limit.
 
 `download()` resolves `dest` like other filesystem paths, so a relative destination writes inside the plugin directory.
 

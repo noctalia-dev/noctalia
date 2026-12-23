@@ -23,8 +23,7 @@ namespace {
   constexpr float kSpacing = 20.0F;
   constexpr float kTextGap = 4.0F;
   constexpr float kMaxTextWidth = 320.0F;
-  constexpr float kShadowAlpha = 0.6F;
-  constexpr float kShadowOffset = 1.5F;
+  constexpr float kShadowAlpha = 0.3F;
 
   float greetingFontSize(float contentScale) { return Style::fontSizeBody * contentScale; }
   float nameFontSize(float contentScale) { return Style::fontSizeBody * 1.5F * contentScale; }
@@ -45,6 +44,7 @@ void DesktopWelcomeWidget::create() {
   auto avatar = ui::image({
       .out = &m_avatar,
       .fit = ImageFit::Cover,
+      .configure = [this](Image& image) { image.setAsyncReadyCallback([this] { requestLayout(); }); },
   });
   rootNode->addChild(std::move(avatar));
 
@@ -154,6 +154,7 @@ bool DesktopWelcomeWidget::applySetting(
     if (const auto* v = std::get_if<bool>(&value)) {
       m_shadow = *v;
       applyShadow();
+      requestLayout();
       return true;
     }
     return false;
@@ -200,11 +201,8 @@ void DesktopWelcomeWidget::refreshAvatar(Renderer& renderer) {
   }
 
   m_lastAvatarPath = displayPath;
-  // The control early-returns on unchanged sources, so this is cheap per update.
   const int avatarPx = static_cast<int>(std::round(static_cast<float>(m_avatarSize) * contentScale()));
-  if (!m_avatar->setSourceFile(renderer, displayPath, avatarPx, false, true)) {
-    m_avatar->clear(renderer);
-  }
+  m_avatar->setSourceFile(renderer, displayPath, {.targetSize = avatarPx, .centerSquareCrop = true});
 }
 
 void DesktopWelcomeWidget::syncName() {
@@ -239,7 +237,11 @@ void DesktopWelcomeWidget::doLayout(Renderer& renderer) {
   float textX = 0.0F;
   if (showAvatar) {
     m_avatar->setSize(avatarSize, avatarSize);
-    m_avatar->setRadius(m_avatarShape == AvatarShape::Circular ? avatarSize * 0.5F : Style::scaledRadiusLg(scale));
+    if (m_avatarShape == AvatarShape::Circular) {
+      m_avatar->setRadius(avatarSize * 0.5F);
+    } else {
+      m_avatar->setStyleRadius(Style::radiusLg, scale);
+    }
     applyAvatarChrome();
     m_avatar->setPosition(0.0F, 0.0F);
     textX = avatarSize + spacing;
@@ -272,7 +274,10 @@ void DesktopWelcomeWidget::doLayout(Renderer& renderer) {
     m_nameLabel->setPosition(textX, textY + greetingHeight + nameGap);
   }
 
-  root()->setSize(textX + textWidth, blockHeight);
+  // Include the shadow offset so a tight widget box fits the shadow instead of clipping it.
+  const float shadowPadX = m_shadow ? Style::textShadowOffsetX : 0.0F;
+  const float shadowPadY = m_shadow ? Style::textShadowOffsetY : 0.0F;
+  root()->setSize(textX + textWidth + shadowPadX, blockHeight + shadowPadY);
   applyTextColors();
   applyShadow();
 }
@@ -287,15 +292,14 @@ void DesktopWelcomeWidget::applyTextColors() {
 }
 
 void DesktopWelcomeWidget::applyShadow() {
-  const float offset = kShadowOffset * contentScale();
   const ColorSpec shadowColor = colorSpecFromRole(ColorRole::Shadow, kShadowAlpha);
 
-  auto applyTo = [this, offset, shadowColor](Label* label) {
+  auto applyTo = [this, shadowColor](Label* label) {
     if (label == nullptr) {
       return;
     }
     if (m_shadow) {
-      label->setShadow(shadowColor, offset, offset);
+      label->setShadow(shadowColor, Style::textShadowOffsetX, Style::textShadowOffsetY);
     } else {
       label->clearShadow();
     }

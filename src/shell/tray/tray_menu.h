@@ -33,13 +33,18 @@ public:
   void initialize(WaylandConnection& wayland, ConfigService* config, TrayService* tray, RenderContext* renderContext);
   void onTrayChanged();
 
-  void toggleForItem(const std::string& itemId, float contentScale = 1.0F);
+  void toggleForItem(const std::string& itemId);
   void close();
   void onFontChanged();
   void onThemeChanged();
   void requestLayout();
   void setClosedCallback(std::function<void()> callback);
   bool isOpen() const noexcept { return m_visible; }
+  wl_output* output() const noexcept { return m_instance != nullptr ? m_instance->output : nullptr; }
+  // The surface the menu popup is anchored to (bar or tray drawer), captured when
+  // the menu opened and kept until it closes.
+  wl_surface* parentSurface() const noexcept { return m_parentWlSurface; }
+  bool ownsSurface(wl_surface* surface) const noexcept;
 
   bool onPointerEvent(const PointerEvent& event);
   // Consumes keys while the menu is open (modal grab); Cancel closes it.
@@ -62,7 +67,6 @@ private:
   void scheduleEntryRetry(int attempt);
   uint32_t surfaceHeightPx() const;
   uint32_t submenuHeightPx(const std::vector<TrayMenuEntry>& submenuEntries) const;
-  bool ownsSurface(wl_surface* surface) const;
   float contentScale() const noexcept;
   float menuWidth() const noexcept;
   void ensureSurface();
@@ -72,12 +76,12 @@ private:
   void rebuildScenes();
   void prepareMainMenuFrame(MenuInstance& inst, bool needsUpdate, bool needsLayout);
   void buildScene(MenuInstance& inst, uint32_t width, uint32_t height);
-  void openSubmenu(std::int32_t parentEntryId, float rowCenterY);
   void openSubmenuAtLevel(std::size_t levelIndex, std::int32_t parentEntryId, float rowCenterY);
   void closeSubmenu();
   void closeSubmenusFrom(std::size_t levelIndex);
   void prepareSubmenuFrame(std::size_t levelIndex, MenuInstance& inst, bool needsUpdate, bool needsLayout);
   void buildSubmenuScene(std::size_t levelIndex, MenuInstance& inst, uint32_t width, uint32_t height);
+  void activateEntryDeferred(std::int32_t entryId);
   std::optional<TrayItemInfo> activeTrayItem() const;
   bool activeItemPinned() const;
   bool toggleActiveItemPinned();
@@ -96,8 +100,9 @@ private:
   // focus, then restored to None on close.
   zwlr_layer_surface_v1* m_keyboardBarLayerSurface = nullptr;
   wl_surface* m_keyboardBarWlSurface = nullptr;
-  float m_contentScale = 1.0F;
+  wl_surface* m_parentWlSurface = nullptr;
   bool m_visible = false;
+  std::uint32_t m_lastButtonSerial = 0;
   std::string m_lastClosedItemId;
   std::chrono::steady_clock::time_point m_lastCloseTime;
 

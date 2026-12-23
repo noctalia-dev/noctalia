@@ -51,7 +51,19 @@ namespace scripting {
   inline constexpr std::uint32_t kPanelLayerFollowPluginApiVersion = 49;
   inline constexpr std::uint32_t kPixelStreamFitPluginApiVersion = 50;
   inline constexpr std::uint32_t kMediaPlayerPluginApiVersion = 51;
-  inline constexpr std::uint32_t kCurrentPluginApiVersion = kMediaPlayerPluginApiVersion;
+  inline constexpr std::uint32_t kDeclarativeCompositingPluginApiVersion = 52;
+  inline constexpr std::uint32_t kNightLightPluginApiVersion = 53;
+  inline constexpr std::uint32_t kCompositorSubscribePluginApiVersion = 54;
+  inline constexpr std::uint32_t kRingPluginApiVersion = 55;
+  inline constexpr std::uint32_t kNotificationActionsPluginApiVersion = 56;
+  inline constexpr std::uint32_t kPanelCaptureKeysRepeatPluginApiVersion = 57;
+  inline constexpr std::uint32_t kNightLightTemperaturePluginApiVersion = 58;
+  inline constexpr std::uint32_t kOutputPixelSizePluginApiVersion = 59;
+  inline constexpr std::uint32_t kUiSegmentedPluginApiVersion = 60;
+  inline constexpr std::uint32_t kInputSelectAllPluginApiVersion = 61;
+  inline constexpr std::uint32_t kImageColorizePluginApiVersion = 62;
+  inline constexpr std::uint32_t kUiGlyphObjectPluginApiVersion = 63;
+  inline constexpr std::uint32_t kCurrentPluginApiVersion = kUiGlyphObjectPluginApiVersion;
 
   static_assert(kOldestSupportedPluginApiVersion <= kCurrentPluginApiVersion);
 

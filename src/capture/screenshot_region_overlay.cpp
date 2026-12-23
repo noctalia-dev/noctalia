@@ -1,5 +1,6 @@
 #include "capture/screenshot_region_overlay.h"
 
+#include "capture/screenshot_geometry.h"
 #include "capture/screenshot_region_badge.h"
 #include "config/config_types.h"
 #include "core/deferred_call.h"
@@ -44,115 +45,6 @@ namespace capture {
     constexpr float kDimensionFontSize = 14.0F;
     constexpr float kDimensionPaddingX = 6.0F;
     constexpr float kDimensionPaddingY = 4.0F;
-    constexpr double kHandleMargin = 15.0; // Hitbox size in pixels
-
-    capture::DragMode hitTestSelection(double x, double y, double x0, double y0, double x1, double y1, double margin) {
-      const bool withinX = x >= x0 - margin && x <= x1 + margin;
-      const bool withinY = y >= y0 - margin && y <= y1 + margin;
-
-      if (!withinX || !withinY) {
-        return capture::DragMode::None;
-      }
-
-      const double distLeft = std::abs(x - x0);
-      const double distRight = std::abs(x - x1);
-      const double distTop = std::abs(y - y0);
-      const double distBottom = std::abs(y - y1);
-
-      bool nearLeft = distLeft <= margin;
-      bool nearRight = distRight <= margin;
-      bool nearTop = distTop <= margin;
-      bool nearBottom = distBottom <= margin;
-
-      // Narrow selections can overlap opposing hit zones; bind the pointer to the nearer edge.
-      if (nearLeft && nearRight) {
-        if (distLeft < distRight) {
-          nearRight = false;
-        } else {
-          nearLeft = false;
-        }
-      }
-      if (nearTop && nearBottom) {
-        if (distTop < distBottom) {
-          nearBottom = false;
-        } else {
-          nearTop = false;
-        }
-      }
-
-      if (nearTop && nearLeft) {
-        return capture::DragMode::TopLeftCorner;
-      }
-      if (nearTop && nearRight) {
-        return capture::DragMode::TopRightCorner;
-      }
-      if (nearBottom && nearLeft) {
-        return capture::DragMode::BottomLeftCorner;
-      }
-      if (nearBottom && nearRight) {
-        return capture::DragMode::BottomRightCorner;
-      }
-
-      if (nearTop && x >= x0 && x <= x1) {
-        return capture::DragMode::TopEdge;
-      }
-      if (nearBottom && x >= x0 && x <= x1) {
-        return capture::DragMode::BottomEdge;
-      }
-      if (nearLeft && y >= y0 && y <= y1) {
-        return capture::DragMode::LeftEdge;
-      }
-      if (nearRight && y >= y0 && y <= y1) {
-        return capture::DragMode::RightEdge;
-      }
-
-      if (x > x0 && x < x1 && y > y0 && y < y1) {
-        return capture::DragMode::Move;
-      }
-
-      return capture::DragMode::None;
-    }
-
-    // Right-button resize zones: outer thirds of each axis pick the matching edge or corner.
-    capture::DragMode
-    hitTestRegionThirds(double x, double y, double x0, double y0, double x1, double y1, double margin) {
-      if (x < x0 - margin || x > x1 + margin || y < y0 - margin || y > y1 + margin) {
-        return capture::DragMode::None;
-      }
-
-      const double thirdW = (x1 - x0) / 3.0;
-      const double thirdH = (y1 - y0) / 3.0;
-      const bool left = x < x0 + thirdW;
-      const bool right = x >= x1 - thirdW;
-      const bool top = y < y0 + thirdH;
-      const bool bottom = y >= y1 - thirdH;
-
-      if (left && top) {
-        return capture::DragMode::TopLeftCorner;
-      }
-      if (right && top) {
-        return capture::DragMode::TopRightCorner;
-      }
-      if (left && bottom) {
-        return capture::DragMode::BottomLeftCorner;
-      }
-      if (right && bottom) {
-        return capture::DragMode::BottomRightCorner;
-      }
-      if (top) {
-        return capture::DragMode::TopEdge;
-      }
-      if (bottom) {
-        return capture::DragMode::BottomEdge;
-      }
-      if (left) {
-        return capture::DragMode::LeftEdge;
-      }
-      if (right) {
-        return capture::DragMode::RightEdge;
-      }
-      return capture::DragMode::None;
-    }
 
     std::uint32_t cursorShapeForDragMode(capture::DragMode mode) {
       switch (mode) {
@@ -173,15 +65,6 @@ namespace capture {
       default:
         return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_CROSSHAIR;
       }
-    }
-
-    const WaylandOutput* findOutput(const WaylandConnection& wayland, wl_output* output) {
-      for (const auto& entry : wayland.outputs()) {
-        if (entry.output == output) {
-          return &entry;
-        }
-      }
-      return nullptr;
     }
 
     LayerShellKeyboard overlayKeyboardMode() { return LayerShellKeyboard::Exclusive; }
@@ -348,7 +231,10 @@ namespace capture {
     m_cancelKeybindLabel = std::move(cancelLabel);
   }
 
-  void ScreenshotRegionOverlay::setRegionModifier(std::uint32_t mask) { m_regionModifierMask = mask; }
+  void ScreenshotRegionOverlay::setRegionModifier(std::uint32_t mask, bool spaceKey) {
+    m_regionModifierMask = mask;
+    m_regionModifierSpace = spaceKey;
+  }
 
   void ScreenshotRegionOverlay::setSelectionBorderWidth(float width) { m_selectionBorderWidth = width; }
 
@@ -371,7 +257,7 @@ namespace capture {
   }
 
   void ScreenshotRegionOverlay::onModifiersChanged() {
-    if (m_regionModifierMask == 0 || m_dragging || !m_confirming) {
+    if (!modifierMode() || m_dragging || !m_confirming) {
       return;
     }
     applyCursorShape(
@@ -379,8 +265,29 @@ namespace capture {
     );
   }
 
+  bool ScreenshotRegionOverlay::modifierMode() const { return m_regionModifierMask != 0 || m_regionModifierSpace; }
+
   bool ScreenshotRegionOverlay::modifierHeld() const {
+    if (m_regionModifierSpace) {
+      return m_spaceHeld;
+    }
     return m_regionModifierMask != 0 && (m_wayland->keyboardModifiers() & m_regionModifierMask) != 0;
+  }
+
+  void ScreenshotRegionOverlay::setSpaceHeld(bool held) {
+    if (m_spaceHeld == held) {
+      return;
+    }
+    m_spaceHeld = held;
+    if (!held && m_dragging && m_dragMode != DragMode::NewSelection) {
+      // Releasing Space ends the move/resize it started; the button release that follows is ignored.
+      m_dragging = false;
+      m_dragButton = 0;
+      applyCursorShape(WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_CROSSHAIR);
+      completeSelection();
+      return;
+    }
+    onModifiersChanged();
   }
 
   void ScreenshotRegionOverlay::setFrozenScreenshots(std::vector<FrozenScreenshot> screenshots) {
@@ -407,6 +314,8 @@ namespace capture {
     m_confirming = false;
     m_active = true;
     m_dragging = false;
+    m_selectionPending = false;
+    m_spaceHeld = false;
     if (!fullscreenPick && initialRegion.has_value() && initialRegion->width >= 2 && initialRegion->height >= 2) {
       m_startGlobalX = static_cast<double>(initialRegion->x);
       m_startGlobalY = static_cast<double>(initialRegion->y);
@@ -429,6 +338,7 @@ namespace capture {
   void ScreenshotRegionOverlay::cancel() {
     m_active = false;
     m_dragging = false;
+    m_selectionPending = false;
     m_confirming = false;
     m_freezeScreen = false;
     m_fullscreenPick = false;
@@ -603,9 +513,10 @@ namespace capture {
 
     auto input = ui::inputArea({
         .acceptedButtons =
-            m_regionModifierMask == 0 ? InputArea::buttonMask(BTN_LEFT) : InputArea::buttonMask({BTN_LEFT, BTN_RIGHT}),
+            modifierMode() ? InputArea::buttonMask({BTN_LEFT, BTN_RIGHT}) : InputArea::buttonMask(BTN_LEFT),
         .cursorShape = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_CROSSHAIR,
-        .focusable = true,
+        .width = w,
+        .height = h,
     });
 
     if (m_fullscreenPick) {
@@ -613,7 +524,7 @@ namespace capture {
         if (data.pressed || data.button != BTN_LEFT) {
           return;
         }
-        const auto* surfaceOut = findOutput(*m_wayland, surfaceOutput);
+        const auto* surfaceOut = m_wayland->findOutputByWl(surfaceOutput);
         if (surfaceOut == nullptr) {
           return;
         }
@@ -642,11 +553,11 @@ namespace capture {
           return;
         }
 
-        if (m_dragging) {
+        if (m_dragging || m_selectionPending) {
           return;
         }
 
-        const auto* out = findOutput(*m_wayland, output);
+        const auto* out = m_wayland->findOutputByWl(output);
         if (out == nullptr) {
           return;
         }
@@ -654,46 +565,30 @@ namespace capture {
         const double globalX = static_cast<double>(out->logicalX) + static_cast<double>(data.localX);
         const double globalY = static_cast<double>(out->logicalY) + static_cast<double>(data.localY);
 
-        m_dragging = true;
-        m_dragButton = data.button;
-
-        if (m_confirming && (m_regionModifierMask == 0 || modifierHeld())) {
-          const double x0 = std::min(m_startGlobalX, m_currentGlobalX);
-          const double y0 = std::min(m_startGlobalY, m_currentGlobalY);
-          const double x1 = std::max(m_startGlobalX, m_currentGlobalX);
-          const double y1 = std::max(m_startGlobalY, m_currentGlobalY);
-
-          if (m_regionModifierMask == 0) {
-            // Default: a plain drag hits edges/corners, outside starts a new selection.
-            const double margin = std::max<double>(kHandleMargin, m_selectionBorderWidth);
-            m_dragMode = hitTestSelection(globalX, globalY, x0, y0, x1, y1, margin);
-            if (m_dragMode == DragMode::None) {
-              m_confirming = false;
-              m_dragMode = DragMode::NewSelection;
-            }
-          } else if (data.button == BTN_LEFT) {
-            // Modifier + left drag moves the region from anywhere.
-            m_dragMode = DragMode::Move;
-          } else {
-            // Modifier + right drag resizes from the outer thirds; the center does nothing.
-            const double margin = std::max<double>(kHandleMargin, m_selectionBorderWidth);
-            m_dragMode = hitTestRegionThirds(globalX, globalY, x0, y0, x1, y1, margin);
-            if (m_dragMode == DragMode::None) {
-              m_dragging = false;
-              m_dragButton = 0;
-              return;
-            }
-          }
-        } else if (data.button == BTN_LEFT) {
-          m_confirming = false;
-          m_dragMode = DragMode::NewSelection;
-        } else {
-          m_dragging = false;
-          m_dragButton = 0;
+        const DragMode pressMode = regionPressGesture({
+            .confirming = m_confirming,
+            .modifierMode = modifierMode(),
+            .modifierHeld = modifierHeld(),
+            .rightButton = data.button == BTN_RIGHT,
+            .x = globalX,
+            .y = globalY,
+            .x0 = std::min(m_startGlobalX, m_currentGlobalX),
+            .y0 = std::min(m_startGlobalY, m_currentGlobalY),
+            .x1 = std::max(m_startGlobalX, m_currentGlobalX),
+            .y1 = std::max(m_startGlobalY, m_currentGlobalY),
+            .margin = std::max<double>(kRegionHandleMargin, m_selectionBorderWidth),
+        });
+        if (pressMode == DragMode::None) {
           return;
         }
 
+        m_dragging = true;
+        m_selectionPending = true;
+        m_dragButton = data.button;
+        m_dragMode = pressMode;
+
         if (m_dragMode == DragMode::NewSelection) {
+          m_confirming = false;
           m_startGlobalX = globalX;
           m_startGlobalY = globalY;
           m_currentGlobalX = globalX;
@@ -722,7 +617,7 @@ namespace capture {
             m_startGlobalX = x1;
             m_resizeBaseX = x0 - globalX;
             // Modifier resize keeps the edge relative to the grab point; plain drag snaps to it.
-            m_currentGlobalX = m_regionModifierMask != 0 ? x0 : globalX;
+            m_currentGlobalX = modifierMode() ? x0 : globalX;
           } else if (
               m_dragMode == DragMode::RightEdge
               || m_dragMode == DragMode::TopRightCorner
@@ -730,7 +625,7 @@ namespace capture {
           ) {
             m_startGlobalX = x0;
             m_resizeBaseX = x1 - globalX;
-            m_currentGlobalX = m_regionModifierMask != 0 ? x1 : globalX;
+            m_currentGlobalX = modifierMode() ? x1 : globalX;
           }
 
           if (m_dragMode == DragMode::TopEdge
@@ -738,7 +633,7 @@ namespace capture {
               || m_dragMode == DragMode::TopRightCorner) {
             m_startGlobalY = y1;
             m_resizeBaseY = y0 - globalY;
-            m_currentGlobalY = m_regionModifierMask != 0 ? y0 : globalY;
+            m_currentGlobalY = modifierMode() ? y0 : globalY;
           } else if (
               m_dragMode == DragMode::BottomEdge
               || m_dragMode == DragMode::BottomLeftCorner
@@ -746,7 +641,7 @@ namespace capture {
           ) {
             m_startGlobalY = y0;
             m_resizeBaseY = y1 - globalY;
-            m_currentGlobalY = m_regionModifierMask != 0 ? y1 : globalY;
+            m_currentGlobalY = modifierMode() ? y1 : globalY;
           }
 
           m_cursorGlobalX = globalX;
@@ -764,7 +659,7 @@ namespace capture {
       });
 
       input->setOnMotion([this, output = inst.output, inputPtr = input.get()](const InputArea::PointerData& data) {
-        const auto* out = findOutput(*m_wayland, output);
+        const auto* out = m_wayland->findOutputByWl(output);
         if (out == nullptr) {
           return;
         }
@@ -774,7 +669,7 @@ namespace capture {
 
         if (!m_dragging) {
           if (m_confirming) {
-            if (m_regionModifierMask != 0) {
+            if (modifierMode()) {
               // Modifier drives the gesture: move cursor while held, crosshair otherwise.
               inputPtr->setCursorShape(
                   modifierHeld() ? WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_ALL_SCROLL
@@ -788,7 +683,7 @@ namespace capture {
               const double y1 = std::max(m_startGlobalY, m_currentGlobalY);
 
               DragMode hoverMode = hitTestSelection(
-                  globalX, globalY, x0, y0, x1, y1, std::max<double>(kHandleMargin, m_selectionBorderWidth)
+                  globalX, globalY, x0, y0, x1, y1, std::max<double>(kRegionHandleMargin, m_selectionBorderWidth)
               );
               inputPtr->setCursorShape(cursorShapeForDragMode(hoverMode));
             }
@@ -814,10 +709,10 @@ namespace capture {
           const bool resizeY = m_dragMode != DragMode::LeftEdge && m_dragMode != DragMode::RightEdge;
           if (resizeX) {
             // Relative resize keeps the grabbed edge; other modes track the pointer.
-            m_currentGlobalX = globalX + (m_regionModifierMask != 0 ? m_resizeBaseX : 0.0);
+            m_currentGlobalX = globalX + (modifierMode() ? m_resizeBaseX : 0.0);
           }
           if (resizeY) {
-            m_currentGlobalY = globalY + (m_regionModifierMask != 0 ? m_resizeBaseY : 0.0);
+            m_currentGlobalY = globalY + (modifierMode() ? m_resizeBaseY : 0.0);
           }
 
           m_cursorGlobalX = globalX;
@@ -832,33 +727,6 @@ namespace capture {
         }
       });
     }
-
-    input->setOnKeyDown([this](const InputArea::KeyData& key) {
-      if (!key.pressed) {
-        return;
-      }
-      if (KeybindMatcher::matches(KeybindAction::Cancel, key.sym, key.modifiers)) {
-        cancelSelection();
-        return;
-      }
-      if (m_confirming) {
-        if (KeybindMatcher::matches(KeybindAction::Copy, key.sym, key.modifiers)) {
-          DeferredCall::callLater([this] { confirmPendingSelection(ConfirmAction::ForceClipboard); });
-          return;
-        }
-        if (KeybindMatcher::matches(KeybindAction::Save, key.sym, key.modifiers)) {
-          DeferredCall::callLater([this] { confirmPendingSelection(ConfirmAction::ForceSave); });
-          return;
-        }
-        if (KeySymbol::isEnterOrSpace(key.sym)) {
-          DeferredCall::callLater([this] { confirmPendingSelection(ConfirmAction::None); });
-          return;
-        }
-      }
-      if (KeybindMatcher::matches(KeybindAction::SelectAll, key.sym, key.modifiers)) {
-        DeferredCall::callLater([this] { selectEntireDesktop(); });
-      }
-    });
 
     const auto* frozen = m_freezeScreen ? frozenImageForOutput(m_frozenScreenshots, inst.output) : nullptr;
     if (frozen != nullptr) {
@@ -910,7 +778,7 @@ namespace capture {
     badgeFill.a = 0.94F;
     auto dimensionsBadge = ui::box({
         .fill = fixedColorSpec(badgeFill),
-        .radius = Style::radiusSm,
+        .styleRadius = Style::radiusSm,
         .visible = false,
         .configure = [border](Box& box) { box.setBorder(fixedColorSpec(border), 1.0F); },
     });
@@ -950,9 +818,6 @@ namespace capture {
         m_wayland->setCursorShape(serial, shape);
       }
     });
-    if (inst.input != nullptr) {
-      inst.inputDispatcher.setFocus(inst.input);
-    }
 
     updateSelectionVisuals();
   }
@@ -1041,6 +906,11 @@ namespace capture {
       return;
     }
 
+    if (m_regionModifierSpace && KeySymbol::isSpace(event.sym)) {
+      setSpaceHeld(true);
+      return;
+    }
+
     // Whichever Noctalia surface holds the keyboard: on niri an older exclusive panel such as the
     // launcher keeps it under the overlay, and the keys must still act here, not there (#4641).
     if (KeybindMatcher::matches(KeybindAction::Cancel, event.sym, event.modifiers)) {
@@ -1056,7 +926,7 @@ namespace capture {
         confirmPendingSelection(ConfirmAction::ForceSave);
         return;
       }
-      if (KeySymbol::isEnterOrSpace(event.sym)) {
+      if (isRegionConfirmKey(event.sym, m_regionModifierSpace)) {
         confirmPendingSelection(ConfirmAction::None);
         return;
       }
@@ -1064,6 +934,14 @@ namespace capture {
     if (KeybindMatcher::matches(KeybindAction::SelectAll, event.sym, event.modifiers)) {
       selectEntireDesktop();
     }
+  }
+
+  bool ScreenshotRegionOverlay::onKeyRelease(const KeyboardEvent& event) {
+    if (!m_active || !m_regionModifierSpace || !KeySymbol::isSpace(event.sym)) {
+      return false;
+    }
+    setSpaceHeld(false);
+    return true;
   }
 
   void ScreenshotRegionOverlay::abortWithError(const std::string& message) {
@@ -1138,11 +1016,45 @@ namespace capture {
     const int globalY0 = static_cast<int>(std::floor(std::min(m_startGlobalY, m_currentGlobalY)));
     const int globalX1 = static_cast<int>(std::ceil(std::max(m_startGlobalX, m_currentGlobalX)));
     const int globalY1 = static_cast<int>(std::ceil(std::max(m_startGlobalY, m_currentGlobalY)));
-    const int selectionWidth = globalX1 - globalX0;
-    const int selectionHeight = globalY1 - globalY0;
+
+    // The badge reports the saved file's dimensions: one touched output's crop passes through,
+    // several compose onto a uniform-density canvas. Decide over every output. Odd transforms
+    // swap the mode axes relative to the oriented frame.
+    std::vector<RegionPieceRatio> coveredPieces;
+    for (const auto& output : m_wayland->outputs()) {
+      const int oLeft = output.logicalX;
+      const int oTop = output.logicalY;
+      const int oRight = output.logicalX + output.logicalWidth;
+      const int oBottom = output.logicalY + output.logicalHeight;
+      const int px0 = std::max(globalX0, oLeft);
+      const int py0 = std::max(globalY0, oTop);
+      const int px1 = std::min(globalX1, oRight);
+      const int py1 = std::min(globalY1, oBottom);
+      if (px1 <= px0 || py1 <= py0) {
+        continue;
+      }
+      const bool rotated = (output.effectiveTransform() & 1) != 0;
+      const int modeW = rotated ? output.height : output.width;
+      const int modeH = rotated ? output.width : output.height;
+      const double outputScale = output.configuredScale();
+      const double scaleX = devicePixelsPerLogicalUnit(modeW, output.logicalWidth, outputScale);
+      const double scaleY = devicePixelsPerLogicalUnit(modeH, output.logicalHeight, outputScale);
+      coveredPieces.push_back(
+          RegionPieceRatio{
+              .cropWidth = deviceSelectionExtent(px0 - oLeft, px1 - oLeft, scaleX, modeW),
+              .cropHeight = deviceSelectionExtent(py0 - oTop, py1 - oTop, scaleY, modeH),
+              .outputWidth = modeW,
+              .outputLogicalWidth = output.logicalWidth,
+              .outputHeight = modeH,
+              .outputLogicalHeight = output.logicalHeight,
+              .outputScale = outputScale,
+          }
+      );
+    }
+    const RegionCanvasSize canvas = regionCanvasSize(globalX1 - globalX0, globalY1 - globalY0, coveredPieces);
 
     char dimensionText[32];
-    std::snprintf(dimensionText, sizeof(dimensionText), "%dx%d", selectionWidth, selectionHeight);
+    std::snprintf(dimensionText, sizeof(dimensionText), "%dx%d", canvas.width, canvas.height);
 
     for (auto& inst : m_instances) {
       if (inst->selection == nullptr || inst->surface == nullptr) {
@@ -1150,7 +1062,7 @@ namespace capture {
       }
       const auto surfaceW = static_cast<float>(inst->surface->width());
       const auto surfaceH = static_cast<float>(inst->surface->height());
-      const auto* out = findOutput(*m_wayland, inst->output);
+      const auto* out = m_wayland->findOutputByWl(inst->output);
       if (out == nullptr) {
         layoutDimFrame(*inst, surfaceW, surfaceH, 0.0F, 0.0F, 0.0F, 0.0F);
         inst->selection->setVisible(false);
@@ -1178,10 +1090,17 @@ namespace capture {
         continue;
       }
 
-      const auto holeX0 = static_cast<float>(ix0 - outLeft);
-      const auto holeY0 = static_cast<float>(iy0 - outTop);
-      const auto holeX1 = static_cast<float>(ix1 - outLeft);
-      const auto holeY1 = static_cast<float>(iy1 - outTop);
+      // Snap the hole to device pixels. At fractional scales a logical edge can
+      // land mid-pixel, where the abutting strips each get partial AA coverage
+      // and their blended alpha falls short of the scrim, leaving a faint seam.
+      const float pixelScale = std::max(1.0F, inst->surface->effectiveBufferScale());
+      const auto snapToDevicePixel = [pixelScale](int logical) {
+        return std::round(static_cast<float>(logical) * pixelScale) / pixelScale;
+      };
+      const float holeX0 = snapToDevicePixel(ix0 - outLeft);
+      const float holeY0 = snapToDevicePixel(iy0 - outTop);
+      const float holeX1 = snapToDevicePixel(ix1 - outLeft);
+      const float holeY1 = snapToDevicePixel(iy1 - outTop);
       layoutDimFrame(*inst, surfaceW, surfaceH, holeX0, holeY0, holeX1, holeY1);
 
       // The outline is inset, so expand it outward to keep the border out of the
@@ -1233,8 +1152,8 @@ namespace capture {
         if (inst->confirmHintLabel != nullptr) {
           inst->confirmHintLabel->setText(
               i18n::tr(
-                  "bar.screenshot.confirm-region", "copy", m_copyKeybindLabel, "save", m_saveKeybindLabel, "cancel",
-                  m_cancelKeybindLabel
+                  m_regionModifierSpace ? "bar.screenshot.confirm-region-space" : "bar.screenshot.confirm-region",
+                  "copy", m_copyKeybindLabel, "save", m_saveKeybindLabel, "cancel", m_cancelKeybindLabel
               )
           );
         }
@@ -1250,6 +1169,7 @@ namespace capture {
 
   void ScreenshotRegionOverlay::completeSelection() {
     m_dragging = false;
+    m_selectionPending = false;
     const int globalX0 = static_cast<int>(std::floor(std::min(m_startGlobalX, m_currentGlobalX)));
     const int globalY0 = static_cast<int>(std::floor(std::min(m_startGlobalY, m_currentGlobalY)));
     const int globalX1 = static_cast<int>(std::ceil(std::max(m_startGlobalX, m_currentGlobalX)));
@@ -1354,7 +1274,7 @@ namespace capture {
       return;
     }
 
-    const auto* out = findOutput(*m_wayland, output);
+    const auto* out = m_wayland->findOutputByWl(output);
     if (out == nullptr) {
       m_active = false;
       destroySurfaces();

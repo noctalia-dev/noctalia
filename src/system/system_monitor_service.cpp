@@ -141,6 +141,12 @@ namespace {
     return fastest;
   }
 
+  // Tunnels, bridges and VLANs have no device link; their traffic also crosses a physical interface.
+  bool isPhysicalInterface(const std::string& iface) {
+    std::error_code ec;
+    return std::filesystem::exists(std::filesystem::path{"/sys/class/net"} / iface / "device", ec);
+  }
+
   double netRxFromStats(const SystemStats& stats, std::string_view interfaceName) {
     if (interfaceName.empty()) {
       return stats.netRxBytesPerSec;
@@ -1111,9 +1117,11 @@ namespace {
     const auto total = static_cast<double>(sv.f_blocks);
     const auto freeBlks = static_cast<double>(sv.f_bfree);
     const double used = total - freeBlks;
+    // Like df: blocks reserved for root count as neither used nor available.
+    const double usable = used + static_cast<double>(sv.f_bavail);
     const auto frSize = static_cast<std::uint64_t>(sv.f_frsize);
     return DiskStatvfsData{
-        .percent = static_cast<float>(100.0 * used / total),
+        .percent = usable > 0.0 ? static_cast<float>(100.0 * used / usable) : 0.0F,
         .totalBytes = static_cast<std::uint64_t>(sv.f_blocks) * frSize,
         .freeBytes = static_cast<std::uint64_t>(sv.f_bfree) * frSize,
         .availBytes = static_cast<std::uint64_t>(sv.f_bavail) * frSize,
@@ -1261,6 +1269,7 @@ void SystemMonitorService::samplingLoop() {
   auto prevCpu = cpu_stat::readTotals();
   std::optional<std::vector<cpu_stat::Totals>> prevCpuCores;
   bool cpuCoresWasEnabled = false;
+  noctalia::system::cpu_freq::Reader cpuFreqReader;
   auto nextCpu = Clock::now();
   auto nextCpuCores = Clock::now();
   auto nextGpu = Clock::now();
@@ -1349,7 +1358,7 @@ void SystemMonitorService::samplingLoop() {
       }
 
       nextCpu = now + cpuInterval;
-      const auto freq = noctalia::system::cpu_freq::readFreqs();
+      const auto freq = cpuFreqReader.read();
       {
         std::scoped_lock lock{m_statsMutex};
         m_latest.cpuFreqAvailable = freq.curMhz.has_value();
@@ -1409,6 +1418,9 @@ void SystemMonitorService::samplingLoop() {
         const double scale = intervalSeconds > 0.0 ? 1.0 / intervalSeconds : 1.0;
         double totalRx = 0.0;
         double totalTx = 0.0;
+        double virtualRx = 0.0;
+        double virtualTx = 0.0;
+        bool hasPhysical = false;
         std::unordered_map<std::string, SystemStats::NetThroughput> byInterface;
         for (const auto& [iface, cur] : *currentNetBytes) {
           const auto it = m_prevNetBytes.find(iface);
@@ -1422,11 +1434,19 @@ void SystemMonitorService::samplingLoop() {
               ifaceTx = static_cast<double>(cur.tx - it->second.tx) * scale;
             }
           }
-          if (iface != "lo") {
+          if (isPhysicalInterface(iface)) {
+            hasPhysical = true;
             totalRx += ifaceRx;
             totalTx += ifaceTx;
+          } else if (iface != "lo") {
+            virtualRx += ifaceRx;
+            virtualTx += ifaceTx;
           }
           byInterface.emplace(iface, SystemStats::NetThroughput{.rxBytesPerSec = ifaceRx, .txBytesPerSec = ifaceTx});
+        }
+        if (!hasPhysical) {
+          totalRx = virtualRx;
+          totalTx = virtualTx;
         }
         m_prevNetBytes = *currentNetBytes;
         std::scoped_lock lock{m_statsMutex};
@@ -1897,18 +1917,6 @@ SystemMonitorService::readGpuVramData(NvidiaDisplayDeviceState nvidiaDisplayStat
     return std::nullopt;
   }
   return GpuVramData{.usedBytes = combined->usedBytes, .totalBytes = combined->totalBytes, .source = combined->source};
-}
-
-std::optional<double> SystemMonitorService::readGpuTempCelsius() {
-  return readGpuTempData(detectNvidiaPciDisplayDeviceState()).tempC;
-}
-
-std::optional<double> SystemMonitorService::readGpuUsagePercent() {
-  return readGpuUsageData(detectNvidiaPciDisplayDeviceState()).percent;
-}
-
-std::optional<SystemMonitorService::GpuVramData> SystemMonitorService::readGpuVram() {
-  return readGpuVramData(detectNvidiaPciDisplayDeviceState());
 }
 
 std::optional<std::unordered_map<std::string, SystemMonitorService::NetIfaceBytes>>

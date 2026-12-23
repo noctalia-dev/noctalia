@@ -2,6 +2,7 @@
 
 #include "config/config_service.h"
 #include "core/timer_manager.h"
+#include "system/night_light_temperature_override.h"
 
 #include <chrono>
 #include <cstdint>
@@ -21,6 +22,7 @@ class GammaService {
 public:
   using ChangeCallback = std::function<void()>;
   using StateFeedbackCallback = std::function<void()>;
+  using StateSnapshotCallback = std::function<void()>;
 
   explicit GammaService(WaylandConnection& wayland);
   ~GammaService();
@@ -35,15 +37,29 @@ public:
   void toggleEnabled();
   void setForceEnabled(bool enabled);
   void toggleForceEnabled();
-  void clearForceOverride();
+  // Runtime-only temperature shown instead of the schedule or forced target while night light is
+  // enabled. Any change to the enabled or force state clears it. `owner` is the plugin script host
+  // that set it, or nullopt for the CLI; see NightLightTemperatureOverride.
+  void setTemperatureOverride(std::optional<int> kelvin, std::optional<std::uint64_t> owner);
+  // Clears the temperature override when the plugin script host `owner` set it and nothing has
+  // taken it over since.
+  void releaseTemperatureOverride(std::uint64_t owner);
   void setChangeCallback(ChangeCallback callback);
   void setStateFeedbackCallback(StateFeedbackCallback callback);
+  void setStateSnapshotCallback(StateSnapshotCallback callback);
   void onOutputsChanged();
   void reevaluateSchedule();
 
   bool enabled() const;
   bool forceEnabled() const;
   bool active() const;
+  bool nightPhase() const;
+  bool transitioning() const noexcept { return m_transitioning; }
+  int currentKelvin() const noexcept { return m_currentKelvin; }
+  int targetKelvin() const noexcept { return m_targetKelvin; }
+  int dayTemperature() const;
+  int nightTemperature() const;
+  std::optional<int> temperatureOverride() const noexcept { return m_temperatureOverride.kelvin(); }
 
   void registerIpc(IpcService& ipc);
 
@@ -66,7 +82,6 @@ private:
     bool transitioning = false; // true while inside the fade ramp window (target still drifting)
   };
   GammaTarget computeTarget() const;
-  bool isNightPhase() const;
 
   struct OutputGamma {
     wl_output* wlOutput = nullptr;
@@ -88,6 +103,7 @@ private:
   void tickGamma();
 
   void notifyStateFeedback();
+  void notifyStateSnapshot();
 
   struct RgbMultipliers {
     double r = 1.0;
@@ -103,14 +119,17 @@ private:
   LocationConfig m_location;
   std::optional<bool> m_enabledOverride;
   std::optional<bool> m_forceOverride;
+  NightLightTemperatureOverride m_temperatureOverride;
   bool m_locationResolving = false;
   std::optional<double> m_resolvedLatitude;
   std::optional<double> m_resolvedLongitude;
   ChangeCallback m_changeCallback;
   StateFeedbackCallback m_stateFeedback;
+  StateSnapshotCallback m_stateSnapshot;
 
   std::list<OutputGamma> m_outputs;
 
+  bool m_transitioning = false;
   int m_currentKelvin = -1;
   int m_targetKelvin = -1;
   int m_lastProfiledKelvin = -1; // probe only: previous upload's Kelvin, to report the step size

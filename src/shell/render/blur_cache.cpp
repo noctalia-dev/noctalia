@@ -45,14 +45,17 @@ TextureHandle BlurCache::get(
         }
     );
 
-    auto* scratch = m_layer.scratch();
-    if (scratch != nullptr && radius >= 0.5F && rounds > 0) {
-      for (int round = 0; round < rounds; ++round) {
-        backend.bindFramebuffer(*scratch);
-        backend.drawFramebufferBlur(target.colorTexture(), width, height, 1.0F, 0.0F, radius);
-        backend.bindFramebuffer(target);
-        backend.drawFramebufferBlur(scratch->colorTexture(), width, height, 0.0F, 1.0F, radius);
+    // Scratch is needed only while rebuilding; rebuilds happen only when the source, radius or rounds change.
+    if (radius >= 0.5F && rounds > 0) {
+      if (auto* scratch = m_layer.scratch(); scratch != nullptr) {
+        for (int round = 0; round < rounds; ++round) {
+          backend.bindFramebuffer(*scratch);
+          backend.drawFramebufferBlur(target.colorTexture(), width, height, 1.0F, 0.0F, radius);
+          backend.bindFramebuffer(target);
+          backend.drawFramebufferBlur(scratch->colorTexture(), width, height, 0.0F, 1.0F, radius);
+        }
       }
+      m_layer.releaseScratch();
     }
   });
 

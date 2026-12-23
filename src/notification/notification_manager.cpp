@@ -5,6 +5,7 @@
 #include "notification/notification_display_name.h"
 #include "notification/notification_filter.h"
 #include "notification/notification_history_store.h"
+#include "notification/notification_image.h"
 #include "pipewire/sound_player.h"
 #include "util/file_utils.h"
 #include "util/string_utils.h"
@@ -17,6 +18,10 @@
 namespace {
   constexpr Logger kLog("notification");
   constexpr auto kImplicitDuplicateWindow = std::chrono::seconds(1);
+  // Bounds memory and the per-Notify duplicate scan against senders that flood never-expiring notifications.
+  constexpr std::size_t kMaxLiveNotifications = 100;
+  // Toasts draw image-data at most 45 logical px and history rows at 36, so 256 covers combined scales up to ~5.
+  constexpr int kMaxLiveImageSide = 256;
   constexpr std::string_view urgencyStr(Urgency u) noexcept {
     switch (u) {
     case Urgency::Low:
@@ -277,6 +282,10 @@ uint32_t NotificationManager::addOrReplace(NotificationRequest request) {
   auto& actions = request.actions;
   auto& icon = request.icon;
   auto& imageData = request.imageData;
+  if (request.origin != NotificationOrigin::Internal) {
+    request.actionIcons = false;
+    request.preview.reset();
+  }
   auto& category = request.category;
   auto& desktopEntry = request.desktopEntry;
   const auto& forcedId = request.forcedId;
@@ -287,6 +296,11 @@ uint32_t NotificationManager::addOrReplace(NotificationRequest request) {
         kMaxNotificationActions
     );
     actions.resize(kMaxNotificationActions * 2);
+  }
+
+  // Live notifications keep image-data only at display size; unusable metadata cannot be drawn at all.
+  if (imageData.has_value() && !shrinkNotificationImage(*imageData, kMaxLiveImageSide)) {
+    imageData.reset();
   }
 
   // Apps that send no icon may still name their desktop entry; use its Icon= as the app icon.
@@ -303,7 +317,7 @@ uint32_t NotificationManager::addOrReplace(NotificationRequest request) {
   const auto now = Clock::now();
   const auto wallNow = WallClock::now();
 
-  // Never log summary/body — they may contain sensitive user content (e.g. message previews).
+  // Never log summary/body: they may contain sensitive user content (e.g. message previews).
   auto logNotification = [](const Notification& n, std::string_view action) {
     kLog.debug(
         "notification {} #{} origin={} from=\"{}\" urgency={} timeout={}ms", action, n.id, originStr(n.origin),
@@ -354,6 +368,8 @@ uint32_t NotificationManager::addOrReplace(NotificationRequest request) {
            || n.icon != icon
            || n.iconIsAppIcon != request.iconIsAppIcon
            || n.imageData != imageData
+           || n.actionIcons != request.actionIcons
+           || n.preview != request.preview
            || n.category != category
            || n.desktopEntry != desktopEntry);
 
@@ -373,12 +389,19 @@ uint32_t NotificationManager::addOrReplace(NotificationRequest request) {
       n.icon = std::move(icon);
       n.iconIsAppIcon = request.iconIsAppIcon;
       n.imageData = std::move(imageData);
+      n.actionIcons = request.actionIcons;
+      n.preview = std::move(request.preview);
       n.category = std::move(category);
       n.desktopEntry = std::move(desktopEntry);
       n.receivedTime = now;
       n.expiryTime = scheduleExpiry(now, timeout);
       n.receivedWallClock = wallNow;
       n.expiryWallClock = scheduleExpiryWall(wallNow, timeout);
+      if (origin == NotificationOrigin::Internal && request.actionHandler) {
+        m_internalActionHandlers[n.id] = std::move(request.actionHandler);
+      } else {
+        m_internalActionHandlers.erase(n.id);
+      }
 
       logNotification(n, "updated");
       if (dispatch.saveHistory) {
@@ -412,6 +435,15 @@ uint32_t NotificationManager::addOrReplace(NotificationRequest request) {
     }
   }
 
+  if (m_notifications.size() >= kMaxLiveNotifications) {
+    const auto victim = std::ranges::find_if(m_notifications, [](const Notification& existing) {
+      return existing.urgency != Urgency::Critical;
+    });
+    const uint32_t victimId = (victim != m_notifications.end() ? *victim : m_notifications.front()).id;
+    kLog.debug("live notification cap reached, evicting #{}", victimId);
+    close(victimId, CloseReason::Expired);
+  }
+
   const uint32_t id = forcedId.has_value() ? *forcedId : m_nextId++;
   if (forcedId.has_value() && *forcedId >= m_nextId) {
     m_nextId = *forcedId + 1;
@@ -433,6 +465,8 @@ uint32_t NotificationManager::addOrReplace(NotificationRequest request) {
           .icon = std::move(icon),
           .iconIsAppIcon = request.iconIsAppIcon,
           .imageData = std::move(imageData),
+          .actionIcons = request.actionIcons,
+          .preview = std::move(request.preview),
           .category = std::move(category),
           .desktopEntry = std::move(desktopEntry),
           .receivedTime = now,
@@ -442,6 +476,9 @@ uint32_t NotificationManager::addOrReplace(NotificationRequest request) {
       }
   );
   m_idToIndex.emplace(id, m_notifications.size() - 1);
+  if (origin == NotificationOrigin::Internal && request.actionHandler) {
+    m_internalActionHandlers.emplace(id, std::move(request.actionHandler));
+  }
 
   const auto& n = m_notifications.back();
   logNotification(n, "added");
@@ -510,10 +547,6 @@ uint32_t NotificationManager::addInternal(
   );
 }
 
-void NotificationManager::setInternalActionCallback(ActionInvokeCallback callback) {
-  m_internalActionCallback = std::move(callback);
-}
-
 void NotificationManager::setActionInvokeCallback(ActionInvokeCallback callback) {
   m_actionInvokeCallback = std::move(callback);
 }
@@ -572,8 +605,10 @@ bool NotificationManager::invokeAction(
 
   // Internal notifications have no D-Bus owner, so their actions are dispatched in-process instead.
   if (notification->origin == NotificationOrigin::Internal) {
-    if (m_internalActionCallback) {
-      m_internalActionCallback(id, actionKey, activationToken, notification->sender);
+    if (const auto it = m_internalActionHandlers.find(id); it != m_internalActionHandlers.end()) {
+      // Copy: the handler may add notifications and rehash the map.
+      const InternalNotificationActionHandler handler = it->second;
+      handler(actionKey, activationToken);
     }
   } else if (m_actionInvokeCallback) {
     m_actionInvokeCallback(id, actionKey, activationToken, notification->sender);
@@ -618,6 +653,7 @@ void NotificationManager::emitPendingDBusClose(uint32_t id, CloseReason reason) 
   }
   const std::string sender = std::move(it->second);
   m_pendingDBusClose.erase(it);
+  m_internalActionHandlers.erase(id);
   if (m_closeCallback) {
     m_closeCallback(id, reason, sender);
   }
@@ -681,7 +717,11 @@ bool NotificationManager::close(uint32_t id, CloseReason reason) {
     cb(closed, NotificationEvent::Closed);
   }
 
-  const bool deferDBusClose = reason == CloseReason::Expired && notificationHasInvokableActions(closed);
+  const bool deferDBusClose = saveHistory && reason == CloseReason::Expired && notificationHasInvokableActions(closed);
+  // A deferred close stays invokable from history, so its handler must outlive the live notification.
+  if (!deferDBusClose || !m_historyIndex.contains(id)) {
+    m_internalActionHandlers.erase(id);
+  }
   if (deferDBusClose) {
     m_pendingDBusClose.emplace(id, closed.sender);
   } else if (m_closeCallback) {
@@ -855,6 +895,12 @@ NotificationManager::ExternalNotificationDispatch NotificationManager::evaluateE
 uint32_t NotificationManager::suppressExternal(std::string_view appName, Urgency urgency) {
   const uint32_t id = m_nextId++;
   m_suppressedIds.insert(id);
+  // shortcut: senders rarely close suppressed ids, so only the newest 512 stay closable; raise if that bites.
+  m_suppressedOrder.push_back(id);
+  if (m_suppressedOrder.size() > 512) {
+    m_suppressedIds.erase(m_suppressedOrder.front());
+    m_suppressedOrder.pop_front();
+  }
   kLog.debug("notification suppressed #{} from=\"{}\" urgency={}", id, appName, urgencyStr(urgency));
   return id;
 }

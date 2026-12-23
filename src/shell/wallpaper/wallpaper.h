@@ -69,6 +69,8 @@ public:
   // Path of currentTexture(); when no instance shows an image while wallpaper is enabled,
   // falls back to the palette wallpaper path so consumers still show what drives colors.
   std::string currentPath() const;
+  // True while any output decodes an incoming wallpaper or runs its transition.
+  [[nodiscard]] bool changeInProgress() const;
 
   // Emits whenever the displayed wallpaper (path/texture) changes, including
   // automation rotation and transition completion. Lets consumers pre-warm

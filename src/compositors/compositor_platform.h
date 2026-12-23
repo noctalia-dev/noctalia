@@ -43,6 +43,7 @@ namespace compositors::hyprland {
 }
 
 namespace compositors {
+  class CompositorEventSubscriptions;
   class CompositorRuntimeRegistry;
   class FocusedOutputBackend;
   class OutputPowerBackend;
@@ -76,6 +77,7 @@ public:
   bool hasXdgShell() const noexcept;
   bool hasXdgActivation() const noexcept;
   std::string requestActivationToken(wl_surface* surface) const;
+  std::string requestActivationToken(wl_surface* surface, std::uint32_t serial) const;
   bool hasGammaControl() const noexcept;
   const std::vector<WaylandOutput>& outputs() const noexcept;
   const WaylandOutput* findOutputByWl(wl_output* output) const;
@@ -95,7 +97,7 @@ public:
 
   // Output resolved from a real focus source (compositor IPC, focused-output
   // backend, active toplevel, keyboard/fresh-pointer surface). Returns nullptr
-  // when no such source is available — callers that need an output regardless
+  // when no such source is available; callers that need an output regardless
   // should use preferredInteractiveOutput() or probeFocusedOutput().
   wl_output* focusedInteractiveOutput(std::chrono::milliseconds pointerMaxAge = std::chrono::milliseconds(1200)) const;
 
@@ -180,6 +182,11 @@ public:
   // Workspace keys of the overlay workspaces currently open on `outputFilter`
   // (nullptr = every output). Empty unless the active workspace backend tracks them.
   std::vector<std::string> openOverlayWorkspaceKeys(wl_output* outputFilter = nullptr) const;
+  // True while an overlay that is hidden from the workspace lists holds a visible window on
+  // `outputFilter` (an Umbriel scratchpad). An overlay with nothing in it leaves the output empty.
+  // Overlay *workspaces*, which the workspace backend names instead (openOverlayWorkspaceKeys), are a
+  // separate concept and are not covered.
+  bool hasOnScreenOverlay(wl_output* outputFilter = nullptr) const;
 
   // Workspace alerts: user-requested "attention" markers overlaid onto the
   // workspace model by reusing Workspace::id (no new per-backend identifier).
@@ -192,7 +199,6 @@ public:
   bool supportsTaskbarWorkspaceGrouping() const noexcept;
   std::unordered_map<std::uintptr_t, WorkspaceWindow>
   assignTaskbarWindows(const std::vector<TaskbarWindowCandidate>& windows, wl_output* outputFilter = nullptr) const;
-  const char* workspaceBackendName() const noexcept;
 
   bool cycleKeyboardLayout() const;
   bool hasKeyboardLayoutBackend() const noexcept;
@@ -207,6 +213,8 @@ public:
   bool requestSessionExit() const;
   bool setOutputPower(bool on) const;
   void setOutputPowerOffPending(bool pending) noexcept { m_outputPowerOffPending = pending; }
+  /// Connector name to powered-on state, for outputs the compositor reports. Empty without compositor feedback.
+  std::unordered_map<std::string, bool> outputPowerStates() const;
   bool shouldSuppressLockTransition() const;
   void setOutputPowerChangeCallback(const ChangeCallback& callback);
 
@@ -222,6 +230,9 @@ public:
   compositors::umbriel::UmbrielRuntime& umbrielRuntime() noexcept;
   const compositors::umbriel::UmbrielRuntime& umbrielRuntime() const noexcept;
 
+  // Plugin event-stream subscriptions (noctalia.compositor.subscribe()); also the poll source for their sockets.
+  compositors::CompositorEventSubscriptions& eventSubscriptions() noexcept { return *m_eventSubscriptions; }
+
 private:
   struct WorkspaceModelSnapshot {
     std::uint32_t outputName = 0;
@@ -232,7 +243,10 @@ private:
   void bindExtWorkspace(ext_workspace_manager_v1* manager);
   void bindKdeVirtualDesktop(org_kde_plasma_virtual_desktop_management* management);
   void bindDwlIpcWorkspace(zdwl_ipc_manager_v2* manager);
+  // Coalesces to one dispatch per main-loop iteration: one window change arrives through both the wlr
+  // and ext toplevel lists, and a burst of changes needs only one refresh.
   void notifyToplevelsChanged();
+  void dispatchToplevelsChanged();
   bool syncLabwcMetadata() const;
   void onOutputAdded(wl_output* output);
   void onOutputRemoved(wl_output* output);
@@ -252,6 +266,8 @@ private:
   LayerShell& m_layerShell;
   WorkspaceAlertService* m_workspaceAlertService = nullptr;
   std::unique_ptr<compositors::CompositorRuntimeRegistry> m_runtimeRegistry;
+  // Declared after the registry it reads socket paths from, so it is destroyed first.
+  std::unique_ptr<compositors::CompositorEventSubscriptions> m_eventSubscriptions;
   std::unique_ptr<WaylandWorkspaces> m_workspaces;
   std::unique_ptr<compositors::WorkspaceMetadataBackend> m_workspaceMetadataBackend;
   std::vector<std::unique_ptr<compositors::FocusedOutputBackend>> m_focusedOutputBackends;
@@ -263,6 +279,8 @@ private:
   ChangeCallback m_overviewChangeCallback;
   ChangeCallback m_keyboardLayoutChangeCallback;
   ChangeCallback m_toplevelChangeCallback;
+  bool m_toplevelNotifyPending = false;
+  std::shared_ptr<int> m_lifetime = std::make_shared<int>(0);
   std::unique_ptr<compositors::hyprland::HyprlandToplevelMapping> m_hyprlandToplevelMapping;
   std::unique_ptr<compositors::kde::KwinActiveWindow> m_kwinActiveWindow;
   std::unique_ptr<OutputProbe> m_outputProbe;

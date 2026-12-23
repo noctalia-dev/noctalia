@@ -16,6 +16,7 @@
 #include "ui/controls/scroll_view.h"
 #include "ui/controls/segmented.h"
 #include "ui/controls/select.h"
+#include "ui/controls/selectable_label.h"
 #include "ui/controls/separator.h"
 #include "ui/controls/slider.h"
 #include "ui/controls/spacer.h"
@@ -115,6 +116,8 @@ namespace ui {
     std::optional<float> paddingH = std::nullopt; // horizontal (left+right)
     std::optional<ColorSpec> fill = std::nullopt;
     std::optional<float> radius = std::nullopt;
+    std::optional<float> styleRadius = std::nullopt;
+    std::optional<float> styleRadiusScale = std::nullopt;
     std::optional<ColorSpec> border = std::nullopt;
     std::optional<float> borderWidth = std::nullopt; // defaults to 1.0 when `border` is set
     std::optional<float> minWidth = std::nullopt;
@@ -183,6 +186,7 @@ namespace ui {
     std::optional<std::string> badge = std::nullopt;
     std::optional<float> badgeFontSize = std::nullopt;
     std::optional<std::string> tooltip = std::nullopt;
+    bool followsCloseButtons = false;
     std::optional<float> minWidth = std::nullopt;
     std::optional<float> minHeight = std::nullopt;
     std::optional<float> maxWidth = std::nullopt;
@@ -196,6 +200,8 @@ namespace ui {
     std::optional<float> paddingLeft = std::nullopt;
     std::optional<float> gap = std::nullopt;
     std::optional<float> radius = std::nullopt;
+    std::optional<float> styleRadius = std::nullopt;
+    std::optional<float> styleRadiusScale = std::nullopt;
     std::optional<float> width = std::nullopt;
     std::optional<float> height = std::nullopt;
     std::optional<float> flexGrow = std::nullopt;
@@ -238,12 +244,20 @@ namespace ui {
     std::function<void(Label&)> configure = nullptr;
   };
 
+  // `label` configures the inner Label; its node props (size, flexGrow, visibility) apply to the SelectableLabel.
+  struct SelectableLabelProps {
+    SelectableLabel** out = nullptr;
+    LabelProps label;
+  };
+
   struct BoxProps {
     Box** out = nullptr;
     std::optional<ColorSpec> fill = std::nullopt;
     std::optional<ColorSpec> border = std::nullopt;
     std::optional<float> borderWidth = std::nullopt;
     std::optional<float> radius = std::nullopt;
+    std::optional<float> styleRadius = std::nullopt;
+    std::optional<float> styleRadiusScale = std::nullopt;
     std::optional<float> softness = std::nullopt;
     std::optional<float> cardStyleScale = std::nullopt;
     std::optional<float> cardStyleFillOpacity = std::nullopt;
@@ -394,6 +408,8 @@ namespace ui {
     std::optional<float> viewportPaddingV = std::nullopt;
     std::optional<ColorSpec> fill = std::nullopt;
     std::optional<float> radius = std::nullopt;
+    std::optional<float> styleRadius = std::nullopt;
+    std::optional<float> styleRadiusScale = std::nullopt;
     std::optional<float> softness = std::nullopt;
     std::optional<float> minWidth = std::nullopt;
     std::optional<float> minHeight = std::nullopt;
@@ -560,6 +576,8 @@ namespace ui {
     std::optional<ColorSpec> fill = std::nullopt;
     std::optional<ColorSpec> track = std::nullopt;
     std::optional<float> radius = std::nullopt;
+    std::optional<float> styleRadius = std::nullopt;
+    std::optional<float> styleRadiusScale = std::nullopt;
     std::optional<float> softness = std::nullopt;
     std::optional<ProgressBarOrientation> orientation = std::nullopt;
     std::optional<float> progress = std::nullopt;
@@ -577,6 +595,7 @@ namespace ui {
   [[nodiscard]] std::unique_ptr<InputArea> inputArea(InputAreaProps props = {});
   [[nodiscard]] std::unique_ptr<Button> button(ButtonProps props);
   [[nodiscard]] std::unique_ptr<Label> label(LabelProps props);
+  [[nodiscard]] std::unique_ptr<SelectableLabel> selectableLabel(SelectableLabelProps props);
   [[nodiscard]] std::unique_ptr<Node> node(NodeProps props = {});
   [[nodiscard]] std::unique_ptr<Box> box(BoxProps props = {});
   [[nodiscard]] std::unique_ptr<Glyph> glyph(GlyphProps props = {});

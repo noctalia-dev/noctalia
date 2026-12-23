@@ -48,13 +48,20 @@ in
           description = "Noctalia - A lightweight Wayland shell and bar";
           documentation = [ "https://docs.noctalia.dev/noctalia/" ];
           partOf = [ cfg.systemd.target ];
-          after = [ cfg.systemd.target ];
+          after = [
+            "niri.service"
+            "plasma-kwin_wayland.service"
+            "umbriel.service"
+            "wayland-session-waitenv.service"
+          ];
+          before = [ "graphical-session.target" ];
           wantedBy = [ cfg.systemd.target ];
           restartTriggers = [ cfg.package ];
 
           environment.PATH = lib.mkForce null;
 
           serviceConfig = {
+            Type = "notify";
             ExecStart = lib.getExe cfg.package;
             Restart = "on-failure";
           };

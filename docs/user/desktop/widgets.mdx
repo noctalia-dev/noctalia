@@ -5,8 +5,6 @@ sidebar:
   order: 5
 ---
 
-# Desktop Widgets
-
 Desktop widgets are configured through the normal Noctalia config stack. Declare layouts in `~/.config/noctalia/*.toml`; the interactive editor writes its layout overrides to `settings.toml`.
 
 - Declarative config: `[desktop_widgets]` in `~/.config/noctalia/*.toml`
@@ -66,6 +64,8 @@ Widget previews are non-interactive in edit mode. Clicking anywhere within a wid
 | `Ctrl`+`C` / `Ctrl`+`V`                    | Copy / paste selection                                            |
 | Settings inspector → **Reset to Defaults** | Restore all settings for the selected widget to built-in defaults |
 | `Escape` / click `Done`                    | Exit edit mode                                                    |
+
+Modifier keys follow their current state when you switch between the editor, dialogs, and other applications: keys still held remain active, and keys released elsewhere stop affecting selection or dragging.
 
 When the snap grid is active, moving a widget snaps the nearest outer edge or center line to the grid, screen edges, and nearby widgets. Resizing keeps the opposite edge anchored and snaps the dragged edge to the same guides, with a horizontal bias for corner drags so matching widget widths is easier.
 
@@ -152,11 +152,11 @@ background_color = "surface"
 
 The `clock`, `weather`, `media_player`, `label`, and `sysmon` widget types additionally support text styling:
 
-| Setting       | Type   | Default          | Description                                                             |
-| ------------- | ------ | ---------------- | ----------------------------------------------------------------------- |
-| `color`       | string | *(type default)* | Text/glyph color role; fixed hex colors are also supported              |
-| `font_family` | string | `""`             | Typeface for this widget; empty inherits the global shell font          |
-| `shadow`      | bool   | `true`           | Draw a drop shadow behind text and glyphs for readability on wallpapers |
+| Setting       | Type   | Default          | Description                                                                                                     |
+| ------------- | ------ | ---------------- | --------------------------------------------------------------------------------------------------------------- |
+| `color`       | string | *(type default)* | Text/glyph color role; fixed hex colors are also supported                                                      |
+| `font_family` | string | `""`             | Typeface for this widget; empty inherits the global shell font                                                  |
+| `shadow`      | bool   | `true`           | Draw a drop shadow behind text and glyphs for readability on wallpapers; only applies with `background = false` |
 
 The `button` and `volume` types also accept `font_family`; their remaining visual settings are listed in their type-specific sections below.
 
@@ -413,6 +413,8 @@ background       = true
 
 Displays an image file on the desktop. PNG, JPEG, WebP, SVG, and GIF are supported; animated GIFs play at their encoded per-frame durations and loop forever.
 
+Stickers preserve the image's aspect ratio and fit inside their configured box on both the desktop and lock screen, including after an image finishes loading.
+
 ```toml
 [desktop_widgets.widget.sticker_main]
 type     = "sticker"
@@ -464,7 +466,7 @@ background  = true
 | `description` | string | `""`           | Body text under the title (omitted from layout when empty)          |
 | `color`       | string | `"on_surface"` | Text color role for both lines; fixed hex colors are also supported |
 | `opacity`     | float  | `1.0`          | Text opacity from `0.0` to `1.0`                                    |
-| `shadow`      | bool   | `true`         | Drop shadow on the text                                             |
+| `shadow`      | bool   | `true`         | Drop shadow on the text; only applies with `background = false`     |
 
 ---
 
@@ -501,7 +503,7 @@ background   = true
 | `track_color` | string | `"on_surface_variant"` | Dim base glyph color (shown at reduced opacity)                                                             |
 | `show_device` | bool   | `true`                 | Show the default sink/source name under the status line                                                     |
 | `scroll_step` | int    | `5`                    | Percent change per scroll step                                                                              |
-| `shadow`      | bool   | `true`                 | Drop shadow on text and the track glyph                                                                     |
+| `shadow`      | bool   | `true`                 | Drop shadow on text and the track glyph; only applies with `background = false`                             |
 
 ---
 
@@ -543,7 +545,7 @@ background     = true
 | `stat`                         | string | `"cpu_usage"`  | Primary stat. See [Available stats](/noctalia/services/system-monitor/#available-stats)                                                            |
 | `stat2`                        | string | -              | Graph mode only. Optional secondary stat (same values as `stat`). Omit for single curve.                                                           |
 | `gauge_layout`                 | string | `"horizontal"` | Gauge mode only. `"horizontal"` lays out icon, vertical pill gauge, and value in a row; `"vertical"` stacks icon, horizontal pill gauge, and value |
-| `interface`                    | string | `""`           | Network interface to monitor for `net_rx`/`net_tx`; empty uses the total across all non-loopback interfaces                                        |
+| `interface`                    | string | `""`           | Network interface to monitor for `net_rx`/`net_tx`; empty uses the total across physical interfaces, or all non-loopback ones when there are none  |
 | `network_speed_unit`           | string | `"auto"`       | Unit for `net_rx`/`net_tx`: `"auto"` (scales between B/s, kB/s, MB/s, GB/s), `"kb"` (always kB/s), or `"mb"` (always MB/s)                         |
 | `network_speed_compact`        | bool   | `false`        | Use short unit suffixes such as `1.2M` instead of `1.2 MB/s` for `net_rx`/`net_tx`                                                                 |
 | `network_speed_decimal_places` | int    | `1`            | Number of decimal places for compact `net_rx`/`net_tx` values, from `0` to `3`                                                                     |

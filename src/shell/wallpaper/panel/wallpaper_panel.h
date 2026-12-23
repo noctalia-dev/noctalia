@@ -3,6 +3,7 @@
 #include "core/timer_manager.h"
 #include "render/codecs/thumbnail_service.h"
 #include "render/core/color.h"
+#include "shell/controls/search_picker.h"
 #include "shell/panel/panel.h"
 #include "shell/wallpaper/panel/wallpaper_scanner.h"
 #include "ui/controls/color_swatch_preview.h"
@@ -53,7 +54,7 @@ public:
   void create() override;
   void onOpen(std::string_view context) override;
   void onClose() override;
-  bool handleGlobalKey(std::uint32_t sym, std::uint32_t modifiers, bool pressed, bool preedit) override;
+  bool handleGlobalKey(std::uint32_t sym, std::uint32_t modifiers, bool pressed, bool preedit, bool repeat) override;
 
   float preferredWidth() const override { return scaled(980.0F); }
   float preferredHeight() const override { return scaled(700.0F); }
@@ -82,11 +83,10 @@ private:
   void navigateInto(const std::filesystem::path& dir);
   void navigateUp();
   void applyWallpaperFromEntry(const WallpaperEntry& entry);
-  void applyWallpaperPath(const std::string& path, const WallpaperFavorite* applyTheme);
-  const WallpaperFavorite* favoriteThemeToApply(std::string_view path) const;
-  WallpaperFavorite themeFromControls() const;
+  void applyWallpaperPath(const std::string& path);
   WallpaperFavorite activeThemeSettings() const;
-  void applyThemeFromControls();
+  void applyThemeMode(ThemeMode mode);
+  void applyPaletteFromControls();
   void toggleFavoriteForPath(const std::string& path);
   void syncThemeControls();
   void syncFillModeControl();
@@ -112,6 +112,8 @@ private:
   void rebindGrid(bool resetScroll = false);
   void resetSelection();
   bool hasVisibleSelection() const;
+  std::string selectedEntryPath() const;
+  void restoreSelection(std::string_view path);
   void selectVisibleIndex(std::size_t index);
   void activateSelectedEntry();
   bool handleKeyEvent(std::uint32_t sym, std::uint32_t modifiers);
@@ -176,10 +178,8 @@ private:
   bool m_syncingThemeControls = false;
   bool m_syncingGridSelectionVisual = false;
   bool m_gridKeyboardActive = false;
-  // Options of the palette picker for the active palette source; index-aligned.
-  std::vector<std::string> m_paletteValues;
-  std::vector<std::string> m_paletteLabels;
-  std::vector<ColorSwatchPreview> m_palettePreviews;
+  // Options of the palette picker for the active palette source.
+  std::vector<SearchPickerOption> m_paletteOptions;
   std::size_t m_paletteIndex = 0;
   std::vector<PaletteSource> m_paletteSourceOrder;
   static constexpr std::size_t kNoVisibleSelection = std::numeric_limits<std::size_t>::max();

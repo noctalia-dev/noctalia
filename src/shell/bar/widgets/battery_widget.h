@@ -69,6 +69,7 @@ private:
 
   // Graphic mode nodes
   Box* m_bodyBg = nullptr;
+  Box* m_fillClip = nullptr;
   Box* m_fillRect = nullptr;
   Box* m_terminalNub = nullptr;
   Label* m_overlayLabel = nullptr;
@@ -81,6 +82,7 @@ private:
   double m_lastPct = -1.0;
   BatteryState m_lastState = BatteryState::Unknown;
   bool m_lastPresent = false;
+  bool m_lastPowerSupply = true;
   bool m_isVertical = false;
   bool m_lastVertical = false;
 

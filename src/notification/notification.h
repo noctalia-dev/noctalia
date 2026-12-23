@@ -47,6 +47,15 @@ struct NotificationImageData {
   bool operator==(const NotificationImageData&) const = default;
 };
 
+// Large image shown under the body of an internal notification, such as a screenshot.
+struct NotificationPreview {
+  std::string path;
+  std::int32_t width = 0;
+  std::int32_t height = 0;
+
+  bool operator==(const NotificationPreview&) const = default;
+};
+
 struct Notification {
   uint32_t id;
   NotificationOrigin origin;
@@ -65,6 +74,9 @@ struct Notification {
   std::optional<std::string> icon;
   bool iconIsAppIcon = false;
   std::optional<NotificationImageData> imageData;
+  // Internal origin only: action keys are glyph names, drawn as icon buttons with the label as tooltip.
+  bool actionIcons = false;
+  std::optional<NotificationPreview> preview;
   std::optional<std::string> category;
   std::optional<std::string> desktopEntry;
   TimePoint receivedTime;              // add/replace time used for duplicate burst suppression

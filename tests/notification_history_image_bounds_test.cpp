@@ -1,7 +1,7 @@
 #include "notification/notification_history_store.h"
 #include "notification/notification_manager.h"
 #include "notification_history_test_utils.h"
-#include "test_check.h"
+#include "tests/test_check.h"
 #include "util/base64.h"
 
 #include <cstdint>
@@ -83,6 +83,29 @@ int main() {
       (std::filesystem::status(dir / "notification_history_assets").permissions() & kNotOwner)
       == std::filesystem::perms::none
   );
+
+  // Live notifications keep image-data only at display size, and drop data they could never draw.
+  NotificationManager manager;
+  const auto shrunk = manager.addOrReplace(
+      {.appName = "App",
+       .summary = "Large",
+       .imageData = NotificationImageData{
+           .width = 1024, .height = 512, .rowStride = 4096, .data = std::vector<std::uint8_t>(1024U * 512U * 4U, 0x80)
+       }}
+  );
+  const auto& shrunkImage = manager.findHistoryEntry(shrunk)->notification.imageData;
+  TEST_CHECK(shrunkImage.has_value());
+  TEST_CHECK(shrunkImage->width == 256 && shrunkImage->height == 128);
+  TEST_CHECK(shrunkImage->rowStride == 1024 && shrunkImage->channels == 4);
+  TEST_CHECK(shrunkImage->data.size() == 256U * 128U * 4U);
+  const auto dropped = manager.addOrReplace(
+      {.appName = "App",
+       .summary = "Broken",
+       .imageData = NotificationImageData{
+           .width = 4096, .height = 4096, .rowStride = 4096 * 4, .data = std::vector<std::uint8_t>(16)
+       }}
+  );
+  TEST_CHECK(!manager.findHistoryEntry(dropped)->notification.imageData.has_value());
 
   std::filesystem::remove_all(dir);
   return 0;

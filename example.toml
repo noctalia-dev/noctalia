@@ -6,11 +6,12 @@
 
 [accessibility]
 ui_scale              = 1.0
+font_scale            = 1.0
 high_contrast         = false
 
 [shell]
 corner_radius_scale   = 1.0          # 0 = square, 1 = default, 2 = extra rounded
-font_family           = "sans-serif"
+font_family           = ""           # empty = system font (GTK font-name), else sans-serif
 time_format           = "{:%H:%M}"  # default shell UI time format
 date_format           = "%A, %x"    # default shell UI date format
 offline_mode          = false        # block all outgoing HTTP when true
@@ -26,6 +27,7 @@ settings_show_advanced = true        # show advanced settings by default in Sett
 settings_expand_all_groups = false   # expand every group on Settings pages by default
 # settings_window_translucent = false  # translucent settings window background
 show_location         = true         # hide weather location text in shell UI when false
+app_icon_source       = "desktop"    # desktop | window; dock, taskbar and window switcher
 # app_icon_color      = "on_surface" # shared ColorSpec tint; enable colorize_icons per component
 clipboard_enabled     = true         # false disables clipboard panel, history, and compositor clipboard hooks
 clipboard_history_max_entries = 100 # unpinned history cap (10–10000); pinned entries are extra
@@ -42,12 +44,11 @@ clipboard_image_action_command = ""  # image preview action: gimp {path}, or sat
 shared_gl_context     = true         # startup-only; false isolates GPU contexts for broken drivers
 # lang                = "en"
 # avatar_path         = "~/Pictures/avatar.png"
+circular_avatar       = true         # launcher and Control Center avatars; false follows shell corner roundness
 
 [shell.screenshot]
 skip_annotate_on_copy_save = false  # Ctrl+C / Ctrl+S in the region overlay skip the annotation editor
-close_on_copy = true                # close the annotation editor after Copy or Ctrl+C succeeds
-close_on_save = true                # close the annotation editor after Save or Ctrl+S succeeds
-copy_on_close = false               # Closing the editor copies the annotated image first
+delete_clears_clipboard    = true   # Delete in the saved notification also removes the capture from the clipboard
 
 [shell.privacy]
 mic_filter_regex = ""                # microphone app names to ignore in privacy indicators and OSD
@@ -83,15 +84,15 @@ open_near_click_session        = false # for attached/floating placement, follow
 
 [shell.launcher]
 colorize_icons = false              # tint application icons with shell.app_icon_color
-layout = "full"                          # full | simple; simple is search, optional category chips, and results at 560x500
-width = 760                              # full layout: panel width in pixels (560–1200)
+layout = "full"                          # full | simple | startmenu
+width = 760                              # full and startmenu panel width in pixels (560–1100)
 search_position = "top"                  # full layout: top | bottom; whole launcher toolbar position
 default_view   = "recent"                # full layout: recent | pinned | all | categories
 categories = true                        # simple layout: show the category chip row under the search field
-category_icons_only = false             # hide category labels; keep names in hover tooltips
+category_icons_only = false             # hide category and startmenu sidebar labels, keep tooltips
 show_navigation_labels = true           # full layout: show Recent, Pinned, All, Categories, and Providers labels
-show_settings_button = true              # show the Settings shortcut beside search
-show_session_button = true               # show the session-actions shortcut beside search
+show_settings_button = true              # show the Settings shortcut in full and startmenu
+show_session_button = true               # show the session-actions shortcut in full and startmenu
 show_icons    = true                    # show application icons in launcher results
 show_app_origin_indicator = true        # show package origin indicators on application results
 compact       = false                   # use smaller icons and tighter result rows
@@ -128,7 +129,7 @@ blacklist = []                      # ignore MPRIS players by bus/identity/deskt
 
 [shell.window_switcher]
 colorize_icons = false              # tint application icons with shell.app_icon_color
-style = "carousel"                    # "carousel" (depth layout) or "compact" (boxed strip)
+style = "carousel"                  # carousel | compact | grid | icons
 mru = false                         # order windows by most recently used (Alt+Tab) instead of workspace layout
 show_caption = true                 # show window titles and application names below previews
 show_count = true                   # show the current and total window count above the previews
@@ -140,7 +141,7 @@ show_app_icon = true                # show application icons over window preview
 enabled             = true
 fill_mode           = "crop"        # center | crop | fit | stretch | repeat | span
 fill_color          = ""            # optional fallback/fill color: prefer a color role token; fixed hex also works
-transition          = ["fade", "wipe", "disc", "stripes", "zoom", "honeycomb", "vortex", "pixel", "diamond", "golden", "melt"]
+transition          = ["fade", "wipe", "disc", "stripes", "zoom", "honeycomb", "vortex", "pixel", "diamond", "golden", "melt", "crt"]
 transition_duration = 1500          # milliseconds
 edge_smoothness     = 0.3
 transition_on_startup = false       # animate the first wallpaper at shell startup (v4-style)
@@ -200,7 +201,7 @@ show_app_name      = true
 show_actions       = true           # show action buttons; when false, clicking a toast triggers its default action
 keep_dismissed_in_history = true    # set false to remove history entries when their toasts are dismissed
 group_by_app       = true           # group notifications by application in the history tab
-layer              = "top"          # top | overlay
+layer              = "overlay"      # top | overlay
 scale              = 1.0            # notification size multiplier applied on top of accessibility.ui_scale
 background_opacity = 0.97
 border             = true           # outline around toast cards; set false for a borderless look
@@ -261,7 +262,7 @@ privacy = true                      # microphone/camera/screen-share capture cha
 enabled                 = true
 grace_period_seconds    = 0           # passwordless unlock on any keypress or mouse movement for this long after locking (opt-in; default 0 = off)
 blurred_desktop         = false       # use a desktop snapshot as the lock screen background (requires wlr-screencopy)
-transition              = ["fade", "wipe", "disc", "stripes", "zoom", "honeycomb", "vortex", "pixel", "diamond", "golden", "melt"] # empty disables lock/unlock animation
+transition              = ["fade", "wipe", "disc", "stripes", "zoom", "honeycomb", "vortex", "pixel", "diamond", "golden", "melt", "crt"] # empty disables lock/unlock animation
 transition_duration     = 1500        # lock/unlock animation length in milliseconds
 edge_smoothness         = 0.3         # transition edge feathering (0.0 = sharp, 1.0 = soft)
 blur_intensity          = 0.5         # lock screen background blur (0.0 = none, 1.0 = maximum)
@@ -301,7 +302,6 @@ default_lead_minutes = 10       # used for events with no reminder of their own;
 all_day_digest_time  = "09:00"  # one notification listing today's all-day events; "" disables it
 
 [control_center]
-circular_avatar             = true          # disable to use the shell's corner roundness
 show_avatar_border          = true          # disable to hide the accent ring around the avatar
 
 # Calendar tab of the control center.
@@ -322,6 +322,7 @@ effects         = true              # visual weather effects
 # ── Audio ─────────────────────────────────────────────────────────────────────
 
 [audio]
+application_volume_sinks = []       # dedicated virtual sink node names to group in Application Volumes
 colorize_icons = false             # tint application icons in the Control Center audio mixer
 enable_overdrive = false            # allow volume above 100% (up to 150%)
 enable_sounds = false               # master toggle for shell sounds (plugins unaffected)
@@ -409,6 +410,7 @@ delete   = ["del"]
 # ── Bar ───────────────────────────────────────────────────────────────────────
 
 [bar.main]
+layer              = "top"          # top | overlay | auto; auto uses overlay for attached panels and their closing transition
 position           = "top"          # top | bottom | left | right
 thickness          = 34
 background_opacity = 1.0

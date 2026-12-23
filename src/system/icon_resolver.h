@@ -1,7 +1,9 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -16,6 +18,9 @@ struct IconSearchDir {
   int minSize = 0;
   int maxSize = 0;
 };
+
+struct IconDirIndex;
+struct IconThemePlan;
 
 struct IconThemeWatchPaths {
   std::vector<std::string> baseDirs;
@@ -55,18 +60,23 @@ public:
   static IconThemeWatchPaths themeWatchPaths();
   static std::uint64_t themeGeneration();
   static std::string activeThemeName();
+  // The active theme chain's roots when its index.theme sets FollowsColorScheme (KDE), else empty.
+  static std::vector<std::string> colorSchemeThemeRoots();
 
 private:
   void rebuild();
   void ensureFresh();
   std::string findIcon(const std::string& name, int targetSize) const;
+  const IconDirIndex& dirIndex(std::size_t searchDir) const;
+  bool dirHasIcon(std::size_t searchDir, const std::string& name, std::string_view extension) const;
 
   std::unordered_map<std::string, std::string> m_cache;
   std::unordered_map<std::string, ResolvedIcon> m_symbolicPreferredCache;
   std::unordered_set<std::string> m_missingCache;
-  std::vector<std::string> m_baseDirs;     // XDG icon base dirs: theme roots and unthemed fallback
-  std::vector<IconSearchDir> m_searchDirs; // Ordered list of concrete theme dirs to search
-  std::vector<std::string> m_pixmapDirs;   // XDG pixmap fallback roots
+  // This resolver's references to the shared indexes, parallel to m_plan->searchDirs.
+  mutable std::vector<std::shared_ptr<const IconDirIndex>> m_dirIndexes;
+  // Shared, immutable search plan of m_generation: XDG base dirs, ordered theme dirs and pixmap fallbacks.
+  std::shared_ptr<const IconThemePlan> m_plan;
   std::string m_empty;
   std::uint64_t m_generation = 0;
   bool m_cacheMissing = false;

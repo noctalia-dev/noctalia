@@ -1,0 +1,24 @@
+---
+title: color_picker
+description: Picks a color from the screen and copies its hex value.
+sidebar:
+  order: 8
+---
+
+Shows a glyph/image and starts the screen color picker on click. Hidden when the compositor does not support screen capture.
+
+The picker freezes every monitor. Scroll to zoom, use the arrow keys to move one device pixel or hold **Shift** to move ten. Click to copy the color as `#RRGGBB` or press **Esc** to cancel.
+
+Umbriel supplies a magnifier with a hex and RGB preview when it advertises `umbriel-screen-capture-v1`. Otherwise, Noctalia shows a round loupe with a hex and RGB preview on compositors that support screencopy. See [Color picker](/noctalia/ipc/media-and-ui/#color-picker) for keyboard controls.
+
+| Setting                 | Type   | Default          | Description                                                                         |
+| ----------------------- | ------ | ---------------- | ----------------------------------------------------------------------------------- |
+| `glyph`                 | string | `"color-picker"` | Bar glyph name: Noctalia alias, Tabler icon name, or `U+` / `0x` codepoint          |
+| `custom_image`          | string | `""`             | Path to a custom image displayed instead of the glyph. Leave empty to use the glyph |
+| `custom_image_colorize` | bool   | `false`          | When `true`, tint the custom image with the widget icon color                       |
+
+**Command-line control:**
+
+```sh
+noctalia msg color-pick
+```

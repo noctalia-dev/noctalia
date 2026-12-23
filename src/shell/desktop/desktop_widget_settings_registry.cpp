@@ -243,6 +243,12 @@ namespace desktop_settings {
 
     std::vector<WidgetSettingSpec> specs;
     auto add = [&](WidgetSettingSpec spec) { specs.push_back(std::move(spec)); };
+    // A text shadow only helps on bare wallpaper; the background card already gives the text its contrast.
+    auto shadowSpec = [] {
+      auto spec = boolSpec("shadow", true);
+      spec.visibleWhen = WidgetSettingVisibility{"background", {"false"}};
+      return spec;
+    };
 
     if (type == "calendar") {
       add(boolSpec("show_events", true));
@@ -270,8 +276,8 @@ namespace desktop_settings {
       add(colorSpec("color", "on_surface"));
       add(fontFamilySpec());
       // Shadow is a text shadow on the digital label; analog mode has no shadow.
-      auto shadow = boolSpec("shadow", true);
-      shadow.visibleWhen = digitalOnly;
+      auto shadow = shadowSpec();
+      shadow.visibleWhen->all.push_back({"clock_style", {"digital"}});
       add(std::move(shadow));
       auto circle = boolSpec("circle", true);
       circle.visibleWhen = analogOnly;
@@ -328,7 +334,7 @@ namespace desktop_settings {
     } else if (type == "weather") {
       add(colorSpec("color", "on_surface"));
       add(fontFamilySpec());
-      add(boolSpec("shadow", true));
+      add(shadowSpec());
       add(boolSpec("show_forecast", false));
       auto forecastDays = stepperIntSpec("forecast_days", 3, 1.0, 6.0, 1.0);
       forecastDays.visibleWhen = WidgetSettingVisibility{"show_forecast", {"true"}};
@@ -341,7 +347,7 @@ namespace desktop_settings {
       ));
       add(colorSpec("color", "on_surface"));
       add(fontFamilySpec());
-      add(boolSpec("shadow", true));
+      add(shadowSpec());
       add(boolSpec("album_art_background", false));
       auto albumArtBlur = intSpec("album_art_blur", 24, 0.0, 96.0, 4.0);
       albumArtBlur.visibleWhen = WidgetSettingVisibility{"album_art_background", {"true"}};
@@ -354,7 +360,7 @@ namespace desktop_settings {
       add(colorSpec("color", "on_surface"));
       add(doubleSpec("opacity", 1.0, 0.0, 1.0, 0.01));
       add(fontFamilySpec());
-      add(boolSpec("shadow", true));
+      add(shadowSpec());
     } else if (type == "button") {
       add(boolSpec("background", true));
       add(glyphSpec("glyph", "heart"));
@@ -448,7 +454,7 @@ namespace desktop_settings {
         minW.visibleWhen = showLabelGauge;
         add(std::move(minW));
       }
-      add(boolSpec("shadow", true));
+      add(shadowSpec());
     } else if (type == "volume") {
       add(segmentedSpec(
           "device", "output",
@@ -460,7 +466,7 @@ namespace desktop_settings {
       add(boolSpec("show_device", true));
       add(stepperIntSpec("scroll_step", 5, 1.0, 25.0, 1.0));
       add(fontFamilySpec());
-      add(boolSpec("shadow", true));
+      add(shadowSpec());
     } else if (type == "login_box") {
       add(segmentedSpec(
           "layout", "regular",
@@ -514,7 +520,7 @@ namespace desktop_settings {
       add(std::move(nameText));
       add(colorSpec("color", "on_surface"));
       add(fontFamilySpec());
-      add(boolSpec("shadow", true));
+      add(shadowSpec());
     }
 
     return specs;

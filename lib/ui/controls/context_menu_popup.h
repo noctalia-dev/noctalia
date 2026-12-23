@@ -41,6 +41,8 @@ struct ContextMenuPopupRequest {
   float maxMenuWidth = 0.0F;
   // Scales row heights, fonts, and insets (select-style dropdowns derive this from their font size).
   float contentScale = 1.0F;
+  // Text size multiplier for the popup surface (RenderTarget::setTextScale); nullopt follows the RenderContext.
+  std::optional<float> textScale = std::nullopt;
   std::size_t maxVisible = 0;
   // Entry highlighted on open; entries.size() leaves no highlight. Other out-of-range values use
   // the first interactive entry, including the default value.
@@ -96,6 +98,7 @@ private:
   wl_surface* m_wlSurface = nullptr;
   wl_surface* m_pointerParentSurface = nullptr;
   bool m_pointerInside = false;
+  bool m_dismissedDuringOpen = false;
 
   void restoreParentKeyboardInteractivity();
   void ensureHighlightedVisible();
@@ -106,9 +109,8 @@ private:
   std::function<void(const ContextMenuControlEntry&)> m_onActivate;
   std::function<void()> m_onDismissed;
   ShadowStyle m_shadowConfig;
-  // Deferred popup callbacks must not dereference this after an owner (for
-  // example, a plugin panel being unregistered) destroys the popup.
-  std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
+  // close(), including during destruction, invalidates work from the previous opening.
+  std::shared_ptr<std::uint64_t> m_generation = std::make_shared<std::uint64_t>(0);
 
   // Restores the parent's keyboard focus behaviour after parent.keyboardGrab; empty when unused.
   std::function<void()> m_releaseParentKeyboard;

@@ -9,6 +9,21 @@ let
   jsonFormat = pkgs.formats.json { };
   tomlFormat = pkgs.formats.toml { };
 
+  finalPackage =
+    if cfg.package == null || cfg.extraPackages == [ ] then
+      cfg.package
+    else
+      pkgs.symlinkJoin {
+        name = "${cfg.package.name}-wrapped";
+        paths = [ cfg.package ];
+        nativeBuildInputs = [ pkgs.makeWrapper ];
+        postBuild = ''
+          wrapProgram $out/bin/noctalia \
+            --prefix PATH : ${lib.makeBinPath cfg.extraPackages}
+        '';
+        meta = cfg.package.meta;
+      };
+
   generateConfig =
     format: name: value:
     if lib.isString value then
@@ -42,6 +57,17 @@ in
     systemd.enable = lib.mkEnableOption "a systemd user service for noctalia";
 
     package = lib.mkPackageOption pkgs "noctalia" { nullable = true; };
+
+    extraPackages = lib.mkOption {
+      type = lib.types.listOf lib.types.package;
+      default = [ ];
+      example = lib.literalExpression "[ pkgs.gpu-screen-recorder pkgs.slurp ]";
+      description = ''
+        Packages added to Noctalia's PATH, for example commands used by plugins.
+        The module wraps the selected package without rebuilding Noctalia.
+        Requires programs.noctalia.package to be non-null.
+      '';
+    };
 
     checkConfig = lib.mkOption {
       type = lib.types.bool;
@@ -105,7 +131,13 @@ in
         Description = "Noctalia - A lightweight Wayland shell and bar";
         Documentation = "https://docs.noctalia.dev/noctalia/";
         PartOf = [ config.wayland.systemd.target ];
-        After = [ config.wayland.systemd.target ];
+        After = [
+          "niri.service"
+          "plasma-kwin_wayland.service"
+          "umbriel.service"
+          "wayland-session-waitenv.service"
+        ];
+        Before = [ "graphical-session.target" ];
         X-Restart-Triggers =
           lib.optional (cfg.settings != { }) "${config.xdg.configFile."noctalia/config.toml".source}"
           ++ lib.mapAttrsToList (
@@ -114,14 +146,15 @@ in
       };
 
       Service = {
-        ExecStart = lib.getExe cfg.package;
+        Type = "notify";
+        ExecStart = lib.getExe finalPackage;
         Restart = "on-failure";
       };
 
       Install.WantedBy = [ config.wayland.systemd.target ];
     };
 
-    home.packages = lib.optional (cfg.package != null) cfg.package;
+    home.packages = lib.optional (finalPackage != null) finalPackage;
 
     xdg = {
       configFile = lib.mkMerge [
@@ -132,7 +165,7 @@ in
             in
             if cfg.checkConfig && cfg.package != null then
               pkgs.runCommand "noctalia-config.toml" { } ''
-                ${lib.getExe cfg.package} config validate ${rawConfig}
+                ${lib.getExe finalPackage} config validate ${rawConfig}
                 cp ${rawConfig} $out
               ''
             else
@@ -148,6 +181,10 @@ in
     };
 
     assertions = [
+      {
+        assertion = cfg.extraPackages == [ ] || cfg.package != null;
+        message = "programs.noctalia.package cannot be null when programs.noctalia.extraPackages is non-empty";
+      }
       {
         assertion = !cfg.systemd.enable || cfg.package != null;
         message = "programs.noctalia.package cannot be null when programs.noctalia.systemd.enable is true";

@@ -1,6 +1,7 @@
 #include "scripting/luau_host.h"
 
-#include "compositors/compositor_platform.h"
+#include "compositors/compositor_detect.h"
+#include "compositors/compositor_event_subscriptions.h"
 #include "compositors/umbriel/umbriel_runtime.h"
 #include "core/deferred_call.h"
 #include "core/log.h"
@@ -9,6 +10,7 @@
 #include "luacode.h"
 #include "lualib.h"
 #include "net/http_client.h"
+#include "net/url_open.h"
 #include "notification/notifications.h"
 #include "render/core/color.h"
 #include "render/text/font_registry.h"
@@ -79,7 +81,13 @@ namespace {
   constexpr std::size_t kMaxAsyncHttpPerHost = 8;
   constexpr std::size_t kMaxPendingSoundLoadsPerHost = 8;
   constexpr std::size_t kMaxIdleWatchesPerHost = 8;
+  constexpr std::size_t kMaxNightLightWatchesPerHost = 8;
   constexpr std::size_t kMaxPendingUmbrielActionsPerHost = 16;
+  // noctalia.notify options; the same limits as panel.openContextMenu items.
+  constexpr std::size_t kNotifyMaxActionIdBytes = 128;
+  constexpr std::size_t kNotifyMaxActionLabelBytes = 512;
+  constexpr std::size_t kNotifyMaxCallbackBytes = 128;
+  constexpr std::size_t kMaxCompositorSubscriptionsPerHost = 4;
   // Matches the reply timeout of `umbriel msg`.
   constexpr auto kUmbrielActionTimeout = std::chrono::seconds(2);
   constexpr double kMaxIdleWatchSeconds = static_cast<double>(std::numeric_limits<std::uint32_t>::max()) / 1000.0;
@@ -93,7 +101,7 @@ namespace {
   constexpr std::size_t kMemoryCeilingBytes = 128 * 1024 * 1024;
 
   // Luau builds with LUA_USE_LONGJMP=0, so a script error unwinds as a C++ exception
-  // and destructors run — a guard is enough to keep host bookkeeping consistent when
+  // and destructors run; a guard is enough to keep host bookkeeping consistent when
   // a Lua C API call throws (the per-VM memory ceiling is the realistic trigger).
   template <typename Fn> class ScopeExit {
   public:
@@ -257,6 +265,20 @@ namespace {
     lua_setfield(L, -2, key);
   }
 
+  void pushNightLightState(lua_State* L, const scripting::ScriptNightLightState& state) {
+    lua_createtable(L, 0, 10);
+    setTableBool(L, "enabled", state.enabled);
+    setTableBool(L, "force", state.force);
+    setTableBool(L, "active", state.active);
+    setTableBool(L, "transitioning", state.transitioning);
+    setTableString(L, "phase", state.phase);
+    setTableInteger(L, "currentTemperature", state.currentTemperature);
+    setTableInteger(L, "targetTemperature", state.targetTemperature);
+    setTableInteger(L, "dayTemperature", state.dayTemperature);
+    setTableInteger(L, "nightTemperature", state.nightTemperature);
+    setTableInteger(L, "temperatureOverride", state.temperatureOverride);
+  }
+
   LuauHost* hostForState(lua_State* L) {
     lua_getglobal(L, kHostKey);
     auto* host = static_cast<LuauHost*>(lua_touserdata(L, -1));
@@ -370,19 +392,14 @@ namespace {
       return 1;
     }
 
-    if (host->platform() == nullptr) {
+    // Runs on a script worker: read the main thread's published copy, never live Wayland state.
+    const std::string name = host->api().focusedOutputName();
+    if (name.empty()) {
       lua_pushnil(L);
       return 1;
     }
 
-    wl_output* output = host->platform()->preferredInteractiveOutput();
-    const auto* info = host->platform()->findOutputByWl(output);
-    if (info == nullptr || info->connectorName.empty()) {
-      lua_pushnil(L);
-      return 1;
-    }
-
-    lua_pushlstring(L, info->connectorName.data(), info->connectorName.size());
+    lua_pushlstring(L, name.data(), name.size());
     return 1;
   }
 
@@ -396,7 +413,7 @@ namespace {
     lua_createtable(L, static_cast<int>(outputs.size()), 0);
     int index = 1;
     for (const auto& out : outputs) {
-      lua_createtable(L, 0, 8);
+      lua_createtable(L, 0, 11);
       setTableString(L, "name", out.name);
       setTableString(L, "description", out.description);
       setTableInteger(L, "width", out.width);
@@ -404,6 +421,9 @@ namespace {
       setTableInteger(L, "x", out.x);
       setTableInteger(L, "y", out.y);
       setTableInteger(L, "scale", out.scale);
+      setTableInteger(L, "pixelWidth", out.pixelWidth);
+      setTableInteger(L, "pixelHeight", out.pixelHeight);
+      setTableNumber(L, "scaleFactor", out.scaleFactor);
       setTableBool(L, "focused", out.focused);
       lua_rawseti(L, -2, index++);
     }
@@ -666,7 +686,7 @@ namespace {
     return 0;
   }
 
-  // setWallpaper(path) or setWallpaper(connector, path) — apply and persist a
+  // setWallpaper(path) or setWallpaper(connector, path): apply and persist a
   // wallpaper image. With one argument it targets all outputs.
   int luau_setWallpaper(lua_State* L) {
     std::string connector;
@@ -749,7 +769,7 @@ namespace {
     return 1;
   }
 
-  // togglePanel("author/plugin:panel") — toggle a host panel by id.
+  // togglePanel("author/plugin:panel"): toggle a host panel by id.
   int luau_togglePanel(lua_State* L) {
     size_t len = 0;
     const char* panelId = luaL_checklstring(L, 1, &len);
@@ -759,7 +779,7 @@ namespace {
     return 0;
   }
 
-  // openSettings() — open the settings window at this plugin's own settings. The plugin id comes
+  // openSettings(): open the settings window at this plugin's own settings. The plugin id comes
   // from the host, so a plugin can only ever open its own page.
   int luau_openSettings(lua_State* L) {
     if (auto* host = hostForState(L)) {
@@ -832,11 +852,95 @@ namespace {
     return 1;
   }
 
+  // Reads a string field of the table at `tableIndex` that must hold 1..maxBytes bytes.
+  std::string requiredNotifyStringField(
+      lua_State* L, int tableIndex, const char* field, std::size_t maxBytes, const char* api, const std::string& what
+  ) {
+    lua_getfield(L, tableIndex, field);
+    std::size_t len = 0;
+    const char* value = lua_type(L, -1) == LUA_TSTRING ? lua_tolstring(L, -1, &len) : nullptr;
+    if (value == nullptr || len == 0 || len > maxBytes) {
+      luaL_error(L, "%s: %s must contain 1..%zu bytes", api, what.c_str(), maxBytes);
+    }
+    std::string out(value, len);
+    lua_pop(L, 1);
+    return out;
+  }
+
+  // Reads the optional options table of noctalia.notify/notifyError at `index`.
+  scripting::ScriptNotifyActions readNotifyOptions(lua_State* L, int index, const char* api) {
+    scripting::ScriptNotifyActions out;
+    if (lua_isnoneornil(L, index)) {
+      return out;
+    }
+    luaL_checktype(L, index, LUA_TTABLE);
+
+    lua_getfield(L, index, "actions");
+    const int actionTable = lua_gettop(L);
+    const int actionCount = lua_istable(L, actionTable) ? lua_objlen(L, actionTable) : 0;
+    if (actionCount < 1 || actionCount > static_cast<int>(kMaxNotificationActions)) {
+      luaL_error(
+          L, "%s: options.actions must be an array of 1..%d actions", api, static_cast<int>(kMaxNotificationActions)
+      );
+    }
+    out.actions.reserve(static_cast<std::size_t>(actionCount) * 2);
+    for (int i = 1; i <= actionCount; ++i) {
+      lua_rawgeti(L, actionTable, i);
+      if (!lua_istable(L, -1)) {
+        luaL_error(L, "%s: actions[%d] must be a table", api, i);
+      }
+      const int actionIndex = lua_gettop(L);
+      std::string id = requiredNotifyStringField(
+          L, actionIndex, "id", kNotifyMaxActionIdBytes, api, std::format("actions[{}].id", i)
+      );
+      if (id == "inline-reply") {
+        luaL_error(L, "%s: actions[%d].id \"inline-reply\" is reserved", api, i);
+      }
+      for (std::size_t existing = 0; existing < out.actions.size(); existing += 2) {
+        if (out.actions[existing] == id) {
+          luaL_error(L, "%s: duplicate action id \"%s\"", api, id.c_str());
+        }
+      }
+      std::string label = requiredNotifyStringField(
+          L, actionIndex, "label", kNotifyMaxActionLabelBytes, api, std::format("actions[{}].label", i)
+      );
+      out.actions.push_back(std::move(id));
+      out.actions.push_back(std::move(label));
+      lua_pop(L, 1);
+    }
+    lua_pop(L, 1);
+
+    out.onAction = requiredNotifyStringField(L, index, "onAction", kNotifyMaxCallbackBytes, api, "options.onAction");
+
+    lua_getfield(L, index, "context");
+    switch (lua_type(L, -1)) {
+    case LUA_TNIL:
+      break;
+    case LUA_TBOOLEAN:
+      out.context = lua_toboolean(L, -1) != 0;
+      break;
+    case LUA_TNUMBER:
+      out.context = lua_tonumber(L, -1);
+      break;
+    case LUA_TSTRING: {
+      std::size_t len = 0;
+      const char* value = lua_tolstring(L, -1, &len);
+      out.context = std::string(value, len);
+      break;
+    }
+    default:
+      luaL_error(L, "%s: options.context must be a string, number, boolean, or nil", api);
+    }
+    lua_pop(L, 1);
+    return out;
+  }
+
   int luau_notify(lua_State* L) {
     const char* title = luaL_checkstring(L, 1);
     const char* body = luaL_optstring(L, 2, "");
+    scripting::ScriptNotifyActions actions = readNotifyOptions(L, 3, "noctalia.notify");
     if (auto* host = hostForState(L)) {
-      host->scriptNotifyInfo(title, body);
+      host->scriptNotifyInfo(title, body, std::move(actions));
     } else {
       notify::info("Noctalia", title, body);
     }
@@ -846,8 +950,9 @@ namespace {
   int luau_notifyError(lua_State* L) {
     const char* title = luaL_checkstring(L, 1);
     const char* body = luaL_optstring(L, 2, "");
+    scripting::ScriptNotifyActions actions = readNotifyOptions(L, 3, "noctalia.notifyError");
     if (auto* host = hostForState(L)) {
-      host->scriptNotifyError(title, body);
+      host->scriptNotifyError(title, body, std::move(actions));
     } else {
       notify::error("Noctalia", title, body);
     }
@@ -1061,7 +1166,7 @@ namespace {
   }
 
   // Filesystem path resolution: ~ -> $HOME, absolute paths verbatim, otherwise relative
-  // to the plugin's own directory. No sandbox — the trust model allows any path.
+  // to the plugin's own directory. No sandbox: the trust model allows any path.
   std::filesystem::path resolveHostPath(LuauHost* host, std::string_view path) {
     if (path.empty()) {
       return {};
@@ -1073,6 +1178,30 @@ namespace {
       return std::filesystem::path(path);
     }
     return host->pluginDir() / path;
+  }
+
+  int luau_openPath(lua_State* L) {
+    std::size_t len = 0;
+    const char* path = luaL_checklstring(L, 1, &len);
+    if (len == 0) {
+      luaL_error(L, "noctalia.openPath: path must not be empty");
+    }
+    if (auto* host = hostForState(L)) {
+      host->scriptOpenPath(resolveHostPath(host, std::string_view(path, len)).string());
+    }
+    return 0;
+  }
+
+  int luau_revealPath(lua_State* L) {
+    std::size_t len = 0;
+    const char* path = luaL_checklstring(L, 1, &len);
+    if (len == 0) {
+      luaL_error(L, "noctalia.revealPath: path must not be empty");
+    }
+    if (auto* host = hostForState(L)) {
+      host->scriptRevealPath(resolveHostPath(host, std::string_view(path, len)).string());
+    }
+    return 0;
   }
 
   // Names the binding the CPU deadline was crossed inside, for the overrun message only.
@@ -1907,6 +2036,111 @@ namespace {
       {nullptr, nullptr},
   };
 
+  // noctalia.nightlight.state() -> table
+  int luau_nightlight_state(lua_State* L) {
+    auto* host = hostForState(L);
+    if (host == nullptr) {
+      lua_newtable(L);
+      return 1;
+    }
+    pushNightLightState(L, host->api().nightLightState());
+    return 1;
+  }
+
+  // noctalia.nightlight.setEnabled(enabled)
+  int luau_nightlight_setEnabled(lua_State* L) {
+    luaL_checktype(L, 1, LUA_TBOOLEAN);
+    if (auto* host = hostForState(L)) {
+      host->scriptNightLightCommand(scripting::ScriptNightLightCommand::SetEnabled, lua_toboolean(L, 1) != 0);
+    }
+    return 0;
+  }
+
+  int luau_nightlight_toggle(lua_State* L) {
+    if (auto* host = hostForState(L)) {
+      host->scriptNightLightCommand(scripting::ScriptNightLightCommand::Toggle, false);
+    }
+    return 0;
+  }
+
+  // noctalia.nightlight.setForce(force)
+  int luau_nightlight_setForce(lua_State* L) {
+    luaL_checktype(L, 1, LUA_TBOOLEAN);
+    if (auto* host = hostForState(L)) {
+      host->scriptNightLightCommand(scripting::ScriptNightLightCommand::SetForce, lua_toboolean(L, 1) != 0);
+    }
+    return 0;
+  }
+
+  int luau_nightlight_toggleForce(lua_State* L) {
+    if (auto* host = hostForState(L)) {
+      host->scriptNightLightCommand(scripting::ScriptNightLightCommand::ToggleForce, false);
+    }
+    return 0;
+  }
+
+  // noctalia.nightlight.setTemperature(kelvin | nil)
+  int luau_nightlight_setTemperature(lua_State* L) {
+    std::optional<int> kelvin;
+    if (!lua_isnoneornil(L, 1)) {
+      const double value =
+          lua_type(L, 1) == LUA_TNUMBER ? lua_tonumber(L, 1) : std::numeric_limits<double>::quiet_NaN();
+      if (!std::isfinite(value)
+          || std::trunc(value) != value
+          || value < static_cast<double>(NightLightConfig::kTemperatureMin)
+          || value > static_cast<double>(NightLightConfig::kTemperatureMax)) {
+        luaL_error(
+            L, "noctalia.nightlight.setTemperature: kelvin must be an integer between %d and %d, or nil",
+            static_cast<int>(NightLightConfig::kTemperatureMin), static_cast<int>(NightLightConfig::kTemperatureMax)
+        );
+      }
+      kelvin = static_cast<int>(value);
+    }
+    if (auto* host = hostForState(L)) {
+      host->scriptNightLightTemperature(kelvin);
+    }
+    return 0;
+  }
+
+  // noctalia.nightlight.watch(callback) -> id
+  int luau_nightlight_watch(lua_State* L) {
+    luaL_checktype(L, 1, LUA_TFUNCTION);
+    auto* host = hostForState(L);
+    if (host == nullptr) {
+      lua_pushnil(L);
+      return 1;
+    }
+    const int callbackRef = lua_ref(L, 1);
+    if (!host->scriptNightLightWatch(callbackRef)) {
+      lua_unref(L, callbackRef);
+      luaL_error(
+          L, "noctalia.nightlight.watch: at most %d watches per entry", static_cast<int>(kMaxNightLightWatchesPerHost)
+      );
+    }
+    lua_pushinteger(L, callbackRef);
+    return 1;
+  }
+
+  // noctalia.nightlight.unwatch(id) -> bool (false when the id is not an active watch)
+  int luau_nightlight_unwatch(lua_State* L) {
+    const int watchId = luaL_checkinteger(L, 1);
+    auto* host = hostForState(L);
+    lua_pushboolean(L, host != nullptr && host->scriptNightLightUnwatch(watchId) ? 1 : 0);
+    return 1;
+  }
+
+  const luaL_Reg kNoctaliaNightLightLib[] = {
+      {"state", luau_nightlight_state},
+      {"setEnabled", luau_nightlight_setEnabled},
+      {"toggle", luau_nightlight_toggle},
+      {"setForce", luau_nightlight_setForce},
+      {"toggleForce", luau_nightlight_toggleForce},
+      {"setTemperature", luau_nightlight_setTemperature},
+      {"watch", luau_nightlight_watch},
+      {"unwatch", luau_nightlight_unwatch},
+      {nullptr, nullptr},
+  };
+
   // noctalia.umbriel.action(request, callback?) -> bool. `request` is the typed action request from Umbriel's IPC
   // reference without `cmd`, for example { action = "workspace-set-layout", layout = "dwindle" }.
   int luau_umbriel_action(lua_State* L) {
@@ -1948,6 +2182,90 @@ namespace {
 
   const luaL_Reg kNoctaliaUmbrielLib[] = {
       {"action", luau_umbriel_action},
+      {nullptr, nullptr},
+  };
+
+  // noctalia.compositor.name() -> string: the detected session compositor ("umbriel", "niri", "hyprland", ...).
+  int luau_compositor_name(lua_State* L) {
+    const std::string_view name = compositors::id(compositors::detect());
+    lua_pushlstring(L, name.data(), name.size());
+    return 1;
+  }
+
+  // Umbriel streams only the families it is asked for, so options.events must be a non-empty array of names.
+  std::vector<std::string> compositorSubscribeEventsFromLua(lua_State* L) {
+    if (lua_isnoneornil(L, 1)) {
+      luaL_argerror(L, 1, "options.events is required on Umbriel");
+    }
+    lua_getfield(L, 1, "events");
+    if (!lua_istable(L, -1) || lua_objlen(L, -1) == 0) {
+      luaL_argerror(L, 1, "options.events must be a non-empty array of event names");
+    }
+    const int eventsIdx = lua_gettop(L);
+    const int count = lua_objlen(L, eventsIdx);
+    std::vector<std::string> events;
+    events.reserve(static_cast<std::size_t>(count));
+    for (int i = 1; i <= count; ++i) {
+      lua_rawgeti(L, eventsIdx, i);
+      if (lua_type(L, -1) != LUA_TSTRING) {
+        luaL_error(L, "noctalia.compositor.subscribe: options.events[%d] must be a string", i);
+      }
+      size_t len = 0;
+      const char* value = lua_tolstring(L, -1, &len);
+      events.emplace_back(value, len);
+      lua_pop(L, 1);
+    }
+    lua_pop(L, 1);
+    return events;
+  }
+
+  // noctalia.compositor.subscribe(options?, callback) -> id or nil. `callback(event, data)` receives every message on
+  // a compositor event-stream connection the shell opens for this subscription, ("error", message) when Umbriel
+  // rejects it, and ("reset", nil) whenever the connection drops before it reconnects. nil on compositors without an
+  // event stream.
+  int luau_compositor_subscribe(lua_State* L) {
+    if (!lua_isnoneornil(L, 1)) {
+      luaL_checktype(L, 1, LUA_TTABLE);
+    }
+    luaL_checktype(L, 2, LUA_TFUNCTION);
+    const compositors::CompositorKind kind = compositors::detect();
+    if (!compositors::supportsEventSubscriptions(kind)) {
+      lua_pushnil(L);
+      return 1;
+    }
+    std::vector<std::string> events;
+    if (kind == compositors::CompositorKind::Umbriel) {
+      events = compositorSubscribeEventsFromLua(L);
+    }
+    auto* host = hostForState(L);
+    if (host == nullptr) {
+      lua_pushnil(L);
+      return 1;
+    }
+    const int callbackRef = lua_ref(L, 2);
+    if (!host->scriptCompositorSubscribe(std::move(events), callbackRef)) {
+      lua_unref(L, callbackRef);
+      luaL_error(
+          L, "noctalia.compositor.subscribe: at most %d subscriptions per entry",
+          static_cast<int>(kMaxCompositorSubscriptionsPerHost)
+      );
+    }
+    lua_pushinteger(L, callbackRef);
+    return 1;
+  }
+
+  // noctalia.compositor.unsubscribe(id) -> bool (false when the id is not an active subscription)
+  int luau_compositor_unsubscribe(lua_State* L) {
+    const int subscriptionId = luaL_checkinteger(L, 1);
+    auto* host = hostForState(L);
+    lua_pushboolean(L, host != nullptr && host->scriptCompositorUnsubscribe(subscriptionId) ? 1 : 0);
+    return 1;
+  }
+
+  const luaL_Reg kNoctaliaCompositorLib[] = {
+      {"name", luau_compositor_name},
+      {"subscribe", luau_compositor_subscribe},
+      {"unsubscribe", luau_compositor_unsubscribe},
       {nullptr, nullptr},
   };
 
@@ -2225,6 +2543,8 @@ namespace {
       {"wallpaperDirectory", luau_wallpaperDirectory},
       {"notify", luau_notify},
       {"notifyError", luau_notifyError},
+      {"openPath", luau_openPath},
+      {"revealPath", luau_revealPath},
       {"copyToClipboard", luau_copyToClipboard},
       {"clipboardText", luau_clipboardText},
       {"calendarEvents", luau_calendarEvents},
@@ -2286,6 +2606,10 @@ namespace {
     lua_createtable(L, 0, 0);
     luaL_register(L, nullptr, kNoctaliaIdleLib);
     lua_setfield(L, -2, "idle");
+    // noctalia.nightlight = { state, setEnabled, toggle, setForce, toggleForce, setTemperature, watch, unwatch }
+    lua_createtable(L, 0, 0);
+    luaL_register(L, nullptr, kNoctaliaNightLightLib);
+    lua_setfield(L, -2, "nightlight");
     // noctalia.layer = { show, hide, configure }
     lua_createtable(L, 0, 0);
     luaL_register(L, nullptr, kNoctaliaLayerLib);
@@ -2294,6 +2618,10 @@ namespace {
     lua_createtable(L, 0, 0);
     luaL_register(L, nullptr, kNoctaliaUmbrielLib);
     lua_setfield(L, -2, "umbriel");
+    // noctalia.compositor = { name, subscribe, unsubscribe }
+    lua_createtable(L, 0, 0);
+    luaL_register(L, nullptr, kNoctaliaCompositorLib);
+    lua_setfield(L, -2, "compositor");
     lua_pop(L, 1);
   }
 } // namespace
@@ -2321,8 +2649,8 @@ void* LuauHost::allocate(void* ud, void* ptr, std::size_t osize, std::size_t nsi
   return result;
 }
 
-LuauHost::LuauHost(scripting::ScriptApiContext& api, std::string runtimeName, CompositorPlatform* platform)
-    : m_api(api), m_platform(platform), m_runtimeName(std::move(runtimeName)) {
+LuauHost::LuauHost(scripting::ScriptApiContext& api, std::string runtimeName)
+    : m_api(api), m_runtimeName(std::move(runtimeName)) {
   // Enforced in every build: a host with a non-canonical id would log anonymously and
   // scope its state store to a bogus plugin. Callers resolve ids from the registry, so
   // this only fires on an internal bug.
@@ -2420,6 +2748,9 @@ LuauHost::~LuauHost() {
   auto unloadPluginSounds = m_api.unloadPluginSoundsHook();
   auto clearWallpaperMasks = m_api.clearWallpaperMasksHook();
   auto releaseIdleWatches = m_api.releaseIdleWatchesHook();
+  auto releaseCompositorSubscriptions = m_api.releaseCompositorSubscriptionsHook();
+  m_api.releaseNightLightWatches(m_hostId);
+  auto releaseNightLightTemperature = m_api.releaseNightLightTemperatureHook();
   // Terminate any long-lived stream subprocesses and HTTP streams before tearing
   // down the state.
   stopAllStreams();
@@ -2474,10 +2805,18 @@ LuauHost::~LuauHost() {
         lua_unref(m_thread, callbackRef);
       }
       m_idleWatchCallbackRefs.clear();
+      for (int callbackRef : m_nightLightWatchCallbackRefs) {
+        lua_unref(m_thread, callbackRef);
+      }
+      m_nightLightWatchCallbackRefs.clear();
       for (int callbackRef : m_umbrielActionCallbackRefs) {
         lua_unref(m_thread, callbackRef);
       }
       m_umbrielActionCallbackRefs.clear();
+      for (int callbackRef : m_compositorSubscriptionCallbackRefs) {
+        lua_unref(m_thread, callbackRef);
+      }
+      m_compositorSubscriptionCallbackRefs.clear();
     }
     if (m_threadRef != -1) {
       lua_unref(m_mainState, m_threadRef);
@@ -2498,6 +2837,14 @@ LuauHost::~LuauHost() {
     DeferredCall::callLater([releaseIdleWatches = std::move(releaseIdleWatches), hostId = m_hostId] mutable {
       releaseIdleWatches(hostId);
     });
+  }
+  if (releaseCompositorSubscriptions) {
+    DeferredCall::callLater([releaseCompositorSubscriptions = std::move(releaseCompositorSubscriptions),
+                             hostId = m_hostId] mutable { releaseCompositorSubscriptions(hostId); });
+  }
+  if (releaseNightLightTemperature) {
+    DeferredCall::callLater([releaseNightLightTemperature = std::move(releaseNightLightTemperature),
+                             hostId = m_hostId] mutable { releaseNightLightTemperature(hostId); });
   }
 }
 
@@ -3148,7 +3495,7 @@ bool LuauHost::callStateWatchCallback(int callbackRef, const std::string& json, 
   if (m_thread == nullptr || !m_stateWatchCallbackRefs.contains(callbackRef)) {
     return false;
   }
-  // Watch callbacks fire repeatedly, so the ref is NOT released here — it lives
+  // Watch callbacks fire repeatedly, so the ref is NOT released here; it lives
   // with the lua_State and is cleaned up wholesale on reload (new host).
   lua_getref(m_thread, callbackRef);
   if (!lua_isfunction(m_thread, -1)) {
@@ -3301,24 +3648,58 @@ void LuauHost::scriptLog(std::string message) {
   kLog.info("{}", message);
 }
 
-void LuauHost::scriptNotifyInfo(std::string title, std::string body) {
+void LuauHost::scriptNotifyInfo(std::string title, std::string body, scripting::ScriptNotifyActions actions) {
   if (m_scriptContext != nullptr) {
     m_scriptContext->sideEffects.push_back(
-        {.kind = scripting::ScriptSideEffectKind::NotifyInfo, .title = std::move(title), .body = std::move(body)}
+        {.kind = scripting::ScriptSideEffectKind::NotifyInfo,
+         .title = std::move(title),
+         .body = std::move(body),
+         .extra = std::move(actions.onAction),
+         .notificationActions = std::move(actions.actions),
+         .notificationContext = std::move(actions.context)}
     );
     return;
   }
   notify::info("Noctalia", title, body);
 }
 
-void LuauHost::scriptNotifyError(std::string title, std::string body) {
+void LuauHost::scriptNotifyError(std::string title, std::string body, scripting::ScriptNotifyActions actions) {
   if (m_scriptContext != nullptr) {
     m_scriptContext->sideEffects.push_back(
-        {.kind = scripting::ScriptSideEffectKind::NotifyError, .title = std::move(title), .body = std::move(body)}
+        {.kind = scripting::ScriptSideEffectKind::NotifyError,
+         .title = std::move(title),
+         .body = std::move(body),
+         .extra = std::move(actions.onAction),
+         .notificationActions = std::move(actions.actions),
+         .notificationContext = std::move(actions.context)}
     );
     return;
   }
   notify::error("Noctalia", title, body);
+}
+
+void LuauHost::scriptOpenPath(std::string path) {
+  if (m_scriptContext != nullptr) {
+    m_scriptContext->sideEffects.push_back(
+        {.kind = scripting::ScriptSideEffectKind::OpenPath,
+         .title = std::move(path),
+         .extra = m_scriptContext->snapshot.activationToken}
+    );
+    return;
+  }
+  (void)net::openFile(path);
+}
+
+void LuauHost::scriptRevealPath(std::string path) {
+  if (m_scriptContext != nullptr) {
+    m_scriptContext->sideEffects.push_back(
+        {.kind = scripting::ScriptSideEffectKind::RevealPath,
+         .title = std::move(path),
+         .extra = m_scriptContext->snapshot.activationToken}
+    );
+    return;
+  }
+  (void)net::revealFile(path);
 }
 
 bool LuauHost::scriptLoadSound(std::string name, std::string path, int callbackRef) {
@@ -3474,6 +3855,132 @@ bool LuauHost::callIdleWatchCallback(int callbackRef, bool idle, std::chrono::mi
   return callWithBudget("idle watch callback", 1, 0, budget);
 }
 
+bool LuauHost::scriptCompositorSubscribe(std::vector<std::string> events, int callbackRef) {
+  if (m_scriptContext == nullptr
+      || callbackRef <= LUA_REFNIL
+      || m_compositorSubscriptionCallbackRefs.size() >= kMaxCompositorSubscriptionsPerHost) {
+    return false;
+  }
+  m_compositorSubscriptionCallbackRefs.insert(callbackRef);
+  m_scriptContext->sideEffects.push_back({
+      .kind = scripting::ScriptSideEffectKind::CompositorSubscribe,
+      .hostId = m_hostId,
+      .callbackRef = callbackRef,
+      .compositorEvents = std::move(events),
+  });
+  return true;
+}
+
+bool LuauHost::scriptCompositorUnsubscribe(int subscriptionId) {
+  if (m_scriptContext == nullptr
+      || m_thread == nullptr
+      || m_compositorSubscriptionCallbackRefs.erase(subscriptionId) == 0) {
+    return false;
+  }
+  lua_unref(m_thread, subscriptionId);
+  m_scriptContext->sideEffects.push_back(
+      {.kind = scripting::ScriptSideEffectKind::CompositorUnsubscribe,
+       .hostId = m_hostId,
+       .callbackRef = subscriptionId}
+  );
+  return true;
+}
+
+bool LuauHost::hasCompositorSubscriptionCallback(int callbackRef) const {
+  return m_compositorSubscriptionCallbackRefs.contains(callbackRef);
+}
+
+bool LuauHost::callCompositorEventCallback(
+    int callbackRef, const std::string& event, const compositors::CompositorEventPayload* data,
+    std::chrono::milliseconds budget
+) {
+  if (m_thread == nullptr || !m_compositorSubscriptionCallbackRefs.contains(callbackRef)) {
+    return false;
+  }
+  // Subscription callbacks fire repeatedly; the ref lives until unsubscribe() or host teardown.
+  lua_getref(m_thread, callbackRef);
+  if (!lua_isfunction(m_thread, -1)) {
+    lua_pop(m_thread, 1);
+    return false;
+  }
+  lua_pushlstring(m_thread, event.data(), event.size());
+  if (data == nullptr) {
+    lua_pushnil(m_thread);
+  } else if (const auto* json = std::get_if<nlohmann::json>(&data->value); json != nullptr) {
+    jsonToLua(m_thread, *json);
+  } else if (const auto* text = std::get_if<std::string>(&data->value); text != nullptr) {
+    lua_pushlstring(m_thread, text->data(), text->size());
+  } else {
+    lua_pushnil(m_thread);
+  }
+  return callWithBudget("compositor event callback", 2, 0, budget);
+}
+
+void LuauHost::scriptNightLightCommand(scripting::ScriptNightLightCommand command, bool value) {
+  if (m_scriptContext == nullptr) {
+    return;
+  }
+  m_scriptContext->sideEffects.push_back(
+      {.kind = scripting::ScriptSideEffectKind::NightLightCommand, .flag = value, .nightLightCommand = command}
+  );
+}
+
+void LuauHost::scriptNightLightTemperature(std::optional<int> kelvin) {
+  if (m_scriptContext == nullptr) {
+    return;
+  }
+  scripting::ScriptSideEffect effect{
+      .kind = scripting::ScriptSideEffectKind::NightLightTemperature, .hostId = m_hostId
+  };
+  if (kelvin.has_value()) {
+    effect.number = static_cast<double>(*kelvin);
+  }
+  m_scriptContext->sideEffects.push_back(std::move(effect));
+}
+
+bool LuauHost::scriptNightLightWatch(int callbackRef) {
+  if (m_scriptContext == nullptr
+      || callbackRef <= LUA_REFNIL
+      || m_nightLightWatchCallbackRefs.size() >= kMaxNightLightWatchesPerHost) {
+    return false;
+  }
+  m_nightLightWatchCallbackRefs.insert(callbackRef);
+  m_scriptContext->sideEffects.push_back(
+      {.kind = scripting::ScriptSideEffectKind::NightLightWatch, .hostId = m_hostId, .callbackRef = callbackRef}
+  );
+  return true;
+}
+
+bool LuauHost::scriptNightLightUnwatch(int watchId) {
+  if (m_scriptContext == nullptr || m_thread == nullptr || m_nightLightWatchCallbackRefs.erase(watchId) == 0) {
+    return false;
+  }
+  lua_unref(m_thread, watchId);
+  m_scriptContext->sideEffects.push_back(
+      {.kind = scripting::ScriptSideEffectKind::NightLightUnwatch, .hostId = m_hostId, .callbackRef = watchId}
+  );
+  return true;
+}
+
+bool LuauHost::hasNightLightWatchCallback(int callbackRef) const {
+  return m_nightLightWatchCallbackRefs.contains(callbackRef);
+}
+
+bool LuauHost::callNightLightWatchCallback(
+    int callbackRef, const scripting::ScriptNightLightState& state, std::chrono::milliseconds budget
+) {
+  if (m_thread == nullptr || !m_nightLightWatchCallbackRefs.contains(callbackRef)) {
+    return false;
+  }
+  lua_getref(m_thread, callbackRef);
+  if (!lua_isfunction(m_thread, -1)) {
+    lua_pop(m_thread, 1);
+    return false;
+  }
+  pushNightLightState(m_thread, state);
+  return callWithBudget("night light watch callback", 1, 0, budget);
+}
+
 bool LuauHost::scriptCopyToClipboard(std::string text, std::string mimeType) {
   if (m_scriptContext == nullptr || text.empty() || mimeType.empty()) {
     return false;
@@ -3620,7 +4127,7 @@ bool LuauHost::pushRequiredModule(lua_State* L, std::string_view request, std::s
     error = "require: cannot resolve '" + std::string(request) + "': " + pathError.message();
     return false;
   }
-  // Canonical so two spellings of one file — or a symlink and its target — share a
+  // Canonical so two spellings of one file (or a symlink and its target) share a
   // cache slot and a single file watch. A path that does not exist has no canonical
   // form, which is the missing-module error below.
   const std::filesystem::path modulePath = std::filesystem::canonical(resolved, pathError);
@@ -3818,8 +4325,6 @@ bool LuauHost::hasGlobal(const char* name) {
   return exists;
 }
 
-bool LuauHost::callGlobal(const char* name) { return callGlobalWithBudget(name, std::chrono::milliseconds(25)); }
-
 bool LuauHost::callGlobalWithBudget(const char* name, std::chrono::milliseconds budget) {
   if (!pushCallback(name)) {
     lua_pop(m_thread, 1);
@@ -3851,27 +4356,4 @@ bool LuauHost::callGlobalWithArgsAndBudget(
     );
   }
   return callGlobalInternal(name, static_cast<int>(args.size()), budget);
-}
-
-std::optional<std::string> LuauHost::callGlobalReturningString(const char* name) {
-  lua_getglobal(m_thread, name);
-  if (!lua_isfunction(m_thread, -1)) {
-    lua_pop(m_thread, 1);
-    return std::nullopt;
-  }
-  int rc = lua_pcall(m_thread, 0, 1, 0);
-  if (rc != 0) {
-    const char* err = lua_tostring(m_thread, -1);
-    logCallFailure(name != nullptr ? name : "", err != nullptr ? err : "");
-    lua_pop(m_thread, 1);
-    return std::nullopt;
-  }
-  std::optional<std::string> result;
-  if (lua_isstring(m_thread, -1)) {
-    size_t len = 0;
-    const char* s = lua_tolstring(m_thread, -1, &len);
-    result = std::string(s, len);
-  }
-  lua_pop(m_thread, 1);
-  return result;
 }

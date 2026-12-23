@@ -25,6 +25,8 @@
 #include <cstdint>
 #include <linux/input-event-codes.h>
 #include <optional>
+#include <string>
+#include <string_view>
 #include <utility>
 #include <wayland-client-protocol.h>
 
@@ -61,8 +63,8 @@ namespace {
       }
       return outputKey + key;
     }
-    if (workspace.index > 0) {
-      return outputKey + "index:" + std::to_string(workspace.index);
+    if (workspace.index.has_value()) {
+      return outputKey + "index:" + std::to_string(*workspace.index);
     }
     return {};
   }
@@ -633,7 +635,7 @@ void WorkspacesWidget::rebuild(Renderer& renderer) {
       item.icon = static_cast<Image*>(area->addChild(
           ui::image({
               .fit = ImageFit::Contain,
-              .radius = Style::radiusSm,
+              .styleRadius = Style::radiusSm,
               .width = focusedPillIconSize(),
               .height = focusedPillIconSize(),
           })
@@ -941,7 +943,7 @@ void WorkspacesWidget::recalculateItemMetrics(
     item.icon = static_cast<Image*>(item.area->addChild(
         ui::image({
             .fit = ImageFit::Contain,
-            .radius = Style::radiusSm,
+            .styleRadius = Style::radiusSm,
             .width = focusedPillIconSize(),
             .height = focusedPillIconSize(),
         })
@@ -1462,8 +1464,14 @@ void WorkspacesWidget::syncActiveWindowIcon(Renderer& renderer, Item& item) {
 
   item.iconPath = iconPath;
   if (!iconPath.empty()) {
-    const int iconTargetSize = static_cast<int>(std::round(focusedPillIconSize() * 2.0F));
-    item.icon->setSourceFile(renderer, iconPath, iconTargetSize, true);
+    // applyItemLayout shows the icon only once it has a texture.
+    item.icon->setAsyncReadyCallback([this] {
+      applyItemLayouts();
+      requestRedraw();
+    });
+    item.icon->setSourceFile(
+        renderer, iconPath, {.targetSize = static_cast<int>(std::round(focusedPillIconSize())), .mipmap = true}
+    );
   } else {
     item.icon->clear(renderer);
   }
@@ -1472,8 +1480,8 @@ void WorkspacesWidget::syncActiveWindowIcon(Renderer& renderer, Item& item) {
 std::string WorkspacesWidget::workspaceLabel(const Workspace& workspace, std::size_t displayIndex) const {
   std::string label;
   if (m_labelSource == WorkspacesLabelSource::Id) {
-    if (workspace.index > 0) {
-      label = std::to_string(workspace.index);
+    if (workspace.index.has_value()) {
+      label = std::to_string(*workspace.index);
     } else if (const auto numericId = numericWorkspaceId(workspace); numericId.has_value()) {
       label = std::to_string(*numericId);
     } else if (!workspace.name.empty()) {
@@ -1483,7 +1491,7 @@ std::string WorkspacesWidget::workspaceLabel(const Workspace& workspace, std::si
       label = std::to_string(displayIndex + 1);
     }
   } else {
-    label = !workspace.name.empty() ? workspace.name : workspace.id;
+    label = !workspace.name.empty() ? std::string(workspaceDisplayName(workspace)) : workspace.id;
   }
 
   // Only truncate non-numeric labels (words like "VESKTOP" → "VE").
@@ -1493,6 +1501,20 @@ std::string WorkspacesWidget::workspaceLabel(const Workspace& workspace, std::si
   }
 
   return label;
+}
+
+std::string_view workspaceDisplayName(const Workspace& workspace) {
+  const std::string_view name = workspace.name;
+  if (!workspace.index.has_value()) {
+    return name;
+  }
+  const std::string indexStr = std::to_string(*workspace.index);
+  if (name.size() <= indexStr.size() || !name.starts_with(indexStr) || name[indexStr.size()] != ':') {
+    return name;
+  }
+  std::string_view rest = name.substr(indexStr.size() + 1);
+  rest.remove_prefix(std::min(rest.find_first_not_of(' '), rest.size()));
+  return rest.empty() ? name.substr(0, indexStr.size()) : rest;
 }
 
 std::string

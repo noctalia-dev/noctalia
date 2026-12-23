@@ -40,6 +40,7 @@
 #include <fstream>
 #include <iomanip>
 #include <optional>
+#include <ranges>
 #include <sstream>
 #include <stdexcept>
 #include <string_view>
@@ -167,7 +168,7 @@ namespace {
   }
 
   // Returns true if `key` is a color-typed setting for `widget`, per the widget
-  // setting schema (the single source — not a hand-maintained key list).
+  // setting schema (the single source, not a hand-maintained key list).
   const schema::WidgetSettingField* findColorField(const schema::WidgetSettingSchema& fields, std::string_view key) {
     const auto it = std::ranges::find(fields, key, &schema::WidgetSettingField::key);
     if (it == fields.end() || it->type != schema::WidgetSettingType::Color) {
@@ -407,6 +408,10 @@ namespace {
       return keybinds.tabNext;
     case KeybindAction::TabPrevious:
       return keybinds.tabPrevious;
+    case KeybindAction::CategoryNext:
+      return keybinds.categoryNext;
+    case KeybindAction::CategoryPrevious:
+      return keybinds.categoryPrevious;
     case KeybindAction::Delete:
       return keybinds.deleteEntry;
     case KeybindAction::Copy:
@@ -430,7 +435,7 @@ namespace {
       return files;
     }
     for (const auto& entry : std::filesystem::directory_iterator(configDir, ec)) {
-      if (entry.is_regular_file() && entry.path().extension() == ".toml") {
+      if (entry.path().extension() == ".toml" && entry.is_regular_file(ec)) {
         files.push_back(entry.path());
       }
     }
@@ -534,9 +539,11 @@ namespace {
     toml::table sidecar; // migrated settings.toml overlay already merged into `merged`
   };
 
-  std::optional<MergedUserConfigSources>
-  mergeUserConfigSources(std::string_view configDir, std::string_view settingsPath, std::string* error) {
-    auto mergeResult = noctalia::config::mergeConfigWithIncludes(configDir);
+  std::optional<MergedUserConfigSources> mergeUserConfigSources(
+      std::string_view configDir, std::span<const std::string> systemConfigDirs, std::string_view settingsPath,
+      std::string* error
+  ) {
+    auto mergeResult = noctalia::config::mergeConfigWithIncludes(configDir, systemConfigDirs);
     toml::table merged = std::move(mergeResult.merged);
     if (!mergeResult.firstError.empty()) {
       const std::string located = mergeResult.firstErrorOrigin.prefixed(mergeResult.firstError);
@@ -599,9 +606,7 @@ ConfigService::WallpaperBatch::~WallpaperBatch() {
   --m_config.m_wallpaperBatchDepth;
   if (m_config.m_wallpaperBatchDepth == 0 && m_config.m_wallpaperBatchDirty) {
     m_config.m_wallpaperBatchDirty = false;
-    if (m_config.m_wallpaperChangeCallback) {
-      m_config.m_wallpaperChangeCallback();
-    }
+    m_config.notifyWallpaperChange();
   }
 }
 
@@ -786,20 +791,45 @@ std::string ConfigService::buildSupportReport() const {
 
   toml::table paths;
   paths.insert_or_assign("config_dir", m_configDir);
+  const auto systemConfigDirs = noctalia::config::systemConfigDirs();
+  toml::array reportedSystemConfigDirs;
+  for (const auto& dir : systemConfigDirs) {
+    reportedSystemConfigDirs.push_back(dir);
+  }
+  paths.insert_or_assign("system_config_dirs", std::move(reportedSystemConfigDirs));
   paths.insert_or_assign("settings_path", m_overridesPath);
   paths.insert_or_assign("state_path", m_stateStore.path().string());
   root.insert_or_assign("paths", std::move(paths));
 
   toml::table merged;
   toml::array sources;
-  const auto configFiles = sortedConfigTomlFiles(m_configDir);
+  struct ReportedSource {
+    std::filesystem::path path;
+    std::string_view kind;
+    std::string_view dir;
+  };
+  std::vector<ReportedSource> configFiles;
+  // Mirrors mergeConfigWithIncludes: the user dir never loads as a system dir. systemConfigDirs() is canonical.
+  std::error_code userDirEc;
+  const auto userDir = std::filesystem::weakly_canonical(m_configDir, userDirEc);
+  for (const auto& dir : systemConfigDirs | std::views::reverse) {
+    if (!userDirEc && std::filesystem::path(dir) == userDir) {
+      continue;
+    }
+    for (auto& path : sortedConfigTomlFiles(dir)) {
+      configFiles.push_back({.path = std::move(path), .kind = "system", .dir = dir});
+    }
+  }
+  for (auto& path : sortedConfigTomlFiles(m_configDir)) {
+    configFiles.push_back({.path = std::move(path), .kind = "declarative", .dir = m_configDir});
+  }
   for (std::size_t i = 0; i < configFiles.size(); ++i) {
-    const auto& path = configFiles[i];
+    const auto& path = configFiles[i].path;
 
     toml::table source;
-    source.insert_or_assign("kind", "declarative");
+    source.insert_or_assign("kind", configFiles[i].kind);
     source.insert_or_assign("load_order", static_cast<std::int64_t>(i));
-    source.insert_or_assign("relative_path", relativeTo(path, m_configDir));
+    source.insert_or_assign("relative_path", relativeTo(path, configFiles[i].dir));
     source.insert_or_assign("path", path.string());
 
     std::string readError;
@@ -868,7 +898,7 @@ std::string ConfigService::buildMergedUserConfigFromSources(
     std::string_view configDir, std::string_view settingsPath, std::string* error,
     noctalia::config::CredentialExportMode credentials
 ) {
-  const auto sources = mergeUserConfigSources(configDir, settingsPath, error);
+  const auto sources = mergeUserConfigSources(configDir, {}, settingsPath, error);
   if (!sources.has_value()) {
     return {};
   }
@@ -884,7 +914,7 @@ std::string ConfigService::buildEffectiveConfigFromSources(
     std::string_view configDir, std::string_view settingsPath, std::string* error,
     noctalia::config::CredentialExportMode credentials
 ) {
-  const auto sources = mergeUserConfigSources(configDir, settingsPath, error);
+  const auto sources = mergeUserConfigSources(configDir, noctalia::config::systemConfigDirs(), settingsPath, error);
   if (!sources.has_value()) {
     return {};
   }
@@ -972,10 +1002,13 @@ void ConfigService::checkReload() {
     }
   });
 
-  // Skip the echo of our own write.
-  if (overridesChanged && m_ownOverridesWritePending) {
-    m_ownOverridesWritePending = false;
-    overridesChanged = false;
+  // Skip the echo of our own write; an external edit changes the content and still reloads.
+  if (overridesChanged && m_lastWrittenOverridesText.has_value()) {
+    std::string readError;
+    const std::string onDisk = readTextFile(m_overridesPath, &readError);
+    if (readError.empty() && onDisk == *m_lastWrittenOverridesText) {
+      overridesChanged = false;
+    }
   }
 
   if (!configChanged && !overridesChanged) {
@@ -1251,7 +1284,7 @@ void ConfigService::setupWatch() {
     }
     const auto realDir = real.parent_path().string();
     const auto realName = real.filename().string();
-    // inotify.watch is idempotent per inode — if realDir == m_configDir the
+    // inotify.watch is idempotent per inode: if realDir == m_configDir the
     // existing watch descriptor is returned and we simply record the extra name.
     const auto wd = m_inotify.watch(realDir.c_str(), inotifyMask);
     if (wd.has_value()) {
@@ -1343,7 +1376,7 @@ void ConfigService::refreshIncludeWatches() {
     }
     // inotify_add_watch is idempotent per inode: if this dir is already watched by
     // the config/overrides/symlink-target watches, the existing wd comes back. Do
-    // not record it (and never remove it) — its original owner manages its lifetime.
+    // not record it (and never remove it); its original owner manages its lifetime.
     if (wd == m_configWatchWd || wd == m_overridesWatchWd || m_symlinkDirWds.contains(*wd)) {
       continue;
     }
@@ -1550,12 +1583,12 @@ void ConfigService::loadAll() {
   Config nextConfig;
   noctalia::config::seedBuiltinWidgets(nextConfig);
 
-  auto mergeResult = noctalia::config::mergeConfigWithIncludes(m_configDir);
+  auto mergeResult = noctalia::config::mergeConfigWithIncludes(m_configDir, noctalia::config::systemConfigDirs());
   toml::table merged = std::move(mergeResult.merged);
   std::string firstError = std::move(mergeResult.firstError);
   const noctalia::config::schema::SourceOrigin firstErrorOrigin = std::move(mergeResult.firstErrorOrigin);
   m_includeLoadedFiles = std::move(mergeResult.loadedFiles);
-  m_includeDirs = std::move(mergeResult.includeDirs);
+  m_includeDirs = std::move(mergeResult.watchedDirs);
 
   // Recorded after the config dir so the sidecar wins, matching the deepMerge below.
   noctalia::config::ConfigOriginIndex origins = std::move(mergeResult.origins);
@@ -1659,7 +1692,7 @@ void ConfigService::loadAll() {
     }
   }
 
-  if (m_includeLoadedFiles.empty() && m_overridesTable.empty()) {
+  if (firstError.empty() && m_includeLoadedFiles.empty() && m_overridesTable.empty()) {
     kLog.info("no config files found, using defaults");
     m_lastChange = ConfigChangeSet{};
     m_config = makeDefaultConfig();
@@ -1670,6 +1703,8 @@ void ConfigService::loadAll() {
     m_defaultWallpaperPath.clear();
     m_lastWallpaperPath.clear();
     m_monitorWallpaperPaths.clear();
+    m_wallpaperFavorites.clear();
+    m_activeTheme = m_config.theme;
     updateLegacyConfigIssues({});
     setConfigParseError(m_overridesParseError);
     m_configTable = std::make_shared<const toml::table>(config_export::serialize(m_config));
@@ -1728,14 +1763,15 @@ void ConfigService::loadAll() {
     m_configFileDockMonitorOverrideNames = std::move(configFileDockMonitorOverrideNames);
     m_configFileCalendarAccountNames = std::move(configFileCalendarAccountNames);
     extractWallpaperFromTable(merged);
+    ThemeConfig activeTheme = themeForWallpaper(getPaletteWallpaperPath());
+    m_lastChange.theme = m_lastChange.theme || m_activeTheme != activeTheme;
+    m_activeTheme = std::move(activeTheme);
     updateLegacyConfigIssues(std::move(legacyIssues));
 
     if (sidecarNeedsPersist) {
       toml::table previousOverrides = m_overridesTable;
       m_overridesTable = std::move(effectiveOverrides);
-      if (writeOverridesToFile()) {
-        m_ownOverridesWritePending = m_inotify.fd() >= 0 && m_overridesWatchWd >= 0;
-      } else {
+      if (!writeOverridesToFile()) {
         kLog.warn("failed to persist migrated config overrides to {}", m_overridesPath);
         m_overridesTable = std::move(previousOverrides);
       }
@@ -1750,8 +1786,10 @@ void ConfigService::loadAll() {
     m_defaultWallpaperPath.clear();
     m_lastWallpaperPath.clear();
     m_monitorWallpaperPaths.clear();
+    m_wallpaperFavorites.clear();
+    m_activeTheme = m_config.theme;
   } else {
-    // Parse error with a usable previous config retained — fan out conservatively.
+    // Parse error with a usable previous config retained: fan out conservatively.
     m_lastChange = ConfigChangeSet{};
   }
 
@@ -1759,7 +1797,7 @@ void ConfigService::loadAll() {
   setConfigParseError(!semanticError.empty() ? std::move(semanticError) : std::move(diagnosticError));
 
   // Included files may live in subdirectories or absolute paths outside the config
-  // dir, and the include set can change on every reload — reconcile their watches.
+  // dir, and the include set can change on every reload, so reconcile their watches.
   refreshIncludeWatches();
 
   m_configTable = std::make_shared<const toml::table>(config_export::serialize(m_config));
@@ -1790,7 +1828,7 @@ void ConfigService::parseConfigTable(
       }
       readConfigSection(*barTbl, bar, schema::barFieldsSchema(), "bar." + bar.name, schemaDiag);
 
-      // Parse [bar.<name>.monitor.*] overrides — insertion order preserved by toml++.
+      // Parse [bar.<name>.monitor.*] overrides; toml++ preserves insertion order.
       if (const auto* monTblMap = (*barTbl)["monitor"].as_table()) {
         for (const auto& [monName, monNode] : *monTblMap) {
           const auto* monTbl = monNode.as_table();
@@ -1833,7 +1871,7 @@ void ConfigService::parseConfigTable(
     }
   }
 
-  // Parse [widget.*] — named widget instances with per-widget settings
+  // Parse [widget.*]: named widget instances with per-widget settings
   if (const auto* widgetTbl = tbl["widget"].as_table()) {
     for (const auto& [name, node] : *widgetTbl) {
       const auto* entryTbl = node.as_table();
@@ -1974,7 +2012,7 @@ void ConfigService::parseConfigTable(
     );
   }
 
-  // Parse [plugin_settings."author/plugin"] — open-ended per-plugin setting maps,
+  // Parse [plugin_settings."author/plugin"]: open-ended per-plugin setting maps,
   // validated against the manifest schema (not the static pluginsSchema). Keys may
   // contain '/', so this is a top-level table rather than nested under [plugins].
   if (const auto* pluginSettingsTbl = tbl["plugin_settings"].as_table()) {

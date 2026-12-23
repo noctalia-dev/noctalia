@@ -25,9 +25,9 @@ namespace capture {
   // edge of left-to-right text, the right edge of right-to-left text).
   AnnotationRect measureText(const Annotation& annotation);
 
-  // Edit caret after the last character of a Text annotation, on the side where the next
-  // character of the paragraph's direction appears.
-  AnnotationRect measureTextCaret(const Annotation& annotation, double caretWidth);
+  // Edit caret at a UTF-8 byte offset, defaulting to the end of a Text annotation.
+  AnnotationRect
+  measureTextCaret(const Annotation& annotation, double caretWidth, std::optional<std::size_t> cursor = std::nullopt);
 
   // Frozen straight-alpha RGBA -> cairo ARGB32 (premultiplied, device pixels). Caller destroys.
   [[nodiscard]] cairo_surface_t* frozenToCairo(const ScreencopyImage& image);

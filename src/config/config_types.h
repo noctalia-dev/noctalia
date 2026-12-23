@@ -114,7 +114,7 @@ struct BarMonitorOverride {
   std::optional<bool> autoHideReserveSpace;
   std::optional<bool> showOnWorkspaceSwitch;
   std::optional<bool> reserveSpace;
-  std::optional<std::string> layer; // top | overlay
+  std::optional<std::string> layer; // top | overlay | auto
   std::optional<std::int32_t> thickness;
   std::optional<float> backgroundOpacity;
   std::optional<bool> compositorBlur;
@@ -190,7 +190,7 @@ struct BarConfig {
 
   constexpr bool isAutoHideEnabled() const noexcept { return autoHide || smartAutoHide; }
   bool reserveSpace = true;  // reserve compositor exclusive zone; applies with or without auto_hide
-  std::string layer = "top"; // top | overlay; attached panels use the same layer
+  std::string layer = "top"; // top | overlay | auto; auto promotes while an attached panel is open
   std::int32_t thickness = Style::barThicknessDefault;
   float backgroundOpacity = 1.0F;
   bool compositorBlur = true;
@@ -468,14 +468,10 @@ struct WidgetConfig {
 
   const WidgetSettingValue* findSetting(const std::string& key) const;
   std::string getString(const std::string& key, const std::string& fallback = {}) const;
-  std::vector<std::string> getStringList(const std::string& key, const std::vector<std::string>& fallback = {}) const;
-  std::int64_t getInt(const std::string& key, std::int64_t fallback = 0) const;
   double getDouble(const std::string& key, double fallback = 0.0) const;
   bool getBool(const std::string& key, bool fallback = false) const;
   ColorSpec getColorSpec(const std::string& key, const ColorSpec& fallback, std::string_view context = {}) const;
   std::optional<ColorSpec> getOptionalColorSpec(const std::string& key, std::string_view context = {}) const;
-  std::unordered_map<std::string, std::string>
-  getStringMap(const std::string& key, const std::unordered_map<std::string, std::string>& fallback = {}) const;
   bool hasSetting(const std::string& key) const;
 
   bool operator==(const WidgetConfig&) const = default;
@@ -534,6 +530,7 @@ enum class WallpaperTransition : std::uint8_t {
   Diamond = 8,
   Golden = 9,
   Melt = 10,
+  Crt = 11,
 };
 
 enum class LockscreenTransition : std::uint8_t {
@@ -548,6 +545,7 @@ enum class LockscreenTransition : std::uint8_t {
   Diamond = 8,
   Golden = 9,
   Melt = 10,
+  Crt = 11,
 };
 
 struct WallpaperMonitorOverride {
@@ -585,7 +583,7 @@ struct WallpaperConfig {
                                                   WallpaperTransition::Zoom,    WallpaperTransition::Honeycomb,
                                                   WallpaperTransition::Vortex,  WallpaperTransition::Pixel,
                                                   WallpaperTransition::Diamond, WallpaperTransition::Golden,
-                                                  WallpaperTransition::Melt};
+                                                  WallpaperTransition::Melt,    WallpaperTransition::Crt};
   float transitionDurationMs = 1500.0F;
   float edgeSmoothness = 0.3F;
   bool transitionOnStartup = false;
@@ -628,7 +626,7 @@ struct LockscreenConfig {
                                                    LockscreenTransition::Zoom,    LockscreenTransition::Honeycomb,
                                                    LockscreenTransition::Vortex,  LockscreenTransition::Pixel,
                                                    LockscreenTransition::Diamond, LockscreenTransition::Golden,
-                                                   LockscreenTransition::Melt};
+                                                   LockscreenTransition::Melt,    LockscreenTransition::Crt};
   float transitionDurationMs = 1500.0F;
   float edgeSmoothness = 0.3F;
   float blurIntensity = 0.5F;
@@ -904,7 +902,7 @@ struct NotificationConfig {
   bool showProgressBar = true;
   bool groupByApp = true;
   std::string position = "top_right";
-  std::string layer = "top"; // top | overlay
+  std::string layer = "overlay"; // top | overlay
   float scale = 1.0F;
   std::int32_t width = kDefaultWidth;
   float backgroundOpacity = 0.97F; // toast card background alpha (0.0–1.0)
@@ -1026,6 +1024,7 @@ constexpr EnumOption<WallpaperAutomationConfig::Order> kWallpaperAutomationOrder
 };
 
 constexpr EnumOption<WallpaperTransition> kWallpaperTransitions[] = {
+    {WallpaperTransition::Crt, "crt", "settings.options.wallpaper.transition.crt"},
     {WallpaperTransition::Diamond, "diamond", "settings.options.wallpaper.transition.diamond"},
     {WallpaperTransition::Disc, "disc", "settings.options.wallpaper.transition.disc"},
     {WallpaperTransition::Fade, "fade", "settings.options.wallpaper.transition.fade"},
@@ -1040,6 +1039,7 @@ constexpr EnumOption<WallpaperTransition> kWallpaperTransitions[] = {
 };
 
 constexpr EnumOption<LockscreenTransition> kLockscreenTransitions[] = {
+    {LockscreenTransition::Crt, "crt", "settings.options.lockscreen.transition.crt"},
     {LockscreenTransition::Diamond, "diamond", "settings.options.lockscreen.transition.diamond"},
     {LockscreenTransition::Disc, "disc", "settings.options.lockscreen.transition.disc"},
     {LockscreenTransition::Fade, "fade", "settings.options.lockscreen.transition.fade"},
@@ -1086,13 +1086,14 @@ struct LauncherProviderConfig {
   bool operator==(const LauncherProviderConfig&) const = default;
 };
 
-// Modifier that must be held to move/resize an already selected capture region.
+// Modifier, or the Space key, that must be held to move/resize an already selected capture region.
 enum class ScreenshotRegionModifier : std::uint8_t {
   None = 0,
   Super = 1,
   Ctrl = 2,
   Alt = 3,
   Shift = 4,
+  Space = 5,
 };
 
 constexpr EnumOption<ScreenshotRegionModifier> kScreenshotRegionModifiers[] = {
@@ -1101,6 +1102,7 @@ constexpr EnumOption<ScreenshotRegionModifier> kScreenshotRegionModifiers[] = {
     {ScreenshotRegionModifier::Ctrl, "ctrl", "settings.options.screenshot.region-modifier.ctrl"},
     {ScreenshotRegionModifier::Alt, "alt", "settings.options.screenshot.region-modifier.alt"},
     {ScreenshotRegionModifier::Shift, "shift", "settings.options.screenshot.region-modifier.shift"},
+    {ScreenshotRegionModifier::Space, "space", "settings.options.screenshot.region-modifier.space"},
 };
 
 // File format for saved screenshots; clipboard copies and pipe commands always receive PNG.
@@ -1116,6 +1118,16 @@ constexpr EnumOption<ScreenshotFormat> kScreenshotFormats[] = {
     {ScreenshotFormat::Jpeg, "jpeg", "settings.options.screenshot.format.jpeg"},
     {ScreenshotFormat::Webp, "webp", "settings.options.screenshot.format.webp"},
     {ScreenshotFormat::Jxl, "jxl", "settings.options.screenshot.format.jxl"},
+};
+
+enum class AppIconSource : std::uint8_t {
+  WINDOW,
+  DESKTOP,
+};
+
+constexpr EnumOption<AppIconSource> kAppIconSources[] = {
+    {AppIconSource::WINDOW, "window", "settings.options.shell.app-icon-source.window"},
+    {AppIconSource::DESKTOP, "desktop", "settings.options.shell.app-icon-source.desktop"},
 };
 
 struct ShellConfig {
@@ -1178,11 +1190,13 @@ struct ShellConfig {
   enum class LauncherLayout : std::uint8_t {
     Full = 0,
     Simple = 1,
+    StartMenu = 2,
   };
 
   static constexpr EnumOption<LauncherLayout> kLauncherLayouts[] = {
       {LauncherLayout::Full, "full", "settings.options.shell.launcher-layout.full"},
       {LauncherLayout::Simple, "simple", "settings.options.shell.launcher-layout.simple"},
+      {LauncherLayout::StartMenu, "startmenu", "settings.options.shell.launcher-layout.startmenu"},
   };
 
   enum class LauncherDefaultView : std::uint8_t {
@@ -1270,15 +1284,13 @@ struct ShellConfig {
   struct ScreenshotConfig {
     bool saveToFile = true;
     bool copyToClipboard = true;
+    bool deleteClearsClipboard = true;
     bool freezeScreen = true;
     bool confirmRegion = false;
     bool rememberLastRegion = false;
     bool showCursor = false;
     bool annotate = false;
     bool skipAnnotateOnCopySave = false;
-    bool closeOnCopy = true;
-    bool closeOnSave = true;
-    bool copyOnClose = false;
     bool pipeToCommand = false;
     std::string pipeCommand;
     std::string directory;       // empty = XDG Pictures directory
@@ -1307,12 +1319,14 @@ struct ShellConfig {
     Carousel = 0,
     Compact = 1,
     Icons = 2,
+    Grid = 3,
   };
 
   static constexpr EnumOption<WindowSwitcherStyle> kWindowSwitcherStyles[] = {
       {WindowSwitcherStyle::Carousel, "carousel", "settings.options.shell.window-switcher-style.carousel"},
       {WindowSwitcherStyle::Compact, "compact", "settings.options.shell.window-switcher-style.compact"},
       {WindowSwitcherStyle::Icons, "icons", "settings.options.shell.window-switcher-style.icons"},
+      {WindowSwitcherStyle::Grid, "grid", "settings.options.shell.window-switcher-style.grid"},
   };
 
   struct WindowSwitcherConfig {
@@ -1335,8 +1349,8 @@ struct ShellConfig {
   bool popupShadows = true;
   bool cardBorders = true;
   bool showCloseButtons = true;
-  std::string fontFamily = "sans-serif";
-  std::string lang; // empty = auto-detect from $LC_ALL/$LC_MESSAGES/$LANG
+  std::string fontFamily; // empty = system font (gtk-font-name), else fontconfig sans-serif
+  std::string lang;       // empty = auto-detect from $LC_ALL/$LC_MESSAGES/$LANG
   std::string timeFormat = "{:%H:%M}";
   std::string dateFormat = "%A, %x";
   bool offlineMode = false;
@@ -1359,10 +1373,12 @@ struct ShellConfig {
   bool readlineShortcuts = false;
   AnimationConfig animation;
   std::string avatarPath;
+  bool circularAvatar = true;
   bool settingsShowAdvanced = true;
   bool settingsExpandAllGroups = false;
   bool settingsWindowTranslucent = false;
   bool showLocation = true;
+  AppIconSource appIconSource = AppIconSource::DESKTOP;
   std::optional<ColorSpec> appIconColor;
   bool launchAppsAsSystemdServices = false;
   std::string launchAppsCustomCommand;
@@ -1542,6 +1558,7 @@ struct SystemConfig {
 };
 
 struct AudioConfig {
+  std::vector<std::string> applicationVolumeSinks;
   bool colorizeIcons = false;
   bool enableOverdrive = false;
   bool enableSounds = true;
@@ -1576,9 +1593,10 @@ constexpr EnumOption<BrightnessBackendPreference> kBrightnessBackendPreferences[
 struct BrightnessMonitorOverride {
   std::string match;
   std::optional<BrightnessBackendPreference> backend;
-  std::optional<std::string> backlightDevice; // sysfs device name or path, e.g. "intel_backlight"
-  std::optional<std::int32_t> ddcBus;         // DDC bus number, e.g. 6 for i2c-6
-
+  std::optional<std::string> backlightDevice;    // sysfs device name or path, e.g. "intel_backlight"
+  std::optional<std::int32_t> ddcBus;            // DDC bus number, e.g. 6 for i2c-6
+  std::optional<float> scheduledDayBrightness;   // overrides the global day target (0.0 to 1.0)
+  std::optional<float> scheduledNightBrightness; // overrides the global night target (0.0 to 1.0)
   bool operator==(const BrightnessMonitorOverride&) const = default;
 };
 
@@ -1588,6 +1606,10 @@ struct BrightnessConfig {
   std::vector<std::string> ddcutilIgnoreMmids;
   std::vector<BrightnessMonitorOverride> monitorOverrides;
   float minimumBrightness = 0.0F;
+
+  bool enableScheduledBrightness = false;
+  float scheduledNightBrightness = 0.5F;
+  float scheduledDayBrightness = 1.0F;
 
   bool operator==(const BrightnessConfig&) const = default;
 };
@@ -1626,6 +1648,8 @@ struct KeybindsConfig {
   std::vector<KeyChord> down;
   std::vector<KeyChord> tabNext;
   std::vector<KeyChord> tabPrevious;
+  std::vector<KeyChord> categoryNext;
+  std::vector<KeyChord> categoryPrevious;
   std::vector<KeyChord> deleteEntry;
   std::vector<KeyChord> copy;
   std::vector<KeyChord> save;
@@ -1715,7 +1739,6 @@ struct HooksConfig {
   bool operator==(const HooksConfig&) const = default;
 };
 
-std::optional<HookKind> hookKindFromKey(std::string_view key);
 std::string_view hookKindKey(HookKind kind);
 
 enum class PaletteSource : std::uint8_t {
@@ -1773,7 +1796,10 @@ constexpr EnumOption<TerminalColors> kTerminalColorsOptions[] = {
 };
 
 struct WallpaperFavorite {
-  std::string path;
+  std::string path; // Expanded and normalized; the identity used for matching.
+  // Path as written in config (may contain ~ or $VAR), written back on save so favorites stay portable.
+  // Empty for favorites added at runtime.
+  std::string configuredPath;
   std::optional<ThemeMode> themeMode;
   std::optional<PaletteSource> paletteSource;
   std::string builtinPalette;
@@ -1828,6 +1854,7 @@ struct ThemeConfig {
     std::optional<TemplateInputPathModesConfig> inputPathModes;
     std::vector<std::string> outputPaths;
     std::string outputPathDynamic;
+    std::string requiresPath;
     std::string compareTo;
     std::vector<TemplateCompareColorConfig> colorsToCompare;
     std::string preHook;
@@ -1907,7 +1934,6 @@ struct ControlCenterConfig {
   std::int32_t width = kDefaultWidth; // full-sidebar logical width; compact/none modes scale down from this
   bool showShortcutLabels = true;
   bool showSessionButton = true;
-  bool circularAvatar = true;
   bool showAvatarBorder = true;
   CalendarTabConfig calendarTab;
   MediaTabConfig mediaTab;
@@ -1978,6 +2004,7 @@ bool isValidPluginSourceName(std::string_view name);
 
 struct AccessibilityConfig {
   float uiScale = 1.0F;
+  float fontScale = 1.0F; // multiplies all shell text, on top of ui_scale and bar font_scale
   bool highContrast = false;
   bool operator==(const AccessibilityConfig&) const = default;
 };

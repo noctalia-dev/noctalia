@@ -110,7 +110,6 @@ WallpaperTile::WallpaperTile(float cellWidth, float cellHeight, float contentSca
     }
   });
 
-  const float frameRadius = Style::scaledRadiusLg(m_contentScale);
   const float badgeSize = modeBadgeSize(m_contentScale);
 
   auto layout = ui::column({
@@ -122,11 +121,9 @@ WallpaperTile::WallpaperTile(float cellWidth, float cellHeight, float contentSca
   m_layout->addChild(
       ui::box({
           .out = &m_thumbHost,
-          .radius = frameRadius,
-          .configure = [frameRadius](Box& box) {
-            box.setRadius(frameRadius);
-            box.setClipChildren(true);
-          },
+          .styleRadius = Style::radiusLg,
+          .styleRadiusScale = m_contentScale,
+          .configure = [](Box& box) { box.setClipChildren(true); },
       })
   );
 
@@ -134,7 +131,8 @@ WallpaperTile::WallpaperTile(float cellWidth, float cellHeight, float contentSca
       ui::image({
           .out = &m_thumb,
           .fit = ImageFit::Cover,
-          .radius = frameRadius,
+          .styleRadius = Style::radiusLg,
+          .styleRadiusScale = m_contentScale,
           .participatesInLayout = false,
       })
   );
@@ -180,7 +178,8 @@ WallpaperTile::WallpaperTile(float cellWidth, float cellHeight, float contentSca
           .minWidth = badgeSize,
           .minHeight = badgeSize,
           .padding = Style::spaceXs * m_contentScale * 0.5F,
-          .radius = Style::scaledRadiusSm(m_contentScale),
+          .styleRadius = Style::radiusSm,
+          .styleRadiusScale = m_contentScale,
           .visible = false,
           .participatesInLayout = false,
       })
@@ -414,29 +413,6 @@ void WallpaperTile::setEntry(const WallpaperEntry& entry, Renderer& renderer) {
   layoutThumbOverlays();
 }
 
-void WallpaperTile::clearEntry(Renderer& renderer) {
-  if (!m_hasEntry && !visible()) {
-    return;
-  }
-  releaseThumbnail();
-  if (m_thumb != nullptr) {
-    m_thumb->clear(renderer);
-  }
-  if (m_folderGlyph != nullptr) {
-    m_folderGlyph->setVisible(false);
-  }
-  if (m_loadingGlyph != nullptr) {
-    m_loadingGlyph->setVisible(false);
-  }
-  m_hasEntry = false;
-  m_selected = false;
-  m_current = false;
-  m_hoveredVisual = false;
-  m_loadingThumbnail = false;
-  applyVisualState();
-  setVisible(false);
-}
-
 void WallpaperTile::refreshThumbnail(Renderer& renderer) {
   if (!m_hasEntry || m_entry.isDir || m_thumb == nullptr) {
     return;
@@ -512,7 +488,6 @@ void WallpaperTile::setCurrent(bool current) {
   applyVisualState();
 }
 
-void WallpaperTile::setOnTileClick(ClickCallback callback) { m_onClick = std::move(callback); }
 void WallpaperTile::setOnStarClick(std::function<void(const WallpaperEntry&)> callback) {
   m_onStarClick = std::move(callback);
 }
@@ -538,10 +513,6 @@ void WallpaperTile::setFavoriteState(bool favorited, std::optional<ThemeMode> th
   applyVisualState();
   layoutThumbOverlays();
 }
-void WallpaperTile::setOnTileMotion(HoverCallback callback) { m_onMotion = std::move(callback); }
-void WallpaperTile::setOnTileEnter(HoverCallback callback) { m_onEnter = std::move(callback); }
-void WallpaperTile::setOnTileLeave(HoverCallback callback) { m_onLeave = std::move(callback); }
-
 void WallpaperTile::setHoveredVisual(bool hovered) {
   if (m_hoveredVisual == hovered) {
     return;
@@ -633,12 +604,11 @@ void WallpaperTile::applyVisualState() {
     outlineWidth = Style::emphasizedBorderWidth;
   }
 
-  ColorSpec borderColor = m_selected ? colorSpecFromRole(ColorRole::Primary)
-      : m_current                    ? colorSpecFromRole(ColorRole::Secondary)
-      : m_hoveredVisual              ? colorSpecFromRole(ColorRole::Hover)
-                                     : colorSpecFromRole(ColorRole::OutlineVariant);
+  // `m_selected` is the keyboard cursor, `m_current` the applied wallpaper. The border stays
+  // emphasized so it reads over a busy thumbnail.
+  const ColorSpec borderColor = itemStateBorder(m_current, m_selected, m_hoveredVisual);
   ColorSpec labelColor =
-      m_current ? colorSpecFromRole(ColorRole::Secondary) : colorSpecFromRole(ColorRole::OnSurfaceVariant);
+      m_current ? colorSpecFromRole(ColorRole::Primary) : colorSpecFromRole(ColorRole::OnSurfaceVariant);
   ColorSpec frameBg = colorSpecFromRole(ColorRole::SurfaceContainer);
   m_label->setColor(labelColor);
 

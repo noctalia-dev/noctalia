@@ -33,11 +33,11 @@ namespace {
   // lands just short of a full minute from pushing the refresh out to two.
   constexpr auto kTooltipForceRefreshInterval = std::chrono::seconds(59);
 
-  const char* batteryStateGlyph(BatteryState state) {
+  const char* batteryStateGlyph(BatteryState state, bool powerSupply) {
     if (state == BatteryState::Charging) {
       return "bolt-filled";
     }
-    if (state == BatteryState::FullyCharged || state == BatteryState::PendingCharge) {
+    if (state == BatteryState::PendingCharge || (state == BatteryState::FullyCharged && powerSupply)) {
       return "plug-filled";
     }
     return nullptr;
@@ -136,11 +136,12 @@ void BatteryWidget::createGraphicMode() {
       })
   );
 
-  container->addChild(
-      ui::box({
-          .out = &m_fillRect,
-      })
-  );
+  // The fill is a body-shaped box clipped to the charge level, so both ends follow the body's rounded corners.
+  auto fillClip = ui::box({.out = &m_fillClip});
+  m_fillClip->clearFill();
+  m_fillClip->setClipChildren(true);
+  m_fillClip->addChild(ui::box({.out = &m_fillRect}));
+  container->addChild(std::move(fillClip));
 
   container->addChild(
       ui::box({
@@ -291,16 +292,20 @@ void BatteryWidget::layoutGraphicMode(Renderer& renderer) {
   m_bodyBg->setPosition(bodyX, bodyY);
   m_bodyBg->setSize(batteryW, batteryH);
 
-  m_terminalNub->setRadius(cornerR * 0.5F);
+  // Square where the nub meets the body so it seats flush; only the outer corners round.
+  const float nubR = cornerR * 0.5F;
   if (m_isVertical) {
+    m_terminalNub->setRadii(Radii{nubR, nubR, 0.0F, 0.0F});
     m_terminalNub->setPosition(bodyX + std::round((batteryW - termH) * 0.5F), 0.0F);
     m_terminalNub->setSize(termH, termW);
   } else {
+    m_terminalNub->setRadii(Radii{0.0F, nubR, nubR, 0.0F});
     m_terminalNub->setPosition(batteryW, bodyY + std::round((batteryH - termH) * 0.5F));
     m_terminalNub->setSize(termW, termH);
   }
 
   m_fillRect->setRadius(cornerR);
+  m_fillRect->setSize(batteryW, batteryH);
   updateFillGeometry();
 
   if (showLabel) {
@@ -350,24 +355,23 @@ void BatteryWidget::layoutLabelOnlyMode(Renderer& renderer, float /*containerWid
 }
 
 void BatteryWidget::updateFillGeometry() {
-  if (m_fillRect == nullptr || m_bodyBg == nullptr) {
+  if (m_fillClip == nullptr || m_fillRect == nullptr || m_bodyBg == nullptr) {
     return;
   }
 
   const float fraction = std::clamp(m_animatedPct / 100.0F, 0.0F, 1.0F);
+  const float bodyW = m_bodyBg->width();
+  const float bodyH = m_bodyBg->height();
 
   if (m_isVertical) {
-    const float bodyW = m_bodyBg->width();
-    const float bodyH = m_bodyBg->height();
     const float fillH = bodyH * fraction;
-    m_fillRect->setPosition(m_bodyBg->x(), m_bodyBg->y() + bodyH - fillH);
-    m_fillRect->setSize(bodyW, fillH);
+    m_fillClip->setPosition(m_bodyBg->x(), m_bodyBg->y() + bodyH - fillH);
+    m_fillClip->setSize(bodyW, fillH);
+    m_fillRect->setPosition(0.0F, fillH - bodyH);
   } else {
-    const float bodyW = m_bodyBg->width();
-    const float bodyH = m_bodyBg->height();
-    const float fillW = bodyW * fraction;
-    m_fillRect->setPosition(m_bodyBg->x(), m_bodyBg->y());
-    m_fillRect->setSize(fillW, bodyH);
+    m_fillClip->setPosition(m_bodyBg->x(), m_bodyBg->y());
+    m_fillClip->setSize(bodyW * fraction, bodyH);
+    m_fillRect->setPosition(0.0F, 0.0F);
   }
 }
 
@@ -376,8 +380,10 @@ void BatteryWidget::syncPalette() {
   const bool isWarning = m_warningThreshold > 0
       && m_lastPct >= 0.0
       && std::round(m_lastPct) <= m_warningThreshold
-      && !batteryStatePlugged(m_lastState).value_or(false);
+      && !batteryStatePlugged(m_lastState, m_lastPowerSupply).value_or(false);
   const ColorSpec foreground = isWarning ? m_warningColor : normalFg;
+  // A full battery lights the nub too, so 100% reads distinct from 99%.
+  const bool full = std::round(m_lastPct) >= 100.0;
 
   if (m_showLabel) {
     // Same light-on-dark body as the unlabelled battery, so it matches neighbouring glyphs. The track stays opaque and
@@ -386,12 +392,12 @@ void BatteryWidget::syncPalette() {
     const Color track = lerpColor(fg, colorForRole(ColorRole::Surface), 0.35F);
     m_bodyBg->setFill(track);
     m_fillRect->setFill(foreground);
-    m_terminalNub->setFill(foreground);
+    m_terminalNub->setFill(full ? fg : track);
     m_overlayLabel->setColor(colorSpecFromRole(ColorRole::Surface));
   } else {
     m_bodyBg->setFill(scaleAlpha(foreground, 0.3F));
     m_fillRect->setFill(foreground);
-    m_terminalNub->setFill(scaleAlpha(foreground, 0.3F));
+    m_terminalNub->setFill(full ? foreground : scaleAlpha(foreground, 0.3F));
   }
   m_overlayGlyph->setColor(foreground);
 }
@@ -416,6 +422,7 @@ void BatteryWidget::syncState(Renderer& renderer) {
   if (s.percentage == m_lastPct
       && s.state == m_lastState
       && s.isPresent == m_lastPresent
+      && s.powerSupply == m_lastPowerSupply
       && s.energyRate == m_lastEnergyRate
       && s.timeToEmpty == m_lastTimeToEmpty
       && m_isVertical == m_lastVertical
@@ -426,12 +433,13 @@ void BatteryWidget::syncState(Renderer& renderer) {
   m_lastPct = s.percentage;
   m_lastState = s.state;
   m_lastPresent = s.isPresent;
+  m_lastPowerSupply = s.powerSupply;
   m_lastEnergyRate = s.energyRate;
   m_lastTimeToEmpty = s.timeToEmpty;
   m_lastVertical = m_isVertical;
   m_lastTooltipRefreshTime = now;
 
-  const bool isPluggedIn = batteryStatePlugged(s.state).value_or(false);
+  const bool isPluggedIn = batteryStatePlugged(s.state, s.powerSupply).value_or(false);
 
   const bool hasVisibleContent = m_displayMode != BatteryDisplayMode::None || m_showLabel;
 
@@ -482,7 +490,7 @@ void BatteryWidget::syncState(Renderer& renderer) {
     }
 
     // State icon
-    const char* stateGlyph = batteryStateGlyph(s.state);
+    const char* stateGlyph = batteryStateGlyph(s.state, s.powerSupply);
     if (m_overlayGlyph != nullptr && stateGlyph != nullptr) {
       m_overlayGlyph->setGlyph(stateGlyph);
       m_overlayGlyph->measure(renderer);
@@ -501,7 +509,7 @@ void BatteryWidget::syncState(Renderer& renderer) {
         isWarning ? m_warningColor : widgetForegroundOr(colorSpecFromRole(ColorRole::OnSurface));
 
     if (m_glyph != nullptr) {
-      m_glyph->setGlyph(batteryGlyphName(s.percentage, s.state));
+      m_glyph->setGlyph(batteryGlyphName(s.percentage, s.state, s.powerSupply));
       m_glyph->setGlyphSize(Style::baseGlyphSize * m_contentScale);
       m_glyph->setColor(iconColor);
       m_glyph->measure(renderer);

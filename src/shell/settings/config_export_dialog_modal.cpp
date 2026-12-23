@@ -147,7 +147,8 @@ namespace settings {
               .minWidth = Style::controlHeightSm * m_scale,
               .minHeight = Style::controlHeightSm * m_scale,
               .padding = Style::spaceXs * m_scale,
-              .radius = Style::scaledRadiusMd(m_scale),
+              .styleRadius = Style::radiusMd,
+              .styleRadiusScale = m_scale,
               .onClick = [this] {
                 const std::weak_ptr<void> aliveGuard = m_aliveGuard;
                 DeferredCall::callLater([this, aliveGuard] {
@@ -229,22 +230,22 @@ namespace settings {
                 .padding = Style::spaceSm * m_scale,
                 .configure =
                     [this](Flex& warning) {
-                      warning.setRadius(Style::scaledRadiusMd(m_scale));
-                      warning.setFill(colorSpecFromRole(ColorRole::SecondaryContainer));
-                      warning.setBorder(colorSpecFromRole(ColorRole::Secondary), Style::borderWidth);
+                      warning.setStyleRadius(Style::radiusMd, m_scale);
+                      warning.setFill(colorSpecFromRole(ColorRole::TertiaryContainer));
+                      warning.setBorder(colorSpecFromRole(ColorRole::Tertiary), Style::borderWidth);
                     },
             },
             ui::label({
                 .text = i18n::tr("settings.export-config.privacy-warning-title"),
                 .fontSize = Style::fontSizeBody * m_scale,
                 .fontWeight = FontWeight::Bold,
-                .color = colorSpecFromRole(ColorRole::OnSecondaryContainer),
+                .color = colorSpecFromRole(ColorRole::OnTertiaryContainer),
                 .maxLines = 0,
             }),
             ui::label({
                 .text = i18n::tr("settings.export-config.privacy-warning-description"),
                 .fontSize = Style::fontSizeCaption * m_scale,
-                .color = colorSpecFromRole(ColorRole::OnSecondaryContainer),
+                .color = colorSpecFromRole(ColorRole::OnTertiaryContainer),
                 .maxLines = 0,
             })
         )
@@ -264,7 +265,8 @@ namespace settings {
                 .minHeight = Style::controlHeight * m_scale,
                 .paddingV = Style::spaceXs * m_scale,
                 .paddingH = Style::spaceMd * m_scale,
-                .radius = Style::scaledRadiusMd(m_scale),
+                .styleRadius = Style::radiusMd,
+                .styleRadiusScale = m_scale,
                 .onClick =
                     [this] {
                       const std::weak_ptr<void> aliveGuard = m_aliveGuard;
@@ -283,7 +285,8 @@ namespace settings {
                 .minHeight = Style::controlHeight * m_scale,
                 .paddingV = Style::spaceXs * m_scale,
                 .paddingH = Style::spaceMd * m_scale,
-                .radius = Style::scaledRadiusMd(m_scale),
+                .styleRadius = Style::radiusMd,
+                .styleRadiusScale = m_scale,
                 .onClick = [this] {
                   const std::weak_ptr<void> aliveGuard = m_aliveGuard;
                   DeferredCall::callLater([this, aliveGuard] {
@@ -362,7 +365,7 @@ namespace settings {
             .fillWidth = true,
             .configure =
                 [this](Flex& row) {
-                  row.setRadius(Style::scaledRadiusMd(m_scale));
+                  row.setStyleRadius(Style::radiusMd, m_scale);
                   row.setFill(colorSpecFromRole(ColorRole::SurfaceContainerLow));
                   row.setBorder(colorSpecFromRole(ColorRole::OutlineVariant), Style::borderWidth);
                 },

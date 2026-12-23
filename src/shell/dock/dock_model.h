@@ -4,11 +4,13 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
 class CompositorPlatform;
 struct DockConfig;
+struct ToplevelIconPixels;
 struct ToplevelInfo;
 struct wl_output;
 
@@ -21,6 +23,8 @@ namespace shell::dock {
     // Compositor app id + WM class used to find windows (matches taskbar policy).
     std::string windowLookupIdLower;
     std::string windowLookupWmClassLower;
+    std::string customIconName;
+    std::shared_ptr<const ToplevelIconPixels> customIconPixels;
     bool running = false;
     bool active = false;
     std::size_t instanceCount = 0;
@@ -52,6 +56,8 @@ namespace shell::dock {
       std::uint64_t& modelSerial, std::uint64_t& entriesVersion
   );
   DockSnapshot buildDockSnapshot(DockModelDependencies deps);
+  // Keeps unpinned running items in their previous order and appends new ones; pinned items stay in config order.
+  void keepRunningItemOrder(const DockSnapshot& previous, DockSnapshot& next, std::size_t pinnedCount);
   bool sameDockItemSet(const DockSnapshot& a, const DockSnapshot& b);
   std::vector<ToplevelInfo>
   windowsForDockItem(CompositorPlatform& platform, const DockItemModel& item, wl_output* outputFilter);

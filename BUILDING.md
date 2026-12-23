@@ -94,7 +94,7 @@ sudo xbps-install meson ninja pkg-config git \
 
 ### aerynOS
 
-The command below uses the new moss CLI available in Volatile. On Unstable, use `sudo moss install` with the same package list until the CLI update reaches that repository.
+Install the build dependencies with `sudo moss pkg add`:
 
 ```sh
 sudo moss pkg add meson gcc clang just \
@@ -111,7 +111,7 @@ sudo moss pkg add meson gcc clang just \
   jemalloc-devel
 ```
 
-Vendored dependencies, with no system package needed: `Wuffs`, `Luau`, `fzy`, and Material Color Utilities. Packagers who ship these separately can link them with `-Dsystem_libraries=true`; see [PACKAGING.md](PACKAGING.md).
+Vendored dependencies, with no system package needed: `Wuffs` and `Luau`. Packagers who ship these separately can link them with `-Dsystem_libraries=true`; see [PACKAGING.md](PACKAGING.md).
 
 System packages required beyond the Wayland/GL stack: `libwebp` handles WebP decoding and encoding (thumbnails, screenshots), `libjxl` handles JPEG XL decoding and screenshot encoding, `libsndfile` decodes shell sound effects (WAV, FLAC, Ogg/Vorbis, Opus, MP3, and AIFF), and Wuffs handles the other supported raster image formats. `libqalculate` powers the launcher calculator (arithmetic, unit and currency conversion).
 
@@ -176,16 +176,17 @@ just build
 just run
 ```
 
-Unit tests are not compiled by `just build`, which targets only the Noctalia executable. Build and run them explicitly with `just test` (use `just test release` to force them on for a release build). Direct Meson users can control test target generation with the `-Dtests=enabled|disabled|auto` option. Production sources compile once into an internal static library shared by the shell and test executables.
+Unit tests are not compiled by `just build`, which targets only the Noctalia executable and its PAM helper. Build and run them explicitly with `just test` (use `just test release` to force them on for a release build). Direct Meson users can control test target generation with the `-Dtests=enabled|disabled|auto` option. Production sources compile once into an internal static library shared by the shell and test executables.
 
-Meson installs the binary and shipped assets using the normal prefix layout:
+Meson installs the binary, the lock screen PAM helper and shipped assets using the normal prefix layout:
 
 ```text
 /usr/local/bin/noctalia
+/usr/local/libexec/noctalia/noctalia-pam-helper
 /usr/local/share/noctalia/assets/...
 ```
 
-Noctalia needs the shipped `assets/` tree at runtime. Copying only the `noctalia` binary is not enough.
+Noctalia needs the shipped `assets/` tree at runtime, and the lock screen needs `noctalia-pam-helper`. Copying only the `noctalia` binary is not enough.
 
 Firefox theming uses the built-in template `post_action = "firefox-theme"` (same pattern as `kde-color-scheme`) plus the [Pywalfox](https://addons.mozilla.org/en-US/firefox/addon/pywalfox/) browser extension. Manual host helpers: `noctalia firefox-theme --help`.
 
@@ -194,12 +195,14 @@ Portable bundle layouts are also supported:
 ```text
 bundle/
   noctalia
+  noctalia-pam-helper
   assets/
 ```
 
 ```text
 bundle/
   bin/noctalia
+  bin/noctalia-pam-helper
   share/noctalia/assets/
 ```
 
