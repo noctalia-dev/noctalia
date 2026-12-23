@@ -2,6 +2,7 @@
 
 #include "ext-idle-notify-v1-client-protocol.h"
 #include "ext-session-lock-v1-client-protocol.h"
+#include "hyprland-ctm-control-v1-client-protocol.h"
 #include "idle-inhibit-unstable-v1-client-protocol.h"
 #include "wayland/wayland_connection.h"
 #include "wlr-gamma-control-unstable-v1-client-protocol.h"
@@ -53,15 +54,56 @@ void ShellGlobals::onGlobal(
     return;
   }
 
-  if (interface == zwlr_gamma_control_manager_v1_interface.name) {
+  const auto previous = nightLightBackend();
+  if (interface == hyprland_ctm_control_manager_v1_interface.name) {
+    // Binding claims exclusive access, even before the first matrix is set.
+    m_registry = registry;
+    m_ctmName = name;
+    m_ctmVersion = version;
+  } else if (interface == zwlr_gamma_control_manager_v1_interface.name) {
+    m_gammaName = name;
     const auto bindVersion = std::min(version, kGammaControlManagerVersion);
     m_gammaControlManager = static_cast<zwlr_gamma_control_manager_v1*>(
         wl_registry_bind(registry, name, &zwlr_gamma_control_manager_v1_interface, bindVersion)
     );
   }
+  if (previous != nightLightBackend() && m_nightLightChanged) {
+    m_nightLightChanged();
+  }
+}
+
+void ShellGlobals::onGlobalRemove(std::uint32_t name) {
+  const auto previous = nightLightBackend();
+  if (name == m_ctmName) {
+    m_registry = nullptr;
+    m_ctmVersion = 0;
+    m_ctmName = 0;
+  } else if (name == m_gammaName && m_gammaControlManager != nullptr) {
+    zwlr_gamma_control_manager_v1_destroy(m_gammaControlManager);
+    m_gammaControlManager = nullptr;
+    m_gammaName = 0;
+  }
+  if (previous != nightLightBackend() && m_nightLightChanged) {
+    m_nightLightChanged();
+  }
+}
+
+void ShellGlobals::setNightLightChangedCallback(ChangeCallback callback) { m_nightLightChanged = std::move(callback); }
+
+hyprland_ctm_control_manager_v1* ShellGlobals::bindCtm() const {
+  if (nightLightBackend() != night_light::Backend::Ctm) {
+    return nullptr;
+  }
+  return static_cast<hyprland_ctm_control_manager_v1*>(
+      wl_registry_bind(m_registry, m_ctmName, &hyprland_ctm_control_manager_v1_interface, night_light::kCtmVersion)
+  );
 }
 
 void ShellGlobals::releaseGlobals() {
+  m_registry = nullptr;
+  m_ctmName = 0;
+  m_ctmVersion = 0;
+  m_gammaName = 0;
   if (m_sessionLockManager != nullptr) {
     ext_session_lock_manager_v1_destroy(m_sessionLockManager);
     m_sessionLockManager = nullptr;

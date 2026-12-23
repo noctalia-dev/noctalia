@@ -2,6 +2,7 @@
 
 #include "config/config_service.h"
 #include "core/timer_manager.h"
+#include "system/night_light_backend.h"
 #include "system/night_light_temperature_override.h"
 
 #include <chrono>
@@ -15,6 +16,7 @@
 class IpcService;
 class ShellGlobals;
 class WaylandConnection;
+struct hyprland_ctm_control_manager_v1;
 struct wl_output;
 struct zwlr_gamma_control_v1;
 
@@ -91,6 +93,9 @@ private:
     GammaService* owner = nullptr;
   };
 
+  void applyCtm(int kelvin);
+  void releaseCtm();
+  void retryCtm();
   void syncOutputs();
   void destroyOutputGamma(OutputGamma& og);
   void applyGammaToOutput(OutputGamma& og, int kelvin);
@@ -105,13 +110,7 @@ private:
   void notifyStateFeedback();
   void notifyStateSnapshot();
 
-  struct RgbMultipliers {
-    double r = 1.0;
-    double g = 1.0;
-    double b = 1.0;
-  };
-  static RgbMultipliers kelvinToRgb(int kelvin);
-  static void fillGammaRamp(std::uint16_t* ramp, std::uint32_t size, const RgbMultipliers& mul);
+  static void fillGammaRamp(std::uint16_t* ramp, std::uint32_t size, const night_light::RgbMultipliers& mul);
 
   WaylandConnection& m_wayland;
   ShellGlobals& m_shellGlobals;
@@ -127,6 +126,9 @@ private:
   StateFeedbackCallback m_stateFeedback;
   StateSnapshotCallback m_stateSnapshot;
 
+  hyprland_ctm_control_manager_v1* m_ctm = nullptr;
+  bool m_ctmBlocked = false;
+  bool m_outputsChanged = false;
   std::list<OutputGamma> m_outputs;
 
   bool m_transitioning = false;

@@ -1,6 +1,7 @@
 #include "system/gamma_service.h"
 
 #include "core/log.h"
+#include "hyprland-ctm-control-v1-client-protocol.h"
 #include "ipc/ipc_arg_parse.h"
 #include "ipc/ipc_service.h"
 #include "shell/wayland/shell_globals.h"
@@ -52,9 +53,19 @@ namespace {
 } // namespace
 
 GammaService::GammaService(WaylandConnection& wayland)
-    : m_wayland(wayland), m_shellGlobals(wayland.extension<ShellGlobals>()) {}
+    : m_wayland(wayland), m_shellGlobals(wayland.extension<ShellGlobals>()) {
+  m_shellGlobals.setNightLightChangedCallback([this] {
+    restoreAll();
+    if (effectiveEnabled()) {
+      apply();
+    }
+  });
+}
 
-GammaService::~GammaService() { restoreAll(); }
+GammaService::~GammaService() {
+  m_shellGlobals.setNightLightChangedCallback({});
+  restoreAll();
+}
 
 void GammaService::setChangeCallback(ChangeCallback callback) { m_changeCallback = std::move(callback); }
 
@@ -90,6 +101,7 @@ void GammaService::reload(const NightLightConfig& config, const LocationConfig& 
     m_forceOverride.reset();
   }
   if (config.enabled != m_config.enabled || config.force != m_config.force) {
+    retryCtm();
     m_temperatureOverride.reset();
   }
   m_config = config;
@@ -98,6 +110,7 @@ void GammaService::reload(const NightLightConfig& config, const LocationConfig& 
 }
 
 void GammaService::setEnabled(bool enabled) {
+  retryCtm();
   m_enabledOverride = enabled;
   m_temperatureOverride.reset();
   apply();
@@ -139,6 +152,7 @@ void GammaService::setResolvedCoordinates(std::optional<double> latitude, std::o
 }
 
 void GammaService::setForceEnabled(bool enabled) {
+  retryCtm();
   m_forceOverride = enabled;
   m_temperatureOverride.reset();
   apply();
@@ -183,6 +197,7 @@ void GammaService::onOutputsChanged() {
   if (!effectiveEnabled()) {
     return;
   }
+  m_outputsChanged = true;
   apply();
 }
 
@@ -244,7 +259,7 @@ bool GammaService::nightPhase() const {
 
 // --- Gamma ramp math ---
 
-GammaService::RgbMultipliers GammaService::kelvinToRgb(int kelvin) {
+night_light::RgbMultipliers night_light::kelvinToRgb(int kelvin) {
   const double temp = std::clamp(kelvin, 1000, 10000) / 100.0;
   RgbMultipliers mul;
 
@@ -265,7 +280,7 @@ GammaService::RgbMultipliers GammaService::kelvinToRgb(int kelvin) {
   return mul;
 }
 
-void GammaService::fillGammaRamp(std::uint16_t* ramp, std::uint32_t size, const RgbMultipliers& mul) {
+void GammaService::fillGammaRamp(std::uint16_t* ramp, std::uint32_t size, const night_light::RgbMultipliers& mul) {
   const double scale = 65535.0 / static_cast<double>(size - 1);
   for (std::uint32_t i = 0; i < size; ++i) {
     const double base = i * scale;
@@ -273,6 +288,68 @@ void GammaService::fillGammaRamp(std::uint16_t* ramp, std::uint32_t size, const 
     ramp[size + i] = static_cast<std::uint16_t>(std::clamp(mul.g * base, 0.0, 65535.0));
     ramp[2 * size + i] = static_cast<std::uint16_t>(std::clamp(mul.b * base, 0.0, 65535.0));
   }
+}
+
+// --- Hyprland color transformation matrices ---
+
+std::optional<night_light::CtmDiagonal> night_light::ctmForKelvin(int kelvin) {
+  if (kelvin == 6500) {
+    return std::nullopt;
+  }
+  const auto rgb = kelvinToRgb(kelvin);
+  return CtmDiagonal{wl_fixed_from_double(rgb.r), wl_fixed_from_double(rgb.g), wl_fixed_from_double(rgb.b)};
+}
+
+void GammaService::releaseCtm() {
+  if (m_ctm != nullptr) {
+    hyprland_ctm_control_manager_v1_destroy(m_ctm);
+    m_ctm = nullptr;
+  }
+  m_ctmBlocked = false;
+}
+
+void GammaService::retryCtm() {
+  if (m_ctmBlocked) {
+    m_ctmBlocked = false;
+    m_outputsChanged = true;
+  }
+}
+
+void GammaService::applyCtm(int kelvin) {
+  const auto matrix = night_light::ctmForKelvin(kelvin);
+  if (!matrix || m_wayland.outputs().empty()) {
+    releaseCtm();
+    return;
+  }
+  if (m_ctmBlocked) {
+    return;
+  }
+  if (m_ctm == nullptr) {
+    m_ctm = m_shellGlobals.bindCtm();
+    if (m_ctm == nullptr) {
+      kLog.warn("could not bind Hyprland CTM");
+      return;
+    }
+    static const hyprland_ctm_control_manager_v1_listener listener = {
+        .blocked = [](void* data, hyprland_ctm_control_manager_v1*) {
+          auto& service = *static_cast<GammaService*>(data);
+          service.releaseCtm();
+          service.m_ctmBlocked = true;
+          kLog.warn("another client owns Hyprland CTM; toggle night light off and on to retry");
+        },
+    };
+    hyprland_ctm_control_manager_v1_add_listener(m_ctm, &listener, this);
+    kLog.info("using Hyprland CTM for night light");
+  }
+  // A commit resets any omitted output to identity, including unchanged outputs.
+  for (const auto& output : m_wayland.outputs()) {
+    if (output.output != nullptr) {
+      hyprland_ctm_control_manager_v1_set_ctm_for_output(
+          m_ctm, output.output, matrix->red, 0, 0, 0, matrix->green, 0, 0, 0, matrix->blue
+      );
+    }
+  }
+  hyprland_ctm_control_manager_v1_commit(m_ctm);
 }
 
 // --- Per-output gamma management ---
@@ -377,7 +454,7 @@ void GammaService::applyGammaToOutput(OutputGamma& og, int kelvin) {
     return;
   }
 
-  const auto mul = kelvinToRgb(kelvin);
+  const auto mul = night_light::kelvinToRgb(kelvin);
   fillGammaRamp(data, og.gammaSize, mul);
   munmap(data, tableBytes);
 
@@ -420,6 +497,7 @@ void GammaService::applyGammaToAll(int kelvin) {
 }
 
 void GammaService::restoreAll() {
+  releaseCtm();
   m_transitionTimer.stop();
   for (auto& og : m_outputs) {
     destroyOutputGamma(og);
@@ -435,11 +513,16 @@ void GammaService::restoreAll() {
 // Upload the instantaneous target, pushing to the compositor only when the rounded Kelvin changed.
 // The transition timer controls the maximum upload rate while following a drifting schedule ramp.
 void GammaService::applyTarget(int kelvin) {
-  if (m_currentKelvin == kelvin) {
+  if (m_currentKelvin == kelvin && !m_outputsChanged) {
     return;
   }
   m_currentKelvin = kelvin;
-  applyGammaToAll(m_currentKelvin);
+  m_outputsChanged = false;
+  if (m_shellGlobals.nightLightBackend() == night_light::Backend::Ctm) {
+    applyCtm(kelvin);
+  } else {
+    applyGammaToAll(kelvin);
+  }
 }
 
 // Spread the ramp over one upload per kTargetStepKelvin of swing. The upload count follows the
@@ -565,9 +648,9 @@ GammaService::GammaTarget GammaService::computeTarget() const {
 }
 
 void GammaService::apply() {
-  if (m_shellGlobals.gammaControlManager() == nullptr) {
+  if (!m_shellGlobals.hasNightLight()) {
     if (!m_gammaUnavailableLogged) {
-      kLog.warn("compositor does not support gamma control");
+      kLog.warn("night light requires Hyprland CTM v2 or wlr-gamma-control");
       m_gammaUnavailableLogged = true;
     }
     notifyStateSnapshot();
@@ -593,7 +676,7 @@ void GammaService::apply() {
 
   if (!effectiveEnabled()) {
     m_scheduleTimer.stop();
-    restoreAll(); // instant: releasing gamma control restores the compositor's native gamma
+    restoreAll();
     notifyStateSnapshot();
     if (m_changeCallback) {
       m_changeCallback();
@@ -601,7 +684,12 @@ void GammaService::apply() {
     return;
   }
 
-  syncOutputs();
+  if (m_shellGlobals.nightLightBackend() == night_light::Backend::Gamma) {
+    if (m_outputs.empty()) {
+      kLog.info("using wlr-gamma-control for night light");
+    }
+    syncOutputs();
+  }
 
   const GammaTarget t = computeTarget();
   if (t.kelvin < 0) {
@@ -621,6 +709,9 @@ void GammaService::apply() {
         "target {}K (day={}K night={}K force={} ramping={})", t.kelvin, dayTemperature(), nightTemperature(),
         effectiveForce(), t.transitioning
     );
+  }
+  if (t.transitioning && !m_transitioning) {
+    retryCtm();
   }
   m_targetKelvin = t.kelvin;
   m_transitioning = t.transitioning;
