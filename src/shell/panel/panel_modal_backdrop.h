@@ -77,7 +77,7 @@ private:
     std::optional<InputRect> panelInputRect;
   };
 
-  bool ensureBuffer(std::uint8_t alpha);
+  wl_buffer* createBuffer(std::uint8_t alpha);
   void releaseBuffer();
   std::unique_ptr<Instance> createInstance(wl_output* output, LayerShellLayer layer);
   void destroyInstance(Instance& instance);

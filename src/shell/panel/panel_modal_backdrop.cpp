@@ -43,20 +43,16 @@ void PanelModalBackdrop::releaseBuffer() {
   }
 }
 
-bool PanelModalBackdrop::ensureBuffer(std::uint8_t alpha) {
-  if (m_buffer != nullptr && m_bufferAlpha == alpha) {
-    return true;
-  }
-  releaseBuffer();
+wl_buffer* PanelModalBackdrop::createBuffer(std::uint8_t alpha) {
   if (m_wayland == nullptr || m_wayland->shm() == nullptr) {
-    return false;
+    return nullptr;
   }
 
   constexpr std::size_t kSize = 4; // 1×1 ARGB8888
   const int fd = memfd_create("noctalia-modal-backdrop", MFD_CLOEXEC);
   if (fd < 0) {
     kLog.warn("failed to create shm fd: {}", std::strerror(errno));
-    return false;
+    return nullptr;
   }
   // Premultiplied black: B, G, R stay 0 and only the alpha byte (little-endian
   // ARGB8888 → memory order B, G, R, A) carries the dim.
@@ -64,18 +60,17 @@ bool PanelModalBackdrop::ensureBuffer(std::uint8_t alpha) {
   if (::write(fd, pixel, kSize) != static_cast<ssize_t>(kSize)) {
     kLog.warn("failed to fill shm buffer: {}", std::strerror(errno));
     ::close(fd);
-    return false;
+    return nullptr;
   }
 
   wl_shm_pool* pool = wl_shm_create_pool(m_wayland->shm(), fd, static_cast<std::int32_t>(kSize));
   ::close(fd);
   if (pool == nullptr) {
-    return false;
+    return nullptr;
   }
-  m_buffer = wl_shm_pool_create_buffer(pool, 0, 1, 1, 4, WL_SHM_FORMAT_ARGB8888);
+  wl_buffer* buffer = wl_shm_pool_create_buffer(pool, 0, 1, 1, 4, WL_SHM_FORMAT_ARGB8888);
   wl_shm_pool_destroy(pool);
-  m_bufferAlpha = alpha;
-  return m_buffer != nullptr;
+  return buffer;
 }
 
 void PanelModalBackdrop::activate(
@@ -114,18 +109,6 @@ void PanelModalBackdrop::activate(
   }
 
   deactivate();
-  if (!ensureBuffer(alpha)) {
-    kLog.warn("disabled: shm buffer unavailable");
-    return;
-  }
-  if (m_wayland->extension<LayerShell>().manager() == nullptr || m_wayland->compositor() == nullptr) {
-    return;
-  }
-  if (m_wayland->viewporter() == nullptr) {
-    kLog.warn("disabled: wp_viewporter not available");
-    return;
-  }
-
   m_layer = layerValue;
   m_absorbOutsideClicks = absorbOutsideClicks;
   updateOutputs(outputs, dim);
@@ -134,15 +117,35 @@ void PanelModalBackdrop::activate(
 void PanelModalBackdrop::updateOutputs(const std::vector<wl_output*>& outputs, float dim) {
   // Never remap existing surfaces above their panel. Only new outputs need
   // new surfaces. Keep the existing input hole across layout and dim changes.
+  if (m_wayland == nullptr
+      || m_wayland->extension<LayerShell>().manager() == nullptr
+      || m_wayland->compositor() == nullptr) {
+    return;
+  }
+  // Without it no surface can be sized, so none exists yet: skip the buffer too.
+  if (m_wayland->viewporter() == nullptr) {
+    kLog.warn("disabled: wp_viewporter not available");
+    return;
+  }
   const auto alpha = alphaByte(dim);
   if (alpha == 0) {
     deactivate();
     return;
   }
-  const bool repaint = alpha != m_bufferAlpha;
-  if (repaint && !ensureBuffer(alpha)) {
-    deactivate();
-    return;
+  wl_buffer* oldBuffer = nullptr;
+  if (m_buffer == nullptr || alpha != m_bufferAlpha) {
+    if (wl_buffer* next = createBuffer(alpha)) {
+      // Commit the replacement on all configured surfaces before dropping the old buffer.
+      oldBuffer = m_buffer;
+      m_buffer = next;
+      m_bufferAlpha = alpha;
+    } else if (m_buffer == nullptr || !isActive()) {
+      kLog.warn("disabled: shm buffer unavailable");
+      return;
+    } else {
+      // Keep intercepting outside clicks and reconcile hotplug at the previous dim.
+      kLog.warn("keeping previous backdrop opacity: shm buffer unavailable");
+    }
   }
   for (auto it = m_surfaces.begin(); it != m_surfaces.end();) {
     auto& instance = *it->second;
@@ -151,13 +154,16 @@ void PanelModalBackdrop::updateOutputs(const std::vector<wl_output*>& outputs, f
       it = m_surfaces.erase(it);
       continue;
     }
-    if (repaint && instance.configured) {
+    if (oldBuffer != nullptr && instance.configured) {
       instance.bufferAttached = false;
       applyConfigured(
           instance, static_cast<std::uint32_t>(instance.width), static_cast<std::uint32_t>(instance.height)
       );
     }
     ++it;
+  }
+  if (oldBuffer != nullptr) {
+    wl_buffer_destroy(oldBuffer);
   }
   const auto layer = static_cast<LayerShellLayer>(m_layer);
   for (wl_output* output : outputs) {

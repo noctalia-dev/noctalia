@@ -2761,7 +2761,6 @@ float PanelManager::activeDetachedBackgroundOpacity() const noexcept {
 
 void PanelManager::onConfigReloaded() {
   m_persistentHost.onConfigReloaded();
-  refreshModalBackdrop();
   if (!isOpen() || m_config == nullptr || m_activePanel == nullptr) {
     return;
   }
@@ -2774,6 +2773,7 @@ void PanelManager::onConfigReloaded() {
       m_panelLayer = panelLayer;
     }
   }
+  refreshModalBackdrop();
 
   if (m_attachedToBar) {
     applyAttachedReveal(m_attachedRevealProgress);
