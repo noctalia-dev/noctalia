@@ -104,6 +104,7 @@ private:
 
   bool m_loaded = false;
   bool m_loading = false;
+  bool m_refreshPending = false;
   std::vector<FingerprintDevice> m_devices;
   std::string m_selectedPath;
   std::vector<std::string> m_enrolled;

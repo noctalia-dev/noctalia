@@ -134,6 +134,7 @@ void FingerprintManager::refresh() {
   if (m_loading || busy()) {
     return;
   }
+  m_refreshPending = false;
   m_loading = true;
   try {
     if (m_manager == nullptr) {
@@ -171,11 +172,17 @@ void FingerprintManager::readDevices(const std::vector<sdbus::ObjectPath>& paths
   auto probe = std::make_shared<Probe>();
   const auto publish = [this, probe] {
     m_loading = false;
-    m_loaded = true;
-    m_devices = std::move(probe->devices);
     // The probe's proxies own the reply handlers holding it: drop them outside those handlers.
     DeferredCall::callLater([probe] { probe->proxies.clear(); });
 
+    // refresh() may have started before Claim. Never switch readers under a live
+    // operation. Repeat discovery once the operation releases its proxy.
+    if (busy()) {
+      m_refreshPending = true;
+      return;
+    }
+    m_loaded = true;
+    m_devices = std::move(probe->devices);
     if (std::ranges::find(m_devices, m_selectedPath, &FingerprintDevice::path) == m_devices.end()) {
       m_selectedPath = m_devices.empty() ? std::string{} : m_devices.front().path;
       m_enrolled.clear();
@@ -409,6 +416,9 @@ void FingerprintManager::finishOperation() {
   m_mode = Mode::Idle;
   ++m_operationGeneration;
   release();
+  if (m_refreshPending) {
+    later([this] { refresh(); });
+  }
   notifyChanged();
 }
 
@@ -463,10 +473,8 @@ void FingerprintManager::startEnroll(const std::string& finger) {
             return;
           }
           if (generation != m_operationGeneration || m_mode != Mode::Enrolling) {
-            if (!e.has_value() && m_device != nullptr) {
-              m_device->callMethodAsync("EnrollStop").onInterface(kDeviceInterface).uponReplyInvoke(ignoreReply);
-              release();
-            }
+            // cancel() already queued Stop and Release on the original proxy.
+            // A new operation may now own m_device.
             return;
           }
           if (e.has_value()) {
@@ -499,10 +507,8 @@ void FingerprintManager::startVerify() {
             return;
           }
           if (generation != m_operationGeneration || m_mode != Mode::Verifying) {
-            if (!e.has_value() && m_device != nullptr) {
-              m_device->callMethodAsync("VerifyStop").onInterface(kDeviceInterface).uponReplyInvoke(ignoreReply);
-              release();
-            }
+            // cancel() already queued Stop and Release on the original proxy.
+            // A new operation may now own m_device.
             return;
           }
           if (e.has_value()) {
@@ -585,21 +591,17 @@ void FingerprintManager::cancel() {
     return;
   }
   const Mode mode = m_mode;
-  m_verifyTimeout.stop();
-  m_mode = Mode::Idle;
   m_claiming = false;
-  ++m_operationGeneration;
   if (m_device != nullptr && m_claimed) {
     m_device->callMethodAsync(mode == Mode::Enrolling ? "EnrollStop" : "VerifyStop")
         .onInterface(kDeviceInterface)
         .uponReplyInvoke(ignoreReply);
   }
-  release();
   if (mode == Mode::Enrolling && !m_enrollCompleted) {
     m_enrollFinger.clear();
   }
   clearStatus();
-  notifyChanged();
+  finishOperation();
 }
 
 void FingerprintManager::clearStatus() {
