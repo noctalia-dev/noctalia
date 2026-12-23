@@ -683,6 +683,57 @@ bool ClipboardService::hasEncryptedPersistence() const {
   return !ec && exists;
 }
 
+bool ClipboardService::hasStoredHistory() const {
+  namespace fs = std::filesystem;
+
+  std::error_code ec;
+  if (fs::exists(manifestPath(), ec) || fs::exists(legacyManifestPath(), ec)) {
+    return true;
+  }
+  ec.clear();
+  if (!fs::is_directory(entriesDirectory(), ec)) {
+    return false;
+  }
+  const fs::directory_iterator entries(entriesDirectory(), ec);
+  return std::ranges::any_of(entries, [](const fs::directory_entry& entry) {
+    const auto ext = entry.path().extension();
+    return ext == ".enc" || ext == ".bin";
+  });
+}
+
+bool ClipboardService::deleteStoredHistory() {
+  namespace fs = std::filesystem;
+
+  bool ok = true;
+  std::error_code ec;
+  fs::remove(manifestPath(), ec);
+  if (ec) {
+    kLog.warn("failed to remove encrypted clipboard manifest");
+    ok = false;
+  }
+
+  ec.clear();
+  const fs::path entriesDir(entriesDirectory());
+  if (fs::is_directory(entriesDir, ec)) {
+    for (const auto& entry : fs::directory_iterator(entriesDir, ec)) {
+      std::error_code removeEc;
+      if (entry.is_regular_file(removeEc) && entry.path().extension() == ".enc") {
+        fs::remove(entry.path(), removeEc);
+      }
+      if (removeEc) {
+        ok = false;
+      }
+    }
+  }
+  if (ec) {
+    ok = false;
+  }
+  if (!ok) {
+    kLog.warn("failed to remove saved clipboard payloads");
+  }
+  return removeLegacyStorage() && ok;
+}
+
 void ClipboardService::activatePersistenceKey(security::SecureKey key) {
   m_dataKey = std::move(key);
   if (!loadPersistedHistory()) {

@@ -501,6 +501,65 @@ namespace {
     // file key source erased a Secret Service key
     TEST_CHECK(fake->eraseCount() == 0);
   }
+  void deleteStoredHistoryWhileDisabled(const std::filesystem::path& stateHome) {
+    namespace fs = std::filesystem;
+    const fs::path clipboardDir = stateHome / "noctalia/clipboard";
+    const fs::path encryptedManifest = clipboardDir / "index.enc";
+    const auto payloadCount = [&clipboardDir] {
+      std::size_t count = 0;
+      std::error_code ec;
+      for (const auto& e : fs::directory_iterator(clipboardDir / "entries", ec)) {
+        count += e.path().extension() == ".enc" ? 1 : 0;
+      }
+      return count;
+    };
+
+    auto backend = std::make_unique<FakeSecretStoreBackend>();
+    security::SecretStore store(std::move(backend));
+
+    {
+      seedLegacyHistory(stateHome);
+      ClipboardStorageHarness harness(store);
+      harness.configure(StorageKeySource::SecretService);
+      for (int i = 0; i < 4 && harness.clipboard().persistenceState() != ClipboardPersistenceState::Ready; ++i) {
+        dispatchCompletion(store);
+      }
+      TEST_CHECK(harness.clipboard().persistenceState() == ClipboardPersistenceState::Ready);
+      TEST_CHECK(fs::exists(encryptedManifest));
+    }
+
+    {
+      ClipboardStorageHarness harness(store);
+      ClipboardService& clipboard = harness.clipboard();
+      clipboard.setHistoryRetentionEnabled(false);
+      harness.configure(StorageKeySource::SecretService);
+      for (int i = 0; i < 4 && clipboard.persistenceState() != ClipboardPersistenceState::Ready; ++i) {
+        dispatchCompletion(store);
+      }
+      TEST_CHECK(clipboard.persistenceState() == ClipboardPersistenceState::Ready);
+      TEST_CHECK(clipboard.history().empty());
+      TEST_CHECK(clipboard.hasStoredHistory());
+      TEST_CHECK(fs::exists(encryptedManifest));
+      TEST_CHECK(payloadCount() == 1);
+
+      TEST_CHECK(clipboard.deleteStoredHistory());
+      TEST_CHECK(!clipboard.hasStoredHistory());
+      TEST_CHECK(!fs::exists(encryptedManifest));
+      TEST_CHECK(payloadCount() == 0);
+      TEST_CHECK(clipboard.deleteStoredHistory());
+    }
+
+    seedLegacyHistory(stateHome);
+    {
+      ClipboardStorageHarness harness(store);
+      ClipboardService& clipboard = harness.clipboard();
+      TEST_CHECK(clipboard.hasStoredHistory());
+      TEST_CHECK(clipboard.deleteStoredHistory());
+      TEST_CHECK(!clipboard.hasStoredHistory());
+      TEST_CHECK(!fs::exists(clipboardDir / "index.json"));
+      TEST_CHECK(!fs::exists(clipboardDir / "entries/entry.bin"));
+    }
+  }
 } // namespace
 
 int main() {
@@ -539,6 +598,10 @@ int main() {
   const fs::path fileKeyHome = root / "file-key";
   TEST_CHECK(::setenv("NOCTALIA_STATE_HOME", fileKeyHome.c_str(), 1) == 0);
   fileKeySource(fileKeyHome);
+
+  const fs::path deleteHome = root / "delete-stored";
+  TEST_CHECK(::setenv("NOCTALIA_STATE_HOME", deleteHome.c_str(), 1) == 0);
+  deleteStoredHistoryWhileDisabled(deleteHome);
 
   ::unsetenv("NOCTALIA_STATE_HOME");
   return 0;

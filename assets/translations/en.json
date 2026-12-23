@@ -3482,6 +3482,15 @@
           "description": "Ask before clearing clipboard history or deleting an unpinned entry from the panel; when off, those actions apply immediately (pinned entries still ask before delete)",
           "label": "Confirm Clear History"
         },
+        "clipboard-delete-saved": {
+          "button": "Delete Saved History",
+          "button-confirm": "Confirm Delete",
+          "description": "Clipboard history is off, but history saved earlier is still stored on disk. Permanently delete it.",
+          "error": "Some saved clipboard history could not be deleted.",
+          "label": "Saved Clipboard History",
+          "prompt": "Clipboard history is off. Delete the history saved on disk?",
+          "success": "Saved clipboard history was deleted."
+        },
         "clipboard-enabled": {
           "description": "Enable clipboard history, the clipboard panel, and copy/paste integration",
           "label": "Clipboard"
