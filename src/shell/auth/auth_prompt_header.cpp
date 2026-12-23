@@ -50,7 +50,7 @@ std::unique_ptr<Flex> AuthPromptHeader::create(float scale) {
       }),
       ui::glyph({
           .out = &m_glyph,
-          .glyph = m_glyphName,
+          .glyph = m_state == BadgeState::Error ? "alert-circle" : m_glyphName,
           .glyphSize = badgeSize * auth_prompt::kBadgeGlyphRatio,
           .color = colorSpecFromRole(badgeInk(m_state)),
       }),
@@ -70,10 +70,10 @@ std::unique_ptr<Flex> AuthPromptHeader::create(float scale) {
           .visible = false,
           .configure = [this](Image& image) {
             image.setAsyncReadyCallback([this, &image] {
-              // An icon that can't be decoded leaves the badge alone.
-              if (image.loadState() == ImageLoadState::Failed) {
-                showEmblem(false);
+              if (m_emblem != &image) {
+                return;
               }
+              showEmblem(image.loadState() == ImageLoadState::Ready);
               PanelManager::instance().requestLayout();
             });
           },
@@ -199,7 +199,8 @@ void AuthPromptHeader::setEmblem(Renderer& renderer, const std::string& path) {
   const float emblemSize = auth_prompt::kEmblemSize * m_scale;
   m_emblem->setSize(emblemSize, emblemSize);
   m_emblem->setSourceFile(renderer, path, {.targetSize = static_cast<int>(std::round(emblemSize)), .mipmap = true});
-  showEmblem(m_emblem->loadState() != ImageLoadState::Failed);
+  // Keep the ring hidden until the icon has actually decoded.
+  showEmblem(m_emblem->loadState() == ImageLoadState::Ready);
 }
 
 void AuthPromptHeader::clearEmblem(Renderer& renderer) {
