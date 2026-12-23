@@ -30,11 +30,11 @@ namespace secret_prompt {
       using Clock = std::chrono::steady_clock;
       const auto deadline = Clock::now() + kChildTimeout;
       if (output != nullptr) {
-        wipe(*output);
         output->resize(kSavedSecretMax + 1);
       }
       std::size_t used = 0;
       bool firstLine = true;
+      bool writeFailed = false;
       if (input.empty()) {
         child.closeIn();
       }
@@ -42,11 +42,17 @@ namespace secret_prompt {
       auto& [writer, reader, errors] = streams;
       const auto abortRun = [&](const char* message) {
         why = message;
+        if (output != nullptr) {
+          wipe(*output);
+        }
         (void)child.wait(std::chrono::milliseconds::zero());
         return false;
       };
-      if (writer.fd >= 0 && ::fcntl(writer.fd, F_SETFL, O_NONBLOCK) < 0) {
-        return abortRun("cannot configure keyring pipe");
+      if (writer.fd >= 0) {
+        const int flags = ::fcntl(writer.fd, F_GETFL);
+        if (flags < 0 || ::fcntl(writer.fd, F_SETFL, flags | O_NONBLOCK) < 0) {
+          return abortRun("cannot configure keyring pipe");
+        }
       }
       while (writer.fd >= 0 || reader.fd >= 0 || errors.fd >= 0) {
         const auto remaining = std::chrono::ceil<std::chrono::milliseconds>(deadline - Clock::now());
@@ -61,54 +67,52 @@ namespace secret_prompt {
         }
         if (writer.revents != 0) {
           const auto n = ::write(writer.fd, input.data(), input.size());
-          if (n < 0 && (errno == EINTR || errno == EAGAIN)) {
-            continue;
-          }
-          if (n <= 0) {
-            return abortRun("keyring write failed");
-          }
-          input.remove_prefix(static_cast<std::size_t>(n));
-          if (input.empty()) {
+          if (n > 0) {
+            input.remove_prefix(static_cast<std::size_t>(n));
+            if (input.empty()) {
+              child.closeIn();
+              writer.fd = -1;
+            }
+          } else if (n < 0 && errno == EPIPE) {
+            // Child closed stdin early (often after printing an error): keep draining stderr so
+            // its diagnostic is preserved instead of being masked by "keyring write failed".
+            writeFailed = true;
             child.closeIn();
             writer.fd = -1;
+          } else if (n == 0 || (errno != EINTR && errno != EAGAIN)) {
+            return abortRun("keyring write failed");
           }
         }
         if (reader.revents != 0 && output != nullptr) {
           const auto n = ::read(reader.fd, output->data() + used, output->size() - used);
-          if (n < 0 && errno == EINTR) {
-            continue;
-          }
-          if (n < 0) {
-            return abortRun("keyring read failed");
-          }
-          used += static_cast<std::size_t>(n);
-          if (used == output->size()) {
-            return abortRun("saved passphrase too long");
-          }
-          if (n == 0) {
+          if (n > 0) {
+            used += static_cast<std::size_t>(n);
+            if (used == output->size()) {
+              return abortRun("saved passphrase too long");
+            }
+          } else if (n == 0) {
             reader.fd = -1;
+          } else if (errno != EINTR && errno != EAGAIN) {
+            return abortRun("keyring read failed");
           }
         }
         if (errors.revents != 0) {
           char buf[4096];
           const auto n = ::read(errors.fd, buf, sizeof(buf));
-          if (n < 0 && errno == EINTR) {
-            continue;
-          }
-          if (n < 0) {
-            return abortRun("keyring diagnostic read failed");
-          }
-          if (n == 0) {
+          if (n > 0) {
+            for (const char ch : std::string_view(buf, static_cast<std::size_t>(n))) {
+              if (!firstLine || ch == '\n' || why.size() == 1024) {
+                firstLine = false;
+                break;
+              }
+              if (static_cast<unsigned char>(ch) >= 0x20 && ch != 0x7f) {
+                why.push_back(ch);
+              }
+            }
+          } else if (n == 0) {
             errors.fd = -1;
-          }
-          for (const char ch : std::string_view(buf, static_cast<std::size_t>(n))) {
-            if (!firstLine || ch == '\n' || why.size() == 1024) {
-              firstLine = false;
-              break;
-            }
-            if (static_cast<unsigned char>(ch) >= 0x20 && ch != 0x7f) {
-              why.push_back(ch);
-            }
+          } else if (errno != EINTR && errno != EAGAIN) {
+            return abortRun("keyring diagnostic read failed");
           }
         }
       }
@@ -116,12 +120,16 @@ namespace secret_prompt {
         output->resize(used);
       }
       const int status = child.wait(std::chrono::ceil<std::chrono::milliseconds>(deadline - Clock::now()));
-      if (status == 0) {
+      if (status == 0 && !writeFailed) {
         why.clear();
         return true;
       }
-      if (why.empty() && status != 1) {
-        why = std::format("secret-tool failed ({})", status);
+      if (why.empty()) {
+        if (writeFailed) {
+          why = "keyring write failed";
+        } else if (status != 1) {
+          why = std::format("secret-tool failed ({})", status);
+        }
       }
       return false;
     }
@@ -150,6 +158,7 @@ namespace secret_prompt {
   }
 
   bool Keyring::lookup(const KeyringItem& item, std::string& secret) {
+    wipe(secret);
     if (!enabled()) {
       return false;
     }

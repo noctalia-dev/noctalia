@@ -151,6 +151,36 @@ class Pinentry(Case):
         self.assertIn("S PASSWORD_FROM_CACHE\nD sé %25cret\nOK\n", out)
         self.assertEqual(self.shell.requests, [])
 
+    def test_store_failure_preserves_keyring_diagnostic(self):
+        self.start_shell(f"ok save\n{SECRET}")
+        # On store, exit immediately with stderr diagnostic without reading stdin. The write may race the exit.
+        with open(f"{self.dir}/secret-tool", "w") as file:
+            file.write(
+                f"#!/bin/sh\necho \"$*\" >> '{self.dir}/calls'\n"
+                "[ \"$1\" = store ] && { echo 'collection locked' >&2; exit 1; }\n"
+                "exit 1\n"
+            )
+        os.chmod(f"{self.dir}/secret-tool", 0o755)
+        result = self.pinentry(f"{ALLOW}{KEY}GETPIN\nBYE\n")
+        self.assertIn("D sé %25cret\nOK\n", result.stdout)
+        self.assertIn("collection locked", result.stderr)
+
+    def test_partial_lookup_failure_discards_secret(self):
+        self.start_shell("ok\ntyped")
+        self.keyring("printf partial-secret; echo 'lookup failed' >&2; exit 1")
+        result = self.pinentry(f"{ALLOW}{KEY}GETPIN\nBYE\n")
+        self.assertIn("D typed\nOK\n", result.stdout)
+        self.assertNotIn("partial-secret", result.stdout + result.stderr)
+        self.assertIn("lookup failed", result.stderr)
+
+    def test_oversized_saved_passphrase_falls_back_to_panel(self):
+        self.start_shell("ok\nfallback-secret")
+        self.keyring("[ $1 = lookup ] && head -c 8192 /dev/zero | tr '\\0' x; exit 0")
+        result = self.pinentry(f"{ALLOW}{KEY}GETPIN\nBYE\n")
+        self.assertIn("D fallback-secret\nOK\n", result.stdout)
+        self.assertIn("saved passphrase too long", result.stderr)
+        self.assertEqual(len(self.shell.requests), 1)
+
     def test_wrong_saved_passphrase_is_tried_once(self):
         self.start_shell("ok\nx", "ok\ny")
         self.keyring(FOUND)
