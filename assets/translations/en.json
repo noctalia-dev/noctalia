@@ -5387,7 +5387,14 @@
       "support-report": "Support Report",
       "support-report-saved": "Support report saved.",
       "support-report-title": "Save Support Report",
-      "title": "Settings"
+      "title": "Settings",
+      "wallpaper-theme": {
+        "clear": "Use global theme",
+        "clear-hint": "Remove the saved theme and keep the wallpaper in favorites",
+        "description": "{theme}\nChanges below update your global defaults. This wallpaper keeps its saved settings.",
+        "edit": "Edit wallpaper theme",
+        "title": "Wallpaper theme active · {name}"
+      }
     }
   },
   "setup-wizard": {
@@ -5582,6 +5589,8 @@
       "choose-color": "Choose wallpaper color",
       "close": "Close wallpaper panel",
       "color-title": "Wallpaper color",
+      "editing-favorite": "Editing wallpaper theme",
+      "editing-global": "Editing global theme",
       "favorite-add": "Add to favorites",
       "favorite-current": "Add current wallpaper to favorites",
       "favorite-remove": "Remove from favorites",
@@ -5590,6 +5599,8 @@
       "loading": "Loading wallpapers…",
       "navigate-up": "Go to parent folder",
       "refresh": "Refresh wallpapers",
+      "remember-theme": "Remember theme for {name}",
+      "saved-theme": "Saved theme\n{theme}",
       "sort-date-asc": "Sort by date (oldest first)",
       "sort-date-desc": "Sort by date (newest first)",
       "sort-name-asc": "Sort by name (A-Z)",
@@ -5597,6 +5608,11 @@
       "sort-random": "Sort by random (shuffle)",
       "title": "Wallpaper",
       "unfavorite-current": "Remove current wallpaper from favorites"
+    },
+    "theme": {
+      "mode": "Mode · {mode}",
+      "palette": "Palette · {name} ({source})",
+      "source": "Palette source · {source}"
     }
   },
   "weather": {

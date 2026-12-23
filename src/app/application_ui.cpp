@@ -589,9 +589,9 @@ void Application::initPanelManagerAndPanels() {
       m_desktopWidgetsController.exitEdit();
     }
   });
-  m_settingsWindow.setOpenWallpaperPanel([this] {
+  m_settingsWindow.setOpenWallpaperPanel([this](std::string_view path) {
     wl_output* output = m_compositorPlatform.preferredInteractiveOutput(std::chrono::milliseconds(1200));
-    m_panelManager.openPanel("wallpaper", PanelOpenRequest{.output = output});
+    m_panelManager.openPanel("wallpaper", PanelOpenRequest{.output = output, .context = path});
   });
   m_settingsWindow.setCalendarService(&m_calendarService);
   m_calendarService.setCredentialChangeCallback([this] {
@@ -777,12 +777,19 @@ void Application::initPanelManagerAndPanels() {
     m_overviewLauncherCapture.setEnabled(overviewTypeToLaunchEnabled(m_configService));
   });
   m_overviewLauncherCapture.sync();
-  m_panelManager.registerPanel(
-      "wallpaper",
-      std::make_unique<WallpaperPanel>(
-          &m_wayland, &m_configService, &m_thumbnailService, &m_wallpaperScanner, &m_themeService
-      )
+  auto wallpaperPanel = std::make_unique<WallpaperPanel>(
+      &m_wayland, &m_configService, &m_thumbnailService, &m_wallpaperScanner, &m_themeService
   );
+  // A favorite can start or stop overriding the theme without changing the displayed colors.
+  wallpaperPanel->setFavoritesChangedCallback([this] { m_settingsWindow.onWallpaperChanged(); });
+  m_wallpaperPanel = wallpaperPanel.get();
+  m_panelManager.registerPanel("wallpaper", std::move(wallpaperPanel));
+  m_configService.addReloadCallback([this] {
+    m_settingsWindow.onWallpaperChanged(m_configService.lastChange().theme);
+    if (m_panelManager.isOpenPanel("wallpaper")) {
+      m_wallpaperPanel->onConfigReload();
+    }
+  });
   m_panelManager.registerPanel("tray-drawer", std::make_unique<TrayDrawerPanel>(m_trayService.get(), &m_configService));
   m_panelManager.registerPanel("polkit", std::make_unique<PolkitPanel>(&m_configService, [this] {
                                  return m_polkitAgent.get();
