@@ -133,6 +133,9 @@ public:
   // When disabled, the live clipboard transport stays active (so basic
   // copy/paste keeps working) but history is neither accumulated nor persisted.
   void setHistoryRetentionEnabled(bool enabled);
+  // When disabled, history is not saved between sessions: it lives in encrypted per-process files on tmpfs, sealed
+  // with a key that only this process holds, and is removed on exit. Turning it off also deletes saved history.
+  void setPersistenceEnabled(bool enabled);
   void setMaxHistoryEntries(std::size_t maxEntries);
 
   // A Wayland selection is served by the client that owns it, so it disappears
@@ -228,6 +231,13 @@ private:
   void activatePersistenceKey(security::SecureKey key);
   void setPersistenceState(ClipboardPersistenceState state, bool migrationPending);
   [[nodiscard]] bool loadPersistedHistory();
+  // `includeLegacy` also deletes unmigrated plaintext history.
+  [[nodiscard]] bool removeStoredHistory(bool includeLegacy);
+  [[nodiscard]] bool beginEphemeralStorage();
+  void endEphemeralStorage();
+  void loadAllPayloads();
+  static std::string ephemeralRoot();
+  static void removeStaleEphemeralDirectories();
   [[nodiscard]] bool loadEncryptedHistory();
   [[nodiscard]] bool migrateLegacyHistory();
   bool parseManifest(std::span<const std::uint8_t> contents, bool legacy, std::deque<ClipboardEntry>& entries) const;
@@ -236,14 +246,17 @@ private:
   bool persistHistory(bool force = false);
   void trimHistoryToBudget();
   [[nodiscard]] bool loadEntryPayload(ClipboardEntry& entry);
-  [[nodiscard]] static bool loadLegacyEntryPayload(ClipboardEntry& entry);
+  [[nodiscard]] bool loadLegacyEntryPayload(ClipboardEntry& entry);
   static void evictPayloadData(ClipboardEntry& entry);
-  static std::string stateDirectory();
-  static std::string manifestPath();
-  static std::string legacyManifestPath();
-  static std::string entriesDirectory();
-  static std::string payloadPathForId(std::string_view storageId);
-  static std::string legacyPayloadPathForId(std::string_view storageId);
+  // Saved history, regardless of the persistence setting.
+  static std::string persistentDirectory();
+  // Saved history, or this instance's throwaway directory while persistence is off.
+  std::string stateDirectory() const;
+  std::string manifestPath() const;
+  std::string legacyManifestPath() const;
+  std::string entriesDirectory() const;
+  std::string payloadPathForId(std::string_view storageId) const;
+  std::string legacyPayloadPathForId(std::string_view storageId) const;
   static bool isValidStorageId(std::string_view storageId);
   static std::string generateStorageId();
   std::string chooseMimeType(const OfferState& offer) const;
@@ -275,6 +288,8 @@ private:
   std::size_t m_historyBytes = 0;
   std::uint64_t m_changeSerial = 0;
   bool m_historyRetention = true;
+  bool m_persistenceEnabled = true;
+  std::string m_ephemeralDir; // this instance's throwaway directory while persistence is off
   bool m_keepFromClosedApps = true;
   bool m_pendingOrphanAdopt = false;
   std::size_t m_maxHistoryBytes;

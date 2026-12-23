@@ -508,6 +508,7 @@ void Application::syncClipboardService() {
   m_wayland.extension<ClipboardGlobals>().setClipboardService(&m_clipboardService);
   Input::setTextClipboard(&m_clipboardService);
   m_clipboardService.setHistoryRetentionEnabled(enabled);
+  m_clipboardService.setPersistenceEnabled(m_configService.config().shell.clipboardPersistHistory);
   // Taking the selection over when its owner exits belongs to that same live
   // transport, so it follows its own setting rather than history retention.
   m_clipboardService.setKeepFromClosedApps(m_configService.config().shell.clipboardKeepFromClosedApps);
@@ -540,6 +541,8 @@ void Application::initServices() {
   if (!security::initializeSecurityPrimitives()) {
     kLog.error("libsodium initialization failed; encrypted persistence is unavailable");
   }
+  // Must run before the key provider opens.
+  m_clipboardService.setPersistenceEnabled(m_configService.config().shell.clipboardPersistHistory);
   m_storageKeyProvider.setChangeCallback([this] {
     m_clipboardService.syncPersistence();
     m_calendarService.syncCachePersistence();

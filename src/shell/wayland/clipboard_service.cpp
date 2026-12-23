@@ -12,6 +12,8 @@
 #include <array>
 #include <cerrno>
 #include <chrono>
+#include <csignal>
+#include <cstdlib>
 #include <fcntl.h>
 #include <filesystem>
 #include <fstream>
@@ -462,7 +464,9 @@ namespace {
 } // namespace
 
 ClipboardService::ClipboardService(security::StorageKeyProvider& storageKeyProvider)
-    : m_maxHistoryBytes(kDefaultMaxHistoryBytes), m_storageKeyProvider(storageKeyProvider) {}
+    : m_maxHistoryBytes(kDefaultMaxHistoryBytes), m_storageKeyProvider(storageKeyProvider) {
+  removeStaleEphemeralDirectories();
+}
 
 void ClipboardService::setMaxHistoryBytesForTesting(std::size_t maxBytes) {
   m_maxHistoryBytes = maxBytes;
@@ -497,6 +501,127 @@ void ClipboardService::setHistoryRetentionEnabled(bool enabled) {
   notifyChanged();
 }
 
+void ClipboardService::setPersistenceEnabled(bool enabled) {
+  if (m_persistenceEnabled == enabled) {
+    return;
+  }
+  m_persistenceEnabled = enabled;
+
+  loadAllPayloads();
+  m_thumbnailer.clear();
+  std::erase_if(m_history, [](const ClipboardEntry& entry) { return !entry.payloadLoaded; });
+  m_historyBytes = 0;
+  for (auto& entry : m_history) {
+    entry.storageId.clear();
+    entry.payloadPath.clear();
+    m_historyBytes += entry.byteSize;
+  }
+
+  if (enabled) {
+    endEphemeralStorage();
+    syncPersistence();
+    // A failed load keeps the key; saving then would overwrite history that recovery could still read.
+    if (m_persistenceState == ClipboardPersistenceState::Ready) {
+      persistHistory();
+    }
+  } else {
+    m_dataKey.reset();
+    if (!removeStoredHistory(true)) {
+      kLog.warn("failed to remove stored clipboard history");
+    }
+    if (beginEphemeralStorage()) {
+      if (persistHistory()) {
+        evictAllPayloads();
+      } else {
+        kLog.warn("could not write the throwaway clipboard store; history stays in memory");
+      }
+    } else {
+      kLog.warn("could not open a throwaway clipboard store; history is kept in memory only");
+    }
+    setPersistenceState(ClipboardPersistenceState::Ready, false);
+  }
+  ++m_changeSerial;
+  notifyChanged();
+}
+
+// Empty without a runtime directory: /tmp may be disk-backed, so history stays in memory instead.
+std::string ClipboardService::ephemeralRoot() {
+  if (const char* runtime = std::getenv("XDG_RUNTIME_DIR"); runtime != nullptr && runtime[0] != '\0') {
+    return (std::filesystem::path(runtime) / "noctalia" / "clipboard-session").string();
+  }
+  return {};
+}
+
+// A crashed instance's files are unreadable (its key is gone); delete the directories whose pid no longer runs.
+void ClipboardService::removeStaleEphemeralDirectories() {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const std::string rootPath = ephemeralRoot();
+  if (rootPath.empty() || !fs::is_directory(rootPath, ec)) {
+    return;
+  }
+  const fs::path root = rootPath;
+  for (const auto& entry : fs::directory_iterator(root, ec)) {
+    const std::string name = entry.path().filename().string();
+    char* end = nullptr;
+    const long pid = std::strtol(name.c_str(), &end, 10);
+    if (end == name.c_str() || *end != '\0' || pid <= 0 || pid == static_cast<long>(::getpid())) {
+      continue;
+    }
+    if (::kill(static_cast<pid_t>(pid), 0) == -1 && errno == ESRCH) {
+      std::error_code removeEc;
+      fs::remove_all(entry.path(), removeEc);
+    }
+  }
+}
+
+bool ClipboardService::beginEphemeralStorage() {
+  namespace fs = std::filesystem;
+  if (ephemeralRoot().empty()) {
+    return false;
+  }
+  removeStaleEphemeralDirectories();
+
+  auto key = security::SecureKey::generate();
+  if (!key.has_value()) {
+    return false;
+  }
+  const fs::path dir = fs::path(ephemeralRoot()) / std::to_string(::getpid());
+  try {
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    ensurePrivateDirectory(dir.parent_path());
+    ensurePrivateDirectory(dir);
+  } catch (const std::exception& e) {
+    kLog.warn("failed to create throwaway clipboard directory: {}", e.what());
+    return false;
+  }
+  m_ephemeralDir = dir.string();
+  m_dataKey = std::move(key);
+  return true;
+}
+
+void ClipboardService::endEphemeralStorage() {
+  if (m_ephemeralDir.empty()) {
+    return;
+  }
+  std::error_code ec;
+  std::filesystem::remove_all(m_ephemeralDir, ec);
+  m_ephemeralDir.clear();
+  m_dataKey.reset();
+}
+
+void ClipboardService::loadAllPayloads() {
+  if (!m_dataKey.has_value()) {
+    return;
+  }
+  for (auto& entry : m_history) {
+    if (!entry.payloadLoaded) {
+      (void)loadEntryPayload(entry);
+    }
+  }
+}
+
 void ClipboardService::setKeepFromClosedApps(bool enabled) {
   if (m_keepFromClosedApps == enabled) {
     return;
@@ -522,7 +647,10 @@ void ClipboardService::setMaxHistoryEntries(std::size_t maxEntries) {
   notifyChanged();
 }
 
-ClipboardService::~ClipboardService() { cleanup(); }
+ClipboardService::~ClipboardService() {
+  cleanup();
+  endEphemeralStorage();
+}
 
 const DataControlOps* extDataControlOps() { return &kExtDataControlOps; }
 
@@ -601,6 +729,13 @@ ClipboardPersistenceState ClipboardService::persistenceState() const noexcept { 
 bool ClipboardService::persistenceMigrationPending() const noexcept { return m_persistenceMigrationPending; }
 
 void ClipboardService::syncPersistence() {
+  if (!m_persistenceEnabled) {
+    if (m_ephemeralDir.empty()) {
+      (void)beginEphemeralStorage();
+    }
+    setPersistenceState(ClipboardPersistenceState::Ready, false);
+    return;
+  }
   m_dataKey.reset();
   setPersistenceState(ClipboardPersistenceState::Opening, m_persistenceMigrationPending);
 
@@ -640,22 +775,29 @@ void ClipboardService::syncPersistence() {
 
 void ClipboardService::retryPersistence() { m_storageKeyProvider.retry(); }
 
-bool ClipboardService::clearEncryptedPersistenceForRecovery() {
+bool ClipboardService::removeStoredHistory(bool includeLegacy) {
   namespace fs = std::filesystem;
 
-  m_dataKey.reset();
   std::error_code ec;
-  fs::remove(manifestPath(), ec);
+  const fs::path root = persistentDirectory();
+  fs::remove(root / "index.enc", ec);
   if (ec) {
-    kLog.warn("failed to remove encrypted clipboard manifest during recovery");
-    setPersistenceState(ClipboardPersistenceState::BackendError, m_persistenceMigrationPending);
+    kLog.warn("failed to remove encrypted clipboard manifest");
     return false;
   }
+  if (includeLegacy) {
+    fs::remove(root / "index.json", ec);
+    if (ec) {
+      kLog.warn("failed to remove legacy clipboard manifest");
+      return false;
+    }
+  }
 
-  const fs::path entriesDir(entriesDirectory());
+  const fs::path entriesDir = root / "entries";
   if (fs::exists(entriesDir, ec)) {
     for (const auto& entry : fs::directory_iterator(entriesDir, ec)) {
-      if (entry.is_regular_file(ec) && entry.path().extension() == ".enc") {
+      const auto extension = entry.path().extension();
+      if (entry.is_regular_file(ec) && (extension == ".enc" || (includeLegacy && extension == ".bin"))) {
         fs::remove(entry.path(), ec);
       }
       if (ec) {
@@ -664,7 +806,15 @@ bool ClipboardService::clearEncryptedPersistenceForRecovery() {
     }
   }
   if (ec) {
-    kLog.warn("failed to remove encrypted clipboard payloads during recovery");
+    kLog.warn("failed to remove clipboard payloads");
+    return false;
+  }
+  return true;
+}
+
+bool ClipboardService::clearEncryptedPersistenceForRecovery() {
+  m_dataKey.reset();
+  if (!removeStoredHistory(false)) {
     setPersistenceState(ClipboardPersistenceState::BackendError, m_persistenceMigrationPending);
     return false;
   }
@@ -679,7 +829,7 @@ bool ClipboardService::clearEncryptedPersistenceForRecovery() {
 
 bool ClipboardService::hasEncryptedPersistence() const {
   std::error_code ec;
-  const bool exists = std::filesystem::exists(manifestPath(), ec);
+  const bool exists = std::filesystem::exists(std::filesystem::path(persistentDirectory()) / "index.enc", ec);
   return !ec && exists;
 }
 
@@ -690,6 +840,11 @@ void ClipboardService::activatePersistenceKey(security::SecureKey key) {
       setPersistenceState(ClipboardPersistenceState::BackendError, m_persistenceMigrationPending);
     }
     return;
+  }
+
+  // Entries that predate the key were never written; save them now.
+  if (std::ranges::any_of(m_history, [](const ClipboardEntry& entry) { return entry.storageId.empty(); })) {
+    persistHistory();
   }
 
   std::error_code ec;
@@ -1935,7 +2090,9 @@ bool ClipboardService::persistHistory(bool force) {
         )) {
       throw std::runtime_error("failed to write clipboard manifest");
     }
-    m_storageKeyProvider.noteEncryptedDataExists();
+    if (m_ephemeralDir.empty()) {
+      m_storageKeyProvider.noteEncryptedDataExists();
+    }
 
     const fs::path entriesDir(entriesDirectory());
     if (fs::exists(entriesDir)) {
@@ -2083,7 +2240,7 @@ void ClipboardService::evictPayloadData(ClipboardEntry& entry) {
   entry.payloadLoaded = false;
 }
 
-std::string ClipboardService::stateDirectory() {
+std::string ClipboardService::persistentDirectory() {
   const std::string dir = FileUtils::stateDir();
   if (!dir.empty()) {
     return dir + "/clipboard";
@@ -2091,17 +2248,21 @@ std::string ClipboardService::stateDirectory() {
   return "/tmp/noctalia-clipboard";
 }
 
-std::string ClipboardService::manifestPath() { return stateDirectory() + "/index.enc"; }
+std::string ClipboardService::stateDirectory() const {
+  return m_ephemeralDir.empty() ? persistentDirectory() : m_ephemeralDir;
+}
 
-std::string ClipboardService::legacyManifestPath() { return stateDirectory() + "/index.json"; }
+std::string ClipboardService::manifestPath() const { return stateDirectory() + "/index.enc"; }
 
-std::string ClipboardService::entriesDirectory() { return stateDirectory() + "/entries"; }
+std::string ClipboardService::legacyManifestPath() const { return stateDirectory() + "/index.json"; }
 
-std::string ClipboardService::payloadPathForId(std::string_view storageId) {
+std::string ClipboardService::entriesDirectory() const { return stateDirectory() + "/entries"; }
+
+std::string ClipboardService::payloadPathForId(std::string_view storageId) const {
   return entriesDirectory() + "/" + std::string(storageId) + ".enc";
 }
 
-std::string ClipboardService::legacyPayloadPathForId(std::string_view storageId) {
+std::string ClipboardService::legacyPayloadPathForId(std::string_view storageId) const {
   return entriesDirectory() + "/" + std::string(storageId) + ".bin";
 }
 
