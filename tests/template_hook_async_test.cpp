@@ -130,6 +130,36 @@ namespace {
     TEST_CHECK(::kill(pid, 0) != 0 && errno == ESRCH);
   }
 
+  // A dynamic output with no paths skips its post hook, while a hook-only entry still runs.
+  void test_empty_dynamic_output_skips_post_hook() {
+    const auto dynamicMarker = kRoot / "empty_dynamic_marker";
+    const auto hookOnlyMarker = kRoot / "hook_only_marker";
+    std::filesystem::remove(dynamicMarker);
+    std::filesystem::remove(hookOnlyMarker);
+
+    HookRunner runner(4);
+    const std::string config = "[templates.dynamic]\n"
+                               "input_path = \"input.tmpl\"\n"
+                               "output_path_dynamic = \"true\"\n"
+                               "post_hook = \"touch "
+        + dynamicMarker.string()
+        + "\"\n"
+          "hook_async = false\n"
+          "\n"
+          "[templates.hook_only]\n"
+          "input_path = \"input.tmpl\"\n"
+          "post_hook = \"touch "
+        + hookOnlyMarker.string()
+        + "\"\n"
+          "hook_async = false\n";
+
+    process(config, runner);
+    runner.waitIdle();
+
+    TEST_CHECK(!std::filesystem::exists(dynamicMarker));
+    TEST_CHECK(std::filesystem::exists(hookOnlyMarker));
+  }
+
   // output_path_dynamic runs a user command on the worker too, so the same flag bounds it.
   void test_dynamic_path_command_is_terminated_by_hook_cancel() {
     const auto pidFile = kRoot / "dynamic_pid";
@@ -173,6 +203,7 @@ int main() {
   test_async_post_hook_does_not_block_processing();
   test_inline_post_hook_waits_for_started_hooks();
   test_inline_post_hook_is_terminated_by_hook_cancel();
+  test_empty_dynamic_output_skips_post_hook();
   test_dynamic_path_command_is_terminated_by_hook_cancel();
 
   std::filesystem::remove_all(kRoot);
