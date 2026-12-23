@@ -163,14 +163,22 @@ namespace secret_prompt {
     enum class Take : std::uint8_t {
       Missing, // not written yet
       Whole,   // read and removed
-      Bad,     // removed, but unreadable or longer than kReplyMax: nothing usable in it
+      Bad,     // unreadable, invalid or too large
     };
 
     // Reads and removes `path`.
     Take takeFile(const std::string& path, std::string& contents) {
-      const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+      int fd;
+      do {
+        fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+      } while (fd < 0 && errno == EINTR);
       if (fd < 0) {
-        return Take::Missing;
+        return errno == ENOENT ? Take::Missing : Take::Bad;
+      }
+      struct stat st{};
+      if (::fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_uid != ::getuid()) {
+        ::close(fd);
+        return Take::Bad;
       }
       // The whole buffer up front: growing it would leave copies of the secret behind.
       wipe(contents);
@@ -359,14 +367,22 @@ namespace secret_prompt {
 
     while (true) {
       std::string contents;
-      if (!acked && takeFile(ackPath, contents) != Take::Missing) {
-        acked = true;
+      if (!acked) {
+        const Take ack = takeFile(ackPath, contents);
+        if (ack == Take::Bad || (ack == Take::Whole && contents != "1")) {
+          wipe(contents);
+          cancelRemote();
+          answer.status = BridgeStatus::Cancelled;
+          break;
+        }
+        acked = ack == Take::Whole;
       }
       if (const Take reply = takeFile(replyPath, contents); reply == Take::Whole) {
         parseReply(contents, answer);
         wipe(contents);
         break;
       } else if (reply == Take::Bad) {
+        cancelRemote();
         // Never a cut-off secret: the asker gets a cancel and may ask again.
         answer.status = BridgeStatus::Cancelled;
         break;

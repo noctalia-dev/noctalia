@@ -68,7 +68,9 @@ class FakeShell:
         folder = f"{self.runtime}/noctalia-secret-prompts/{request['id']}"
         self.write(folder, "ack", "1")
         reply = self.replies.pop(0) if self.replies else "cancel"
-        if reply is not None:
+        if reply is os.mkfifo:
+            os.mkfifo(f"{folder}/reply")
+        elif reply is not None:
             self.write(folder, "reply", reply)
 
     @staticmethod
@@ -109,6 +111,13 @@ class Askpass(Case):
         request = self.shell.requests[0]
         self.assertEqual((request["origin"], request["kind"], request["visible"]), ("ssh", "pin", False))
         self.assertEqual(request["description"], "Enter passphrase for key '/home/u/.ssh/id_ed25519':")
+
+    def test_unusable_reply_cancels_without_partial_secret(self):
+        self.start_shell(os.mkfifo, "ok\n" + "x" * 65536)
+        for _ in range(2):
+            result = self.askpass("Password: ")
+            self.assertEqual((result.returncode, result.stdout), (1, ""))
+        self.assertEqual(self.shell.cancelled, [r["id"] for r in self.shell.requests])
 
     def test_visible_answer_and_cancel(self):
         self.start_shell("ok\nyes", "cancel")
