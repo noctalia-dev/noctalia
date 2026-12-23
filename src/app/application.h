@@ -112,6 +112,7 @@ namespace sdbus {
 }
 
 class LauncherPanel;
+class WallpaperPanel;
 class AccountsService;
 class BluetoothAgent;
 class BluetoothService;
@@ -383,6 +384,7 @@ private:
   PanelManager m_panelManager;
   // Owned by m_panelManager; kept raw so plugin launcher providers can be re-applied.
   LauncherPanel* m_launcherPanel = nullptr;
+  WallpaperPanel* m_wallpaperPanel = nullptr;
   // Ids of plugin-backed panels currently registered with m_panelManager, so a
   // reload can retire the previous set before registering the new one.
   std::vector<std::string> m_pluginPanelIds;
