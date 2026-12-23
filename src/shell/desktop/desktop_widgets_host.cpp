@@ -168,6 +168,9 @@ void DesktopWidgetsHost::hide() {
 }
 
 void DesktopWidgetsHost::rebuild(const DesktopWidgetsSnapshot& snapshot) {
+  if (snapshot.layer != m_snapshot.layer) {
+    m_instances.clear();
+  }
   m_snapshot = snapshot;
   if (m_visible) {
     syncInstances();
@@ -342,7 +345,8 @@ void DesktopWidgetsHost::createInstance(const DesktopWidgetState& state, const W
 
   auto surfaceConfig = LayerSurfaceConfig{
       .nameSpace = desktopWidgetNamespace(clampedState),
-      .layer = LayerShellLayer::Bottom,
+      .layer =
+          m_snapshot.layer == DesktopWidgetsLayer::Background ? LayerShellLayer::Background : LayerShellLayer::Bottom,
       .anchor = LayerShellAnchor::Top | LayerShellAnchor::Left,
       .width = geometry.surfaceWidth,
       .height = geometry.surfaceHeight,

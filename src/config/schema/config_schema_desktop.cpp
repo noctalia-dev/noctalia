@@ -56,6 +56,7 @@ namespace noctalia::config::schema {
   const Schema<DesktopWidgetsConfig>& desktopWidgetsSchema() {
     static const Schema<DesktopWidgetsConfig> s = {
         field(&DesktopWidgetsConfig::enabled, "enabled"),
+        enumField(&DesktopWidgetsConfig::layer, "layer", kDesktopWidgetsLayers),
         field(&DesktopWidgetsConfig::schemaVersion, "schema_version"),
         subTable(&DesktopWidgetsConfig::grid, "grid", desktopWidgetsGridSchema()),
     };

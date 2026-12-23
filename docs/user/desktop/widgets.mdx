@@ -29,7 +29,7 @@ flip_y   = false
 format = "{:%H:%M}"
 ```
 
-When enabled, Noctalia renders each desktop widget as its own tightly-sized layer-shell surface on the `Bottom` layer. The current implementation ships `button`, `calendar`, `clock`, `label`, `audio_visualizer`, `fancy_audio_visualizer`, `sticker`, `weather`, `media_player`, `volume`, and `sysmon` widget types plus an interactive edit mode.
+When enabled, Noctalia renders each desktop widget as its own tightly-sized layer-shell surface on the `Bottom` layer, or on the `Background` layer with `layer = "background"`. On niri, `Background` widgets can join the wallpaper in the overview backdrop with a `place-within-backdrop` layer rule matching `^noctalia-desktop-widget-`. The current implementation ships `button`, `calendar`, `clock`, `label`, `audio_visualizer`, `fancy_audio_visualizer`, `sticker`, `weather`, `media_player`, `volume`, and `sysmon` widget types plus an interactive edit mode.
 
 ---
 
@@ -80,6 +80,7 @@ Widget definitions are named tables under `[desktop_widgets.widget.<id>]`. This 
 ```toml
 [desktop_widgets]
 enabled = true
+layer = "bottom" # or "background"
 schema_version = 2
 widget_order = ["clock_main"]
 
