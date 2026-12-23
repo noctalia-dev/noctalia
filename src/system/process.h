@@ -106,8 +106,8 @@ namespace process {
   // unit (uwsm, a home-manager/NixOS service) rather than as a child of a login session scope.
   bool runningUnderSystemdUserManager();
   [[nodiscard]] bool runAsyncAsSystemdService(
-      const std::vector<std::string>& args, const std::string& appName, const std::string& activationToken = {},
-      const std::string& workingDir = {}
+      const std::vector<std::string>& args, const std::string& appName, std::string_view appDisplayName,
+      const std::string& activationToken = {}, const std::string& workingDir = {}
   );
   // Send READY=1 to the systemd notification socket. An empty socket path is a no-op.
   [[nodiscard]] bool notifyServiceReady(std::string_view socketPath);
