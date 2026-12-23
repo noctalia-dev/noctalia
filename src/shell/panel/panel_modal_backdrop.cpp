@@ -128,6 +128,38 @@ void PanelModalBackdrop::activate(
 
   m_layer = layerValue;
   m_absorbOutsideClicks = absorbOutsideClicks;
+  updateOutputs(outputs, dim);
+}
+
+void PanelModalBackdrop::updateOutputs(const std::vector<wl_output*>& outputs, float dim) {
+  // Never remap existing surfaces above their panel. Only new outputs need
+  // new surfaces. Keep the existing input hole across layout and dim changes.
+  const auto alpha = alphaByte(dim);
+  if (alpha == 0) {
+    deactivate();
+    return;
+  }
+  const bool repaint = alpha != m_bufferAlpha;
+  if (repaint && !ensureBuffer(alpha)) {
+    deactivate();
+    return;
+  }
+  for (auto it = m_surfaces.begin(); it != m_surfaces.end();) {
+    auto& instance = *it->second;
+    if (!std::ranges::contains(outputs, it->first)) {
+      destroyInstance(instance);
+      it = m_surfaces.erase(it);
+      continue;
+    }
+    if (repaint && instance.configured) {
+      instance.bufferAttached = false;
+      applyConfigured(
+          instance, static_cast<std::uint32_t>(instance.width), static_cast<std::uint32_t>(instance.height)
+      );
+    }
+    ++it;
+  }
+  const auto layer = static_cast<LayerShellLayer>(m_layer);
   for (wl_output* output : outputs) {
     if (output == nullptr || m_surfaces.contains(output)) {
       continue;
@@ -177,6 +209,10 @@ PanelModalBackdrop::createInstance(wl_output* output, LayerShellLayer layer) {
   }
   instance->viewport = wp_viewporter_get_viewport(m_wayland->viewporter(), instance->surface);
 
+  if (instance->viewport == nullptr) {
+    wl_surface_destroy(instance->surface);
+    return nullptr;
+  }
   instance->layerSurface = zwlr_layer_shell_v1_get_layer_surface(
       m_wayland->extension<LayerShell>().manager(), instance->surface, output, static_cast<std::uint32_t>(layer),
       "noctalia-panel-backdrop"

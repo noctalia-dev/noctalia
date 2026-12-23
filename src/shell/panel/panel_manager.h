@@ -161,6 +161,7 @@ public:
   // per-panel-relevant config (attached background opacity), styling, and compositor
   // blur region. No-op when no panel is open.
   void onConfigReloaded();
+  void refreshModalBackdrop();
   void onIconThemeChanged();
   void focusArea(InputArea* area);
   InputDispatcher& inputDispatcher() noexcept { return m_inputDispatcher; }
@@ -195,7 +196,7 @@ private:
   // for its first frame. The panel rect is excluded separately because
   // same-layer stacking order is compositor-defined.
   void activateClickShield(LayerShellLayer layer);
-  void syncModalBackdrop(LayerShellLayer layer);
+  void syncModalBackdrop(LayerShellLayer layer, bool refresh = false);
   void scheduleModalBackdropRelease();
   // Called AFTER the panel surface is mapped so the panel wl_surface is
   // available for the whitelist. No-op when focus-grab is unavailable.

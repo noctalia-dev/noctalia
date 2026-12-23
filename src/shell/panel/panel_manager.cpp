@@ -1472,7 +1472,13 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
   }
 }
 
-void PanelManager::syncModalBackdrop(LayerShellLayer layer) {
+void PanelManager::refreshModalBackdrop() {
+  if (isOpen() && !m_closing && m_modalBackdrop.isActive()) {
+    syncModalBackdrop(m_panelLayer, true);
+  }
+}
+
+void PanelManager::syncModalBackdrop(LayerShellLayer layer, bool refresh) {
   const float dim = m_config != nullptr ? m_config->config().shell.panel.modalDim : 0.0F;
   if (m_activePanel == nullptr || m_platform == nullptr || !m_activePanel->isModal() || dim <= 0.0F) {
     m_modalBackdrop.deactivate();
@@ -1484,6 +1490,13 @@ void PanelManager::syncModalBackdrop(LayerShellLayer layer) {
     if (wlOutput.output != nullptr) {
       outputs.push_back(wlOutput.output);
     }
+  }
+  if (refresh) {
+    m_modalBackdrop.updateOutputs(outputs, dim);
+    if (m_output != nullptr && m_panelOutputInputRect) {
+      m_modalBackdrop.setPanelInputRect(m_output, *m_panelOutputInputRect);
+    }
+    return;
   }
   const bool absorbOutsideClicks = !m_activePanel->dismissOnOutsideClick();
   m_modalBackdrop.activate(outputs, layer, dim, absorbOutsideClicks);
@@ -2748,6 +2761,7 @@ float PanelManager::activeDetachedBackgroundOpacity() const noexcept {
 
 void PanelManager::onConfigReloaded() {
   m_persistentHost.onConfigReloaded();
+  refreshModalBackdrop();
   if (!isOpen() || m_config == nullptr || m_activePanel == nullptr) {
     return;
   }
@@ -2755,6 +2769,7 @@ void PanelManager::onConfigReloaded() {
     const LayerShellLayer panelLayer = resolveFloatingPanelLayer(m_config, m_activePanelId, *m_activePanel);
     if (panelLayer != m_panelLayer) {
       m_clickShield.setLayer(panelLayer);
+      m_modalBackdrop.setLayer(panelLayer);
       m_layerSurface->setLayer(panelLayer);
       m_panelLayer = panelLayer;
     }
@@ -2815,6 +2830,7 @@ void PanelManager::onConfigReloaded() {
   const LayerShellLayer attachedLayer = attachedPanelLayerFromBarPolicy(barConfig.layer);
   if (m_layerSurface != nullptr && attachedLayer != m_panelLayer) {
     m_clickShield.setLayer(attachedLayer);
+    m_modalBackdrop.setLayer(attachedLayer);
     m_layerSurface->setLayer(attachedLayer);
     m_panelLayer = attachedLayer;
   }

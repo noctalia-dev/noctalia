@@ -46,6 +46,8 @@ public:
   // without flicker).
   void
   activate(const std::vector<wl_output*>& outputs, LayerShellLayer layer, float dim, bool absorbOutsideClicks = false);
+  // Refresh an active backdrop without changing the panel's stacking order.
+  void updateOutputs(const std::vector<wl_output*>& outputs, float dim);
   // Exclude the panel's output-local input rect from its co-output backdrop when
   // absorbing outside clicks.
   void setPanelInputRect(wl_output* output, InputRect rect);
