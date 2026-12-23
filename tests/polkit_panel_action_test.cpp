@@ -40,6 +40,11 @@ namespace {
 } // namespace
 
 int main() {
+  using polkit_panel::acceptsInput;
+  TEST_CHECK(acceptsInput(false, true, "A", "A"));
+  TEST_CHECK(!acceptsInput(true, true, "A", "A"));
+  TEST_CHECK(!acceptsInput(false, true, "A", "B"));
+  TEST_CHECK(!acceptsInput(false, false, "", ""));
   testNoRequestClosesOpenPanel();
   testRequestRefreshesOpenPanel();
   testRequestWithoutPromptWaitsForContent();

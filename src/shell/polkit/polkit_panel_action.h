@@ -1,6 +1,13 @@
 #pragma once
 
+#include <string_view>
+
 namespace polkit_panel {
+
+  [[nodiscard]] constexpr bool
+  acceptsInput(bool closing, bool tracked, std::string_view displayed, std::string_view pending) noexcept {
+    return !closing && tracked && displayed == pending;
+  }
 
   // What the shell does with the polkit panel after the agent's state changed.
   enum class Action {
