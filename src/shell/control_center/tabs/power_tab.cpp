@@ -191,7 +191,7 @@ void PowerTab::buildStatusCard(Flex& root, float scale) {
       {.align = FlexAlign::Center, .gap = Style::spaceSm * scale},
       ui::glyph({
           .out = &m_statusGlyph,
-          .glyph = batteryGlyphName(0.0, BatteryState::Unknown),
+          .glyph = batteryGlyphName(UPowerState{}),
           .glyphSize = Style::fontSizeTitle * scale,
           .color = colorSpecFromRole(ColorRole::OnSurface),
       }),
@@ -644,7 +644,7 @@ void PowerTab::syncBatteryStatus() {
   }
 
   if (m_statusGlyph != nullptr) {
-    m_statusGlyph->setGlyph(batteryGlyphName(state.percentage, state.state));
+    m_statusGlyph->setGlyph(batteryGlyphName(state));
   }
   if (m_percentLabel != nullptr) {
     m_percentLabel->setText(std::format("{:.0F}%", state.percentage));

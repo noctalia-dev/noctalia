@@ -33,11 +33,11 @@ namespace {
   // lands just short of a full minute from pushing the refresh out to two.
   constexpr auto kTooltipForceRefreshInterval = std::chrono::seconds(59);
 
-  const char* batteryStateGlyph(BatteryState state, bool powerSupply) {
-    if (state == BatteryState::Charging) {
+  const char* batteryStateGlyph(const UPowerState& state) {
+    if (state.state == BatteryState::Charging) {
       return "bolt-filled";
     }
-    if (state == BatteryState::PendingCharge || (state == BatteryState::FullyCharged && powerSupply)) {
+    if (batteryOnExternalPower(state)) {
       return "plug-filled";
     }
     return nullptr;
@@ -423,6 +423,7 @@ void BatteryWidget::syncState(Renderer& renderer) {
       && s.state == m_lastState
       && s.isPresent == m_lastPresent
       && s.powerSupply == m_lastPowerSupply
+      && s.onBattery == m_lastOnBattery
       && s.energyRate == m_lastEnergyRate
       && s.timeToEmpty == m_lastTimeToEmpty
       && m_isVertical == m_lastVertical
@@ -434,18 +435,17 @@ void BatteryWidget::syncState(Renderer& renderer) {
   m_lastState = s.state;
   m_lastPresent = s.isPresent;
   m_lastPowerSupply = s.powerSupply;
+  m_lastOnBattery = s.onBattery;
   m_lastEnergyRate = s.energyRate;
   m_lastTimeToEmpty = s.timeToEmpty;
   m_lastVertical = m_isVertical;
   m_lastTooltipRefreshTime = now;
 
-  const bool isPluggedIn = batteryStatePlugged(s.state, s.powerSupply).value_or(false);
-
   const bool hasVisibleContent = m_displayMode != BatteryDisplayMode::None || m_showLabel;
 
   const bool showWidget = s.isPresent
       && hasVisibleContent
-      && !(m_hideWhenPlugged && isPluggedIn)
+      && !(m_hideWhenPlugged && batteryOnExternalPower(s))
       && (!m_hideWhenFull || (s.state != BatteryState::FullyCharged && s.state != BatteryState::PendingCharge));
 
   auto* rootNode = root();
@@ -459,7 +459,9 @@ void BatteryWidget::syncState(Renderer& renderer) {
   }
 
   const int pct = static_cast<int>(std::round(s.percentage));
-  const bool isWarning = m_warningThreshold > 0 && pct <= m_warningThreshold && !isPluggedIn;
+  const bool isWarning = m_warningThreshold > 0
+      && pct <= m_warningThreshold
+      && !batteryStatePlugged(s.state, s.powerSupply).value_or(false);
 
   if (m_displayMode == BatteryDisplayMode::Graphic) {
     syncPalette();
@@ -490,7 +492,7 @@ void BatteryWidget::syncState(Renderer& renderer) {
     }
 
     // State icon
-    const char* stateGlyph = batteryStateGlyph(s.state, s.powerSupply);
+    const char* stateGlyph = batteryStateGlyph(s);
     if (m_overlayGlyph != nullptr && stateGlyph != nullptr) {
       m_overlayGlyph->setGlyph(stateGlyph);
       m_overlayGlyph->measure(renderer);
@@ -509,7 +511,7 @@ void BatteryWidget::syncState(Renderer& renderer) {
         isWarning ? m_warningColor : widgetForegroundOr(colorSpecFromRole(ColorRole::OnSurface));
 
     if (m_glyph != nullptr) {
-      m_glyph->setGlyph(batteryGlyphName(s.percentage, s.state, s.powerSupply));
+      m_glyph->setGlyph(batteryGlyphName(s));
       m_glyph->setGlyphSize(Style::baseGlyphSize * m_contentScale);
       m_glyph->setColor(iconColor);
       m_glyph->measure(renderer);
