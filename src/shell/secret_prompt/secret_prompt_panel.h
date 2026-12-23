@@ -59,7 +59,6 @@ private:
   void cancel();
   void clearInputs();
   void setMismatch(bool mismatch);
-  void setRevealed(bool revealed);
   // Prompts without a field: Tab moves the keyboard highlight between the buttons and Enter presses
   // the highlighted one. It starts on Cancel, so Enter alone never confirms.
   void moveButtonFocus(int step);
@@ -74,7 +73,6 @@ private:
   Flex* m_fieldRow = nullptr;
   Input* m_input = nullptr;
   Input* m_repeatInput = nullptr;
-  Button* m_revealButton = nullptr;
   Label* m_mismatchLabel = nullptr;
   Flex* m_buttonRow = nullptr;
   Button* m_cancelButton = nullptr;

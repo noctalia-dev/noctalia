@@ -267,55 +267,48 @@ void SecretPromptPanel::create() {
 
   root->addChild(m_header.create(scale));
 
-  // The field, the repeat under it, and the eye that shows both.
+  // The field, with the eye that shows it and the repeat under it.
   root->addChild(
-      ui::row(
-          {.out = &m_fieldRow, .align = FlexAlign::Start, .gap = Style::spaceSm * scale},
-          ui::column(
-              {.align = FlexAlign::Stretch, .gap = Style::spaceSm * scale, .flexGrow = 1.0F},
-              ui::input({
-                  .out = &m_input,
-                  .passwordMode = true,
-                  .surfaceOpacity = panelCardOpacity(),
-                  .onChange =
-                      [this](const std::string& /*value*/) {
-                        setMismatch(false);
-                        if (m_input != nullptr) {
-                          m_input->setInvalid(false);
-                        }
-                      },
-                  .onKeyEvent = [this](
-                                    std::uint32_t sym, std::uint32_t modifiers
-                                ) { return handleInputKeyEvent(m_input, sym, modifiers); },
-              }),
-              ui::input({
-                  .out = &m_repeatInput,
-                  .passwordMode = true,
-                  .surfaceOpacity = panelCardOpacity(),
-                  .onChange = [this](const std::string& /*value*/) { setMismatch(false); },
-                  .onKeyEvent = [this](
-                                    std::uint32_t sym, std::uint32_t modifiers
-                                ) { return handleInputKeyEvent(m_repeatInput, sym, modifiers); },
-              })
-          ),
-          ui::button({
-              .out = &m_revealButton,
-              .glyph = "eye",
-              .glyphSize = Style::baseGlyphSize * scale,
-              .variant = ButtonVariant::Ghost,
-              .tooltip = i18n::tr("auth.secret-prompt.show-password"),
-              .minWidth = Style::controlHeight * scale,
-              .minHeight = Style::controlHeight * scale,
-              .padding = Style::spaceXs * scale,
-              .styleRadius = Style::radiusMd,
-              .styleRadiusScale = scale,
-              .onClick = [this] {
-                setRevealed(m_input == nullptr || !m_input->passwordRevealed());
-                // Typing goes on in the field.
-                if (auto* manager = PanelManager::current(); manager != nullptr && m_input != nullptr) {
-                  manager->focusArea(m_input->inputArea());
-                }
-              },
+      ui::column(
+          {.out = &m_fieldRow, .align = FlexAlign::Stretch, .gap = Style::spaceSm * scale},
+          ui::input({
+              .out = &m_input,
+              .passwordMode = true,
+              .revealButtonEnabled = true,
+              .surfaceOpacity = panelCardOpacity(),
+              .onChange =
+                  [this](const std::string& /*value*/) {
+                    setMismatch(false);
+                    if (m_input != nullptr) {
+                      m_input->setInvalid(false);
+                    }
+                  },
+              .onKeyEvent = [this](
+                                std::uint32_t sym, std::uint32_t modifiers
+                            ) { return handleInputKeyEvent(m_input, sym, modifiers); },
+              // The eye shows the repeat too. Typing goes on where it was, or in the field when
+              // the eye was reached by keyboard.
+              .onRevealToggled =
+                  [this](bool revealed) {
+                    if (m_input == nullptr || m_repeatInput == nullptr) {
+                      return;
+                    }
+                    m_repeatInput->setPasswordRevealed(revealed);
+                    if (!m_input->inputArea()->focused() && !m_repeatInput->inputArea()->focused()) {
+                      if (auto* manager = PanelManager::current(); manager != nullptr) {
+                        manager->focusArea(m_input->inputArea());
+                      }
+                    }
+                  },
+          }),
+          ui::input({
+              .out = &m_repeatInput,
+              .passwordMode = true,
+              .surfaceOpacity = panelCardOpacity(),
+              .onChange = [this](const std::string& /*value*/) { setMismatch(false); },
+              .onKeyEvent = [this](
+                                std::uint32_t sym, std::uint32_t modifiers
+                            ) { return handleInputKeyEvent(m_repeatInput, sym, modifiers); },
           })
       )
   );
@@ -374,7 +367,6 @@ void SecretPromptPanel::onClose() {
   m_shownId.clear();
   m_closing = false;
   clearInputs();
-  setRevealed(false);
   clearReleasedRoot();
 
   m_rootLayout = nullptr;
@@ -383,7 +375,6 @@ void SecretPromptPanel::onClose() {
   m_fieldRow = nullptr;
   m_input = nullptr;
   m_repeatInput = nullptr;
-  m_revealButton = nullptr;
   m_mismatchLabel = nullptr;
   m_buttonRow = nullptr;
   m_cancelButton = nullptr;
@@ -462,7 +453,6 @@ void SecretPromptPanel::show(const secret_prompt::QueuedPrompt& prompt) {
       || m_fieldRow == nullptr
       || m_input == nullptr
       || m_repeatInput == nullptr
-      || m_revealButton == nullptr
       || m_mismatchLabel == nullptr
       || m_buttonRow == nullptr
       || m_cancelButton == nullptr
@@ -488,9 +478,8 @@ void SecretPromptPanel::show(const secret_prompt::QueuedPrompt& prompt) {
   // A wrong passphrase asked again: the field says so until the user types.
   m_input->setInvalid(pin && view.error);
   m_repeatInput->setVisible(pin && request.wantsRepeat);
+  m_repeatInput->setPasswordMode(!request.visibleInput);
   m_repeatInput->setPlaceholder(view.repeatPlaceholder);
-  m_revealButton->setVisible(pin && !request.visibleInput);
-  setRevealed(false);
   m_mismatchLabel->setText(request.repeatError.empty() ? i18n::tr("auth.secret-prompt.mismatch") : request.repeatError);
   setMismatch(false);
 
@@ -556,8 +545,11 @@ void SecretPromptPanel::cancel() {
 
 void SecretPromptPanel::clearInputs() {
   for (Input* input : {m_input, m_repeatInput}) {
-    if (input != nullptr && !input->value().empty()) {
+    // Even an empty field can have a paste pending or a press on the eye: replacing the value
+    // drops both.
+    if (input != nullptr) {
       input->setValue("");
+      input->setPasswordRevealed(false);
     }
   }
 }
@@ -568,20 +560,6 @@ void SecretPromptPanel::setMismatch(bool mismatch) {
   }
   if (m_repeatInput != nullptr) {
     m_repeatInput->setInvalid(mismatch);
-  }
-}
-
-void SecretPromptPanel::setRevealed(bool revealed) {
-  for (Input* input : {m_input, m_repeatInput}) {
-    if (input != nullptr) {
-      input->setPasswordRevealed(revealed);
-    }
-  }
-  if (m_revealButton != nullptr) {
-    m_revealButton->setGlyph(revealed ? "eye-off" : "eye");
-    m_revealButton->setTooltip(
-        i18n::tr(revealed ? "auth.secret-prompt.hide-password" : "auth.secret-prompt.show-password")
-    );
   }
 }
 
