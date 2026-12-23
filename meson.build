@@ -602,6 +602,7 @@ _noctalia_sources = files(
   'src/shell/panel/plugin_panel.cpp',
   'src/shell/plugin_layer/plugin_layer.cpp',
   'src/shell/plugin_layer/plugin_layer_host.cpp',
+  'src/shell/auth/auth_prompt_header.cpp',
   'src/shell/polkit/polkit_panel.cpp',
   'src/shell/render/blur_cache.cpp',
   'src/shell/render/cached_layer.cpp',

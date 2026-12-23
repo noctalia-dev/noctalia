@@ -167,6 +167,45 @@ namespace {
     TEST_CHECK(agent.supplementaryMessage().empty());
   }
 
+  void promptClearsEarlierModuleErrorAndConsumesCarriedRetryError(PolkitAgent& agent) {
+    gStarts = 0;
+    RequestResult outcome;
+    beginRequest(outcome);
+    // Earlier module failure in the same session (e.g. pam_fprintd before pam_u2f/pam_unix).
+    g_signal_emit_by_name(gSession, "show-error", "Failed to match fingerprint");
+    TEST_CHECK(agent.supplementaryIsError());
+    prompt();
+    TEST_CHECK(!agent.supplementaryIsError());
+    TEST_CHECK(agent.supplementaryMessage().empty());
+    // Failing that prompt without a new show-error must not reuse the earlier module's error.
+    agent.submitResponse("wrong-pin");
+    complete(false);
+    checkFailure(agent, "Authentication failed");
+    TEST_CHECK(gStarts == 2);
+    // The carried failure stays over the retry's first prompt, then clears if another follows.
+    prompt();
+    TEST_CHECK(agent.supplementaryIsError());
+    TEST_CHECK(agent.supplementaryMessage() == "Authentication failed");
+    prompt();
+    TEST_CHECK(!agent.supplementaryIsError());
+    TEST_CHECK(agent.supplementaryMessage().empty());
+    dismiss(agent, outcome);
+
+    // An intervening show-info before the next module's prompt must not preserve the earlier
+    // module's sessionError either.
+    gStarts = 0;
+    RequestResult outcomeWithInfo;
+    beginRequest(outcomeWithInfo);
+    g_signal_emit_by_name(gSession, "show-error", "Failed to match fingerprint");
+    g_signal_emit_by_name(gSession, "show-info", "Trying security key");
+    TEST_CHECK(!agent.supplementaryIsError());
+    prompt();
+    agent.submitResponse("wrong-pin");
+    complete(false);
+    checkFailure(agent, "Authentication failed");
+    dismiss(agent, outcomeWithInfo);
+  }
+
   void authorityCanCancelFailedRequest(PolkitAgent& agent) {
     RequestResult outcome;
     auto* cancellable = g_cancellable_new();
@@ -231,6 +270,7 @@ int main(int argc, char* argv[]) {
     emptySubmissionDoesNotEnableRetry(agent);
     submittedResponseAllowsRetryButNotFailureLoop(agent);
     retryCanSucceed(agent);
+    promptClearsEarlierModuleErrorAndConsumesCarriedRetryError(agent);
     authorityCanCancelFailedRequest(agent);
   }
   g_clear_object(&gSession);

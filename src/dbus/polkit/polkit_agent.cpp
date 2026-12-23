@@ -289,6 +289,8 @@ struct PolkitAgent::Impl {
   std::string inputPrompt;
   std::string supplementaryMessage;
   bool supplementaryError = false;
+  // The error is the previous attempt's, kept over the retry's first prompt.
+  bool supplementaryCarried = false;
 
   mutable std::vector<GPollFD> glibPollFds;
   mutable gint glibMaxPriority = G_PRIORITY_DEFAULT;
@@ -486,6 +488,7 @@ struct PolkitAgent::Impl {
     inputPrompt.clear();
     supplementaryMessage.clear();
     supplementaryError = false;
+    supplementaryCarried = false;
   }
 
   void stopSession() {
@@ -581,6 +584,20 @@ struct PolkitAgent::Impl {
   }
 
   void handleRequest(const std::string& prompt, bool echoOn) {
+    // An error from an earlier module of this session (failed fingerprint scans before the
+    // password, or before a security key's PIN) is over: the prompt is the next step. Its
+    // diagnostic goes too, even when an info message has already replaced it on screen, so a later
+    // silent failure does not blame it. A failed attempt's error stays over the retry's first
+    // prompt only.
+    sessionError.clear();
+    if (supplementaryError) {
+      if (supplementaryCarried) {
+        supplementaryCarried = false;
+      } else {
+        supplementaryMessage.clear();
+        supplementaryError = false;
+      }
+    }
     inputPrompt = prompt.empty() ? i18n::tr("auth.polkit.default-message") : prompt;
     responseVisible = echoOn;
     responseRequired = true;
@@ -593,6 +610,7 @@ struct PolkitAgent::Impl {
     }
     supplementaryMessage = text;
     supplementaryError = isError;
+    supplementaryCarried = false;
     emitStateChanged();
   }
 
@@ -624,6 +642,7 @@ struct PolkitAgent::Impl {
     inputPrompt.clear();
     supplementaryMessage = sessionError.empty() ? i18n::tr("auth.polkit.authentication-failed") : sessionError;
     supplementaryError = true;
+    supplementaryCarried = true;
     kLog.warn("polkit action \"{}\" failed: {}", pending->actionId, supplementaryMessage);
 
     // A helper can fail before it ever asks for input (for example, when its
@@ -660,6 +679,7 @@ struct PolkitAgent::Impl {
     inputPrompt.clear();
     supplementaryMessage = i18n::tr("auth.polkit.authenticating");
     supplementaryError = false;
+    supplementaryCarried = false;
     emitStateChanged();
     polkit_agent_session_response(session, response.c_str());
 
