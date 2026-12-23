@@ -1,7 +1,9 @@
 #include "core/input/key_modifiers.h"
+#include "core/input/keybind_matcher.h"
 #include "render/core/renderer.h"
 #include "render/core/texture_manager.h"
 #include "render/scene/input_area.h"
+#include "render/scene/input_dispatcher.h"
 #include "render/scene/rect_node.h"
 #include "render/text/cairo_text_renderer.h"
 #include "tests/test_check.h"
@@ -193,6 +195,57 @@ int main() {
     clear->dispatchPress(1.0F, 1.0F, BTN_LEFT, true);
     clear->dispatchPress(1.0F, 1.0F, BTN_LEFT, false);
     TEST_CHECK(input.value().empty());
+  }
+
+  // The eye shares the clear button's slot. Pointer activation keeps the editor focused,
+  // and a press on one prompt must never reveal the next one.
+  {
+    Input input;
+    Input repeat;
+    repeat.setPasswordMode(true);
+    input.setPasswordMode(true);
+    input.setClearButtonEnabled(true);
+    input.setRevealButtonEnabled(true);
+    int toggles = 0;
+    input.setOnRevealToggled([&](bool shown) {
+      repeat.setPasswordRevealed(shown);
+      ++toggles;
+    });
+    layOut(renderer, input, "first");
+    InputDispatcher dispatcher;
+    dispatcher.setSceneRoot(&input);
+    dispatcher.setFocus(input.inputArea());
+    const float x = input.width() - input.height() * 0.5F;
+    const float y = input.height() * 0.5F;
+    auto press = [&](bool down) { TEST_CHECK(dispatcher.pointerButton(x, y, BTN_LEFT, down, 1, 0, false)); };
+    press(true);
+    press(false);
+    TEST_CHECK(input.passwordRevealed() && repeat.passwordRevealed());
+    TEST_CHECK(input.value() == "first" && dispatcher.focusedArea() == input.inputArea());
+    press(true);
+    press(false);
+    TEST_CHECK(!input.passwordRevealed() && !repeat.passwordRevealed());
+    press(true);
+    input.setValue("");
+    input.setPasswordRevealed(false);
+    input.layout(renderer);
+    press(false);
+    TEST_CHECK(!input.passwordRevealed() && toggles == 2);
+
+    KeybindMatcher::setMatcher(KeybindAction::Validate, [](auto sym, auto) { return sym == XKB_KEY_Return; });
+    TEST_CHECK(dispatcher.cycleTabFocus(false));
+    TEST_CHECK(dispatcher.focusedArea() != input.inputArea());
+    dispatcher.keyEvent(XKB_KEY_Return, 0, 0, true);
+    TEST_CHECK(input.passwordRevealed() && repeat.passwordRevealed() && toggles == 3);
+    KeybindMatcher::setMatcher(KeybindAction::Validate, {});
+
+    input.setPasswordMode(false);
+    layOut(renderer, input, "clearable");
+    TEST_CHECK(dispatcher.cycleTabFocus(false));
+    TEST_CHECK(dispatcher.focusedArea() == input.inputArea());
+    press(true);
+    press(false);
+    TEST_CHECK(input.value().empty() && toggles == 3);
   }
 
   // Latin text in an LTR UI starts at the viewport's left edge, and arrows move one character in

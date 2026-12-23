@@ -29,6 +29,7 @@
 #include "render/text/system_font.h"
 #include "scripting/plugin_ipc.h"
 #include "scripting/plugin_runtime_context.h"
+#include "secret_prompt/askpass_text.h"
 #include "shell/clipboard/clipboard_panel.h"
 #include "shell/clipboard/clipboard_paste.h"
 #include "shell/control_center/control_center_panel.h"
@@ -40,6 +41,7 @@
 #include "shell/launcher/launcher_panel.h"
 #include "shell/panel/plugin_panel.h"
 #include "shell/polkit/polkit_panel.h"
+#include "shell/secret_prompt/secret_prompt_panel.h"
 #include "shell/session/session_ipc.h"
 #include "shell/session/session_panel.h"
 #include "shell/setup_wizard/setup_wizard_panel.h"
@@ -60,6 +62,7 @@
 #include <chrono>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -772,6 +775,10 @@ void Application::initPanelManagerAndPanels() {
     m_bar.reevaluateAutoHide();
     // Widgets that stay visible while their panel is open re-evaluate on the next update.
     m_bar.refresh();
+    // A secret prompt that waited for this panel to close (or arrived while its own closed).
+    if (!m_secretPrompts.empty()) {
+      DeferredCall::callLater([this] { syncSecretPromptPanel(); });
+    }
   });
   m_configService.addReloadCallback([this] {
     m_overviewLauncherCapture.setEnabled(overviewTypeToLaunchEnabled(m_configService));
@@ -787,6 +794,34 @@ void Application::initPanelManagerAndPanels() {
   m_panelManager.registerPanel("polkit", std::make_unique<PolkitPanel>(&m_configService, [this] {
                                  return m_polkitAgent.get();
                                }));
+  auto secretPromptPanel = std::make_unique<SecretPromptPanel>(&m_configService, &m_secretPrompts);
+  m_secretPromptPanel = secretPromptPanel.get();
+  m_panelManager.registerPanel(std::string(SecretPromptPanel::kId), std::move(secretPromptPanel));
+  m_secretPrompts.setChangedCallback([this] { syncSecretPromptPanel(); });
+  // ssh's notices other than a security key's touch go to the notifications: they ask nothing, and
+  // a passphrase asked meanwhile gets the panel. The touch keeps the panel's security key glyph.
+  m_secretPrompts.setNoticeHandlers(
+      [this](const secret_prompt::PromptRequest& request) -> std::optional<std::uint32_t> {
+        if (request.origin != secret_prompt::PromptOrigin::Ssh) {
+          return std::nullopt;
+        }
+        const secret_prompt::AskpassText text =
+            secret_prompt::classifyAskpass(secret_prompt::AskpassAsk::Notify, request.description);
+        if (text.kind != secret_prompt::AskpassKind::Notify || text.details.empty()) {
+          return std::nullopt;
+        }
+        std::string body;
+        for (const std::string& line : text.details) {
+          body += body.empty() ? "" : "\n";
+          body += line;
+        }
+        // Shown until ssh is done with it (it then withdraws it) or the user dismisses it.
+        return m_notificationManager.addInternal(
+            "OpenSSH", i18n::tr(text.headingKey), std::move(body), Urgency::Normal, 0, std::string("dialog-information")
+        );
+      },
+      [this](std::uint32_t id) { m_notificationManager.close(id, CloseReason::ClosedByCall); }
+  );
   m_panelManager.registerPanel("setup-wizard", std::make_unique<SetupWizardPanel>(&m_configService, &m_wayland));
 
   if (SetupWizardPanel::isFirstRun(m_configService)) {
