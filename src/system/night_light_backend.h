@@ -1,8 +1,11 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <wayland-util.h>
+
+class WaylandConnection;
 
 namespace night_light {
   enum class Backend { None, Gamma, Ctm };
@@ -30,4 +33,17 @@ namespace night_light {
 
   // The neutral point releases the manager, preserving the compositor's calibration exactly.
   std::optional<CtmDiagonal> ctmForKelvin(int kelvin);
+
+  bool profilingEnabled();
 } // namespace night_light
+
+class NightLightBackend {
+public:
+  virtual ~NightLightBackend() = default;
+
+  virtual void apply(int kelvin, const night_light::RgbMultipliers& rgb, bool outputsChanged) = 0;
+  virtual void reset() = 0;
+  virtual void beginAdjustment() {}
+};
+
+std::unique_ptr<NightLightBackend> createNightLightBackend(WaylandConnection& wayland);
