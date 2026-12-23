@@ -250,10 +250,34 @@ namespace {
     TEST_CHECK(queue.current() != nullptr && queue.current()->id == kIdA && changes == 1);
   }
 
+  void testSanitizeDisplayText() {
+    secret_prompt::QueuedPrompt parsed;
+    const std::string json = std::string(R"({"id":")")
+        + kIdA
+        + R"(","origin":"ssh","kind":"pin","title":"Key\u0085\u009b\u202e \u001b[31mOl\u00e1\nNext","description":"Line1\nLine\t2\u0080\u061c\u2066"})";
+    TEST_CHECK(secret_prompt::PromptQueue::parseRequest(json, parsed));
+    TEST_CHECK(parsed.request.title == "Key [31mOl\xC3\xA1Next");
+    TEST_CHECK(parsed.request.description == "Line1\nLine 2");
+    const auto parseTitle = [&](const std::string& title) {
+      return secret_prompt::PromptQueue::parseRequest(
+          std::string(R"({"id":")") + kIdA + R"(","kind":"pin","title":")" + title + R"("})", parsed
+      );
+    };
+    TEST_CHECK(parseTitle(R"(a\u2028b\u2029c)"));
+    TEST_CHECK(parsed.request.title == "a b c");
+    TEST_CHECK(parseTitle(std::string(253, 'x') + "🔑"));
+    TEST_CHECK(parsed.request.title == std::string(253, 'x'));
+    TEST_CHECK(parseTitle(std::string(252, 'x') + "🔑"));
+    TEST_CHECK(parsed.request.title.size() == 256);
+    TEST_CHECK(!parseTitle("\xC0\xAF"));
+    TEST_CHECK(!parseTitle("\xED\xA0\x80"));
+  }
+
 } // namespace
 
 int main() {
   testParse();
+  testSanitizeDisplayText();
   testAnswer();
   testConfirmCancelAndOrder();
   testUnsafeDirectories();

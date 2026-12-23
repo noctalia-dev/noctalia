@@ -27,9 +27,8 @@ namespace secret_prompt {
     constexpr std::size_t kMaxShortFieldBytes = 256;
     constexpr std::size_t kMaxBodyFieldBytes = 4096;
 
-    // Strips ASCII control characters (keeping \n and \t when multiline is allowed) and Unicode
-    // BiDi control/override code points (U+061C, U+200E..U+200F, U+202A..U+202E, U+2066..U+2069)
-    // to prevent visual spoofing of prompt details, hosts, or filenames.
+    // parseRequest's JSON decoder already rejects malformed UTF-8. Strip C0/C1
+    // and bidirectional controls without splitting a code point at the byte limit.
     std::string sanitizeDisplayText(std::string_view raw, std::size_t maxBytes, bool allowNewlines) {
       std::string out;
       out.reserve(std::min(raw.size(), maxBytes));
@@ -46,7 +45,11 @@ namespace secret_prompt {
           }
           continue;
         }
-        // Check 2-byte U+061C (D8 9C) and 3-byte BiDi controls (E2 80 8E..8F, E2 80 AA..AE, E2 81 A6..A9).
+        // U+0080..U+009F and U+061C.
+        if (b0 == 0xC2 && i + 1 < raw.size() && static_cast<unsigned char>(raw[i + 1]) <= 0x9F) {
+          i += 2;
+          continue;
+        }
         if (b0 == 0xD8 && i + 1 < raw.size() && static_cast<unsigned char>(raw[i + 1]) == 0x9C) {
           i += 2;
           continue;
@@ -54,6 +57,12 @@ namespace secret_prompt {
         if (b0 == 0xE2 && i + 2 < raw.size()) {
           const auto b1 = static_cast<unsigned char>(raw[i + 1]);
           const auto b2 = static_cast<unsigned char>(raw[i + 2]);
+          // Treat line and paragraph separators like line breaks, including in button labels.
+          if (b1 == 0x80 && (b2 == 0xA8 || b2 == 0xA9)) {
+            out.push_back(allowNewlines ? '\n' : ' ');
+            i += 3;
+            continue;
+          }
           const bool bidi = (b1 == 0x80 && ((b2 >= 0x8E && b2 <= 0x8F) || (b2 >= 0xAA && b2 <= 0xAE)))
               || (b1 == 0x81 && (b2 >= 0xA6 && b2 <= 0xA9));
           if (bidi) {
