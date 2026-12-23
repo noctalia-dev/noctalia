@@ -145,6 +145,9 @@ public:
   const Device* device() const noexcept { return m_devices.empty() ? nullptr : &m_devices.front(); }
   const std::vector<Credential>& credentials() const noexcept { return m_credentials; }
   const security_hw::FidoTarget& target() const noexcept { return m_target; }
+  bool pamOriginMixed() const noexcept { return m_pamOriginMixed; }
+  bool canEditAuthfile() const noexcept { return !m_authfileUnreadable && !m_authfileLinked; }
+  bool authfileUnreadable() const noexcept { return m_authfileUnreadable; }
   // The user's keys in the file sudo and polkit read, when that isn't their own (-1: unreadable).
   int otherCount() const noexcept { return m_otherCount; }
   // sudo or polkit only take a key with its PIN.
@@ -314,6 +317,9 @@ private:
   std::vector<Credential> m_credentials;
   security_hw::FidoTarget m_target;
   std::string m_pamOrigin;
+  bool m_pamOriginMixed = false;
+  bool m_authfileUnreadable = false;
+  bool m_authfileLinked = false;
   int m_otherCount = 0;
   bool m_pinRequired = false;
   bool m_pinForSignIn = false;

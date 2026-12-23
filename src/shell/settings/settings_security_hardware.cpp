@@ -344,7 +344,9 @@ namespace settings {
       );
       break;
     case security_hw::FidoTargetKind::Own:
-      if (device != nullptr && manager.pinRequired() && !device->clientPin) {
+      if (manager.pamOriginMixed()) {
+        addNotice(block, i18n::tr("settings.security-keys.fido.target.mixed-origin"), scale);
+      } else if (device != nullptr && manager.pinRequired() && !device->clientPin) {
         addNotice(block, i18n::tr("settings.security-keys.error.no-pin"), scale);
       }
       break;
@@ -362,8 +364,21 @@ namespace settings {
 
     block.addChild(sectionLabel(i18n::tr("settings.security-keys.fido.registered"), scale));
     const auto& credentials = manager.credentials();
-    if (credentials.empty()) {
-      block.addChild(captionLabel(i18n::tr("settings.security-keys.fido.none"), scale));
+    if (manager.authfileUnreadable()) {
+      addNotice(
+          block,
+          i18n::tr("settings.security-keys.fido.unreadable", "path", SecurityKeyManager::authfilePath().string()), scale
+      );
+    } else {
+      if (!manager.canEditAuthfile()) {
+        addNotice(
+            block, i18n::tr("settings.security-keys.fido.linked", "path", SecurityKeyManager::authfilePath().string()),
+            scale
+        );
+      }
+      if (credentials.empty()) {
+        block.addChild(captionLabel(i18n::tr("settings.security-keys.fido.none"), scale));
+      }
     }
     for (std::size_t i = 0; i < credentials.size(); ++i) {
       const auto& credential = credentials[i];
@@ -377,7 +392,7 @@ namespace settings {
           scale, credential.unused ? ColorRole::OnSurfaceVariant : ColorRole::OnSurface
       );
       addDeleteControls(
-          *row, state.pendingCredentialRemove == credential.handle, !busy, scale,
+          *row, state.pendingCredentialRemove == credential.handle, !busy && manager.canEditAuthfile(), scale,
           [&state, handle = credential.handle, rebuild = actions.requestRebuild] {
             state.pendingCredentialRemove = handle;
             rebuild();
@@ -408,7 +423,7 @@ namespace settings {
       pinRow->addChild(
           ui::toggle({
               .checked = forced || (manager.pinForSignIn() && !overridden),
-              .enabled = !busy && !forced && !overridden && !credentials.empty(),
+              .enabled = !busy && manager.canEditAuthfile() && !forced && !overridden && !credentials.empty(),
               .scale = scale,
               .onChange = [&manager](bool checked) { manager.setPinForSignIn(checked); },
           })
@@ -941,7 +956,7 @@ namespace settings {
 
     const Op op = prompt->op;
     const bool destructive = op == Op::SshDelete;
-    // A PIN to type: a keypad, where the touch that follows shows the key.
+    // A PIN to type: a padlock with a masked field, where the touch that follows shows the key.
     content->addChild(
         ui::glyph({
             .glyph = "lock-password",

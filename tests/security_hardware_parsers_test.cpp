@@ -142,6 +142,22 @@ namespace {
     ok = expect(fidoTarget({mine, other}, own).kind == FidoTargetKind::Mixed, "target mixed") && ok;
     ok = expect(pamUsesFile({mine, other}, own, own) && !pamUsesFile({other}, own, own), "pam uses file") && ok;
 
+    const std::string defOrigin = "pam://workstation";
+    const PamU2f customA{.u2f = true, .origin = "pam://host-a"};
+    const PamU2f customB{.u2f = true, .origin = "pam://host-b"};
+    const PamU2f explicitDef{.u2f = true, .origin = defOrigin};
+    const PamU2f disabled{.u2f = false, .origin = "pam://ignored"};
+    ok = expect(fidoOrigin({disabled, customA}, defOrigin).origin == customA.origin, "ignore disabled service") && ok;
+    ok = expect(!fidoOrigin({}, defOrigin).mixed, "no service, no conflict") && ok;
+    const auto origDefault = fidoOrigin({mine, mine}, defOrigin);
+    ok = expect(!origDefault.mixed && origDefault.origin.empty(), "origin default") && ok;
+    const auto origMatchesDef = fidoOrigin({mine, explicitDef}, defOrigin);
+    ok = expect(!origMatchesDef.mixed && origMatchesDef.origin.empty(), "explicit default origin matches") && ok;
+    const auto origSameCustom = fidoOrigin({customA, customA}, defOrigin);
+    ok = expect(!origSameCustom.mixed && origSameCustom.origin == "pam://host-a", "origin same custom") && ok;
+    ok = expect(fidoOrigin({customA, customB}, defOrigin).mixed, "origin conflicting custom") && ok;
+    ok = expect(fidoOrigin({mine, customA}, defOrigin).mixed, "origin default vs custom conflict") && ok;
+
     const std::string cred1 = "HANDLEONE111,pubkey1,es256,+presence";
     const std::string cred2 = "HANDLETWO222,pubkey2,es256,+presence";
     const auto merged = mergeCredentials({cred1}, {"HANDLEONE111,other,es256,+presence", cred2});

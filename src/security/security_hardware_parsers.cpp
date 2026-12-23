@@ -449,6 +449,23 @@ namespace security_hw {
     };
   }
 
+  FidoOrigin fidoOrigin(const std::vector<PamU2f>& services, std::string_view defaultOrigin) {
+    std::set<std::string> origins;
+    for (const auto& service : services) {
+      if (service.u2f) {
+        origins.emplace(service.origin.empty() ? defaultOrigin : std::string_view(service.origin));
+      }
+    }
+    if (origins.empty()) {
+      return {};
+    }
+    if (origins.size() > 1) {
+      return {.mixed = true};
+    }
+    const std::string& resolved = *origins.begin();
+    return {.mixed = false, .origin = resolved == defaultOrigin ? std::string{} : resolved};
+  }
+
   std::string fidoErrorCode(std::string_view text, bool pinGiven) {
     // Asked for a PIN it wasn't given (pamu2fcfg then fails on the empty one).
     if (!pinGiven && text.contains("Enter PIN")) {

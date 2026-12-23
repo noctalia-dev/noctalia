@@ -4053,9 +4053,12 @@
         "removed": "Key removed",
         "target": {
           "mixed": "sudo and polkit read keys from different files, so a key registered here wouldn't work for both: an administrator has to point them at the same file",
+          "mixed-origin": "sudo and polkit use different pam_u2f origins, so a key registered here wouldn't work for both: an administrator has to align them",
           "no-pam": "sudo and polkit don't ask for a security key: an administrator has to enable pam_u2f first",
           "other-file": "sudo and polkit read keys from {path} (yours there: {count}), and keys can't be saved in that file from here: an administrator has to register them"
-        }
+        },
+        "linked": "{path} is a symbolic link. You can view the keys here. Edit the original file to change them.",
+        "unreadable": "Couldn't read {path}. Keys can't be listed or changed here."
       },
       "gpg": {
         "card": "Card:",

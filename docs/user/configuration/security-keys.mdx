@@ -23,7 +23,10 @@ When both services use pam_u2f's per-user default, `~/.config/Yubico/u2f_keys`, 
 
 - the lines name another `authfile=`;
 - sudo and polkit read different files;
+- the services use different effective origins;
 - neither service asks for a key.
+
+The page lists keys from a readable symbolic link but leaves edits to the tool that manages the file. If an existing file cannot be read, the page shows a warning and disables changes.
 
 When the lines set `pinverification=1`, a key without a PIN is refused, since it could never sign in. A key that is already registered is refused too, which the page checks without asking for a touch.
 

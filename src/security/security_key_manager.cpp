@@ -533,19 +533,21 @@ void SecurityKeyManager::loadFidoState() {
   }
   const std::string own = authfilePath().string();
   m_target = security_hw::fidoTarget(services, own);
-  m_pamOrigin.clear();
-  for (const auto& s : services) {
-    if (s.u2f && !s.origin.empty()) {
-      m_pamOrigin = s.origin;
-      break;
-    }
-  }
+  const auto origin = security_hw::fidoOrigin(services, "pam://" + hostName());
+  m_pamOrigin = origin.origin;
+  m_pamOriginMixed = origin.mixed;
   m_pinRequired = std::ranges::any_of(services, [](const security_hw::PamU2f& s) { return s.u2f && s.pin; });
   m_pinOff = std::ranges::any_of(services, [](const security_hw::PamU2f& s) { return s.u2f && s.pinOff; });
   const bool unused = !security_hw::pamUsesFile(services, own, own);
 
   m_credentials.clear();
-  const auto mine = readOwnCredentials(nullptr).value_or(std::vector<std::string>{});
+  const auto read = readOwnCredentials(nullptr);
+  std::error_code ec;
+  const auto status = std::filesystem::symlink_status(own, ec);
+  m_authfileUnreadable = !read && status.type() != std::filesystem::file_type::not_found;
+  m_authfileLinked = std::filesystem::is_symlink(status);
+  const std::vector<std::string> empty;
+  const auto& mine = read ? *read : empty;
   m_pinForSignIn = !mine.empty()
       && std::ranges::all_of(mine, [](const std::string& raw) { return security_hw::credentialRequiresPin(raw); });
   for (const auto& raw : mine) {
@@ -602,7 +604,11 @@ bool SecurityKeyManager::writeCredentials(
 
 bool SecurityKeyManager::canRegister() const {
   const Device* key = device();
-  return key != nullptr && m_target.kind == security_hw::FidoTargetKind::Own && (!m_pinRequired || key->clientPin);
+  return key != nullptr
+      && m_target.kind == security_hw::FidoTargetKind::Own
+      && !m_pamOriginMixed
+      && canEditAuthfile()
+      && (!m_pinRequired || key->clientPin);
 }
 
 void SecurityKeyManager::requestRegister() {
@@ -659,7 +665,7 @@ void SecurityKeyManager::runRegister(const std::string& pin) {
     finishOp();
     return;
   }
-  if (m_target.kind != security_hw::FidoTargetKind::Own) {
+  if (m_target.kind != security_hw::FidoTargetKind::Own || m_pamOriginMixed) {
     fail(Area::Fido, "not-target");
     finishOp();
     return;

@@ -74,6 +74,13 @@ namespace security_hw {
   };
   // <services>: the pam_u2f state of sudo and polkit-1; <ownAuthfile>: pam_u2f's per-user default.
   FidoTarget fidoTarget(const std::vector<PamU2f>& services, std::string_view ownAuthfile);
+  struct FidoOrigin {
+    bool mixed = false; // enabled pam_u2f services disagree on effective origin
+    std::string origin; // explicit origin= when every enabled service uses the same custom one
+  };
+  // Compares effective pam_u2f origins across enabled services against <defaultOrigin>
+  // ("pam://<hostname>").
+  FidoOrigin fidoOrigin(const std::vector<PamU2f>& services, std::string_view defaultOrigin);
   bool pamUsesFile(const std::vector<PamU2f>& services, std::string_view path, std::string_view own);
 
   // libfido2's errors, as pamu2fcfg, fido2-token and ssh-keygen print them, to an error code:
