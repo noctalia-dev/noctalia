@@ -149,14 +149,14 @@ namespace {
       break;
     case WL_OUTPUT_TRANSFORM_FLIPPED_90:
       flipRgbaHorizontal(image);
-      rotateRgbaCw90(image);
+      rotateRgbaCw270(image);
       break;
     case WL_OUTPUT_TRANSFORM_FLIPPED_180:
       flipRgbaVertical(image);
       break;
     case WL_OUTPUT_TRANSFORM_FLIPPED_270:
       flipRgbaHorizontal(image);
-      rotateRgbaCw270(image);
+      rotateRgbaCw90(image);
       break;
     default:
       break;
@@ -164,25 +164,34 @@ namespace {
   }
 
   bool captureNeedsOutputTransform(const ScreencopyImage& image, const WaylandOutput& output) {
-    if (output.effectiveTransform() == WL_OUTPUT_TRANSFORM_NORMAL) {
+    const std::int32_t transform = output.effectiveTransform();
+    if (transform == WL_OUTPUT_TRANSFORM_NORMAL) {
       return false;
     }
 
+    const bool swapsAxes = (transform & 1) != 0;
     const bool dimsMatchLogical = image.width == output.logicalWidth && image.height == output.logicalHeight;
+    const bool dimsMatchRotatedPhysical = swapsAxes
+        && output.width > 0
+        && output.height > 0
+        && image.width == output.height
+        && image.height == output.width;
     const bool dimsMatchPhysical =
         output.width > 0 && output.height > 0 && image.width == output.width && image.height == output.height;
-    return !dimsMatchLogical || dimsMatchPhysical;
-  }
-
-  void orientCaptureToLogical(ScreencopyImage& image, const WaylandOutput& output) {
-    const std::int32_t transform =
-        captureNeedsOutputTransform(image, output) ? output.effectiveTransform() : WL_OUTPUT_TRANSFORM_NORMAL;
-    screencopy::orientCaptureForTransform(image, transform);
+    return (!dimsMatchLogical && !dimsMatchRotatedPhysical) || dimsMatchPhysical;
   }
 
 } // namespace
 
 namespace screencopy {
+
+  void orientCaptureForOutput(ScreencopyImage& image, const WaylandOutput& output) {
+    const std::int32_t transform = image.frameTransform.has_value()
+        ? *image.frameTransform
+        : (captureNeedsOutputTransform(image, output) ? output.effectiveTransform() : WL_OUTPUT_TRANSFORM_NORMAL);
+    orientCaptureForTransform(image, transform);
+    image.frameTransform.reset();
+  }
 
   void orientCaptureForTransform(ScreencopyImage& image, std::int32_t transform) {
     if (image.yInvert) {
@@ -264,7 +273,7 @@ namespace screencopy {
     if (out == nullptr) {
       return false;
     }
-    orientCaptureToLogical(image, *out);
+    orientCaptureForOutput(image, *out);
     return true;
   }
 
