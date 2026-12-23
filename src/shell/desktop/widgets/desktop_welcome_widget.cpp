@@ -118,7 +118,7 @@ bool DesktopWelcomeWidget::applySetting(
   }
   if (key == "avatar_size") {
     if (const auto* v = std::get_if<std::int64_t>(&value)) {
-      m_avatarSize = static_cast<int>(*v);
+      m_avatarSize = util::clampOrdered(static_cast<int>(*v), kMinAvatarSize, kMaxAvatarSize);
       requestLayout();
       return true;
     }

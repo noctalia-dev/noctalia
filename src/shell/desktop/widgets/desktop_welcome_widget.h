@@ -42,6 +42,7 @@ private:
   void doLayout(Renderer& renderer) override;
   void doUpdate(Renderer& renderer) override;
   void onFontFamilyChanged(const std::string& family, Renderer& renderer) override;
+  bool stabilizeNaturalSize() const noexcept override { return false; }
 
   void refreshAvatar(Renderer& renderer);
   void syncName();
