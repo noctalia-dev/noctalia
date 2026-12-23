@@ -47,6 +47,11 @@ public:
   /// clipboard export, no undo history, sensitive text-input hints). Ignored outside password mode;
   /// entering or leaving password mode conceals the value again.
   void setPasswordRevealed(bool revealed);
+  /// An eye inside a password field, where the clear button goes, that shows or hides the value.
+  /// It takes the place of the clear button while password mode is on.
+  void setRevealButtonEnabled(bool enabled);
+  /// Called after the eye shows or hides the value, with the new state.
+  void setOnRevealToggled(std::function<void(bool revealed)> callback);
   /// Multi-line editing: Enter inserts '\n' (Ctrl+Enter submits), the text wraps
   /// at the viewport width and scrolls vertically. The control keeps whatever
   /// height layout assigns (explicit height or flex-grown) instead of forcing
@@ -137,7 +142,7 @@ private:
   void updateDisplayText();
   void requestCaretUpdate();
   void updateInteractiveGeometry();
-  void clearFromButton();
+  void activateTrailingButton();
   void updateCursorVisibility();
   void revealCursor();
   void startCursorBlink();
@@ -155,6 +160,8 @@ private:
   std::size_t nextWordEndForByteOffset(std::size_t offset) const;
   float textViewportWidth() const noexcept;
   bool clearButtonVisible() const noexcept;
+  bool revealButtonVisible() const noexcept;
+  void syncClearButtonVisibility();
   float clearButtonHitWidth() const noexcept;
   float clearButtonTextReserveWidth() const noexcept;
   bool hasSelection() const noexcept;
@@ -277,6 +284,8 @@ private:
   float m_horizontalPadding = Style::spaceMd;
   float m_clearButtonWidth = 0.0F;
   bool m_clearButtonEnabled = false;
+  bool m_revealButtonEnabled = false;
+  std::function<void(bool)> m_onRevealToggled;
   bool m_passwordMode = false;
   bool m_passwordRevealed = false;
   bool m_multiline = false;

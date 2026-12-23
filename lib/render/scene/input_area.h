@@ -100,6 +100,9 @@ public:
   // Keyboard / focus
   void setFocusable(bool focusable);
   bool focusable() const noexcept { return m_focusable; }
+  // A keyboard-accessible action inside an editor can leave pointer focus with the editor.
+  void setFocusOnPointerPress(bool enabled) noexcept { m_focusOnPointerPress = enabled; }
+  bool focusableByPointer() const noexcept { return m_focusable && m_focusOnPointerPress; }
   void setTabStop(bool tabStop);
   bool tabStop() const noexcept { return m_tabStop; }
   void setTabFocusKey(std::string key);
@@ -256,6 +259,7 @@ private:
   // gesture can't bank into the next.
   std::chrono::steady_clock::time_point m_lastAxisTime;
   bool m_focusable = false;
+  bool m_focusOnPointerPress = true;
   bool m_tabStop = true;
   std::string m_tabFocusKey;
   bool m_focused = false;
