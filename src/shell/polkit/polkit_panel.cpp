@@ -10,6 +10,7 @@
 #include "render/scene/input_area.h"
 #include "shell/app_icon_colorization_settings.h"
 #include "shell/panel/panel_manager.h"
+#include "shell/polkit/polkit_panel_action.h"
 #include "system/desktop_entry.h"
 #include "ui/builders.h"
 #include "ui/controls/glyph.h"
@@ -192,6 +193,7 @@ void PolkitPanel::create() {
 }
 
 void PolkitPanel::onOpen(std::string_view /*context*/) {
+  m_closing = false;
   m_lastResponseRequired = false;
   m_iconResolved = false;
   m_hasTrackedRequest = false;
@@ -217,6 +219,7 @@ void PolkitPanel::onClose() {
   }
   m_hasTrackedRequest = false;
   m_trackedRequestCookie.clear();
+  m_closing = false;
   m_lastResponseRequired = false;
   clearReleasedRoot();
 
@@ -236,7 +239,11 @@ void PolkitPanel::onClose() {
 
 void PolkitPanel::cancelAuth() {
   PolkitAgent* agent = m_agentProvider != nullptr ? m_agentProvider() : nullptr;
-  if (agent != nullptr && agent->hasPendingRequest()) {
+  if (agent != nullptr
+      && agent->hasPendingRequest()
+      && polkit_panel::acceptsInput(
+          m_closing, m_hasTrackedRequest, m_trackedRequestCookie, agent->pendingRequest().cookie
+      )) {
     agent->cancelRequest();
   }
 }
@@ -280,6 +287,9 @@ void PolkitPanel::doLayout(Renderer& renderer, float width, float height) {
 }
 
 void PolkitPanel::doUpdate(Renderer& renderer) {
+  if (m_closing) {
+    return;
+  }
   PolkitAgent* agent = m_agentProvider != nullptr ? m_agentProvider() : nullptr;
   if (agent == nullptr
       || m_messageLabel == nullptr
@@ -293,6 +303,10 @@ void PolkitPanel::doUpdate(Renderer& renderer) {
   }
   const PolkitRequest request = agent->pendingRequest();
   if (agent->hasPendingRequest()) {
+    if (!m_hasTrackedRequest || m_trackedRequestCookie != request.cookie) {
+      m_input->setValue("");
+      m_lastResponseRequired = false;
+    }
     m_trackedRequestCookie = request.cookie;
     m_hasTrackedRequest = true;
   }
@@ -373,7 +387,13 @@ void PolkitPanel::loadIcon(Renderer& renderer, const std::string& path, float ic
 
 void PolkitPanel::submit(std::string_view response) {
   PolkitAgent* agent = m_agentProvider != nullptr ? m_agentProvider() : nullptr;
-  if (agent == nullptr || m_input == nullptr) {
+  if (agent == nullptr
+      || m_input == nullptr
+      || !agent->hasPendingRequest()
+      || !agent->isResponseRequired()
+      || !polkit_panel::acceptsInput(
+          m_closing, m_hasTrackedRequest, m_trackedRequestCookie, agent->pendingRequest().cookie
+      )) {
     return;
   }
   const std::string password = response.empty() ? m_input->value() : std::string(response);
