@@ -516,6 +516,9 @@ _noctalia_sources = files(
   'src/security/secret_store.cpp',
   'src/security/secure_buffer.cpp',
   'src/security/storage_key_provider.cpp',
+  'src/secret_prompt/askpass_text.cpp',
+  'src/secret_prompt/pinentry_text.cpp',
+  'src/secret_prompt/prompt_queue.cpp',
   'src/system/battery_warning_monitor.cpp',
   'src/shell/bar/bar.cpp',
   'src/shell/clipboard/clipboard_paste.cpp',
@@ -602,7 +605,9 @@ _noctalia_sources = files(
   'src/shell/panel/plugin_panel.cpp',
   'src/shell/plugin_layer/plugin_layer.cpp',
   'src/shell/plugin_layer/plugin_layer_host.cpp',
+  'src/shell/auth/auth_prompt_header.cpp',
   'src/shell/polkit/polkit_panel.cpp',
+  'src/shell/secret_prompt/secret_prompt_panel.cpp',
   'src/shell/render/blur_cache.cpp',
   'src/shell/render/cached_layer.cpp',
   'src/shell/render/audio_spectrum_node.cpp',
@@ -1075,6 +1080,44 @@ executable('noctalia-pam-helper',
   install_dir: get_option('libexecdir') / 'noctalia',
 )
 
+# GnuPG pinentry and SSH_ASKPASS clients: they speak gpg-agent's and ssh's protocols and send only
+# the prompt text to the shell, which draws it in its secret prompt panel. Users point
+# gpg-agent's pinentry-program (or ssh's SSH_ASKPASS) at them, so they go in bindir. Keep their
+# dependencies to libc: they run for every prompt, also without the shell.
+secret_prompt_client = static_library('secret_prompt_client',
+  sources: files(
+    'src/secret_prompt/askpass_plan.cpp',
+    'src/secret_prompt/assuan_session.cpp',
+    'src/secret_prompt/keyring.cpp',
+    'src/secret_prompt/process.cpp',
+    'src/secret_prompt/prompt_bridge.cpp',
+    'src/secret_prompt/sk_helper.cpp',
+    'src/secret_prompt/ssh_key.cpp',
+  ),
+  include_directories: include_directories('src'),
+  cpp_args: [
+    '-DNOCTALIA_VERSION="' + meson.project_version() + '"',
+    # Saved passphrases: libsecret's secret-tool reads and writes the keyring, ssh-keygen checks
+    # one against its key. $NOCTALIA_SECRET_TOOL and $NOCTALIA_SSH_KEYGEN override them.
+    '-DSECRET_TOOL_PATH="@0@"'.format(get_option('secret_tool')),
+    '-DSSH_KEYGEN_PATH="@0@"'.format(get_option('ssh_keygen')),
+  ],
+)
+
+noctalia_pinentry_exe = executable('noctalia-pinentry',
+  sources: files('src/secret_prompt/pinentry_main.cpp'),
+  include_directories: include_directories('src'),
+  link_with: secret_prompt_client,
+  install: true,
+)
+
+noctalia_askpass_exe = executable('noctalia-askpass',
+  sources: files('src/secret_prompt/askpass_main.cpp'),
+  include_directories: include_directories('src'),
+  link_with: secret_prompt_client,
+  install: true,
+)
+
 install_subdir('assets',
   install_dir: get_option('datadir') / 'noctalia',
   exclude_files: ['dev.noctalia.Noctalia.desktop', 'dev.noctalia.Noctalia.Annotator.desktop', 'noctalia.service.in'],
@@ -1295,6 +1338,9 @@ if build_tests
     'screenshot_backdrop',
     'screenshot_region_gesture',
     'scrollbar_geometry',
+    'secret_prompt_askpass_text',
+    'secret_prompt_pinentry_text',
+    'secret_prompt_queue',
     'secret_store',
     'security_primitives',
     'settings_search',
@@ -1434,6 +1480,37 @@ if build_tests
     override_options: ['b_ndebug=false'],
   )
   dbus_run_session = find_program('dbus-run-session', required: false)
+  foreach _secret_prompt_test : [
+    'secret_prompt_askpass_plan',
+    'secret_prompt_assuan',
+    'secret_prompt_bridge',
+    'secret_prompt_sk_helper',
+    'secret_prompt_ssh_key',
+  ]
+    test(_secret_prompt_test, executable(_secret_prompt_test + '_test',
+      sources: files('tests' / (_secret_prompt_test + '_test.cpp')),
+      include_directories: include_directories('.', 'src'),
+      link_with: secret_prompt_client,
+      override_options: ['b_ndebug=false'],
+    ))
+  endforeach
+  _secret_prompt_python = find_program('python3', required: false)
+  if _secret_prompt_python.found()
+    test('secret_prompt_pinentry', _secret_prompt_python,
+      args: [files('tests/secret_prompt_pinentry_test.py'), noctalia_pinentry_exe],
+      timeout: 60,
+    )
+    test('secret_prompt_clients', _secret_prompt_python,
+      args: [files('tests/secret_prompt_clients_test.py'), noctalia_askpass_exe],
+      timeout: 60,
+    )
+    # Against a fake secret-tool: never the user's keyring.
+    test('secret_prompt_keyring', _secret_prompt_python,
+      args: [files('tests/secret_prompt_keyring_test.py'), noctalia_pinentry_exe, noctalia_askpass_exe],
+      timeout: 120,
+    )
+  endif
+
   polkit_agent_test_exe = executable('polkit_agent_test',
     sources: files('tests/polkit_agent_test.cpp'),
     objects: noctalia_core_lib.extract_objects(

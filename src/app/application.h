@@ -40,6 +40,7 @@
 #include "scripting/plugin_recommendations.h"
 #include "scripting/plugin_service_host.h"
 #include "scripting/script_api_context.h"
+#include "secret_prompt/prompt_queue.h"
 #include "security/secret_store.h"
 #include "security/storage_key_provider.h"
 #include "shell/backdrop/backdrop.h"
@@ -121,6 +122,7 @@ class KeyboardBacklightService;
 class DebugService;
 class EasyEffectsService;
 class INetworkService;
+class SecretPromptPanel;
 class IwdSecretAgent;
 class LogindService;
 class MainLoop;
@@ -227,6 +229,8 @@ private:
   // Enables the lockscreen DND option when locking and restores the pre-lock state on unlock.
   void syncLockScreenDoNotDisturb();
   void syncPolkitAgent();
+  // Opens, refreshes or closes the secret prompt panel to match m_secretPrompts.
+  void syncSecretPromptPanel();
   bool likelySupportsInSessionPolkit() const noexcept;
   void syncClipboardService();
   void syncStorageKeyProvider();
@@ -263,6 +267,9 @@ private:
   WorkspaceAlertService m_workspaceAlertService;
   CompositorPlatform m_compositorPlatform{m_wayland};
   security::SecretStore m_secretStore;
+  // GnuPG pinentry and SSH_ASKPASS requests from noctalia-pinentry / noctalia-askpass.
+  secret_prompt::PromptQueue m_secretPrompts;
+  SecretPromptPanel* m_secretPromptPanel = nullptr;
   security::StorageKeyProvider m_storageKeyProvider{m_secretStore};
   ClipboardService m_clipboardService{m_storageKeyProvider};
   TextInputService m_textInputService;
@@ -447,6 +454,7 @@ private:
   CalendarReminderPollSource m_calendarReminderPollSource{m_calendarReminderMonitor};
   Timer m_polkitInitTimer;
   Timer m_polkitIdleCloseTimer;
+  Timer m_secretPromptTimer;
   Timer m_greeterSyncTimeoutTimer;
   Timer m_greeterAutoSyncTimer;
   Timer m_clipboardAutoPasteTimer;
