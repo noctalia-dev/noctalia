@@ -130,6 +130,7 @@ void Application::reloadPluginPanels() {
                 .dismissOnOutsideClick = resolved.entry->panelDismissOnOutsideClick,
                 .keyboardFocus = resolved.entry->panelKeyboardFocus,
                 .persistent = resolved.entry->panelPersistent,
+                .modal = resolved.entry->panelModal,
                 .captureKeys = resolved.entry->panelCaptureKeys,
                 .pluginApiVersion = resolved.manifest->pluginApiVersion,
                 .shellConfig = shellConfig,
