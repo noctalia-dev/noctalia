@@ -146,7 +146,6 @@ namespace settings {
           .text = std::move(text),
           .glyph = glyph.empty() ? std::nullopt : std::optional<std::string>{std::move(glyph)},
           .fontSize = Style::fontSizeBody * scale,
-          .glyphSize = Style::fontSizeBody * scale,
           .enabled = enabled,
           .variant = variant,
           .minHeight = Style::controlHeight * scale,
