@@ -1,5 +1,6 @@
 #include "app/build_info.h"
 
+#include "noctalia_build_config.h"
 #include "noctalia_git_revision.h"
 
 namespace noctalia::build_info {
