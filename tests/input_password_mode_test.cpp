@@ -223,6 +223,28 @@ int main() {
     TEST_CHECK(!state.sendSurroundingText && state.surroundingText.empty());
   }
 
+  // Re-syncing the same value must not reset the caret, selection, or undo history.
+  {
+    Input input;
+    setup(input, "secret", true);
+    input.selectRange(0, 3);
+    input.setValue("secret");
+    const TextInputState state = input.textInputState();
+    TEST_CHECK(input.value() == "secret");
+    TEST_CHECK(state.anchor == 0 && state.cursor == 3);
+    sendKey(input, 'x', 'x', 0);
+    TEST_CHECK(input.value() == "xret");
+  }
+  {
+    Input input;
+    input.setValue("draft");
+    sendKey(input, 'y', 'y', 0);
+    TEST_CHECK(input.value() == "drafty");
+    input.setValue("drafty");
+    ctrlZ(input);
+    TEST_CHECK(input.value() == "draft");
+  }
+
   // Reveal state never outlives password mode, and plain fields cannot be "revealed".
   {
     Input input;
