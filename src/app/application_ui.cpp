@@ -367,7 +367,7 @@ void Application::initLockScreenAndSession() {
           m_logindService->setSessionLockedHint(true);
         }
         if (m_screenSaverService != nullptr) {
-          m_screenSaverService->emitActiveChanged(true);
+          m_screenSaverService->setLockScreenActive(true);
         }
       },
       [this] {
@@ -385,7 +385,7 @@ void Application::initLockScreenAndSession() {
           m_logindService->setSessionLockedHint(false);
         }
         if (m_screenSaverService != nullptr) {
-          m_screenSaverService->emitActiveChanged(false);
+          m_screenSaverService->setLockScreenActive(false);
         }
       },
       [this] {
