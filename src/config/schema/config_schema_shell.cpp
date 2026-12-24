@@ -235,6 +235,18 @@ namespace noctalia::config::schema {
           field(&ShellConfig::ScreenshotConfig::saveToFile, "save_to_file"),
           field(&ShellConfig::ScreenshotConfig::copyToClipboard, "copy_to_clipboard"),
           field(&ShellConfig::ScreenshotConfig::deleteClearsClipboard, "delete_clears_clipboard"),
+          enumField(
+              &ShellConfig::ScreenshotConfig::notificationPreview, "notification_preview",
+              kScreenshotNotificationPreviews
+          ),
+          enumArrayField(
+              &ShellConfig::ScreenshotConfig::notificationActions, "notification_actions",
+              kScreenshotNotificationActions, std::optional<ScreenshotNotificationAction>{}
+          ),
+          enumField(
+              &ShellConfig::ScreenshotConfig::notificationButtonStyle, "notification_button_style",
+              kScreenshotNotificationButtonStyles
+          ),
           field(&ShellConfig::ScreenshotConfig::freezeScreen, "freeze_screen"),
           field(&ShellConfig::ScreenshotConfig::confirmRegion, "confirm_region"),
           field(&ShellConfig::ScreenshotConfig::rememberLastRegion, "remember_last_region"),

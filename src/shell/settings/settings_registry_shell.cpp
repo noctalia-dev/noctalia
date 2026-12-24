@@ -7,6 +7,7 @@
 #include "shell/settings/settings_registry_common.h"
 #include "system/directory_scanner.h"
 
+#include <algorithm>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -258,6 +259,49 @@ namespace settings::registry {
         tr("settings.schema.shell.screenshot-delete-clears-clipboard.description"),
         {"shell", "screenshot", "delete_clears_clipboard"}, ToggleSetting{cfg.shell.screenshot.deleteClearsClipboard},
         "screenshot notification delete trash clipboard"
+    ));
+    entries.push_back(makeEntry(
+        SettingsSection::Screenshot, "screenshot-output",
+        tr("settings.schema.shell.screenshot-notification-preview.label"),
+        tr("settings.schema.shell.screenshot-notification-preview.description"),
+        {"shell", "screenshot", "notification_preview"},
+        enumSelect(kScreenshotNotificationPreviews, cfg.shell.screenshot.notificationPreview),
+        "screenshot notification preview thumbnail image icon"
+    ));
+    {
+      ListSetting actions;
+      actions.items.reserve(cfg.shell.screenshot.notificationActions.size());
+      for (const auto action : cfg.shell.screenshot.notificationActions) {
+        auto key = std::string(enumToKey(kScreenshotNotificationActions, action));
+        if (!std::ranges::contains(actions.items, key)) {
+          actions.items.push_back(std::move(key));
+        }
+      }
+      actions.suggestedOptions.reserve(std::size(kScreenshotNotificationActions));
+      for (const auto& opt : kScreenshotNotificationActions) {
+        actions.suggestedOptions.push_back(
+            SelectOption{
+                .value = std::string(opt.key),
+                .label = tr(opt.labelKey),
+                .icon = std::string(screenshotNotificationActionGlyph(opt.value)),
+            }
+        );
+      }
+      entries.push_back(makeEntry(
+          SettingsSection::Screenshot, "screenshot-output",
+          tr("settings.schema.shell.screenshot-notification-actions.label"),
+          tr("settings.schema.shell.screenshot-notification-actions.description"),
+          {"shell", "screenshot", "notification_actions"}, std::move(actions),
+          "screenshot notification actions buttons open show folder annotate delete trash copy clipboard"
+      ));
+    }
+    entries.push_back(makeEntry(
+        SettingsSection::Screenshot, "screenshot-output",
+        tr("settings.schema.shell.screenshot-notification-button-style.label"),
+        tr("settings.schema.shell.screenshot-notification-button-style.description"),
+        {"shell", "screenshot", "notification_button_style"},
+        enumSelect(kScreenshotNotificationButtonStyles, cfg.shell.screenshot.notificationButtonStyle),
+        "screenshot notification buttons style text icon auto tooltip"
     ));
     entries.push_back(makeEntry(
         SettingsSection::Screenshot, "screenshot-output", tr("settings.schema.shell.screenshot-save-to-file.label"),
