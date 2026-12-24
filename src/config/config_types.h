@@ -355,6 +355,8 @@ struct NotificationFilterConfig {
   std::optional<std::int32_t> overrideDuration;
   /// Empty = allow low, normal, and critical. Otherwise only listed urgencies pass this filter.
   std::vector<std::string> allowedUrgencies;
+  /// Empty = match every urgency. Otherwise only listed urgency levels may match this filter.
+  std::vector<std::string> matchUrgencies;
 
   bool operator==(const NotificationFilterConfig&) const = default;
 };

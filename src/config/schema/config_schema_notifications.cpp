@@ -96,6 +96,7 @@ namespace noctalia::config::schema {
           field(&NotificationFilterConfig::allowPermanent, "allow_permanent"),
           field(&NotificationFilterConfig::overrideDuration, "override_duration"),
           field(&NotificationFilterConfig::allowedUrgencies, "allowed_urgencies"),
+          field(&NotificationFilterConfig::matchUrgencies, "match_urgencies"),
           custom<NotificationFilterConfig>(
               "allow_critical", [](const toml::table&, NotificationFilterConfig&, std::string_view, Diagnostics&) {},
               [](toml::table&, const NotificationFilterConfig&) {}
@@ -103,6 +104,7 @@ namespace noctalia::config::schema {
           finalize<NotificationFilterConfig>([](NotificationFilterConfig& filter, std::string_view, Diagnostics&) {
             filter.match = normalizeNotificationMatchToken(filter.match);
             filter.allowedUrgencies = normalizeFilterAllowedUrgencyStrings(filter.allowedUrgencies);
+            filter.matchUrgencies = normalizeFilterAllowedUrgencyStrings(filter.matchUrgencies);
           }),
       };
       return s;
