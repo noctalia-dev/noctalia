@@ -3092,6 +3092,16 @@
         "shadow": {
           "description": "Cast the global surface shadow from panel surfaces"
         },
+        "floating-background-opacity": {
+          "description": "Set opacity from 0 to 1. If unset, use the panel transparency mode.",
+          "inherit": "Follow transparency mode",
+          "label": "Floating Panel Background Opacity"
+        },
+        "attached-background-opacity": {
+          "description": "Set the opacity of the expanded panel from 0 to 1, independently of its bar. If unset, follow the bar.",
+          "inherit": "Follow bar",
+          "label": "Attached Panel Background Opacity"
+        },
         "transparency-mode": {
           "description": "Panel glass style, including floating panel opacity and card translucency",
           "label": "Transparency"
