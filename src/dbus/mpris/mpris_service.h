@@ -60,6 +60,10 @@ std::string joinedArtists(const std::vector<std::string>& artists);
 // position parameters, and falls back to the metadata strings when there is no source URL.
 std::string logicalTrackSignature(const MprisPlayerInfo& info);
 
+// Matches case-insensitive filter tokens against the player's bus name, identity, desktop entry, or
+// a bus-name substring.
+bool mprisPlayerMatchesAnyToken(const MprisPlayerInfo& player, const std::vector<std::string>& tokens);
+
 class MprisService {
 public:
   explicit MprisService(SessionBus& bus);

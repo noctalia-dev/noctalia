@@ -1,12 +1,16 @@
 #include "shell/osd/media_osd.h"
 
+#include "config/config_service.h"
+#include "config/config_types.h"
 #include "core/log.h"
 #include "dbus/mpris/mpris_service.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 namespace {
 
@@ -47,6 +51,8 @@ namespace {
 
 void MediaOsd::bindOverlay(OsdOverlay& overlay) { m_overlay = &overlay; }
 
+void MediaOsd::bindConfig(ConfigService& config) { m_config = &config; }
+
 void MediaOsd::onMprisChanged(const MprisService& service) {
   // listPlayers() is the blacklist-filtered view; activePlayer() picks from the same set. State is
   // kept per player so that the active player changing is never mistaken for a track change, and
@@ -55,6 +61,10 @@ void MediaOsd::onMprisChanged(const MprisService& service) {
   const auto players = service.listPlayers();
   const auto activePlayer = service.activePlayer();
   const std::string activeBusName = activePlayer.has_value() ? activePlayer->busName : std::string{};
+  updateTrackFilter();
+  const std::vector<std::string> noPlayerFilter;
+  const std::vector<std::string>& playerFilter =
+      m_config != nullptr ? m_config->config().osd.mediaFilter.players : noPlayerFilter;
 
   for (const auto& player : players) {
     const auto [it, inserted] = m_players.try_emplace(player.busName);
@@ -76,9 +86,11 @@ void MediaOsd::onMprisChanged(const MprisService& service) {
     }
 
     const std::string signature = logicalTrackSignature(player);
-    if (state.trackSignature.empty() || player.busName != activeBusName) {
-      // First titled snapshot seeds the baseline, and background players are accounted for
-      // silently: only the active player pops up.
+    if (state.trackSignature.empty()
+        || player.busName != activeBusName
+        || mprisPlayerMatchesAnyToken(player, playerFilter)) {
+      // First titled snapshot seeds the baseline. Background players and players filtered from the
+      // Now Playing OSD are accounted for silently: only the active, unfiltered player pops up.
       state.trackSignature = signature;
       cancelTrackOsd(player.busName);
       continue;
@@ -125,6 +137,24 @@ void MediaOsd::cancelTrackOsd(const std::string& busName) {
   }
 }
 
+void MediaOsd::updateTrackFilter() {
+  const std::string_view pattern =
+      m_config != nullptr ? std::string_view{m_config->config().osd.mediaFilter.trackRegex} : std::string_view{};
+  if (pattern == m_trackFilterPattern) {
+    return;
+  }
+  m_trackFilterPattern = pattern;
+  m_trackFilterRegex.reset();
+  if (pattern.empty()) {
+    return;
+  }
+  try {
+    m_trackFilterRegex.emplace(m_trackFilterPattern, std::regex_constants::ECMAScript | std::regex_constants::icase);
+  } catch (const std::regex_error& e) {
+    kLog.warn("media osd: invalid osd.media_filter.track_regex '{}': {}", m_trackFilterPattern, e.what());
+  }
+}
+
 void MediaOsd::showPendingTrackOsd() {
   if (!m_pendingTrack.has_value()) {
     return;
@@ -137,6 +167,11 @@ void MediaOsd::showPendingTrackOsd() {
     return;
   }
   it->second.trackSignature = pending.signature;
+  updateTrackFilter();
+  if (m_trackFilterRegex.has_value() && std::regex_search(pending.content.value, *m_trackFilterRegex)) {
+    kLog.debug("media osd: filtered track name={} value={}", pending.busName, pending.content.value);
+    return;
+  }
   kLog.debug("media osd: announcing track name={} value={}", pending.busName, pending.content.value);
   if (m_overlay != nullptr) {
     m_overlay->show(pending.content);
