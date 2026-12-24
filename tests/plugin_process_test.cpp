@@ -171,5 +171,44 @@ noctalia.setWallpaperMask("DP-1", nil)
   TEST_CHECK(host.exec("=nightlight-unwatch", "assert(noctalia.nightlight.unwatch(nightlightWatchId) == true)\n"));
   TEST_CHECK(!host.hasNightLightWatchCallback(watchId));
 
+  bindingContext.beginCall({});
+  TEST_CHECK(host.exec(
+      "=clipboard-sensitive",
+      "assert(noctalia.copyToClipboard('pw', 'text/plain', { sensitive = true }) == true)\n"
+      "assert(noctalia.copyToClipboard('plain', 'text/plain') == true)\n"
+      "assert(noctalia.copyToClipboard('plain2', 'text/plain', {}) == true)\n"
+      "assert(noctalia.copyToClipboard('plain3', 'text/plain', { sensitive = false }) == true)\n"
+  ));
+  TEST_CHECK(bindingContext.sideEffects.size() == 4);
+  TEST_CHECK(
+      bindingContext.sideEffects[0].kind == scripting::ScriptSideEffectKind::CopyToClipboard
+      && bindingContext.sideEffects[0].title == "pw"
+      && bindingContext.sideEffects[0].body == "text/plain"
+      && bindingContext.sideEffects[0].flag
+  );
+  TEST_CHECK(bindingContext.sideEffects[1].title == "plain" && !bindingContext.sideEffects[1].flag);
+  TEST_CHECK(bindingContext.sideEffects[2].title == "plain2" && !bindingContext.sideEffects[2].flag);
+  TEST_CHECK(bindingContext.sideEffects[3].title == "plain3" && !bindingContext.sideEffects[3].flag);
+
+  bindingContext.beginCall({});
+  TEST_CHECK(host.exec(
+      "=clipboard-sensitive-invalid",
+      "for _, bad in { 'ja', 1, {} } do\n"
+      "  local ok, err = pcall(noctalia.copyToClipboard, 'pw', 'text/plain', { sensitive = bad })\n"
+      "  assert(not ok and string.find(tostring(err), 'copyToClipboard: sensitive must be a boolean', 1, true))\n"
+      "end\n"
+  ));
+  TEST_CHECK(bindingContext.sideEffects.empty());
+
+  bindingContext.beginCall({});
+  TEST_CHECK(host.exec(
+      "=clipboard-opts-invalid",
+      "for _, bad in { true, 'sensitive', 1 } do\n"
+      "  local ok, err = pcall(noctalia.copyToClipboard, 'pw', 'text/plain', bad)\n"
+      "  assert(not ok and string.find(tostring(err), 'copyToClipboard: opts must be a table', 1, true))\n"
+      "end\n"
+  ));
+  TEST_CHECK(bindingContext.sideEffects.empty());
+
   return 0;
 }

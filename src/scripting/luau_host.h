@@ -268,7 +268,7 @@ public:
   void scriptLayerCommand(
       scripting::PluginLayerCommand command, const std::string& localEntryId, scripting::PluginLayerConfigPatch patch
   );
-  [[nodiscard]] bool scriptCopyToClipboard(std::string text, std::string mimeType);
+  [[nodiscard]] bool scriptCopyToClipboard(std::string text, std::string mimeType, bool sensitive);
   std::optional<std::string> scriptFocusedOutputName() const;
 
   // Bytes currently allocated by this VM (tracked by the custom allocator).
