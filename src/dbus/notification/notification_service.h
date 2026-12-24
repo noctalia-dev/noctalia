@@ -23,6 +23,7 @@ namespace notification_dbus {
 
   Urgency notifyUrgencyFromHints(const std::map<std::string, sdbus::Variant>& hints);
   bool notifyTransientFromHints(const std::map<std::string, sdbus::Variant>& hints);
+  bool notifySuppressSoundFromHints(const std::map<std::string, sdbus::Variant>& hints);
   std::vector<std::string> sanitizeNotifyActions(const std::vector<std::string>& actions);
   std::optional<std::string> notifyIcon(
       const std::string& appName, const std::string& appIcon, const std::map<std::string, sdbus::Variant>& hints
