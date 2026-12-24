@@ -4,9 +4,12 @@
 #include "auth/pam_authenticator.h"
 #include "capture/screencopy_capture.h"
 #include "core/timer_manager.h"
+#include "dbus/logind/user_switcher.h"
 #include "shell/lockscreen/lockscreen_auth_policy.h"
 #include "shell/render/lockscreen_transition_types.h"
+#include "shell/session/switch_user_request.h"
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -55,6 +58,15 @@ public:
       SessionActionRunner* sessionActions, MprisService* mpris, const WeatherService* weather, HttpClient* httpClient
   );
   bool lock();
+  void setUserSwitcher(UserSwitcher* userSwitcher);
+  // A switch requested and not yet settled: waiting for the lock, asked, or awaiting logind.
+  [[nodiscard]] bool userSwitchInProgress() const;
+  /// Hands the seat to a login screen (or runs `command`), leaving this session locked. While a lock
+  /// is still pending, this happens once the compositor confirms it. Refused while another switch is
+  /// pending (the first one's command stays) and while a password is being checked.
+  SwitchUserRequest requestUserSwitch(std::optional<std::string> command = std::nullopt);
+  /// Whether there is a login screen to switch to changed.
+  void onUserSwitchAvailabilityChanged();
   void primeDesktopCaptures();
   void clearPrimedDesktopCaptures();
   void unlock();
@@ -115,6 +127,7 @@ public:
   static void handleFinished(void* data, ext_session_lock_v1* lock);
 
 private:
+  friend struct LockScreenUserSwitchTest;
   struct Instance {
     std::uint32_t outputName = 0;
     wl_output* output = nullptr;
@@ -168,7 +181,43 @@ private:
   void handleFingerprintState(FingerprintState state);
   void handleFingerprintMatched();
   void forgetFingerprintState();
+  void switchToLoginScreen();
+  // After a request accepted (or unanswered): wait for logind to say whether the seat moved.
+  void awaitUserSwitch(UserSwitcher::Result result);
+  void flushPendingUserSwitch();
+  void performUserSwitch(std::optional<std::string> command);
+  // Wraps a user-switch reply so it only lands on a live lock screen still waiting for it.
+  [[nodiscard]] UserSwitcher::ResultCallback userSwitchReply();
+  // Reports a switch command that exited with an error right away, instead of after the timeout.
+  [[nodiscard]] std::function<void()> userSwitchCommandFailed();
+  // `why`: Denied and Uncertain have their own message; anything else is a plain failure.
+  void showUserSwitchFailed(UserSwitcher::Result why = UserSwitcher::Result::Failed);
+  // Dropped because an output did not show the lock in time: try again once it does.
+  void showUserSwitchNotReady();
+  // requestUserSwitch(), or the queued request taken up again (`resuming`), which keeps its lookup
+  // deadline.
+  SwitchUserRequest takeUserSwitch(std::optional<std::string> command, bool resuming);
+  void reportUserSwitchFailure(const char* translationKey);
+  // Every output shows the lock: otherwise the request waits for that (within the sleep deadline).
+  [[nodiscard]] bool userSwitchMayProceed();
+  // Right before the seat is handed over: whoever comes to this lock screen next must not find, or
+  // reveal, what was typed in it.
+  void forgetPasswordForUserSwitch();
+  // Forgets every switch request, queued or under way, without touching the reader: answers still due
+  // are ignored.
+  void dropUserSwitch();
+  // The lock ends (unlocked, aborted, or finished by the compositor): no request, wait or held-back
+  // reader outlives it into the next lock.
+  void endUserSwitchCycle();
+  // Input reached the lock screen: whoever is in front of it is back (see m_readerWaitsForInput).
+  void noticeUserBack();
+  [[nodiscard]] bool userSwitchPending() const;
+  // Typing or Escape while a switch is pending: this session is wanted back.
+  void cancelPendingUserSwitch();
+  void updateUserSwitchOnSurfaces();
   void concealPasswordOnSurfaces();
+  void applyUserSwitchToSurface(LockSurface& surface) const;
+  [[nodiscard]] bool switchUserAvailable() const;
   static void clearSensitiveString(std::string& value);
   /// Passwordless grace window: any keypress or pointer movement beyond 5px unlocks
   /// without a password while the window is live (matches hyprlock).
@@ -198,6 +247,23 @@ private:
   // passive "ready" must not hide it until the field is edited or something happens at the reader.
   bool m_statusIsLockError = false;
   FingerprintState m_fingerprintState = FingerprintState::Unavailable;
+  UserSwitcher* m_userSwitcher = nullptr;
+  bool m_switchUserWhenLocked = false;
+  std::optional<std::string> m_pendingUserSwitchCommand;
+  // A switch request is waiting on logind or the display manager; further clicks are ignored.
+  bool m_userSwitchBusy = false;
+  // Bumped by each switch request and each cancel; answers carry the value they were made for.
+  std::uint64_t m_userSwitchRequest = 0;
+  // A switch request timed out and logind was asked again; its answer decides the message.
+  bool m_confirmingUserSwitch = false;
+  // A switch was cancelled: the reader waits for logind to confirm this session still has the seat.
+  bool m_readerWaitsForActivity = false;
+  // How the pending request was answered: an Uncertain one that times out reads "could not confirm".
+  UserSwitcher::Result m_userSwitchResult = UserSwitcher::Result::Accepted;
+  // Without logind, after a switch request that may have gone through: a login screen may own the
+  // reader now, and nothing will say when this session is back in front. The first key press or click
+  // on the lock screen does (not a pointer that merely moves or enters: a nudged mouse proves nothing).
+  bool m_readerWaitsForInput = false;
   bool m_authenticating = false;
   // Which password checks and matches may unlock, and the session Active state.
   lockscreen::AuthPolicy m_authPolicy;
@@ -239,6 +305,13 @@ private:
   Timer m_unlockTransitionTimer;
   std::function<void()> m_refreshActivity;
   Timer m_activityRetryTimer;
+  // Fires if the seat did not move after a switch request.
+  Timer m_userSwitchTimer;
+  // Bounds the availability lookup made before asking. One deadline per request: a request queued
+  // again for an output plugged in meanwhile looks up again within what is left of it.
+  Timer m_userSwitchLookupTimer;
+  std::optional<std::chrono::steady_clock::time_point> m_userSwitchLookupDeadline;
+  std::chrono::milliseconds m_userSwitchLookupTimeout{10000};
   // Keeps a reader error on the status line for a moment (see kFingerprintErrorHold); the reader's
   // "ready" that arrived meanwhile is shown afterwards.
   Timer m_fingerprintErrorHold;

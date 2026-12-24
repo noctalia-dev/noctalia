@@ -13,6 +13,7 @@
 #include "dbus/bluetooth/bluetooth_service.h"
 #include "dbus/idle/screensaver_service.h"
 #include "dbus/logind/logind_service.h"
+#include "dbus/logind/user_switcher.h"
 #include "dbus/modem/modem_manager_service.h"
 #include "dbus/mpris/mpris_service.h"
 #include "dbus/network/inetwork_service.h"
@@ -1359,6 +1360,8 @@ void Application::initSystemBusServices() {
     } else {
       kLog.info("logind not available on system bus; sleep monitor disabled");
     }
+
+    m_userSwitcher = std::make_unique<UserSwitcher>(*m_systemBus);
 
     try {
       m_accountsService = std::make_unique<AccountsService>(*m_systemBus);

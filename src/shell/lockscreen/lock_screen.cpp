@@ -10,6 +10,7 @@
 #include "core/input/keybind_matcher.h"
 #include "core/log.h"
 #include "core/random.h"
+#include "dbus/logind/user_switcher.h"
 #include "ext-session-lock-v1-client-protocol.h"
 #include "i18n/i18n.h"
 #include "render/render_context.h"
@@ -36,6 +37,7 @@
 namespace {
 
   constexpr Logger kLog("lockscreen");
+  constexpr auto kUserSwitchConfirmTimeout = std::chrono::seconds(5);
   constexpr auto kActivityRetryInterval = std::chrono::seconds(5);
   // How long a reader error ("did not match") stays readable before the reader's own "ready" replaces
   // it: the reader re-arms within a quarter second.
@@ -280,6 +282,7 @@ void LockScreen::unlock() {
   invalidatePendingAuthentication();
   stopFingerprint();
   forgetFingerprintState();
+  endUserSwitchCycle();
 
   if (m_locked) {
     m_unlocking = true;
@@ -487,6 +490,9 @@ void LockScreen::onPointerEvent(const PointerEvent& event) {
   if (!isActive() || !m_locked || m_unlocking || !m_authPolicy.sessionActive()) {
     return;
   }
+  if (event.type == PointerEvent::Type::Button && event.pressed) {
+    noticeUserBack();
+  }
 
   if (event.type == PointerEvent::Type::Enter && event.surface != nullptr) {
     m_pointerSurface = event.surface;
@@ -538,7 +544,9 @@ void LockScreen::onKeyboardEvent(const KeyboardEvent& event) {
   if (!event.pressed) {
     return;
   }
-
+  if (!event.repeat) {
+    noticeUserBack();
+  }
   if (isInGracePeriod()) {
     tryGraceUnlock();
     return;
@@ -581,6 +589,11 @@ void LockScreen::onKeyboardEvent(const KeyboardEvent& event) {
   // Cancel clears a non-empty password before any action shortcut bound to the
   // same key can fire, so a stray key mid-password never runs a session action.
   const bool cancel = KeybindMatcher::matches(KeybindAction::Cancel, event.sym, event.modifiers);
+  // Escape while a switch is pending: this session is wanted back. (A modifier or a key that only
+  // wakes the screen does not count; typing does, through handlePasswordEdited.)
+  if (cancel) {
+    cancelPendingUserSwitch();
+  }
   if ((!cancel || m_password.empty())
       && !isPlainPrintableKey(event.utf32, event.modifiers, event.preedit)
       && tryActionShortcut(event.sym, event.modifiers)) {
@@ -602,8 +615,9 @@ bool LockScreen::tryActionShortcut(std::uint32_t sym, std::uint32_t modifiers) {
   if (m_sessionActions == nullptr || m_configService == nullptr) {
     return false;
   }
-  const auto actions =
-      lockscreen::resolveSessionActions(m_configService->config().shell.session.actions, defaultSessionPanelActions());
+  const auto actions = lockscreen::resolveSessionActions(
+      m_configService->config().shell.session.actions, defaultSessionPanelActions(), switchUserAvailable()
+  );
   const auto match = std::ranges::find_if(actions, [sym, modifiers](const SessionPanelActionConfig& row) {
     return row.lockscreenShortcut.has_value() && keyChordMatches(*row.lockscreenShortcut, sym, modifiers);
   });
@@ -805,6 +819,12 @@ void LockScreen::armSleepReadyTimeout() {
       return;
     }
     kLog.warn("lock screen did not acknowledge its revealed frame before the sleep deadline");
+    // No switch without a settled lock frame on every lit output: drop it and say so, rather than hand
+    // the seat over with an output that may still show the desktop.
+    if (std::exchange(m_switchUserWhenLocked, false)) {
+      m_pendingUserSwitchCommand.reset();
+      showUserSwitchNotReady();
+    }
     if (m_onReadyForSleep) {
       m_onReadyForSleep();
     }
@@ -829,6 +849,18 @@ void LockScreen::handleSleepReady() {
   }
   tryFlushPendingAfterLocked();
   flushPendingOutputPowerOff();
+  flushPendingUserSwitch();
+}
+
+void LockScreen::flushPendingUserSwitch() {
+  if (!m_switchUserWhenLocked || !m_locked || m_unlocking || !isReadyForSleep()) {
+    return;
+  }
+  m_switchUserWhenLocked = false;
+  // Not taken up again (a password being checked meanwhile, the seat lost): the request ends here.
+  if (takeUserSwitch(std::exchange(m_pendingUserSwitchCommand, std::nullopt), true) != SwitchUserRequest::Taken) {
+    m_userSwitchLookupDeadline.reset();
+  }
 }
 
 bool LockScreen::tryFlushPendingAfterLocked() {
@@ -920,6 +952,9 @@ void LockScreen::handleLocked(void* data, ext_session_lock_v1* /*lock*/) {
   }
   self->m_lockPending = false;
   self->m_locked = true;
+  if (self->m_userSwitcher != nullptr) {
+    self->m_userSwitcher->refresh();
+  }
   // Idle status is empty; the surface renders the password hint itself.
   self->m_status.clear();
   self->m_statusIsError = false;
@@ -947,6 +982,7 @@ void LockScreen::handleLocked(void* data, ext_session_lock_v1* /*lock*/) {
     self->m_onSessionLocked();
   }
   self->handleSleepReady();
+  self->flushPendingUserSwitch();
 }
 
 void LockScreen::handleFinished(void* data, ext_session_lock_v1* /*lock*/) {
@@ -962,6 +998,7 @@ void LockScreen::handleFinished(void* data, ext_session_lock_v1* /*lock*/) {
   self->invalidatePendingAuthentication();
   self->stopFingerprint();
   self->forgetFingerprintState();
+  self->endUserSwitchCycle();
 
   if (self->m_lock != nullptr) {
     if (self->m_locked) {
@@ -1395,6 +1432,7 @@ void LockScreen::createInstance(const WaylandOutput& output) {
   surface->setLoginBoxServices(m_sessionActions, m_mpris, m_weather, m_httpClient);
   surface->setPromptState(m_user, m_password, m_status, m_statusIsError, m_authenticating);
   surface->setFingerprintState(m_fingerprintState);
+  applyUserSwitchToSurface(*surface);
   applyIndicatorsToSurface(*surface);
 
   surface->setBlackout(!isInteractiveOutput(output));
@@ -1425,6 +1463,8 @@ void LockScreen::notifyLockAborted() {
 void LockScreen::resetLockState() {
   m_activityRetryTimer.stop();
   clearFingerprintErrorHold();
+  // A command still running, or an answer still due, belongs to the lock that asked: not to this one.
+  endUserSwitchCycle();
   cancelPendingAfterLocked();
   cancelOutputPowerOff();
   m_unlockTransitionTimer.stop();
@@ -1511,6 +1551,14 @@ void LockScreen::invalidatePendingAuthentication() {
 }
 
 void LockScreen::handlePasswordEdited(const std::string& value) {
+  // Typing while a switch is pending: this session is wanted back.
+  if (value != m_password) {
+    cancelPendingUserSwitch();
+  }
+  // Text that did not come with a key press (an input method) also says someone is here.
+  if (!value.empty()) {
+    noticeUserBack();
+  }
   if (m_authenticating) {
     m_password = value;
     updatePromptOnSurfaces();
@@ -1530,6 +1578,7 @@ void LockScreen::tryAuthenticate() {
   if (m_authenticating || !m_locked || m_unlocking || !m_authPolicy.sessionActive()) {
     return;
   }
+  cancelPendingUserSwitch();
   if (m_password.empty()) {
     const bool allowEmptyPassword =
         m_configService != nullptr && m_configService->config().lockscreen.allowEmptyPassword;
@@ -1619,7 +1668,7 @@ void LockScreen::startFingerprint() {
   }
   // Still listening (kept through a password check) or out of fingerprints: nothing to re-arm. A
   // restart within the same lock never refills the budget (FingerprintAuthenticator::beginLock).
-  if (m_fingerprint->active()) {
+  if (m_fingerprint->active() || userSwitchPending() || m_readerWaitsForActivity || m_readerWaitsForInput) {
     return;
   }
   m_fingerprint->start();
@@ -1707,6 +1756,336 @@ void LockScreen::handleFingerprintMatched() {
 
 void LockScreen::forgetFingerprintState() { m_fingerprintState = FingerprintState::Unavailable; }
 
+void LockScreen::setUserSwitcher(UserSwitcher* userSwitcher) { m_userSwitcher = userSwitcher; }
+
+bool LockScreen::switchUserAvailable() const { return m_userSwitcher != nullptr && m_userSwitcher->available(); }
+
+SwitchUserRequest LockScreen::requestUserSwitch(std::optional<std::string> command) {
+  return takeUserSwitch(std::move(command), false);
+}
+
+SwitchUserRequest LockScreen::takeUserSwitch(std::optional<std::string> command, bool resuming) {
+  if (m_userSwitcher == nullptr || m_unlocking || !isActive()) {
+    return SwitchUserRequest::Unavailable;
+  }
+  // One request at a time: a second one while the first waits, is answered or is awaited would ask
+  // twice, or replace the first one's command.
+  if (userSwitchInProgress()) {
+    return SwitchUserRequest::InProgress;
+  }
+  // A new request gets the whole lookup allowance, whatever an earlier one left behind; only the
+  // request queued again for an output keeps what is left of its own.
+  if (!resuming) {
+    m_userSwitchLookupDeadline.reset();
+  }
+  // A password being checked may still unlock: handing the seat over meanwhile would leave the
+  // outcome to whichever comes first. The reader keeps listening; the switch can be asked again.
+  if (m_authenticating) {
+    return SwitchUserRequest::Authenticating;
+  }
+  if (!m_authPolicy.sessionActive()) {
+    return SwitchUserRequest::Unavailable;
+  }
+  // Whoever comes back to this seat must authenticate, even within a grace window.
+  resetGracePeriod();
+  // Hand the seat over only once the lock is engaged and every lit output shows a settled lock frame,
+  // never during the entry transition (which can still paint the captured desktop). A deferred lock
+  // with no usable output never gets here: no lock, no switch.
+  if (!m_locked || !isReadyForSleep()) {
+    m_switchUserWhenLocked = true;
+    m_pendingUserSwitchCommand = std::move(command);
+    // Bounded: an output that never shows the lock drops the request (see armSleepReadyTimeout).
+    armSleepReadyTimeout();
+    return SwitchUserRequest::Taken;
+  }
+  performUserSwitch(std::move(command));
+  return SwitchUserRequest::Taken;
+}
+
+void LockScreen::performUserSwitch(std::optional<std::string> command) {
+  if (m_userSwitcher == nullptr || !m_locked || m_unlocking || !m_authPolicy.sessionActive() || userSwitchPending()) {
+    return;
+  }
+  resetGracePeriod();
+  ++m_userSwitchRequest;
+  if (command.has_value()) {
+    forgetPasswordForUserSwitch();
+    // Hand the reader over before asking: a login screen claims it as soon as it appears.
+    stopFingerprint();
+    if (m_userSwitcher->runCommand(*command, userSwitchCommandFailed())) {
+      awaitUserSwitch(UserSwitcher::Result::Accepted);
+    } else {
+      showUserSwitchFailed();
+    }
+    return;
+  }
+  // Fresh availability first (a login screen may have closed); the reply comes back later. Each call
+  // is bounded, but lookups restarted by logind or display manager signals would otherwise keep the
+  // request waiting: it gets m_userSwitchLookupTimeout in all, kept across a queue for an output.
+  m_userSwitchBusy = true;
+  const std::weak_ptr<void> guard = m_aliveGuard;
+  const std::uint64_t request = m_userSwitchRequest;
+  const auto now = std::chrono::steady_clock::now();
+  if (!m_userSwitchLookupDeadline.has_value()) {
+    m_userSwitchLookupDeadline = now + m_userSwitchLookupTimeout;
+  }
+  const auto left = std::max(
+      std::chrono::milliseconds(0),
+      std::chrono::duration_cast<std::chrono::milliseconds>(*m_userSwitchLookupDeadline - now)
+  );
+  m_userSwitchLookupTimer.start(left, [this, request] {
+    if (!m_userSwitchBusy || request != m_userSwitchRequest) {
+      return;
+    }
+    kLog.warn("switch user: no answer on where the seat can go; giving up");
+    ++m_userSwitchRequest;
+    m_userSwitchBusy = false;
+    showUserSwitchFailed();
+  });
+  m_userSwitcher->refresh([this, guard, request] {
+    if (guard.expired() || !m_userSwitchBusy || request != m_userSwitchRequest) {
+      return;
+    }
+    m_userSwitchLookupTimer.stop();
+    m_userSwitchBusy = false;
+    switchToLoginScreen();
+  });
+}
+
+UserSwitcher::ResultCallback LockScreen::userSwitchReply() {
+  m_userSwitchBusy = true;
+  const std::weak_ptr<void> guard = m_aliveGuard;
+  // Bound to this request: after a cancel and a new request, a late answer to the first is not the
+  // second's.
+  return [this, guard, request = m_userSwitchRequest](UserSwitcher::Result result) {
+    if (guard.expired() || !m_userSwitchBusy || request != m_userSwitchRequest) {
+      return;
+    }
+    m_userSwitchBusy = false;
+    // Already off the seat: the switch happened, nothing to confirm or report.
+    if (!m_locked || m_unlocking || !m_authPolicy.sessionActive()) {
+      return;
+    }
+    // The session stays locked either way: whoever comes back unlocks it as usual.
+    switch (result) {
+    case UserSwitcher::Result::Accepted:
+    case UserSwitcher::Result::Uncertain:
+      awaitUserSwitch(result);
+      return;
+    case UserSwitcher::Result::Denied:
+      showUserSwitchFailed(result);
+      return;
+    case UserSwitcher::Result::Failed:
+      // Withdrawn because an output plugged in meanwhile does not show the lock yet.
+      if (!isReadyForSleep()) {
+        showUserSwitchNotReady();
+      } else {
+        showUserSwitchFailed(result);
+      }
+      return;
+    }
+  };
+}
+
+void LockScreen::switchToLoginScreen() {
+  if (m_userSwitcher == nullptr || m_userSwitchBusy || !m_locked || m_unlocking || !m_authPolicy.sessionActive()) {
+    return;
+  }
+  // Checked before each further way: the request still current, this session still locked with the
+  // seat, and every lit output still showing the lock (one plugged in meanwhile may not be yet).
+  const std::weak_ptr<void> guard = m_aliveGuard;
+  auto stillWanted = [this, guard, request = m_userSwitchRequest] {
+    return !guard.expired()
+        && request == m_userSwitchRequest
+        && m_userSwitchBusy
+        && m_authPolicy.sessionActive()
+        && isReadyForSleep();
+  };
+  // The display manager already refused (or failed) to say whether it switches: say so, and keep the
+  // reader and what was typed, since nobody will be asked.
+  if (const auto blocked = m_userSwitcher->blockedResult(); blocked.has_value()) {
+    showUserSwitchFailed(*blocked);
+    return;
+  }
+  // Nowhere to go any more (the login screen closed, the display manager left): nobody to ask either.
+  if (!m_userSwitcher->available()) {
+    showUserSwitchFailed();
+    return;
+  }
+  // An output plugged in while availability was looked up: it must show the lock first.
+  if (!userSwitchMayProceed()) {
+    return;
+  }
+  m_userSwitchLookupDeadline.reset();
+  forgetPasswordForUserSwitch();
+  // Hand the reader over before asking: a login screen claims it as soon as it appears.
+  stopFingerprint();
+  m_userSwitcher->switchToLoginScreen(userSwitchReply(), std::move(stillWanted), userSwitchCommandFailed());
+}
+
+bool LockScreen::userSwitchMayProceed() {
+  if (isReadyForSleep()) {
+    return true;
+  }
+  // Queued again, as when the request came before the lock was up: the frame that settles flushes
+  // it, and the sleep deadline (not restarted if already running) drops it otherwise.
+  m_switchUserWhenLocked = true;
+  m_pendingUserSwitchCommand.reset();
+  armSleepReadyTimeout();
+  return false;
+}
+
+void LockScreen::forgetPasswordForUserSwitch() {
+  clearFingerprintErrorHold();
+  clearSensitiveString(m_password);
+  concealPasswordOnSurfaces();
+  // An earlier error (a rejected password, a failed switch) says nothing about this request; without
+  // logind no Active change would ever clear it.
+  m_status.clear();
+  m_statusIsError = false;
+  m_statusIsLockError = false;
+  updatePromptOnSurfaces();
+}
+
+void LockScreen::dropUserSwitch() {
+  m_switchUserWhenLocked = false;
+  m_pendingUserSwitchCommand.reset();
+  ++m_userSwitchRequest;
+  m_userSwitchBusy = false;
+  m_userSwitchTimer.stop();
+  m_userSwitchLookupTimer.stop();
+  m_userSwitchLookupDeadline.reset();
+  m_confirmingUserSwitch = false;
+}
+
+void LockScreen::endUserSwitchCycle() {
+  dropUserSwitch();
+  m_activityRetryTimer.stop();
+  m_readerWaitsForActivity = false;
+  m_readerWaitsForInput = false;
+  m_userSwitchResult = UserSwitcher::Result::Accepted;
+}
+
+std::function<void()> LockScreen::userSwitchCommandFailed() {
+  const std::weak_ptr<void> guard = m_aliveGuard;
+  return [this, guard, request = m_userSwitchRequest] {
+    // A seat that already moved means the command did its job before failing.
+    if (guard.expired()
+        || request != m_userSwitchRequest
+        || !m_locked
+        || m_unlocking
+        || m_authPolicy.activity() == lockscreen::SessionActivity::Inactive) {
+      return;
+    }
+    m_userSwitchTimer.stop();
+    // The command did not get anyone to the seat: the reader may come back right away.
+    m_readerWaitsForInput = false;
+    showUserSwitchFailed();
+  };
+}
+
+void LockScreen::awaitUserSwitch(UserSwitcher::Result result) {
+  m_userSwitchResult = result;
+  // A request accepted is not a seat that moved: only logind can tell. Without a logind session
+  // there is nothing to wait for, and nothing to say when this session is back in front: the reader
+  // stays with the login screen until someone uses this lock screen again.
+  if (m_authPolicy.activity() == lockscreen::SessionActivity::Untracked) {
+    m_readerWaitsForInput = true;
+    // Nobody answered: allow the request the same time as with logind before saying it could not be
+    // confirmed (typing or Escape meanwhile cancels the wait, as usual).
+    if (result == UserSwitcher::Result::Uncertain) {
+      m_userSwitchTimer.start(kUserSwitchConfirmTimeout, [this] {
+        if (m_locked && !m_unlocking) {
+          showUserSwitchFailed(UserSwitcher::Result::Uncertain);
+        }
+      });
+    }
+    return;
+  }
+  m_userSwitchTimer.start(kUserSwitchConfirmTimeout, [this] {
+    if (!m_locked || m_unlocking) {
+      return;
+    }
+    // An Active reported before the request proves nothing: ask again, and decide on that answer.
+    if (m_refreshActivity) {
+      m_confirmingUserSwitch = true;
+      m_refreshActivity();
+      return;
+    }
+    if (m_authPolicy.activity() == lockscreen::SessionActivity::Active) {
+      showUserSwitchFailed(m_userSwitchResult);
+    }
+  });
+}
+
+bool LockScreen::userSwitchInProgress() const { return m_switchUserWhenLocked || userSwitchPending(); }
+
+bool LockScreen::userSwitchPending() const {
+  return m_userSwitchBusy || m_userSwitchTimer.active() || m_userSwitchLookupTimer.active() || m_confirmingUserSwitch;
+}
+
+void LockScreen::cancelPendingUserSwitch() {
+  m_switchUserWhenLocked = false;
+  m_pendingUserSwitchCommand.reset();
+  if (!userSwitchPending()) {
+    // Only queued, nobody asked yet: it ends here, and so does its lookup allowance. The reader was
+    // not handed over, and a command that may still fail keeps its report.
+    m_userSwitchLookupDeadline.reset();
+    return;
+  }
+  // Answers still due belong to a request that no longer exists.
+  dropUserSwitch();
+  // The request may already be with the display manager. A password typed now still counts, but the
+  // reader stays released until logind says this session still has the seat.
+  if (m_authPolicy.activity() == lockscreen::SessionActivity::Untracked || !m_refreshActivity) {
+    startFingerprint();
+    return;
+  }
+  m_readerWaitsForActivity = true;
+  m_refreshActivity();
+}
+
+void LockScreen::noticeUserBack() {
+  if (std::exchange(m_readerWaitsForInput, false) && m_locked && !m_unlocking) {
+    startFingerprint();
+  }
+}
+
+void LockScreen::showUserSwitchFailed(UserSwitcher::Result why) {
+  switch (why) {
+  case UserSwitcher::Result::Denied:
+    reportUserSwitchFailure("lockscreen.switch-user.denied");
+    return;
+  case UserSwitcher::Result::Uncertain:
+    reportUserSwitchFailure("lockscreen.switch-user.unconfirmed");
+    return;
+  case UserSwitcher::Result::Accepted:
+  case UserSwitcher::Result::Failed:
+    reportUserSwitchFailure("lockscreen.switch-user.failed");
+    return;
+  }
+}
+
+void LockScreen::showUserSwitchNotReady() { reportUserSwitchFailure("lockscreen.switch-user.not-ready"); }
+
+void LockScreen::reportUserSwitchFailure(const char* translationKey) {
+  // A reader "ready" held back behind an earlier error must not replace this message.
+  clearFingerprintErrorHold();
+  m_userSwitchTimer.stop();
+  m_userSwitchLookupTimer.stop();
+  m_userSwitchLookupDeadline.reset();
+  m_confirmingUserSwitch = false;
+  m_status = i18n::tr(translationKey);
+  m_statusIsError = true;
+  // The reader taken back below says "ready" at once: that must not wipe out why the switch failed.
+  m_statusIsLockError = true;
+  updatePromptOnSurfaces();
+  // Still here: take the reader back (released when the switch was requested).
+  if (m_locked && !m_unlocking) {
+    startFingerprint();
+  }
+}
+
 void LockScreen::setActivityRefresh(std::function<void()> refresh) {
   m_refreshActivity = std::move(refresh);
   // With logind there, nothing says this session has the seat until it answers: no reader before
@@ -1723,6 +2102,13 @@ void LockScreen::onSessionActiveChanged(std::optional<bool> active) {
   using lockscreen::SessionActivity;
   const SessionActivity next =
       !active.has_value() ? SessionActivity::Unknown : (*active ? SessionActivity::Active : SessionActivity::Inactive);
+  // The answer to the query made when a switch request timed out: still ours means it failed (or, when
+  // nobody answered the request, that it could not be confirmed).
+  if (std::exchange(m_confirmingUserSwitch, false) && next == SessionActivity::Active && m_locked && !m_unlocking) {
+    m_authPolicy.setActivity(next);
+    showUserSwitchFailed(m_userSwitchResult);
+    return;
+  }
   m_activityRetryTimer.stop();
   if (next == SessionActivity::Unknown && m_refreshActivity && isActive()) {
     m_activityRetryTimer.start(kActivityRetryInterval, [this] {
@@ -1731,10 +2117,21 @@ void LockScreen::onSessionActiveChanged(std::optional<bool> active) {
       }
     });
   }
+  // The answer awaited after a cancelled switch: still ours, so the reader may come back.
+  const bool readerWasWaiting = next == SessionActivity::Active && std::exchange(m_readerWaitsForActivity, false);
   if (m_authPolicy.activity() == next) {
+    if (readerWasWaiting && m_locked && !m_unlocking) {
+      startFingerprint();
+    }
     return;
   }
+  const SessionActivity previous = m_authPolicy.activity();
   m_authPolicy.setActivity(next);
+  // No longer known to have the seat: a request made while it had it must not go on (nor a fallback
+  // be asked, nor a late answer land on a newer request). The reader is not taken back here.
+  if (next == SessionActivity::Inactive || (previous == SessionActivity::Active && next == SessionActivity::Unknown)) {
+    dropUserSwitch();
+  }
   if (!isActive()) {
     return;
   }
@@ -1750,7 +2147,13 @@ void LockScreen::onSessionActiveChanged(std::optional<bool> active) {
     m_statusIsError = false;
     m_statusIsLockError = false;
     updatePromptOnSurfaces();
+    updateUserSwitchOnSurfaces();
     return;
+  }
+  // Back from another session: whatever was awaited is over. From Unknown, a lookup or a confirmation
+  // still running keeps going (it decides on its own answer).
+  if (previous == SessionActivity::Inactive) {
+    m_userSwitchTimer.stop();
   }
   if (m_locked && !m_unlocking) {
     m_status.clear();
@@ -1761,10 +2164,28 @@ void LockScreen::onSessionActiveChanged(std::optional<bool> active) {
   }
 }
 
+void LockScreen::onUserSwitchAvailabilityChanged() {
+  if (isActive()) {
+    updateUserSwitchOnSurfaces();
+  }
+}
+
+void LockScreen::applyUserSwitchToSurface(LockSurface& surface) const {
+  surface.setSwitchUserAvailable(switchUserAvailable());
+}
+
 void LockScreen::concealPasswordOnSurfaces() {
   for (auto& instance : m_instances) {
     if (instance.surface != nullptr) {
       instance.surface->concealPassword();
+    }
+  }
+}
+
+void LockScreen::updateUserSwitchOnSurfaces() {
+  for (auto& instance : m_instances) {
+    if (instance.surface != nullptr) {
+      applyUserSwitchToSurface(*instance.surface);
     }
   }
 }

@@ -418,6 +418,7 @@ _noctalia_sources = files(
   'src/dbus/bluetooth/bluetooth_uuid_names.cpp',
   'src/dbus/idle/screensaver_service.cpp',
   'src/dbus/logind/logind_service.cpp',
+  'src/dbus/logind/user_switcher.cpp',
   'src/dbus/modem/modem_manager_service.cpp',
   'src/dbus/mpris/mpris_art.cpp',
   'src/dbus/mpris/mpris_service.cpp',
@@ -1323,6 +1324,7 @@ if build_tests
     'upower_charge_limit',
     'upower_device_catalog',
     'uri',
+    'user_switch_targets',
     'v4l2_camera',
     'vdir_reader',
     'vpn_auth_dialog',
@@ -1436,6 +1438,11 @@ if build_tests
     dependencies: noctalia_core_dep,
     override_options: ['b_ndebug=false'],
   )
+  user_switcher_integration_exe = executable('user_switcher_integration_test',
+    sources: files('tests/user_switcher_integration_test.cpp'),
+    dependencies: noctalia_core_dep,
+    override_options: ['b_ndebug=false'],
+  )
   dbus_run_session = find_program('dbus-run-session', required: false)
   polkit_agent_test_exe = executable('polkit_agent_test',
     sources: files('tests/polkit_agent_test.cpp'),
@@ -1516,6 +1523,17 @@ if build_tests
         'sh', fingerprint_integration_exe.full_path(),
       ],
       depends: fingerprint_integration_exe,
+    )
+    test('user_switcher_integration',
+      dbus_run_session,
+      args: [
+        '--', 'sh', '-c',
+        'export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"; exec "$1"',
+        'sh', user_switcher_integration_exe.full_path(),
+      ],
+      depends: user_switcher_integration_exe,
+      # Waits out the lock screen's real deadlines (lock frames, lookups, confirmation).
+      timeout: 90,
     )
   endif
 

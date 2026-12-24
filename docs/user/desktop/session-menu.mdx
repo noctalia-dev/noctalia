@@ -16,7 +16,7 @@ grid_columns = 3
 
 ## Default actions
 
-- The menu lists **Lock**, **Log out**, **Lock & Suspend**, **Reboot** and **Shut down** by default.
+- The menu lists **Lock**, **Log out**, **Switch User**, **Lock & Suspend**, **Reboot** and **Shut down** by default. **Switch User** only shows when there is somewhere to switch to; see [Switch user](#switch-user).
 - The launcher shows the same enabled entries under `/session`, and `noctalia msg session <action>` uses them too, including per-row `command` overrides and disabled actions.
 - Log out uses compositor-native exits where available, such as LabWC's `labwc --exit`, unless the row sets a `command`.
 - You can change which buttons appear, their order and whether each is enabled, or replace one with a shell command.
@@ -29,9 +29,10 @@ Override the built-in suspend, reboot and shutdown commands when auto-detection 
 ```toml
 # Global power command overrides
 [shell.session.power]
-suspend  = "sudo -n zzz"
-reboot   = "sudo -n reboot"
-shutdown = "sudo -n poweroff"
+suspend     = "sudo -n zzz"
+reboot      = "sudo -n reboot"
+shutdown    = "sudo -n poweroff"
+switch_user = "dm-tool switch-to-greeter"
 ```
 
 The overrides apply everywhere: session menu, launcher, IPC and idle actions. A row's own `command` still overrides a single button, including logout via `noctalia msg session logout`.
@@ -39,6 +40,21 @@ The overrides apply everywhere: session menu, launcher, IPC and idle actions. A 
 :::note
 The opt-in `reboot_uefi` action always runs `systemctl reboot --firmware-setup` and has no override. It needs systemd and a UEFI boot; otherwise Noctalia logs an error and skips the `rebooting` hook. It is not synced to the greeter, which has its own firmware-setup button.
 :::
+
+## Switch user
+
+`switch_user` locks the session first (and waits until every lit output shows the lock, also for one plugged in while the login screen is looked up; if one does not in time, the switch is dropped and the lock screen asks to try again once every display is locked), then hands the seat to a login screen so someone else can log in; this session stays locked, and whoever comes back unlocks it as usual. Other users' sessions are never listed or offered. The login screen is asked of, in this order:
+
+1. `[shell.session.power].switch_user`, a command, when set (a `switch_user` row's own `command` takes its place for that row).
+2. The display manager's seat on `org.freedesktop.DisplayManager` (`SwitchToGreeter`): LightDM and SDDM. The seat comes from `XDG_SEAT_PATH`, or is the display manager's only seat when the shell did not inherit it (as under a systemd user unit). A set but malformed `XDG_SEAT_PATH` rules this way out rather than being replaced by a guess.
+3. GDM, which opens a login screen on a new VT (`CreateTransientDisplay`).
+4. A login screen session already open on this seat (logind class `greeter`), checked again right before switching. This covers display managers that keep their greeter running.
+
+The next of 2 to 4 is tried only when the one asked is not there (no such service, object or method, or the login screen closed meanwhile), and only while the switch is still wanted: not after typing or Escape cancelled it, and not while an output plugged in meanwhile has yet to show the lock. One that refuses (a polkit denial, say) ends the attempt: a refusal is a decision, not worked around through another way. The same holds when the display manager refuses to say which seat it has or whether it can switch, or fails to (an error, no reply, an invalid answer): **Switch User** stays available and reports the refusal or the failure. A seat without the `CanSwitch` property counts as no display manager, and the next way is tried. A denial by the system's policy has its own message, so whoever administers the machine knows where to look. One that does not answer in time is not retried either, since the switch may already be under way; the lock screen waits for logind instead, and says the switch could not be confirmed if this session still has the seat after five seconds. A second request while one is pending is refused, and does not replace the first one's command; so is one made while a password is being checked, which may still unlock (a fingerprint still can, too). Looking up where the seat can go is given ten seconds in all, also when the request waits for an output in between, before it is reported as failed. Each way goes where the lookup said, even if the login screen changes while an earlier way answers. Right before the seat is handed over, whatever was typed in the password field is cleared and hidden again, along with an earlier message; when nobody is asked (the display manager already refused, say), it stays. The fingerprint reader is released before asking, so the login screen can use it, and comes back if the switch fails. If logind says this session lost the seat, or can no longer tell, a request still pending is dropped, fallbacks included. Typing or pressing Escape while waiting cancels the wait: a password typed then still unlocks, and the reader returns once logind confirms this session still has the seat. Without logind, nothing can tell when this session is back in front: after a request that may have gone through, the reader stays released until a key is pressed, text is typed or the lock screen is clicked. A request still pending when the lock ends, however it ends, goes with it. A request nobody answered is reported as unconfirmed after five seconds, as with logind.
+
+A command runs only once the session is locked; if it exits with an error, the lock screen says so right away. It should hand over and return promptly (as `dm-tool switch-to-greeter` does) rather than stay in the foreground.
+
+With none of these, the action is hidden in the session menu, the launcher and the lock screen. greetd ends its greeter once someone logs in, so with it the action usually needs a `switch_user` command. It is not synced to the greeter.
 
 ## Layout
 
@@ -50,7 +66,7 @@ The opt-in `reboot_uefi` action always runs `systemctl reboot --firmware-setup` 
 
 Settings → Power → Session panel lists entries inline with reorder and **Show**; the cog on a row edits behavior, label, command, icon, shortcut, countdown and style. **Add action** appends a custom-command entry, and **Grid Layout** with **Columns** sets the layout.
 
-- The five default actions get shortcuts **1** to **5**. Pressing one while the menu is open runs the action, or starts its countdown.
+- The five default actions other than **Switch User** get shortcuts **1** to **5**. Pressing one while the menu is open runs the action, or starts its countdown.
 - Arrow keys follow the resulting rows and columns.
 
 ## Actions
@@ -59,7 +75,7 @@ Each `[[shell.session.actions]]` entry takes:
 
 | Field                 | Type   | Default     | Description                                                                                                                        |
 | --------------------- | ------ | ----------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `action`              | string | *required*  | `lock`, `logout`, `suspend`, `lock_and_suspend`, `reboot`, `reboot_uefi`, `shutdown` or `command` (custom entry).                  |
+| `action`              | string | *required*  | `lock`, `logout`, `switch_user`, `suspend`, `lock_and_suspend`, `reboot`, `reboot_uefi`, `shutdown` or `command` (custom entry).   |
 | `enabled`             | bool   | `true`      | `false` hides the button.                                                                                                          |
 | `command`             | string | *unset*     | Run with `/bin/sh -c` instead of the built-in handler. Required for `action = "command"`.                                          |
 | `label`               | string | *unset*     | Button label (otherwise translated defaults).                                                                                      |

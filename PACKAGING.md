@@ -200,6 +200,8 @@ Keep the `.desktop` daemon Exec unless you intentionally package a different ses
 
 An experimental systemd user service is provided in `<prefix>/share/noctalia/assets/noctalia.service`. See `docs/user/compositor-settings/systemd-service.mdx` for details.
 
+**Switch User** finds the display manager's seat from `XDG_SEAT_PATH` (LightDM exports it), or uses the display manager's only seat. On a multi-seat machine whose display manager lists several seats, a shell started without `XDG_SEAT_PATH` (as a systemd user unit, say) skips the display manager and falls back to GDM or an open login screen on its logind seat; import the variable into the user manager's environment if the display manager is the way to switch.
+
 ## Session conflicts
 
 On non-Plasma sessions Noctalia provides and registers:

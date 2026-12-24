@@ -952,6 +952,12 @@
     "password-or-fingerprint-placeholder": "Password or fingerprint",
     "password-placeholder": "Password",
     "ready": "Type your password and press Enter.",
+    "switch-user": {
+      "denied": "The system does not allow switching users",
+      "failed": "Could not switch user",
+      "not-ready": "Wait for all displays to lock, then try again",
+      "unconfirmed": "Could not confirm the user switch"
+    },
     "unlocked": "Unlocked",
     "waiting": "Waiting for lock confirmation…"
   },
@@ -1137,11 +1143,14 @@
       "reboot": "Reboot",
       "reboot-uefi": "Reboot to UEFI",
       "shutdown": "Shut Down",
-      "suspend": "Suspend"
+      "suspend": "Suspend",
+      "switch-user": "Switch User"
     },
     "errors": {
       "lock-body": "The session lock protocol is not available.",
-      "lock-title": "Lock unavailable"
+      "lock-title": "Lock unavailable",
+      "switch-user-body": "The session could not be locked, or there is no login screen to switch to.",
+      "switch-user-title": "Cannot switch user"
     }
   },
   "settings": {

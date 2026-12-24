@@ -76,5 +76,30 @@ int main() {
       == std::vector<std::string>({"logout", "lock_and_suspend", "reboot", "shutdown"})
   );
 
+  // switch_user shows only with somewhere to switch to, unless the row runs its own command.
+  const std::vector withSwitchUser = {action("logout"), action("switch_user"), action("shutdown")};
+  TEST_CHECK(
+      names(lockscreen::resolveSessionActions(withSwitchUser, defaults))
+      == std::vector<std::string>({"logout", "shutdown"})
+  );
+  TEST_CHECK(
+      names(lockscreen::resolveSessionActions(withSwitchUser, defaults, true))
+      == std::vector<std::string>({"logout", "switch_user", "shutdown"})
+  );
+  auto customSwitchUser = action("switch_user");
+  customSwitchUser.command = "dm-tool switch-to-greeter";
+  TEST_CHECK(lockscreen::resolveSessionActions({customSwitchUser}, defaults) == std::vector{customSwitchUser});
+
+  // The built-in defaults list it after Log Out, without a shortcut.
+  const auto builtin = defaultSessionPanelActions();
+  TEST_CHECK(
+      names(lockscreen::resolveSessionActions(builtin, builtin))
+      == std::vector<std::string>({"logout", "lock_and_suspend", "reboot", "shutdown"})
+  );
+  TEST_CHECK(
+      names(lockscreen::resolveSessionActions(builtin, builtin, true))
+      == std::vector<std::string>({"logout", "switch_user", "lock_and_suspend", "reboot", "shutdown"})
+  );
+
   return 0;
 }

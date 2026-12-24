@@ -396,8 +396,12 @@ namespace {
     toml::array actions;
     const auto& source = session.actions.empty() ? defaultSessionPanelActions() : session.actions;
     for (const SessionPanelActionConfig& row : source) {
-      // The greeter has its own firmware-setup button and no consumer for reboot_uefi rows.
-      if (!row.enabled || !session_action::isKnown(row.action) || row.action == "reboot_uefi") {
+      // The greeter has its own firmware-setup button and no consumer for reboot_uefi rows; nobody is
+      // logged in there to switch away from.
+      if (!row.enabled
+          || !session_action::isKnown(row.action)
+          || row.action == "reboot_uefi"
+          || row.action == "switch_user") {
         continue;
       }
       if (row.action == "command" && (!row.command.has_value() || StringUtils::trim(*row.command).empty())) {

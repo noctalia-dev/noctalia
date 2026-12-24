@@ -1744,6 +1744,14 @@ void LockSurface::setFingerprintState(FingerprintState state) {
   requestUpdate();
 }
 
+void LockSurface::setSwitchUserAvailable(bool available) {
+  if (m_switchUserAvailable == available) {
+    return;
+  }
+  m_switchUserAvailable = available;
+  requestLayout();
+}
+
 void LockSurface::playFingerprintNoMatch() {
   if (m_fingerprintGlyph == nullptr) {
     return;
@@ -1885,7 +1893,7 @@ void LockSurface::updateCopy() {
 std::vector<SessionPanelActionConfig> LockSurface::resolveSessionActions() const {
   const std::vector<SessionPanelActionConfig> src =
       m_config != nullptr ? m_config->config().shell.session.actions : defaultSessionPanelActions();
-  return lockscreen::resolveSessionActions(src, defaultSessionPanelActions());
+  return lockscreen::resolveSessionActions(src, defaultSessionPanelActions(), m_switchUserAvailable);
 }
 
 void LockSurface::ensureLayoutChipInPasswordRow() {
@@ -2006,6 +2014,8 @@ void LockSurface::rebuildSessionButtons() {
               }
             },
     });
+    // Rebuilt when switch_user comes or goes, possibly during a password check.
+    button->setEnabled(!m_authenticating);
     m_sessionButtons.push_back(button.get());
     m_sessionRow->addChild(std::move(button));
   }

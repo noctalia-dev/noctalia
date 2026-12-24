@@ -50,6 +50,7 @@ class LockscreenWidgetsHost;
 
 class LockSurface : public Surface {
 public:
+  friend struct LockScreenUserSwitchTest;
   explicit LockSurface(WaylandConnection& connection, ConfigService* config = nullptr);
   ~LockSurface() override;
 
@@ -61,6 +62,9 @@ public:
   void setFingerprintState(FingerprintState state);
   // Hides a revealed password (when the seat moves elsewhere, or the check starts).
   void concealPassword();
+
+  // switch_user has a login screen to go to, so its button shows.
+  void setSwitchUserAvailable(bool available);
   void setKeyboardIndicators(bool capsLock, bool hasMultipleLayouts, bool layoutSwitchable, std::string layoutLabel);
   void setTextureCache(SharedTextureCache* cache) noexcept { m_textureCache = cache; }
   void setWallpaperPath(std::string wallpaperPath);
@@ -245,6 +249,7 @@ private:
   FingerprintState m_fingerprintState = FingerprintState::Unavailable;
   // A rejected scan stays red for a moment, though the reader re-arms almost at once.
   bool m_fingerprintNoMatchHold = false;
+  bool m_switchUserAvailable = false;
   AnimationManager::Id m_fingerprintAnimation = 0;
   bool m_capsLock = false;
   bool m_hasMultipleLayouts = false;
