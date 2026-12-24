@@ -21,8 +21,9 @@ namespace compositors::sway {
     constexpr std::string_view kIpcMagic = "i3-ipc";
     constexpr std::size_t kIpcHeaderSize = kIpcMagic.size() + (2 * sizeof(std::uint32_t));
     // The union of the event types the handlers consume: workspaces and windows for the workspace
-    // backend, input for keyboard layout switches.
-    constexpr std::string_view kSubscribedEvents = R"(["workspace","window","input"])";
+    // backend, input for keyboard layout switches, outputs for the output backend (focused output
+    // and power state).
+    constexpr std::string_view kSubscribedEvents = R"(["workspace","window","input","output"])";
 
   } // namespace
 

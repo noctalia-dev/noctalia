@@ -14,8 +14,10 @@ namespace compositors::sway {
     inline constexpr std::uint32_t kRunCommand = 0;
     inline constexpr std::uint32_t kGetWorkspaces = 1;
     inline constexpr std::uint32_t kSubscribe = 2;
+    inline constexpr std::uint32_t kGetOutputs = 3;
     inline constexpr std::uint32_t kGetTree = 4;
     inline constexpr std::uint32_t kWorkspaceEvent = 0x80000000U;
+    inline constexpr std::uint32_t kOutputEvent = 0x80000001U;
     inline constexpr std::uint32_t kWindowEvent = 0x80000003U;
     inline constexpr std::uint32_t kInputEvent = 0x80000015U;
   } // namespace ipc
