@@ -1759,6 +1759,10 @@
           "up-left": "Up Left",
           "up-right": "Up Right"
         },
+        "sidebar-sort": {
+          "alphabetical": "Alphabetical",
+          "default": "Default"
+        },
         "window-switcher-style": {
           "carousel": "Carousel",
           "compact": "Compact",
@@ -3794,6 +3798,10 @@
         "settings-expand-all-groups": {
           "description": "Open every settings group expanded instead of only the first one on each page",
           "label": "Expand All Settings Groups"
+        },
+        "settings-sidebar-sort": {
+          "description": "Sort the Settings sidebar sections alphabetically instead of the default order",
+          "label": "Sidebar Sort"
         },
         "settings-window-translucent": {
           "description": "Make the Settings background translucent for compositor effects",

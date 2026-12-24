@@ -964,6 +964,16 @@ constexpr EnumOption<PasswordMaskStyle> kPasswordMaskStyles[] = {
     {PasswordMaskStyle::RandomIcons, "random", "settings.options.shell.password-style.random-icons"},
 };
 
+enum class SettingsSidebarSort : std::uint8_t {
+  Default = 0,
+  Alphabetical = 1,
+};
+
+constexpr EnumOption<SettingsSidebarSort> kSettingsSidebarSorts[] = {
+    {SettingsSidebarSort::Default, "default", "settings.options.shell.sidebar-sort.default"},
+    {SettingsSidebarSort::Alphabetical, "alphabetical", "settings.options.shell.sidebar-sort.alphabetical"},
+};
+
 constexpr EnumOption<ShadowDirection> kShadowDirections[] = {
     {ShadowDirection::Center, "center", "settings.options.shell.shadow-direction.center"},
     {ShadowDirection::Down, "down", "settings.options.shell.shadow-direction.down"},
@@ -1373,6 +1383,7 @@ struct ShellConfig {
   bool circularAvatar = true;
   bool settingsShowAdvanced = true;
   bool settingsExpandAllGroups = false;
+  SettingsSidebarSort settingsSidebarSort = SettingsSidebarSort::Default;
   bool settingsWindowTranslucent = false;
   bool showLocation = true;
   AppIconSource appIconSource = AppIconSource::DESKTOP;

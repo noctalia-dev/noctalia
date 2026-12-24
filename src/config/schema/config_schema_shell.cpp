@@ -453,6 +453,7 @@ namespace noctalia::config::schema {
         field(&ShellConfig::readlineShortcuts, "readline_shortcuts"),
         field(&ShellConfig::settingsShowAdvanced, "settings_show_advanced"),
         field(&ShellConfig::settingsExpandAllGroups, "settings_expand_all_groups"),
+        enumField(&ShellConfig::settingsSidebarSort, "settings_sidebar_sort", kSettingsSidebarSorts),
         field(&ShellConfig::settingsWindowTranslucent, "settings_window_translucent"),
         field(&ShellConfig::showLocation, "show_location"),
         enumField(&ShellConfig::appIconSource, "app_icon_source", kAppIconSources),

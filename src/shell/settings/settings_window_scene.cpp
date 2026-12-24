@@ -53,6 +53,7 @@
 #include <cmath>
 #include <cstdint>
 #include <format>
+#include <locale>
 #include <memory>
 #include <optional>
 #include <string>
@@ -94,7 +95,14 @@ namespace {
     );
   }
 
-  std::vector<settings::SettingsSection> sectionKeys(const std::vector<settings::SettingEntry>& entries) {
+  bool localeAwareLess(const std::string& lhs, const std::string& rhs) {
+    static const std::locale locale = std::locale("");
+    const auto& collate = std::use_facet<std::collate<char>>(locale);
+    return collate.compare(lhs.data(), lhs.data() + lhs.size(), rhs.data(), rhs.data() + rhs.size()) < 0;
+  }
+
+  std::vector<settings::SettingsSection>
+  sectionKeys(const std::vector<settings::SettingEntry>& entries, const Config& cfg) {
     std::vector<settings::SettingsSection> sections;
     for (const auto& descriptor : settings::settingsSectionDescriptors()) {
       if (!descriptor.sidebar) {
@@ -108,6 +116,20 @@ namespace {
              ) != entries.end();
       if (present) {
         sections.push_back(descriptor.section);
+      }
+    }
+    if (cfg.shell.settingsSidebarSort == SettingsSidebarSort::Alphabetical) {
+      std::vector<std::pair<std::string, settings::SettingsSection>> labeled;
+      labeled.reserve(sections.size());
+      for (const auto section : sections) {
+        labeled.emplace_back(i18n::tr(settings::settingsSectionLabelKey(section)), section);
+      }
+      std::ranges::stable_sort(labeled, [](const auto& lhs, const auto& rhs) {
+        return localeAwareLess(lhs.first, rhs.first);
+      });
+      sections.clear();
+      for (const auto& labeledSection : labeled) {
+        sections.push_back(labeledSection.second);
       }
     }
     return sections;
@@ -2225,7 +2247,7 @@ void SettingsWindow::buildScene(std::uint32_t width, std::uint32_t height) {
   logSettingsProfile("buildScene refreshRegistry", phaseProfileWatch);
   phaseProfileWatch.reset();
 
-  const auto sections = sectionKeys(m_settingsRegistry);
+  const auto sections = sectionKeys(m_settingsRegistry, cfg);
   const auto containsSection = [&sections](settings::SettingsSection section) {
     return std::ranges::contains(sections, section);
   };

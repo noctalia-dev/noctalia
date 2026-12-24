@@ -45,6 +45,12 @@ namespace settings::registry {
         ToggleSetting{cfg.shell.settingsExpandAllGroups}, "settings window groups expand collapse expanded"
     ));
     entries.push_back(makeEntry(
+        SettingsSection::Shell, "general", tr("settings.schema.shell.settings-sidebar-sort.label"),
+        tr("settings.schema.shell.settings-sidebar-sort.description"), {"shell", "settings_sidebar_sort"},
+        asSegmented(enumSelect(kSettingsSidebarSorts, cfg.shell.settingsSidebarSort)),
+        "settings sidebar sections alphabetical sort order"
+    ));
+    entries.push_back(makeEntry(
         SettingsSection::Shell, "general", tr("settings.schema.shell.time-format.label"),
         tr("settings.schema.shell.time-format.description"), {"shell", "time_format"},
         TextSetting{.value = cfg.shell.timeFormat, .placeholder = "{:%H:%M}", .browseFileExtensions = {}},
