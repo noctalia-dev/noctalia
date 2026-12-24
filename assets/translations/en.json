@@ -1597,6 +1597,12 @@
         "end": "After first widget",
         "start": "Before first widget"
       },
+      "audio": {
+        "volume-curve": {
+          "cubic": "Cubic",
+          "logarithmic": "Logarithmic"
+        }
+      },
       "bar": {
         "auto-hide": {
           "off": "Off",
@@ -3379,6 +3385,10 @@
           "description": "Sound file used for volume feedback",
           "label": "Volume Change Sound",
           "placeholder": "/path/to/sound.wav"
+        },
+        "volume-curve": {
+          "description": "How volume percentages map to output amplitude; logarithmic spreads levels evenly in decibels",
+          "label": "Volume Curve"
         },
         "volume-sounds": {
           "description": "Play a sound when the output volume changes",
