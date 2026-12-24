@@ -237,6 +237,17 @@ namespace settings::registry {
         tr("settings.schema.panels.home-avatar-border.description"), {"control_center", "show_avatar_border"},
         ToggleSetting{cfg.controlCenter.showAvatarBorder}, "avatar border ring accent hide show"
     ));
+    {
+      SliderSetting lines = sliderFor(
+          cfg.controlCenter.mediaTab.artistLineLimit, noctalia::config::schema::kMediaArtistLineLimitRange, true
+      );
+      entries.push_back(makeEntry(
+          SettingsSection::ControlCenter, "media", tr("settings.schema.panels.media-artist-line-limit.label"),
+          tr("settings.schema.panels.media-artist-line-limit.description"),
+          {"control_center", "media", "artist_line_limit"}, std::move(lines),
+          "media tab artist line limit wrap metadata"
+      ));
+    }
   }
 
 } // namespace settings::registry

@@ -560,6 +560,7 @@ enabled = false
 
 [control_center.media]
 show_visualizer = true              # PipeWire audio visualizer beside the playback controls
+artist_line_limit = 3               # Max lines for the artist in the Media tab (1-8)
 
 # Shortcut buttons shown on the right side of the dashboard (up to 6).
 # [[control_center.shortcuts]]

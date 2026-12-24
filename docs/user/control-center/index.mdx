@@ -97,13 +97,16 @@ The Media tab shows active MPRIS players with playback controls, independent of 
 
 ```toml
 # Show the audio visualizer
+# Max lines for the artist (1-8)
 [control_center.media]
 show_visualizer = true
+artist_line_limit = 3
 ```
 
-| Option            | Type | Default | Description                                                                                                                 |
-| ----------------- | ---- | ------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `show_visualizer` | bool | `true`  | Show the PipeWire audio visualizer beside the playback controls. Also toggled from the visualizer button in the tab header. |
+| Option              | Type | Default | Description                                                                                                                  |
+| ------------------- | ---- | ------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `show_visualizer`   | bool | `true`  | Show the PipeWire audio visualizer beside the playback controls. Also toggled from the visualizer button in the tab header.  |
+| `artist_line_limit` | int  | `3`     | Maximum lines shown for the artist in the Media tab (1-8). A longer limit grows the metadata column and shrinks the artwork. |
 
 ## Audio
 
