@@ -54,6 +54,15 @@ vec2 calculateWallpaperUV(vec2 uv, float imgWidth, float imgHeight) {
     return transformedUV;
 }
 
+// An odd number of spare pixels would start a centered image between two texels, where the linear filter blurs it.
+vec2 wallpaperUV(vec2 uv, float imgWidth, float imgHeight) {
+    vec2 imageSize = vec2(imgWidth, imgHeight);
+    vec2 start = calculateWallpaperUV(vec2(0.0), imgWidth, imgHeight) * imageSize;
+    vec2 visible = calculateWallpaperUV(vec2(1.0), imgWidth, imgHeight) * imageSize - start;
+    vec2 shift = visible.x > u_screenWidth - 0.5 ? floor(start + 0.0625) - start : vec2(0.0);
+    return calculateWallpaperUV(uv, imgWidth, imgHeight) + shift / imageSize;
+}
+
 bool wallpaperUVOutside(vec2 uv) {
     return uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0;
 }
