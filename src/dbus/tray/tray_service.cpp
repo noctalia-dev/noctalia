@@ -772,6 +772,7 @@ void TrayService::connectToExternalWatcher() {
               onExternalItemRegistered(service);
             }
             kLog.debug("tray external watcher reported {} items", registered.size());
+            registerUnlistedItems();
           } catch (const sdbus::Error& e) {
             kLog.debug("tray external watcher item list malformed: {}", e.what());
           }
@@ -1687,6 +1688,61 @@ void TrayService::discoverExistingItems() {
         });
   } catch (const sdbus::Error& e) {
     kLog.debug("tray discover dispatch failed: {}", e.what());
+  }
+}
+
+void TrayService::registerUnlistedItems() {
+  try {
+    m_dbusProxy->callMethodAsync("ListNames")
+        .onInterface(kDbusInterface)
+        .withTimeout(kItemPropertyTimeout)
+        .uponReplyInvoke([this](std::optional<sdbus::Error> error, const std::vector<std::string>& names) {
+          if (error.has_value()) {
+            kLog.debug("tray unlisted item search failed: {}", error->what());
+            return;
+          }
+          const std::string ownName = m_bus.connection().getUniqueName();
+          for (const auto& name : names) {
+            const bool listed =
+                std::ranges::any_of(m_itemOwners, [&](const auto& owner) { return owner.second == name; });
+            if (name.starts_with(':') && name != ownName && !listed) {
+              registerIfUnlistedItem(name);
+            }
+          }
+        });
+  } catch (const sdbus::Error& e) {
+    kLog.debug("tray unlisted item search dispatch failed: {}", e.what());
+  }
+}
+
+void TrayService::registerIfUnlistedItem(const std::string& uniqueName) {
+  try {
+    auto probe = std::shared_ptr<sdbus::IProxy>(
+        sdbus::createProxy(m_bus.connection(), sdbus::ServiceName{uniqueName}, sdbus::ObjectPath{kDefaultItemPath})
+    );
+    probe->callMethodAsync("GetAll")
+        .onInterface("org.freedesktop.DBus.Properties")
+        .withTimeout(kItemPropertyTimeout)
+        .withArguments(kItemInterface)
+        .uponReplyInvoke([this, uniqueName, probe](
+                             std::optional<sdbus::Error> error, // NOLINT(performance-unnecessary-value-param)
+                             const std::map<std::string, sdbus::Variant>& properties
+                         ) {
+          if (error.has_value() || properties.empty() || m_watcherProxy == nullptr) {
+            return;
+          }
+          kLog.debug("tray registering unlisted item bus='{}' with the external watcher", uniqueName);
+          m_watcherProxy->callMethodAsync("RegisterStatusNotifierItem")
+              .onInterface(kWatcherInterface)
+              .withArguments(uniqueName)
+              .uponReplyInvoke([](std::optional<sdbus::Error> registerError) {
+                if (registerError.has_value()) {
+                  kLog.debug("tray unlisted item registration failed: {}", registerError->what());
+                }
+              });
+        });
+  } catch (const sdbus::Error& e) {
+    kLog.debug("tray unlisted item probe failed bus='{}': {}", uniqueName, e.what());
   }
 }
 

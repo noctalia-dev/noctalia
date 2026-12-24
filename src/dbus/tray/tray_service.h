@@ -137,6 +137,10 @@ private:
   void notifyWatcherItemUnregistered(const std::string& itemId);
   void removeItemById(const std::string& itemId);
   void discoverExistingItems();
+  // When an external watcher takes the name straight from the previous one, Qt and KDE apps don't notice and stay
+  // unregistered. Register their items for them.
+  void registerUnlistedItems();
+  void registerIfUnlistedItem(const std::string& uniqueName);
   void tryRegisterItemForBusName(const std::string& busName, std::function<void(bool)> callback = {});
   void scheduleBusOnlyRegistrationProbe(const std::string& busName, int retriesRemaining);
   void scheduleMetadataRefreshRetry(const std::string& itemId, int retriesRemaining);
