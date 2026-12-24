@@ -4799,6 +4799,10 @@
           "description": "Grow into an equal share of the start or end lane's free space; elsewhere the spacer keeps its length",
           "label": "Expand"
         },
+        "flip": {
+          "description": "Flip the display direction so the bars grow from the opposite edge instead of the default one",
+          "label": "Flip"
+        },
         "focused-color": {
           "description": "Color role used for the focused workspace; fixed hex colors are also supported",
           "label": "Focused Color"

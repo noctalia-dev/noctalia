@@ -108,6 +108,12 @@ void AudioVisualizer::setCentered(bool centered) {
   setStyle(next);
 }
 
+void AudioVisualizer::setFlipped(bool flipped) {
+  auto next = style();
+  next.flipped = flipped;
+  setStyle(next);
+}
+
 void AudioVisualizer::setWave(bool wave) {
   auto next = style();
   next.wave = wave;
