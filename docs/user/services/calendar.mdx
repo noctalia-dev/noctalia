@@ -52,7 +52,9 @@ dedupe_events          = false
 dedupe_ignore_patterns = []
 refresh_minutes        = 15
 event_date_format      = "%A %e %B"
-event_time_format      = "%H:%M"
+event_time_format      = "%H:%M"       # start time
+event_end_time_format  = "%H:%M"       # end time
+event_time_separator   = " - "
 
 # iCloud CalDAV. The table name is the local account id.
 [calendar.account.personal_icloud]
@@ -102,7 +104,11 @@ color = "#FF0000"
 | `dedupe_ignore_patterns` | `[]`         | Regexes stripped from titles before events are compared.                                                          |
 | `refresh_minutes`        | `15`         | Minutes between syncs.                                                                                            |
 | `event_date_format`      | `"%A %e %B"` | Date format for events.                                                                                           |
-| `event_time_format`      | `"%H:%M"`    | Time format for events.                                                                                           |
+| `event_time_format`      | `"%H:%M"`    | Start time format for timed events.                                                                               |
+| `event_end_time_format`  | `"%H:%M"`    | End time format for timed events.                                                                                 |
+| `event_time_separator`   | `" - "`      | Text between an event's start and end times.                                                                      |
+
+The event list shows a timed event's start and end times joined by `event_time_separator`, for example `09:00 - 10:30` with both time formats set to `"%H:%M"`.
 
 Account tables (`[calendar.account.<id>]`) take these keys:
 

@@ -225,6 +225,8 @@ namespace noctalia::config::schema {
         field(&CalendarConfig::refreshMinutes, "refresh_minutes", kRefreshMinutesRange),
         field(&CalendarConfig::eventDateFormat, "event_date_format"),
         field(&CalendarConfig::eventTimeFormat, "event_time_format"),
+        field(&CalendarConfig::eventEndTimeFormat, "event_end_time_format"),
+        field(&CalendarConfig::eventTimeSeparator, "event_time_separator"),
         subTable(&CalendarConfig::reminders, "reminders", calendarRemindersSchema()),
         namedMap<CalendarConfig, CalendarConfig::Account>(
             &CalendarConfig::accounts, "account", calendarAccountSchema(),

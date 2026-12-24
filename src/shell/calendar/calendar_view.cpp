@@ -146,6 +146,25 @@ namespace calendar_view {
     return eventEndInstant(event) < now;
   }
 
+  std::string eventTimeText(
+      const CalendarEvent& event, std::string_view startTimeFormat, std::string_view endTimeFormat,
+      std::string_view separator
+  ) {
+    if (event.allDay) {
+      return i18n::tr("control-center.calendar.all-day");
+    }
+    const std::time_t startRaw = std::chrono::system_clock::to_time_t(event.start);
+    std::string text = formatLocalUnixTime(static_cast<std::int64_t>(startRaw), startTimeFormat);
+    if (event.end > event.start) {
+      const std::time_t endRaw = std::chrono::system_clock::to_time_t(event.end);
+      text += separator;
+      text += formatLocalUnixTime(
+          static_cast<std::int64_t>(endRaw), endTimeFormat.empty() ? startTimeFormat : endTimeFormat
+      );
+    }
+    return text;
+  }
+
   bool eventHiddenAsPast(
       const CalendarEvent& event, std::chrono::system_clock::time_point now, bool hidePast, int thresholdMinutes
   ) {
@@ -565,13 +584,8 @@ namespace calendar_view {
             hasLink ? std::max(40.0F, textMaxWidth - linkGlyphSize - linkGlyphGap) : textMaxWidth;
         const float eventAlpha = eventPassed(event, now) ? kPassedEventAlpha : 1.0F;
 
-        std::string timeText;
-        if (event.allDay) {
-          timeText = i18n::tr("control-center.calendar.all-day");
-        } else {
-          const std::time_t raw = std::chrono::system_clock::to_time_t(event.start);
-          timeText = formatLocalUnixTime(static_cast<std::int64_t>(raw), options.timeFormat);
-        }
+        const std::string timeText =
+            eventTimeText(event, options.timeFormat, options.endTimeFormat, options.timeSeparator);
 
         const bool showLocation = options.showEventsLocation
             && !event.location.empty()
