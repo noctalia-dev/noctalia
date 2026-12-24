@@ -19,6 +19,7 @@
 namespace {
 
   constexpr Logger kLog("dock");
+  constexpr std::string_view kSteamAppPrefix = "steam_app_";
 
   std::string taskbarStyleWmClassLower(std::string_view startupWmClass, std::string_view fallbackIdLower) {
     if (!startupWmClass.empty()) {
@@ -65,6 +66,51 @@ namespace {
     return cache.back().resolved;
   }
 
+  struct WrappedDockWindow {
+    ToplevelInfo window;
+    std::string entryIdLower;
+  };
+
+  std::vector<WrappedDockWindow> wrappedDockWindows(const CompositorPlatform& platform, wl_output* outputFilter) {
+    auto windows = platform.gamescopeWindows(outputFilter);
+    if (windows.empty()) {
+      return {};
+    }
+
+    std::vector<std::string> appIds;
+    appIds.reserve(windows.size());
+    for (const auto& window : windows) {
+      appIds.push_back(window.appId);
+    }
+    const auto& apps = resolveRunningAppsCached(appIds, {});
+    std::vector<WrappedDockWindow> wrapped;
+    wrapped.reserve(windows.size());
+    for (auto& window : windows) {
+      const auto resolved = std::ranges::find(apps, window.appId, &app_identity::ResolvedRunningApp::runningAppId);
+      auto entryIdLower = resolved == apps.end() ? window.appId : StringUtils::toLower(resolved->entry.id);
+      wrapped.push_back({.window = std::move(window), .entryIdLower = std::move(entryIdLower)});
+    }
+    return wrapped;
+  }
+
+  std::vector<ToplevelInfo> lookupDockWindows(
+      CompositorPlatform& platform, std::string_view idLower, std::string_view wmClassLower, wl_output* outputFilter,
+      std::span<const WrappedDockWindow> wrapped
+  ) {
+    auto windows = platform.enrichedWindowsForApp(std::string(idLower), std::string(wmClassLower), outputFilter);
+    if (wrapped.empty()) {
+      return windows;
+    }
+
+    std::erase_if(windows, [](const auto& window) { return window.appId == "gamescope"; });
+    for (const auto& game : wrapped) {
+      if (game.window.appId == idLower || game.window.appId == wmClassLower || game.entryIdLower == idLower) {
+        windows.push_back(game.window);
+      }
+    }
+    return windows;
+  }
+
   std::string resolveRunningEntryIdLowerCached(std::string_view appId) {
     static std::uint64_t cachedVersion = 0;
     static std::string cachedAppId;
@@ -91,6 +137,13 @@ namespace shell::dock {
   }
 
   std::string currentActiveEntryIdLower(const CompositorPlatform& platform) {
+    if (const auto focused = platform.focusedCompositorWindowId(); focused.has_value()) {
+      for (const auto& window : platform.gamescopeWindows()) {
+        if (window.identifier == *focused) {
+          return resolveRunningEntryIdLowerCached(window.appId);
+        }
+      }
+    }
     if (const auto active = platform.activeToplevel(); active.has_value()) {
       return resolveRunningEntryIdLowerCached(active->appId);
     }
@@ -134,7 +187,7 @@ namespace shell::dock {
   std::vector<ToplevelInfo> windowsForDockItem(
       CompositorPlatform& platform, std::string_view idLower, std::string_view wmClassLower, wl_output* outputFilter
   ) {
-    return platform.enrichedWindowsForApp(std::string(idLower), std::string(wmClassLower), outputFilter);
+    return lookupDockWindows(platform, idLower, wmClassLower, outputFilter, wrappedDockWindows(platform, outputFilter));
   }
 
   DockSnapshot buildDockSnapshot(DockModelDependencies deps) {
@@ -147,8 +200,15 @@ namespace shell::dock {
     snapshot.activeAppIdLower =
         (deps.config.activeMonitorOnly && activeOutput != deps.output) ? std::string{} : deps.globalActiveIdLower;
 
-    const auto runningIds =
+    auto runningIds =
         deps.config.showRunning ? deps.platform.runningAppIds(snapshot.filterOutput) : std::vector<std::string>{};
+    const auto wrapped = wrappedDockWindows(deps.platform, snapshot.filterOutput);
+    if (deps.config.showRunning && !wrapped.empty()) {
+      std::erase(runningIds, std::string("gamescope"));
+      for (const auto& game : wrapped) {
+        runningIds.push_back(game.window.appId);
+      }
+    }
     const auto& resolvedRunning = resolveRunningAppsCached(runningIds, deps.pinnedEntries);
 
     std::unordered_map<std::string, std::string> compositorIdByEntryId;
@@ -183,8 +243,24 @@ namespace shell::dock {
         dockItem.windowLookupWmClassLower = taskbarStyleWmClassLower(entry.startupWmClass, dockItem.idLower);
       }
 
+      if (dockItem.windowLookupIdLower.starts_with(kSteamAppPrefix)) {
+        if (dockItem.entry.icon.empty()) {
+          dockItem.entry.icon = "steam_icon_" + dockItem.windowLookupIdLower.substr(kSteamAppPrefix.size());
+        }
+        if (dockItem.entry.name == dockItem.windowLookupIdLower) {
+          for (const auto& game : wrapped) {
+            if (game.window.appId == dockItem.windowLookupIdLower && !game.window.title.empty()) {
+              dockItem.entry.name = game.window.title;
+              break;
+            }
+          }
+        }
+      }
+
       dockItem.active = !snapshot.activeAppIdLower.empty() && snapshot.activeAppIdLower == dockItem.idLower;
-      const auto windows = windowsForDockItem(deps.platform, dockItem, snapshot.filterOutput);
+      const auto windows = lookupDockWindows(
+          deps.platform, dockItem.windowLookupIdLower, dockItem.windowLookupWmClassLower, snapshot.filterOutput, wrapped
+      );
       dockItem.running = dockItem.running || !windows.empty();
       dockItem.instanceCount = windows.size();
       for (const auto& window : windows) {
@@ -227,7 +303,11 @@ namespace shell::dock {
       return false;
     }
     for (std::size_t i = 0; i < a.items.size(); ++i) {
-      if (a.items[i].entry.id != b.items[i].entry.id) {
+      if (a.items[i].entry.id != b.items[i].entry.id
+          || a.items[i].entry.icon != b.items[i].entry.icon
+          || a.items[i].entry.name != b.items[i].entry.name
+          || a.items[i].windowLookupIdLower != b.items[i].windowLookupIdLower
+          || a.items[i].windowLookupWmClassLower != b.items[i].windowLookupWmClassLower) {
         return false;
       }
       if (a.items[i].idLower != b.items[i].idLower) {
