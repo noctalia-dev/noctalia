@@ -17,6 +17,7 @@
 #include <unordered_map>
 #include <vector>
 
+class AccordionToggleWidget;
 class Box;
 class Flex;
 class Node;
@@ -44,6 +45,15 @@ struct BarCapsuleRun {
   // Clips accordion members to the reveal window (inside the capsule padding).
   Node* accordionClip = nullptr;
   BarAccordionDirection accordionDirection = BarAccordionDirection::End;
+  // Click accordions ignore hover: the always-visible member toggles them.
+  BarAccordionTrigger accordionTrigger = BarAccordionTrigger::Hover;
+  // The bar-owned arrow; null when the group's own first widget is the handle.
+  AccordionToggleWidget* accordionToggle = nullptr;
+  // Click accordions: idle time before folding again (0 = never), and the pending fold.
+  std::int32_t accordionAutoCloseMs = 0;
+  Timer accordionAutoCloseTimer;
+  // "<bar>/<group id>/<connector>": remembers a click accordion's open state across rebuilds and restarts.
+  std::string accordionStateKey;
   // Index into `widgets` (visual order) of the always-visible member (config members[0]).
   std::size_t accordionVisibleIndex = 0;
   bool accordionExpanded = false;
@@ -53,6 +63,7 @@ struct BarCapsuleRun {
 struct BarInstance {
   std::uint32_t outputName = 0;
   wl_output* output = nullptr;
+  std::string connectorName;
   std::int32_t scale = 1;
   std::int32_t outputLogicalX = 0;
   std::int32_t outputLogicalY = 0;
@@ -83,6 +94,8 @@ struct BarInstance {
   bool pointerInside = false;
   float lastPointerSx = 0.0F;
   float lastPointerSy = 0.0F;
+  // Capsule shell of the first-widget click accordion holding the current left press; compared, never dereferenced.
+  const Node* accordionPressShell = nullptr;
   std::size_t attachedPopupCount = 0;
   // An Auto-layer bar is promoted to Overlay for the lifetime of its attached panel.
   bool attachedPanelOpen = false;

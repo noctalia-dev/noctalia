@@ -2466,6 +2466,44 @@ namespace settings {
                 },
             })
         );
+        const bool clickTrigger = style.accordionTrigger == BarAccordionTrigger::Click;
+        ctx.makeRow(
+            *panelPtr, groupEntry("accordion-trigger"),
+            ui::segmented({
+                .options =
+                    std::vector<ui::SegmentedOption>{
+                        {.label = i18n::tr("settings.options.accordion-trigger.hover")},
+                        {.label = i18n::tr("settings.options.accordion-trigger.click")},
+                    },
+                .selectedIndex = static_cast<std::size_t>(clickTrigger ? 1 : 0),
+                .scale = ctx.scale,
+                .onChange = [mutateGroup](std::size_t index) {
+                  mutateGroup([&](BarCapsuleGroupStyle& g) {
+                    g.accordionTrigger = index == 1 ? BarAccordionTrigger::Click : BarAccordionTrigger::Hover;
+                  });
+                },
+            })
+        );
+        if (clickTrigger) {
+          ctx.makeRow(
+              *panelPtr, groupEntry("accordion-handle"),
+              ui::segmented({
+                  .options =
+                      std::vector<ui::SegmentedOption>{
+                          {.label = i18n::tr("settings.options.accordion-handle.arrow")},
+                          {.label = i18n::tr("settings.options.accordion-handle.first-widget")},
+                      },
+                  .selectedIndex =
+                      static_cast<std::size_t>(style.accordionHandle == BarAccordionHandle::FirstWidget ? 1 : 0),
+                  .scale = ctx.scale,
+                  .onChange = [mutateGroup](std::size_t index) {
+                    mutateGroup([&](BarCapsuleGroupStyle& g) {
+                      g.accordionHandle = index == 1 ? BarAccordionHandle::FirstWidget : BarAccordionHandle::Arrow;
+                    });
+                  },
+              })
+          );
+        }
         const auto& accordionMsRange = noctalia::config::schema::kBarCapsuleAccordionMsRange;
         const auto accordionMsMin = static_cast<double>(*accordionMsRange.min);
         const auto accordionMsMax = static_cast<double>(*accordionMsRange.max);
@@ -2479,15 +2517,34 @@ namespace settings {
                 }
             )
         );
-        ctx.makeRow(
-            *panelPtr, groupEntry("accordion-delay"),
-            makeGroupSliderControl(
-                ctx, static_cast<double>(style.accordionDelayMs.value_or(kBarRevealDelayMs)), accordionMsMin,
-                accordionMsMax, accordionMsStep, true, [mutateGroup](double v) {
-                  mutateGroup([&](BarCapsuleGroupStyle& g) { g.accordionDelayMs = static_cast<std::int32_t>(v); });
-                }
-            )
-        );
+        // Hover groups wait out a delay before unfolding; click groups can fold themselves after idling.
+        if (!clickTrigger) {
+          ctx.makeRow(
+              *panelPtr, groupEntry("accordion-delay"),
+              makeGroupSliderControl(
+                  ctx, static_cast<double>(style.accordionDelayMs.value_or(kBarRevealDelayMs)), accordionMsMin,
+                  accordionMsMax, accordionMsStep, true, [mutateGroup](double v) {
+                    mutateGroup([&](BarCapsuleGroupStyle& g) { g.accordionDelayMs = static_cast<std::int32_t>(v); });
+                  }
+              )
+          );
+        } else {
+          // Shown in seconds up to a minute; a longer time from the config file widens the slider to fit it.
+          constexpr double kMsPerSecond = 1000.0;
+          constexpr double kAutoCloseSliderMaxSeconds = 60.0;
+          const double autoCloseSeconds = static_cast<double>(style.accordionAutoCloseMs.value_or(0)) / kMsPerSecond;
+          ctx.makeRow(
+              *panelPtr, groupEntry("accordion-auto-close"),
+              makeGroupSliderControl(
+                  ctx, autoCloseSeconds, 0.0, std::max(kAutoCloseSliderMaxSeconds, autoCloseSeconds), 1.0, true,
+                  [mutateGroup](double v) {
+                    mutateGroup([&](BarCapsuleGroupStyle& g) {
+                      g.accordionAutoCloseMs = static_cast<std::int32_t>(v * kMsPerSecond);
+                    });
+                  }
+              )
+          );
+        }
       }
 
       body.addChild(std::move(panel));

@@ -53,6 +53,10 @@ start = [ "clock", "weather" ]
   group.accordionDirection = BarAccordionDirection::Start;
   group.accordionDurationMs = 325;
   group.accordionDelayMs = 125;
+  group.accordionTrigger = BarAccordionTrigger::Click;
+  group.accordionHandle = BarAccordionHandle::FirstWidget;
+  group.accordionAutoCloseMs = 15000;
+  group.accordionGlyph = "dots";
   group.widgetSpacing = 3;
 
   bool written = false;

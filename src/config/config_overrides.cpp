@@ -586,6 +586,22 @@ namespace {
               if (item.accordionDelayMs.has_value()) {
                 row.insert_or_assign("accordion_delay_ms", static_cast<std::int64_t>(*item.accordionDelayMs));
               }
+              if (item.accordionTrigger != BarAccordionTrigger::Hover) {
+                row.insert_or_assign(
+                    "accordion_trigger", std::string(enumToKey(kBarAccordionTriggers, item.accordionTrigger))
+                );
+              }
+              if (item.accordionHandle != BarAccordionHandle::Arrow) {
+                row.insert_or_assign(
+                    "accordion_handle", std::string(enumToKey(kBarAccordionHandles, item.accordionHandle))
+                );
+              }
+              if (item.accordionAutoCloseMs.has_value()) {
+                row.insert_or_assign("accordion_auto_close_ms", static_cast<std::int64_t>(*item.accordionAutoCloseMs));
+              }
+              if (item.accordionGlyph.has_value()) {
+                row.insert_or_assign("accordion_glyph", *item.accordionGlyph);
+              }
               if (item.widgetSpacing.has_value()) {
                 row.insert_or_assign("widget_spacing", static_cast<std::int64_t>(*item.widgetSpacing));
               }

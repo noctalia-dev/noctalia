@@ -355,6 +355,9 @@ A **capsule group** renders several widgets inside one shared capsule with a com
 3. Edit background, border, foreground, padding, spacing, radius and opacity for all members at once.
    - **Accordion** collapses the group to its first widget until hovered.
    - **Reveal direction** picks the side the other widgets unfold on. Neighbors on the lane's end side stay put.
+   - **Reveal on** picks whether the group opens on **Hover** or on **Click**. With Click it stays open until you click again.
+   - **Click target** picks what you click: an **Arrow** that hides every widget, or the **First widget**, which takes no extra space.
+   - **Auto close** folds a click group again after a while.
 4. **Drag a widget onto the group** to add it; **drag a member out** or use its eject button to remove it. Drag members to reorder them, or drag the group's handle to move the whole group.
 5. To dissolve a group, open its style editor and click **Ungroup** (its members return to the lane in place).
 
@@ -376,26 +379,54 @@ opacity = 0.9
 enabled = true
 accordion = true                         # optional: collapse to the first widget, reveal on hover
 accordion_direction = "end"              # "end" (default) or "start"
+accordion_trigger = "hover"              # "hover" (default) or "click"
 widget_spacing = 10                      # optional: gap between this group's widgets
 # border, foreground, radius, enabled are optional
 ```
 
-| Setting               | Type    | Default                    | Description                                                                                                                                   |
-| --------------------- | ------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                  | string  | *(required)*               | Group identifier. Lane entries reference the group with `group:<id>`.                                                                         |
-| `members`             | list    | *(required)*               | Ordered list of widget names belonging to this group.                                                                                         |
-| `enabled`             | bool    | `true`                     | Show or hide the entire group on the bar. Disabled groups are not populated and their widgets consume no resources.                           |
-| `fill`                | string  | `surface_container`        | Background color role for the shared capsule; fixed hex colors are also supported.                                                            |
-| `border`              | string  | *(omitted)*                | Color role for the capsule border; fixed hex colors are also supported. Omit for no outline; present but empty (`""`) also means no outline.  |
-| `border_width`        | number  | `1`                        | Capsule outline thickness in logical pixels (clamped 0–8). Only drawn when `border` resolves to a color.                                      |
-| `foreground`          | string  | *(unset)*                  | Icon + label color role for all widgets inside this group; fixed hex colors are also supported.                                               |
-| `padding`             | number  | `6`                        | Inner padding between the capsule edge and its widgets, in logical pixels (clamped 0–48).                                                     |
-| `radius`              | number  | *(auto pill)*              | Capsule corner radius in logical pixels (0–80). Omit for automatic pill radius.                                                               |
-| `opacity`             | number  | `1.0`                      | Capsule background opacity (0.0–1.0).                                                                                                         |
-| `accordion`           | bool    | `false`                    | Collapse the group to its first widget; hovering the capsule expands it in place to reveal the rest. Needs at least two widgets in the group. |
-| `accordion_direction` | string  | `end`                      | Where the hidden widgets unfold relative to the first one along the lane: `end` (after it) or `start` (before it).                            |
-| `accordion_duration`  | integer | `200`                      | Duration of the unfold and collapse animations in milliseconds (0–2000, 0 is instant).                                                        |
-| `accordion_delay_ms`  | integer | `100`                      | Milliseconds to hover before unfolding starts (0–2000, 0 reacts at once; collapse begins without this delay).                                 |
-| `widget_spacing`      | integer | *(bar's `widget_spacing`)* | Gap between the group's widgets, in logical pixels. Omit to inherit the bar's `widget_spacing`.                                               |
+| Setting               | Type    | Default                    | Description                                                                                                                                                                                                        |
+| --------------------- | ------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `id`                  | string  | *(required)*               | Group identifier. Lane entries reference the group with `group:<id>`.                                                                                                                                              |
+| `members`             | list    | *(required)*               | Ordered list of widget names belonging to this group.                                                                                                                                                              |
+| `enabled`             | bool    | `true`                     | Show or hide the entire group on the bar. Disabled groups are not populated and their widgets consume no resources.                                                                                                |
+| `fill`                | string  | `surface_container`        | Background color role for the shared capsule; fixed hex colors are also supported.                                                                                                                                 |
+| `border`              | string  | *(omitted)*                | Color role for the capsule border; fixed hex colors are also supported. Omit for no outline; present but empty (`""`) also means no outline.                                                                       |
+| `border_width`        | number  | `1`                        | Capsule outline thickness in logical pixels (clamped 0–8). Only drawn when `border` resolves to a color.                                                                                                           |
+| `foreground`          | string  | *(unset)*                  | Icon + label color role for all widgets inside this group; fixed hex colors are also supported.                                                                                                                    |
+| `padding`             | number  | `6`                        | Inner padding between the capsule edge and its widgets, in logical pixels (clamped 0–48).                                                                                                                          |
+| `radius`              | number  | *(auto pill)*              | Capsule corner radius in logical pixels (0–80). Omit for automatic pill radius.                                                                                                                                    |
+| `opacity`             | number  | `1.0`                      | Capsule background opacity (0.0–1.0).                                                                                                                                                                              |
+| `accordion`           | bool    | `false`                    | Collapse the group to its first widget; hovering the capsule expands it in place to reveal the rest. Needs at least two widgets in the group.                                                                      |
+| `accordion_direction` | string  | `end`                      | Where the hidden widgets unfold relative to the first one along the lane: `end` (after it) or `start` (before it).                                                                                                 |
+| `accordion_duration`  | integer | `200`                      | Duration of the unfold and collapse animations in milliseconds (0–2000, 0 is instant).                                                                                                                             |
+| `accordion_trigger`   | string  | `hover`                    | What unfolds the group. `hover` keeps the first widget visible and unfolds the rest while the pointer is over the capsule. `click` opens and closes the group on click; see [Click accordions](#click-accordions). |
+| `accordion_delay_ms`  | integer | `100`                      | Milliseconds to hover before unfolding starts (0–2000, 0 reacts at once; collapse begins without this delay).                                                                                                      |
+| `widget_spacing`      | integer | *(bar's `widget_spacing`)* | Gap between the group's widgets, in logical pixels. Omit to inherit the bar's `widget_spacing`.                                                                                                                    |
+
+### Click accordions
+
+With `accordion_trigger = "click"` a click slides the hidden members out, and they stay as regular bar widgets until the next click, so one bar can switch between a full and a minimal layout without editing its configuration. Hover never opens or closes a click accordion. `accordion_handle` picks what you click:
+
+- `arrow` adds a toggle arrow and hides every member behind it. All widgets keep their own clicks.
+- `first_widget` adds nothing: the group's first widget stays visible and toggles the rest. Its left click only opens and closes the group, replacing any left-click action it has; its right click, middle click and scroll still work. While the group is folded, the whole capsule is clickable.
+
+```toml
+[[bar.default.capsule_group]]
+id = "extras"
+members = ["network", "bluetooth", "volume", "brightness"]
+accordion = true
+accordion_trigger = "click"
+accordion_handle = "arrow"               # "arrow" (default) or "first_widget"
+accordion_direction = "start"            # widgets unfold before the arrow
+accordion_auto_close_ms = 30000          # optional: fold again after 30 s idle
+```
+
+| Setting                   | Type    | Default | Description                                                                                                                                                                                               |
+| ------------------------- | ------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `accordion_auto_close_ms` | integer | `0`     | Fold the group again after this many milliseconds without the pointer over it (0–600000, `0` keeps it open until clicked). The countdown restarts while a panel or menu opened from the same bar is open. |
+| `accordion_handle`        | string  | `arrow` | What toggles the group: `arrow` or `first_widget`.                                                                                                                                                        |
+| `accordion_glyph`         | string  | `""`    | Glyph for the toggle arrow. Empty picks a chevron that points the way the widgets unfold, and back once they are shown.                                                                                   |
+
+The arrow takes the group's capsule style and foreground. Its open or closed state is kept per monitor and survives configuration reloads; groups without auto close also reopen after a restart (the state lives in `state.toml`, not in your configuration). `accordion_delay_ms` has no effect on click accordions. With the arrow, a click accordion needs only one member; with `first_widget` it needs at least two. Toggle one from a keybind or script with [`bar-accordion-toggle`](/noctalia/ipc/surfaces/).
 
 Override a group's style per monitor with `[[bar.<name>.monitor.<match>.capsule_group]]` tables using the same `id`. A reused widget name (such as several `spacer` instances) can sit in different groups, because membership is positional.

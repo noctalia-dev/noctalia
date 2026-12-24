@@ -113,6 +113,10 @@
       "region": "Select region"
     },
     "widgets": {
+      "accordion-toggle": {
+        "collapse": "Hide widgets",
+        "expand": "Show widgets"
+      },
       "active-window": {
         "no-active-window": "No active window"
       },
@@ -1265,13 +1269,19 @@
         },
         "group": {
           "accordion": "Accordion",
+          "accordion-auto-close": "Auto Close",
+          "accordion-auto-close-description": "Seconds without the pointer over the group before it folds again (0 keeps it open until clicked)",
           "accordion-delay": "Unfold Delay",
           "accordion-delay-description": "Milliseconds to hover before the group starts unfolding (0 reacts at once)",
-          "accordion-description": "Show only the first widget; hovering the capsule reveals the rest",
+          "accordion-description": "Fold the group's widgets away until you reveal them",
           "accordion-direction": "Reveal Direction",
-          "accordion-direction-description": "Side of the first widget where the hidden widgets unfold",
+          "accordion-direction-description": "Side of the visible widget or arrow where the hidden widgets unfold",
           "accordion-duration": "Unfold Time",
-          "accordion-duration-description": "Milliseconds the group takes to unfold on hover (0 is instant)",
+          "accordion-duration-description": "Milliseconds the group takes to unfold (0 is instant)",
+          "accordion-handle": "Click Target",
+          "accordion-handle-description": "Arrow adds a button that hides every widget; First widget needs no extra space, but its left click only opens and closes the group",
+          "accordion-trigger": "Reveal On",
+          "accordion-trigger-description": "Hover folds the group again when the pointer leaves; Click keeps it open until you click again",
           "action": "Group",
           "border": "Border",
           "border-description": "Capsule outline color role; leave on Default for no outline",
@@ -1609,6 +1619,14 @@
       "accordion-direction": {
         "end": "After first widget",
         "start": "Before first widget"
+      },
+      "accordion-handle": {
+        "arrow": "Arrow",
+        "first-widget": "First widget"
+      },
+      "accordion-trigger": {
+        "click": "Click",
+        "hover": "Hover"
       },
       "bar": {
         "auto-hide": {
