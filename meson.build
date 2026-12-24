@@ -1315,6 +1315,7 @@ if build_tests
     'toplevel_thumbnail_capture',
     'tray_identifier',
     'tray_theme_path_index',
+    'tray_widget',
     'ui_tree_reconciler',
     'upower_battery_state',
     'upower_charge_limit',
