@@ -1237,6 +1237,7 @@ if build_tests
     'gtk_extensions',
     'hook_manager',
     'http_client',
+    'http_client_loopback',
     'hyprland_workspace_backend',
     'i18n_supported_languages',
     'ical_parser',
