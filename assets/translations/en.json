@@ -1449,6 +1449,11 @@
         "inhibit-reason-caffeine": "Caffeine",
         "inhibit-reason-external": "external source",
         "inhibited": "Inhibited: {inhibitors}"
+      },
+      "profile": {
+        "default": "AC power",
+        "battery": "Battery",
+        "battery-empty": "No battery-specific behaviors yet. While empty, the AC power profile is used on battery."
       }
     },
     "navigation": {
@@ -2566,7 +2571,7 @@
       },
       "idle": {
         "behaviors": {
-          "description": "Named idle actions with presets (lock, screen off, suspend) or custom commands, timeouts, resume pairing, and order",
+          "description": "Named idle actions with presets (lock, screen off, suspend) or custom commands, timeouts, resume pairing, and order. AC power and battery can use separate lists.",
           "label": "Behaviors"
         },
         "pre-action-fade": {

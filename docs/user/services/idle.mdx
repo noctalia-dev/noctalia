@@ -7,19 +7,27 @@ sidebar:
 
 Idle behaviors are named entries under `[idle.behavior.*]`. When the resolved config does not define idle behaviors, Noctalia seeds built-in Lock and Monitor off behaviors, both disabled by default.
 
+Laptops can use a separate profile on battery: entries under `[idle.battery_behavior.*]` replace the `[idle.behavior.*]` list while UPower reports the system is running on battery. When the battery profile is absent or empty, the default profile (`[idle.behavior.*]`) is used everywhere — on AC power, on desktops, and when UPower is unavailable — so existing configurations keep working unchanged.
+
 Optional top-level **`[idle]`** keys apply before any behavior’s `command` runs:
 
 ```toml
 [idle]
 # Canonical evaluation order for named behaviors. Names not listed are appended.
-behavior_order = ["lock", "screen-off", "suspend"]
+behavior_order = ["lock", "screen-off"]
+# Same, for the optional battery profile.
+battery_behavior_order = ["lock", "screen-off", "suspend"]
 # Seconds to fade a fullscreen surface-tint overlay, then run the idle command.
 # 0 disables the overlay (the command runs as soon as the compositor reports idle).
 # Parsed between 0 and 120; the in-app Settings stepper uses whole seconds 0–30.
 pre_action_fade_seconds = 2.0
 ```
 
-`behavior_order` controls the order named behaviors are evaluated and emitted by Settings. Names not listed are appended after the listed entries; unknown names are ignored.
+`behavior_order` controls the order named behaviors are evaluated and emitted by Settings. Names not listed are appended after the listed entries; unknown names are ignored. `battery_behavior_order` does the same for the battery profile.
+
+Connecting or disconnecting power switches profiles without restarting Noctalia. A switch cancels any pre-action fade that is still running, restarts the new profile's countdowns, and runs resume commands for actions that already fired under the old profile, so a stale action never runs on the wrong power source. The pre-action fade itself stays global.
+
+In **Settings → Power → Idle**, the AC power / Battery selector switches which list the behaviors editor shows. Setting battery behaviors starts a battery-specific profile; the battery profile stays empty (and falls back to the default AC list) until you add at least one behavior. Desktops without a system battery and sessions where UPower is unavailable always use the default `[idle.behavior.*]` list.
 
 While a fade is in progress, the overlay is click-through so pointer/keyboard activity still reaches the compositor; if the session becomes active again during that window, the pending command is cancelled. The dim is a layer-shell **overlay** that covers the full monitor (including the bar).
 
@@ -45,6 +53,15 @@ timeout = 48
 action = "command"
 command = "notify-send 'Idle' 'Going idle'"
 resume_command = "notify-send 'Idle' 'Back from idle'"
+
+# Optional battery profile. While running on battery, these replace the list above.
+[idle.battery_behavior.screen-off]
+timeout = 300
+action = "screen_off"
+
+[idle.battery_behavior.suspend]
+timeout = 900
+action = "lock_and_suspend"
 ```
 
 | Setting               | Type   | Default     | Description                                                                                                                                    |
