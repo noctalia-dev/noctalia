@@ -435,7 +435,7 @@ namespace noctalia::theme {
         return;
       }
       if (!writeTextFileAtomic(path, desired)) {
-          kLog.warn("failed to write community template cache metadata {}", path.string());
+        kLog.warn("failed to write community template cache metadata {}", path.string());
       }
     }
 
