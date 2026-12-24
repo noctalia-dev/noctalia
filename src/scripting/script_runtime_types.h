@@ -211,6 +211,8 @@ namespace scripting {
     SetWallpaperEnabled,
     SetWallpaper,
     SetWallpaperMask,
+    SetLockscreenWallpaper,
+    ClearLockscreenWallpaper,
     TogglePanel,
     OpenPluginSettings,
     LoadSound,
@@ -240,7 +242,8 @@ namespace scripting {
     // LoadSound/PlaySound: the sound's logical name. OpenPath/RevealPath: the resolved absolute path.
     std::string title;
     // NotifyInfo/NotifyError: the body. CopyToClipboard: the MIME type. ShowOsd: the value text.
-    // SetWallpaper: the image path. SetWallpaperMask: the mask path. LoadSound: the resolved sound path.
+    // SetWallpaper/SetLockscreenWallpaper: the image path. SetWallpaperMask: the mask path. LoadSound: the resolved
+    // sound path. ClearLockscreenWallpaper: unused.
     std::string body;
     // SetWallpaperMask: the wallpaper path. NotifyInfo/NotifyError: the onAction function name.
     // OpenPath/RevealPath: the activation token of the notification click that triggered it, if any.
