@@ -86,6 +86,22 @@ namespace settings::registry {
         };
         {
           auto e = makeEntry(
+              section, "general", tr("settings.schema.bar.auto-hide-reveal-delay.label"),
+              tr("settings.schema.bar.auto-hide-reveal-delay.description"), monitorPath("auto_hide_reveal_delay_ms"),
+              StepperSetting{
+                  .value = ovr.autoHideRevealDelayMs.value_or(bar.autoHideRevealDelayMs),
+                  .minValue = static_cast<int>(noctalia::config::schema::kBarAutoHideRevealDelayMsRange.min.value()),
+                  .maxValue = static_cast<int>(noctalia::config::schema::kBarAutoHideRevealDelayMsRange.max.value()),
+                  .step = static_cast<int>(noctalia::config::schema::kBarAutoHideRevealDelayMsRange.step.value()),
+                  .valueSuffix = "ms",
+              },
+              "autohide reveal edge hover"
+          );
+          e.visibleWhen = monitorAutoHideOn;
+          entries.push_back(std::move(e));
+        }
+        {
+          auto e = makeEntry(
               section, "general", tr("settings.schema.bar.show-on-workspace-switch.label"),
               tr("settings.schema.bar.show-on-workspace-switch.description"), monitorPath("show_on_workspace_switch"),
               ToggleSetting{ovr.showOnWorkspaceSwitch.value_or(bar.showOnWorkspaceSwitch)},
