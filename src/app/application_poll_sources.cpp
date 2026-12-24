@@ -4,6 +4,7 @@
 #include "compositors/umbriel/umbriel_audio_provider.h"
 #include "dbus/idle/screensaver_poll_source.h"
 #include "dbus/idle/screensaver_service.h"
+#include "dbus/network/inetwork_service.h"
 #include "dbus/polkit/polkit_poll_source.h"
 #include "dbus/session_bus_poll_source.h"
 #include "dbus/system_bus_poll_source.h"
@@ -24,6 +25,11 @@ std::vector<PollSource*> Application::currentPollSources() {
   }
   if (m_systemBusPollSource != nullptr) {
     sources.push_back(m_systemBusPollSource.get());
+  }
+  if (m_networkService != nullptr) {
+    if (PollSource* source = m_networkService->pollSource(); source != nullptr) {
+      sources.push_back(source);
+    }
   }
   sources.push_back(&m_notificationPollSource);
   sources.push_back(&m_secretStore);
