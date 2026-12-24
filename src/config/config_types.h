@@ -1885,6 +1885,7 @@ struct ThemeConfig {
   std::string wallpaperScheme = "m3-content";
   ThemeMode mode = ThemeMode::Dark;
   ShellThemeMode shellMode = ShellThemeMode::Follow;
+  std::string iconTheme;
   bool pureBlackDark = false;
   TerminalColors terminalColors = TerminalColors::Palette;
   bool syncColorScheme = true;

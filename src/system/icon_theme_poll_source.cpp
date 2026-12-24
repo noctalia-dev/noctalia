@@ -182,6 +182,8 @@ void IconThemePollSource::setChangeCallback(std::function<void()> callback) {
   m_impl->changeCallback = std::move(callback);
 }
 
+void IconThemePollSource::refreshWatches() { m_impl->resetWatches(); }
+
 int IconThemePollSource::pollTimeoutMs() const {
   const auto now = Clock::now();
   int timeout = millisecondsUntil(m_impl->nextCheck, now);
