@@ -1486,7 +1486,7 @@ if build_tests
       args: ['--', secret_collection_probe_integration_exe.full_path()],
       depends: secret_collection_probe_integration_exe,
     )
-    foreach mode : ['registration', 'discovery', 'external-watcher']
+    foreach mode : ['registration', 'discovery', 'external-watcher', 'dormant-kded', 'dead-watcher']
       foreach scenario : ['default', 'ayatana', 'both']
         test('tray_' + mode + '_' + scenario + '_integration',
           dbus_run_session,
