@@ -429,8 +429,13 @@ namespace noctalia::theme {
       }
 
       const std::filesystem::path path = cacheMetadataPath(dir);
-      if (!writeTextFileAtomic(path, root.dump(2) + '\n')) {
-        kLog.warn("failed to write community template cache metadata {}", path.string());
+      const std::string desired = root.dump(2) + '\n';
+      // Skip writing the cache metadata if the template files haven't changed.
+      if (readTextFile(path) == desired) {
+        return;
+      }
+      if (!writeTextFileAtomic(path, desired)) {
+          kLog.warn("failed to write community template cache metadata {}", path.string());
       }
     }
 
@@ -604,25 +609,19 @@ namespace noctalia::theme {
       constexpr std::string_view kTemplateToml = "template.toml";
       const std::filesystem::path path = communityTemplateConfigPath(info.id);
       const std::string desired = renderGeneratedTemplateToml(info);
-      const bool exists = std::filesystem::exists(path);
-      if (exists) {
-        const std::string currentMd5 = util::fileMd5Hex(path);
-        if (auto it = metadata.fileMd5s.find(std::string(kTemplateToml)); it != metadata.fileMd5s.end()) {
-          if (currentMd5 != it->second) {
-            const auto current = readTextFile(path);
-            if (current.has_value() && *current == desired) {
-              recordCachedFile(metadata, kTemplateToml, path);
-              return;
-            }
-            kLog.warn("community template '{}' metadata has local edits; skipping catalog update", info.id);
-            return;
-          }
-        } else {
-          const auto current = readTextFile(path);
-          if (!current.has_value() || *current != desired) {
-            kLog.warn("community template '{}' metadata is untracked in the cache; skipping catalog update", info.id);
-            return;
-          }
+      if (std::filesystem::exists(path)) {
+        if (readTextFile(path) == desired) {
+          recordCachedFile(metadata, kTemplateToml, path);
+          return;
+        }
+        const auto it = metadata.fileMd5s.find(std::string(kTemplateToml));
+        if (it == metadata.fileMd5s.end()) {
+          kLog.warn("community template '{}' metadata is untracked in the cache; skipping catalog update", info.id);
+          return;
+        }
+        if (util::fileMd5Hex(path) != it->second) {
+          kLog.warn("community template '{}' metadata has local edits; skipping catalog update", info.id);
+          return;
         }
       }
 
