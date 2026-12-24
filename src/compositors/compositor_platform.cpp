@@ -1635,10 +1635,17 @@ std::vector<WorkspaceWindowAssignment> CompositorPlatform::workspaceWindowAssign
             .iconName = std::move(iconName),
             .iconPixels = std::move(iconPixels),
             .minimizeState = window.minimizeState,
+            .tags = window.tags,
         }
     );
   }
   return result;
+}
+
+void CompositorPlatform::refreshWindowMetadata() {
+  if (m_workspaces != nullptr) {
+    m_workspaces->refreshWindowMetadata();
+  }
 }
 
 std::vector<std::string> CompositorPlatform::openOverlayWorkspaceKeys(wl_output* outputFilter) const {
@@ -2058,7 +2065,8 @@ bool CompositorPlatform::sameWorkspaceModelSnapshot(
         && a.appId == b.appId
         && a.title == b.title
         && a.x == b.x
-        && a.y == b.y;
+        && a.y == b.y
+        && a.tags == b.tags;
   };
 
   if (lhs.size() != rhs.size()) {

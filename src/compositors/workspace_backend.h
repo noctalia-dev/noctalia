@@ -36,6 +36,7 @@ struct WorkspaceWindow {
   std::int32_t y = 0;
   std::string outputName;
   std::optional<WindowMinimizeState> minimizeState;
+  std::vector<std::string> tags;
 };
 
 struct ToplevelIconPixels;
@@ -50,6 +51,7 @@ struct WorkspaceWindowAssignment {
   std::string iconName;
   std::shared_ptr<const ToplevelIconPixels> iconPixels;
   std::optional<WindowMinimizeState> minimizeState;
+  std::vector<std::string> tags;
 };
 
 struct TaskbarWindowCandidate {
@@ -86,6 +88,8 @@ public:
     return {};
   }
   virtual std::vector<WorkspaceWindow> workspaceWindows(wl_output* /*output*/) const { return {}; }
+  // Refresh per-window metadata that the compositor does not push over events (such as Hyprland window tags).
+  virtual void refreshWindowMetadata() {}
   // Workspace keys of the overlay workspaces currently open on `output` (nullptr = every
   // output), such as Hyprland special workspaces, which backends hide from all()/forOutput().
   // Non-empty means the overlay supersedes the reported active workspace. Keys use the
