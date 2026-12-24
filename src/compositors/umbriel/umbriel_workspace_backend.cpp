@@ -178,6 +178,8 @@ std::vector<WorkspaceWindow> UmbrielWorkspaceBackend::workspaceWindows(const std
             .title = window.title,
             .x = window.x,
             .y = window.y,
+            .width = window.width,
+            .height = window.height,
             .outputName = window.output,
             .minimizeState = window.minimizeState,
         }
@@ -291,6 +293,8 @@ void UmbrielWorkspaceBackend::handleEvent(std::string_view event, const nlohmann
       window.x = entry.value("x", 0);
       // Every tab of a group reports the group's box, so its place among the tabs breaks the tie.
       window.y = entry.value("y", 0) + std::max(entry.value("tab_index", -1), 0);
+      window.width = entry.value("w", 0);
+      window.height = entry.value("h", 0);
       window.minimizeState = parseMinimizeState(entry);
       if (window.active && !focused.has_value()) {
         focused = id;
