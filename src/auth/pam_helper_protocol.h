@@ -6,6 +6,11 @@
 // helper -> shell (stdout): u8 version, u8 Status, i32 PAM return code
 //   (written on a private copy of stdout; the helper points fd 1 at /dev/null)
 //
+// The helper may send interim frames before the final one:
+//   Status::Info / Status::Error: rc 0, then u32 length + text.
+//   Status::ConfirmRequest:       rc 0; the helper then reads one byte from stdin
+//                                 (1 = confirmed, 0 = declined).
+//
 // Both sides lead with kProtocolVersion so a running shell and a helper from
 // a newer package fail cleanly instead of misreading each other. On a version
 // mismatch the helper replies with its version only. The helper exits 0 on
@@ -26,9 +31,13 @@ namespace pam_helper {
     Failed = 1,
     UserUnavailable = 2,
     StartFailed = 3,
+    ConfirmRequest = 4,
+    Info = 5,
+    Error = 6,
   };
 
-  constexpr Status kLastStatus = Status::StartFailed;
+  constexpr Status kLastStatus = Status::Error;
+  constexpr std::uint32_t kMaxMessageBytes = 1024;
 
   constexpr int kExitSuccess = 0;
   constexpr int kExitFailure = 1;

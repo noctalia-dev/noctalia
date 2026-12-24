@@ -102,6 +102,7 @@
 namespace {
   constexpr Logger kLog("app");
   constexpr std::string_view kPolkitAuthorityBusName = "org.freedesktop.PolicyKit1";
+  constexpr const char* kPolkitPamService = "polkit-1";
   constexpr std::string_view kSecretServiceBusName = "org.freedesktop.secrets";
   constexpr auto kSecretServiceObjectPath = "/org/freedesktop/secrets";
   constexpr auto kSecretServiceInterface = "org.freedesktop.Secret.Service";
@@ -418,6 +419,9 @@ void Application::syncPolkitAgent() {
     if (m_polkitAgent != nullptr) {
       kLog.info("polkit agent disabled by config");
     }
+    if (m_gazeRegistration != nullptr) {
+      m_gazeRegistration->setServiceWanted(kPolkitPamService, false);
+    }
     m_polkitPollSource.reset();
     m_polkitAgent.reset();
     return;
@@ -442,9 +446,15 @@ void Application::syncPolkitAgent() {
   }
 
   m_polkitAgent = std::make_unique<PolkitAgent>(*m_systemBus);
+  if (m_gazeRegistration != nullptr) {
+    m_gazeRegistration->setServiceWanted(kPolkitPamService, true);
+  }
   m_polkitAgent->setReadyCallback([this](bool ok, const std::string& error) {
     if (!ok) {
       kLog.warn("polkit agent disabled: {}", error);
+      if (m_gazeRegistration != nullptr) {
+        m_gazeRegistration->setServiceWanted(kPolkitPamService, false);
+      }
       DeferredCall::callLater([this, error] {
         if (polkit_session::isNoSessionForPidError(error)) {
           notify::error(
@@ -1242,8 +1252,11 @@ void Application::initSystemBusServices() {
   try {
     m_systemBus = std::make_unique<SystemBus>();
     kLog.info("connected to system bus");
+    m_gazeRegistration = std::make_unique<GazeRegistration>(*m_systemBus);
+    m_gazeRegistration->setServiceWanted(NOCTALIA_PAM_SERVICE, true);
   } catch (const std::exception& e) {
     kLog.warn("system dbus disabled: {}", e.what());
+    m_gazeRegistration.reset();
     m_systemBus.reset();
   }
 

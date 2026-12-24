@@ -240,6 +240,7 @@ _noctalia_compile_definitions = [
   '-DNOCTALIA_INSTALL_DATADIR="' + get_option('datadir') + '"',
   '-DNOCTALIA_PAM_HELPER="' + (get_option('prefix') / get_option('libexecdir') / 'noctalia' / 'noctalia-pam-helper') + '"',
   '-DNOCTALIA_VERSION="' + meson.project_version() + '"',
+  '-DNOCTALIA_PAM_SERVICE="' + pam_service + '"',
 ] + jemalloc_cpp_args
 
 # PipeWire's pkg-config adds -fno-strict-aliasing and -fno-strict-overflow to
@@ -372,6 +373,7 @@ _noctalia_sources = files(
   'src/app/single_instance_lock.cpp',
   'src/app/xdg_paths.cpp',
   'src/auth/fingerprint_authenticator.cpp',
+  'src/auth/gaze_registration.cpp',
   'src/auth/pam_authenticator.cpp',
   'src/calendar/caldav_client.cpp',
   'src/calendar/caldav_discovery.cpp',
@@ -1381,6 +1383,15 @@ if build_tests
     override_options: ['b_ndebug=false'],
   )
   test('text_input_service', text_input_service_exe)
+
+  pam_authenticator_test_exe = executable('pam_authenticator_test',
+    sources: files('tests/pam_authenticator_test.cpp'),
+    objects: noctalia_core_lib.extract_objects('src/auth/pam_authenticator.cpp'),
+    include_directories: _noctalia_inc,
+    dependencies: [_ui_test_dep, pam_dep],
+    override_options: ['b_ndebug=false'],
+  )
+  test('pam_authenticator', pam_authenticator_test_exe)
 
   screencopy_connection_isolation_exe = executable('screencopy_connection_isolation_test',
     sources: files('tests/screencopy_connection_isolation_test.cpp') + [_wlr_screencopy_test_server_h],

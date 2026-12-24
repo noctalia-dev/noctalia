@@ -70,7 +70,7 @@ namespace {
     return true;
   }
 
-  [[nodiscard]] bool sendPassword(int fd, std::string_view password) {
+  template <typename Write> [[nodiscard]] bool writeGuarded(int fd, Write&& write) {
     sigset_t pipeMask;
     sigset_t previousMask;
     sigset_t pendingMask;
@@ -90,11 +90,8 @@ namespace {
       return false;
     }
 
-    const auto len = static_cast<std::uint32_t>(password.size());
     errno = 0;
-    const bool sent = pam_helper::writeAll(fd, &pam_helper::kProtocolVersion, sizeof(pam_helper::kProtocolVersion))
-        && pam_helper::writeAll(fd, &len, sizeof(len))
-        && (len == 0 || pam_helper::writeAll(fd, password.data(), len));
+    const bool sent = write(fd);
     const int writeError = errno;
 
     bool restoreSafe = true;
@@ -113,10 +110,27 @@ namespace {
     return sent;
   }
 
+  [[nodiscard]] bool sendPassword(int fd, std::string_view password) {
+    return writeGuarded(fd, [password](int out) {
+      const auto len = static_cast<std::uint32_t>(password.size());
+      return pam_helper::writeAll(out, &pam_helper::kProtocolVersion, sizeof(pam_helper::kProtocolVersion))
+          && pam_helper::writeAll(out, &len, sizeof(len))
+          && (len == 0 || pam_helper::writeAll(out, password.data(), len));
+    });
+  }
+
+  [[nodiscard]] bool sendConfirmation(int fd, bool confirmed) {
+    return writeGuarded(fd, [confirmed](int out) {
+      const std::uint8_t answer = confirmed ? 1 : 0;
+      return pam_helper::writeAll(out, &answer, sizeof(answer));
+    });
+  }
+
   struct HelperReply {
     std::uint8_t version = 0;
     pam_helper::Status status = pam_helper::Status::Failed;
     int pamRc = PAM_SUCCESS;
+    std::string text;
   };
 
   constexpr auto kHelperTimeout = std::chrono::seconds(30);
@@ -174,6 +188,17 @@ namespace {
     }
     reply.status = static_cast<pam_helper::Status>(status);
     reply.pamRc = pamRc;
+    reply.text.clear();
+    if (reply.status == pam_helper::Status::Info || reply.status == pam_helper::Status::Error) {
+      std::uint32_t len = 0;
+      if (!readAllBefore(fd, &len, sizeof(len), deadline, timedOut) || len > pam_helper::kMaxMessageBytes) {
+        return false;
+      }
+      reply.text.resize(len);
+      if (len > 0 && !readAllBefore(fd, reply.text.data(), len, deadline, timedOut)) {
+        return false;
+      }
+    }
     return true;
   }
 
@@ -217,8 +242,9 @@ namespace {
 
 } // namespace
 
-PamAuthenticator::Result
-PamAuthenticator::authenticateCurrentUser(std::string_view password, const Messages& messages) const {
+PamAuthenticator::Result PamAuthenticator::authenticateCurrentUser(
+    std::string_view password, const Messages& messages, const Hooks& hooks
+) const {
   // PAM runs in a separate helper executable: the helper cannot inherit locked
   // library state from the shell's other threads, and distributions can grant
   // it the privileges their PAM stack needs without extending them to the shell.
@@ -268,14 +294,36 @@ PamAuthenticator::authenticateCurrentUser(std::string_view password, const Messa
   closeFd(inPipe[0]);
   closeFd(outPipe[1]);
 
-  const bool sentOk = sendPassword(inPipe[1], password);
-  closeFd(inPipe[1]);
+  bool sentOk = sendPassword(inPipe[1], password);
 
   // Read even if sending failed: a helper that rejects our protocol version
-  // replies with its own before closing stdin.
+  // replies with its own before closing stdin. stdin stays open until the final
+  // frame so the helper can receive the answer to a confirmation.
   HelperReply reply;
   bool timedOut = false;
-  const bool readOk = readReply(outPipe[0], reply, std::chrono::steady_clock::now() + kHelperTimeout, timedOut);
+  bool declined = false;
+  bool readOk = false;
+  auto deadline = std::chrono::steady_clock::now() + kHelperTimeout;
+  while (true) {
+    readOk = readReply(outPipe[0], reply, deadline, timedOut);
+    if (!readOk) {
+      break;
+    }
+    if (reply.status == pam_helper::Status::Info || reply.status == pam_helper::Status::Error) {
+      if (hooks.onMessage) {
+        hooks.onMessage(reply.text, reply.status == pam_helper::Status::Error);
+      }
+    } else if (reply.status == pam_helper::Status::ConfirmRequest) {
+      const bool confirmed = hooks.onConfirm != nullptr && hooks.onConfirm();
+      declined = declined || !confirmed;
+      sentOk = sendConfirmation(inPipe[1], confirmed) && sentOk;
+    } else {
+      break;
+    }
+    // Scanning and the user's deliberation don't count against the helper.
+    deadline = std::chrono::steady_clock::now() + kHelperTimeout;
+  }
+  closeFd(inPipe[1]);
   closeFd(outPipe[0]);
 
   if (timedOut) {
@@ -325,8 +373,13 @@ PamAuthenticator::authenticateCurrentUser(std::string_view password, const Messa
   case pam_helper::Status::StartFailed:
     kLog.error("pam_start failed rc={} ({})", reply.pamRc, pamError != nullptr ? pamError : "");
     return Result{.success = false, .message = messages.startFailed};
-  case pam_helper::Status::Failed:
+  default:
     break;
+  }
+
+  if (declined) {
+    kLog.debug("authentication declined by user");
+    return Result{.success = false, .message = {}, .declined = true};
   }
 
   kLog.warn("authentication failed rc={} ({})", reply.pamRc, pamError != nullptr ? pamError : "");

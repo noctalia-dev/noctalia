@@ -68,6 +68,10 @@ With `grace_period_seconds` set to `1` to `60`, any key press or mouse movement 
 
 If the lock screen says "Fingerprint reader disconnected" after a long idle period, the reader may have stopped scanning to prevent overheating. Once it cools down, wake the display, press a key, or click to retry. Noctalia limits these retries to one every 30 seconds.
 
+## Face unlock
+
+If [gaze](https://github.com/gundulabs/gaze) is in your PAM stack, the lock screen and the polkit dialog show its status messages in your language. When gaze is set to ask for confirmation (`require_confirmation_lock_screen` for the lock screen, `require_confirmation_elevation` for polkit), press Enter to confirm a matched face or Esc to cancel. Noctalia never confirms for you.
+
 ## Background and transitions
 
 - **Desktop capture** (`blurred_desktop`) and the transition controls need `wlr-screencopy`; Settings hides them otherwise. The snapshot stays in memory until unlock.
