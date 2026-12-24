@@ -65,6 +65,7 @@ public:
   void restoreTabFocus(TabFocusSnapshot snapshot);
   bool cycleTabFocus(bool reverse);
   bool cycleTabFocusInSubtree(Node* subtree, bool reverse);
+  bool stepTabFocusInSubtree(Node* subtree, bool reverse);
   InputArea* inputAreaAt(float x, float y);
   InputArea* firstTabFocusUnder(Node* subtree) const;
   InputArea* lastTabFocusUnder(Node* subtree) const;
@@ -87,6 +88,7 @@ private:
   static void setKeyboardModality(bool keyboard);
 
   InputArea* findInputAreaAt(float x, float y);
+  bool advanceTabFocusInSubtree(Node* subtree, bool reverse, bool wrap);
   bool isAttachedToScene(const InputArea* area) const;
   void pruneDetachedAreas();
   void updateHover(float x, float y, std::uint32_t serial);
