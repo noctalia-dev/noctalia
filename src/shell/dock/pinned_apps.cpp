@@ -2,6 +2,8 @@
 
 #include "core/log.h"
 #include "system/internal_app_metadata.h"
+#include "util/file_utils.h"
+#include "util/string_utils.h"
 
 #include <algorithm>
 
@@ -18,7 +20,36 @@ namespace shell::dock::pinned_apps {
       return placeholder;
     }
 
+    DesktopEntry folderEntry(std::string_view pinnedId) {
+      std::filesystem::path path = folderPath(pinnedId);
+      if (!path.has_filename()) {
+        path = path.parent_path();
+      }
+      DesktopEntry entry;
+      entry.id = std::string(pinnedId);
+      entry.name = path.filename().string();
+      if (entry.name.empty()) {
+        entry.name = path.string();
+      }
+      entry.nameLower = StringUtils::toLower(entry.name);
+      entry.icon = "folder";
+      return entry;
+    }
+
   } // namespace
+
+  bool isFolderId(std::string_view pinnedId) {
+    return pinnedId.starts_with(kFolderPrefix) && pinnedId.size() > kFolderPrefix.size();
+  }
+
+  std::filesystem::path folderPath(std::string_view pinnedId) {
+    if (!isFolderId(pinnedId)) {
+      return {};
+    }
+    return FileUtils::expandUserPath(FileUtils::expandEnvVars(pinnedId.substr(kFolderPrefix.size())));
+  }
+
+  bool isFolderEntry(const DesktopEntry& entry) { return isFolderId(entry.id); }
 
   bool matchesEntry(const DesktopEntry& entry, std::string_view pinnedId) {
     if (pinnedId.empty()) {
@@ -42,6 +73,11 @@ namespace shell::dock::pinned_apps {
 
     const auto& entries = desktopEntries();
     for (const auto& pinnedId : pinned) {
+      if (isFolderId(pinnedId)) {
+        resolved.push_back(folderEntry(pinnedId));
+        continue;
+      }
+
       const auto match = std::ranges::find_if(entries, [&](const DesktopEntry& entry) {
         return !entry.hidden && !entry.noDisplay && entry.id == pinnedId;
       });

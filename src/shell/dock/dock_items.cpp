@@ -12,6 +12,7 @@
 #include "shell/dock/dock_instance.h"
 #include "shell/dock/dock_model.h"
 #include "shell/dock/icon_shadow.h"
+#include "shell/dock/pinned_apps.h"
 #include "shell/tooltip/tooltip_manager.h"
 #include "shell/tooltip/tooltip_placement.h"
 #include "shell/wayland/layer_surface.h"
@@ -834,6 +835,18 @@ namespace shell::dock {
           clickContext->callbacks.beginDrag(*instPtr, itemIndex, mainPos);
         }
       });
+      if (pinned_apps::isFolderEntry(action.entry)) {
+        areaNode->setOnEnter([action, instPtr, clickContext](const InputArea::PointerData& /*d*/) {
+          if (!instPtr->drag.active && !instPtr->drag.armed && clickContext->callbacks.folderHoverEnter) {
+            clickContext->callbacks.folderHoverEnter(*instPtr, action);
+          }
+        });
+        areaNode->setOnLeave([instPtr, clickContext] {
+          if (clickContext->callbacks.folderHoverLeave) {
+            clickContext->callbacks.folderHoverLeave(*instPtr);
+          }
+        });
+      }
       areaNode->setOnClick([action = std::move(action), instPtr, clickContext](const InputArea::PointerData& d) {
         if (d.button == BTN_RIGHT) {
           if (clickContext->callbacks.openItemMenu) {
