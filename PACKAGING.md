@@ -75,7 +75,7 @@ No special linker is required. The default linker from the compiler driver is fi
 - Tests: `-Dtests=disabled` (or leave `auto`, which skips tests for release).
 - `jemalloc`: recommended on glibc; Meson feature option `-Djemalloc=auto|enabled|disabled`. Only used on glibc builds.
 - `system_libraries`: `-Dsystem_libraries=true` links system copies of the vendored libraries instead of building `third_party/`. See [Vendored](#vendored-no-system-package) for the expected layout.
-- `pam_service`: PAM service the lock screen authenticates against, `login` by default. A different service (for example `-Dpam_service=noctalia`) needs a matching `/etc/pam.d/<service>` shipped by the package.
+- `pam_service`: PAM service the lock screen authenticates against, `login` by default. A different service (for example `-Dpam_service=noctalia`) needs a matching `/etc/pam.d/<service>` shipped by the package. The lock screen drives the fingerprint reader itself through fprintd, alongside the password, so this service must not include `pam_fprintd`: the two would compete for the sensor. Where the distribution's `login` stack does, ship a password-only service.
 
 Prefix/datadir are baked into the binary via `NOCTALIA_INSTALL_PREFIX` / `NOCTALIA_INSTALL_DATADIR`, and the PAM helper path (from libexecdir) via `NOCTALIA_PAM_HELPER`. Install with the same prefix you configured.
 

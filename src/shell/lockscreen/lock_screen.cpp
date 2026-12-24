@@ -36,6 +36,10 @@
 namespace {
 
   constexpr Logger kLog("lockscreen");
+  constexpr auto kActivityRetryInterval = std::chrono::seconds(5);
+  // How long a reader error ("did not match") stays readable before the reader's own "ready" replaces
+  // it: the reader re-arms within a quarter second.
+  constexpr auto kFingerprintErrorHold = std::chrono::milliseconds(2500);
 
   // CLOCK_BOOTTIME counts suspend time but is monotonic, so realtime adjustments
   // can never push an expired grace deadline back into the future.
@@ -127,15 +131,11 @@ bool LockScreen::initialize(
 
   if (m_systemBus != nullptr) {
     m_fingerprint = std::make_unique<FingerprintAuthenticator>(*m_systemBus);
-    m_fingerprint->setAuthenticatedCallback([this] {
-      m_status = i18n::tr("lockscreen.unlocked");
-      m_statusIsError = false;
-      updatePromptOnSurfaces();
-      unlock();
-    });
+    m_fingerprint->setAuthenticatedCallback([this] { handleFingerprintMatched(); });
     m_fingerprint->setStatusCallback([this](const std::string& message, bool isError) {
       handleFingerprintStatus(message, isError);
     });
+    m_fingerprint->setStateCallback([this](FingerprintState state) { handleFingerprintState(state); });
   }
   return true;
 }
@@ -279,6 +279,7 @@ void LockScreen::unlock() {
   resetGracePeriod();
   invalidatePendingAuthentication();
   stopFingerprint();
+  forgetFingerprintState();
 
   if (m_locked) {
     m_unlocking = true;
@@ -456,6 +457,16 @@ void LockScreen::onConfigChanged() {
   }
   applyOutputRestriction();
   applyWallpaperStyleToSurfaces();
+  // lockscreen.fingerprint applies to the lock already on screen.
+  if (m_locked && !m_unlocking) {
+    if (m_configService->config().lockscreen.fingerprint) {
+      startFingerprint();
+    } else {
+      stopFingerprint();
+      forgetFingerprintState();
+    }
+    updatePromptOnSurfaces();
+  }
   requestUpdate();
   requestLayout();
 }
@@ -472,7 +483,8 @@ void LockScreen::onWallpaperChanged() {
 }
 
 void LockScreen::onPointerEvent(const PointerEvent& event) {
-  if (!isActive() || !m_locked || m_unlocking) {
+  // Nothing done here counts while another session has the seat (grace, reader retries, buttons).
+  if (!isActive() || !m_locked || m_unlocking || !m_authPolicy.sessionActive()) {
     return;
   }
 
@@ -520,7 +532,7 @@ void LockScreen::onKeyboardEvent(const KeyboardEvent& event) {
   if (!isActive() || m_unlocking) {
     return;
   }
-  if (!m_locked) {
+  if (!m_locked || !m_authPolicy.sessionActive()) {
     return;
   }
   if (!event.pressed) {
@@ -922,6 +934,13 @@ void LockScreen::handleLocked(void* data, ext_session_lock_v1* /*lock*/) {
 
   self->updatePromptOnSurfaces();
   self->updateIndicatorsOnSurfaces();
+  self->m_authPolicy.beginLock();
+  if (self->m_fingerprint != nullptr) {
+    self->m_fingerprint->beginLock();
+  }
+  if (self->m_refreshActivity) {
+    self->m_refreshActivity();
+  }
   self->startFingerprint();
   kLog.info("session is locked");
   if (self->m_onSessionLocked) {
@@ -942,6 +961,7 @@ void LockScreen::handleFinished(void* data, ext_session_lock_v1* /*lock*/) {
   self->m_unlockFinishQueued = false;
   self->invalidatePendingAuthentication();
   self->stopFingerprint();
+  self->forgetFingerprintState();
 
   if (self->m_lock != nullptr) {
     if (self->m_locked) {
@@ -1374,6 +1394,7 @@ void LockScreen::createInstance(const WaylandOutput& output) {
   surface->setOnPasswordChanged([this](const std::string& value) { handlePasswordEdited(value); });
   surface->setLoginBoxServices(m_sessionActions, m_mpris, m_weather, m_httpClient);
   surface->setPromptState(m_user, m_password, m_status, m_statusIsError, m_authenticating);
+  surface->setFingerprintState(m_fingerprintState);
   applyIndicatorsToSurface(*surface);
 
   surface->setBlackout(!isInteractiveOutput(output));
@@ -1402,6 +1423,8 @@ void LockScreen::notifyLockAborted() {
 }
 
 void LockScreen::resetLockState() {
+  m_activityRetryTimer.stop();
+  clearFingerprintErrorHold();
   cancelPendingAfterLocked();
   cancelOutputPowerOff();
   m_unlockTransitionTimer.stop();
@@ -1431,6 +1454,7 @@ void LockScreen::clearInstances() { m_instances.clear(); }
 void LockScreen::updatePromptOnSurfaces() {
   for (auto& instance : m_instances) {
     instance.surface->setPromptState(m_user, m_password, m_status, m_statusIsError, m_authenticating);
+    instance.surface->setFingerprintState(m_fingerprintState);
   }
 }
 
@@ -1482,7 +1506,7 @@ void LockScreen::onKeyboardLayoutChanged() {
 }
 
 void LockScreen::invalidatePendingAuthentication() {
-  ++m_authGeneration;
+  m_authPolicy.invalidate();
   m_authenticating = false;
 }
 
@@ -1498,11 +1522,12 @@ void LockScreen::handlePasswordEdited(const std::string& value) {
   m_password = value;
   m_status.clear();
   m_statusIsError = false;
+  m_statusIsLockError = false;
   updatePromptOnSurfaces();
 }
 
 void LockScreen::tryAuthenticate() {
-  if (m_authenticating || !m_locked || m_unlocking) {
+  if (m_authenticating || !m_locked || m_unlocking || !m_authPolicy.sessionActive()) {
     return;
   }
   if (m_password.empty()) {
@@ -1513,7 +1538,13 @@ void LockScreen::tryAuthenticate() {
     }
   }
 
-  stopFingerprint();
+  const auto check = m_authPolicy.beginPasswordCheck();
+  if (!check.has_value()) {
+    return;
+  }
+  const std::uint64_t generation = *check;
+  // The reader keeps listening while PAM runs: a finger still unlocks during a slow check, and the
+  // policy counts only one of the two results.
   if (m_wayland != nullptr) {
     m_wayland->stopKeyRepeat();
   }
@@ -1521,10 +1552,10 @@ void LockScreen::tryAuthenticate() {
   std::string password = m_password;
   clearSensitiveString(m_password);
 
-  const std::uint64_t generation = ++m_authGeneration;
   m_authenticating = true;
   m_status = i18n::tr("lockscreen.authenticating");
   m_statusIsError = false;
+  m_statusIsLockError = false;
   updatePromptOnSurfaces();
 
   const PamAuthenticator authenticator = m_authenticator;
@@ -1537,22 +1568,32 @@ void LockScreen::tryAuthenticate() {
       .userUnavailable = i18n::tr("auth.pam.user-unavailable"),
       .authenticationFailed = i18n::tr("auth.pam.authentication-failed"),
   };
-  std::thread([this, generation, password = std::move(password), authenticator,
+  const std::weak_ptr<void> guard = m_aliveGuard;
+  std::thread([this, guard, generation, password = std::move(password), authenticator,
                pamMessages = std::move(pamMessages)] mutable {
     const auto result = authenticator.authenticateCurrentUser(password, pamMessages);
     clearSensitiveString(password);
-    DeferredCall::callLater([this, generation, result] { handleAuthResult(generation, result); });
+    DeferredCall::callLater([this, guard, generation, result] {
+      // The shell may have torn the lock screen down while PAM ran (pam_faillock can take seconds).
+      if (!guard.expired()) {
+        handleAuthResult(generation, result);
+      }
+    });
   }).detach();
 }
 
 void LockScreen::handleAuthResult(std::uint64_t generation, const PamAuthenticator::Result& result) {
-  if (generation != m_authGeneration || !m_locked) {
+  if (!m_locked || !m_authPolicy.isCurrent(generation)) {
     return;
   }
 
   m_authenticating = false;
 
   if (result.success) {
+    if (!m_authPolicy.acceptPasswordSuccess(generation)) {
+      return;
+    }
+    stopFingerprint();
     m_status = i18n::tr("lockscreen.unlocked");
     m_statusIsError = false;
     updatePromptOnSurfaces();
@@ -1562,38 +1603,170 @@ void LockScreen::handleAuthResult(std::uint64_t generation, const PamAuthenticat
 
   m_status = result.message.empty() ? i18n::tr("lockscreen.authentication-failed") : result.message;
   m_statusIsError = true;
+  m_statusIsLockError = true;
   updatePromptOnSurfaces();
+  // Re-arms the reader (if it was paused or ran out of scans) while this lock has rounds left.
   startFingerprint();
 }
 
 void LockScreen::startFingerprint() {
-  if (m_fingerprint == nullptr) {
+  if (m_fingerprint == nullptr || !m_authPolicy.readerAllowed()) {
     return;
   }
   if (m_configService != nullptr && !m_configService->config().lockscreen.fingerprint) {
+    forgetFingerprintState();
+    return;
+  }
+  // Still listening (kept through a password check) or out of fingerprints: nothing to re-arm. A
+  // restart within the same lock never refills the budget (FingerprintAuthenticator::beginLock).
+  if (m_fingerprint->active()) {
     return;
   }
   m_fingerprint->start();
 }
 
 void LockScreen::stopFingerprint() {
+  // A "ready" held back behind a reader error would claim a reader that is no longer listening.
+  clearFingerprintErrorHold();
   if (m_fingerprint != nullptr) {
     m_fingerprint->stop();
   }
+}
+
+void LockScreen::clearFingerprintErrorHold() {
+  m_fingerprintErrorHold.stop();
+  m_heldFingerprintMessage.clear();
 }
 
 void LockScreen::handleFingerprintStatus(const std::string& message, bool isError) {
   if (!isActive()) {
     return;
   }
-  // Don't clobber a password the user is typing.
-  if (!m_password.empty()) {
+  // The authenticator reports the state before its message, so m_fingerprintState is this message's.
+  const bool errorHeld = m_fingerprintErrorHold.active();
+  if (!lockscreen::showFingerprintMessage({
+          .passwordTyped = !m_password.empty(),
+          .authenticating = m_authenticating,
+          .lockErrorShown = m_statusIsLockError,
+          .fingerprintErrorHeld = errorHeld,
+          .isError = isError,
+          .state = m_fingerprintState,
+      })) {
+    // Shown once the error has been read, unless something else happens at the reader meanwhile.
+    if (errorHeld && !isError && m_fingerprintState == FingerprintState::Ready) {
+      m_heldFingerprintMessage = message;
+    }
     return;
   }
+  m_heldFingerprintMessage.clear();
+  if (isError && !message.empty()) {
+    m_fingerprintErrorHold.start(kFingerprintErrorHold, [this] {
+      auto held = std::exchange(m_heldFingerprintMessage, {});
+      if (!held.empty()
+          && m_fingerprint != nullptr
+          && m_fingerprint->active()
+          && m_fingerprintState == FingerprintState::Ready) {
+        handleFingerprintStatus(held, false);
+      }
+    });
+  } else {
+    m_fingerprintErrorHold.stop();
+  }
+  m_statusIsLockError = false;
   // Empty message means verification disarmed; fall back to the idle prompt (rendered by the surface).
   m_status = message.empty() ? std::string{} : message;
   m_statusIsError = isError;
   updatePromptOnSurfaces();
+}
+
+void LockScreen::handleFingerprintState(FingerprintState state) {
+  if (m_fingerprintState == state) {
+    return;
+  }
+  m_fingerprintState = state;
+  if (isActive()) {
+    updatePromptOnSurfaces();
+  }
+}
+
+void LockScreen::handleFingerprintMatched() {
+  // The reader runs next to the password field: a match wins over a half-typed password
+  // or a password check still in flight, but not over an unlock already under way, nor
+  // while another session has the seat.
+  if (!m_locked || m_unlocking || !m_authPolicy.acceptFingerprintMatch()) {
+    return;
+  }
+  invalidatePendingAuthentication();
+  clearSensitiveString(m_password);
+  m_status = i18n::tr("lockscreen.unlocked");
+  m_statusIsError = false;
+  m_statusIsLockError = false;
+  updatePromptOnSurfaces();
+  unlock();
+}
+
+void LockScreen::forgetFingerprintState() { m_fingerprintState = FingerprintState::Unavailable; }
+
+void LockScreen::setActivityRefresh(std::function<void()> refresh) {
+  m_refreshActivity = std::move(refresh);
+  // With logind there, nothing says this session has the seat until it answers: no reader before
+  // that (a lock right at startup, a session logind cannot identify). Without it, nothing will.
+  using lockscreen::SessionActivity;
+  if (m_refreshActivity && m_authPolicy.activity() == SessionActivity::Untracked) {
+    m_authPolicy.setActivity(SessionActivity::Unknown);
+  } else if (!m_refreshActivity && m_authPolicy.activity() == SessionActivity::Unknown) {
+    m_authPolicy.setActivity(SessionActivity::Untracked);
+  }
+}
+
+void LockScreen::onSessionActiveChanged(std::optional<bool> active) {
+  using lockscreen::SessionActivity;
+  const SessionActivity next =
+      !active.has_value() ? SessionActivity::Unknown : (*active ? SessionActivity::Active : SessionActivity::Inactive);
+  m_activityRetryTimer.stop();
+  if (next == SessionActivity::Unknown && m_refreshActivity && isActive()) {
+    m_activityRetryTimer.start(kActivityRetryInterval, [this] {
+      if (m_refreshActivity) {
+        m_refreshActivity();
+      }
+    });
+  }
+  if (m_authPolicy.activity() == next) {
+    return;
+  }
+  m_authPolicy.setActivity(next);
+  if (!isActive()) {
+    return;
+  }
+  if (next == SessionActivity::Inactive || next == SessionActivity::Unknown) {
+    // Another session may have the seat: nothing typed or scanned before may count, and the reader
+    // belongs to whoever is in front of it. While logind is silent a new password is still accepted.
+    resetGracePeriod();
+    invalidatePendingAuthentication();
+    stopFingerprint();
+    clearSensitiveString(m_password);
+    concealPasswordOnSurfaces();
+    m_status.clear();
+    m_statusIsError = false;
+    m_statusIsLockError = false;
+    updatePromptOnSurfaces();
+    return;
+  }
+  if (m_locked && !m_unlocking) {
+    m_status.clear();
+    m_statusIsError = false;
+    m_statusIsLockError = false;
+    updatePromptOnSurfaces();
+    startFingerprint();
+  }
+}
+
+void LockScreen::concealPasswordOnSurfaces() {
+  for (auto& instance : m_instances) {
+    if (instance.surface != nullptr) {
+      instance.surface->concealPassword();
+    }
+  }
 }
 
 void LockScreen::clearSensitiveString(std::string& value) {

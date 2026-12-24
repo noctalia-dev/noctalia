@@ -949,6 +949,7 @@
     "authentication-failed": "Authentication failed",
     "caps-lock-on": "Caps Lock is on",
     "password-cleared": "Password cleared",
+    "password-or-fingerprint-placeholder": "Password or fingerprint",
     "password-placeholder": "Password",
     "ready": "Type your password and press Enter.",
     "unlocked": "Unlocked",

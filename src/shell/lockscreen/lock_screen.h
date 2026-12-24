@@ -1,8 +1,10 @@
 #pragma once
 
+#include "auth/fingerprint_state.h"
 #include "auth/pam_authenticator.h"
 #include "capture/screencopy_capture.h"
 #include "core/timer_manager.h"
+#include "shell/lockscreen/lockscreen_auth_policy.h"
 #include "shell/render/lockscreen_transition_types.h"
 
 #include <cstdint>
@@ -73,6 +75,12 @@ public:
   /// After suspend/resume, revoke the passwordless grace period as a safety net;
   /// the boottime expiry check alone would also have expired it by then.
   void onSystemResumed();
+  /// logind's Active for this session. While another session has the seat nothing authenticates here:
+  /// the password is dropped, the reader released, and late results are discarded.
+  // nullopt: logind did not answer; a fresh password may still unlock, the reader waits, and logind
+  // is asked again every few seconds through the refresh set below.
+  void onSessionActiveChanged(std::optional<bool> active);
+  void setActivityRefresh(std::function<void()> refresh);
   void onPointerEvent(const PointerEvent& event);
   void onKeyboardEvent(const KeyboardEvent& event);
   bool isActive() const noexcept;
@@ -154,7 +162,13 @@ private:
   void invalidatePendingAuthentication();
   void startFingerprint();
   void stopFingerprint();
+  // Drops a reader error being held on screen and the reader message waiting behind it.
+  void clearFingerprintErrorHold();
   void handleFingerprintStatus(const std::string& message, bool isError);
+  void handleFingerprintState(FingerprintState state);
+  void handleFingerprintMatched();
+  void forgetFingerprintState();
+  void concealPasswordOnSurfaces();
   static void clearSensitiveString(std::string& value);
   /// Passwordless grace window: any keypress or pointer movement beyond 5px unlocks
   /// without a password while the window is live (matches hyprlock).
@@ -180,8 +194,13 @@ private:
   std::string m_status;
   wl_surface* m_pointerSurface = nullptr;
   bool m_statusIsError = false;
+  // The status is the lock screen's own error (a rejected password), not the reader's: the reader's
+  // passive "ready" must not hide it until the field is edited or something happens at the reader.
+  bool m_statusIsLockError = false;
+  FingerprintState m_fingerprintState = FingerprintState::Unavailable;
   bool m_authenticating = false;
-  std::uint64_t m_authGeneration = 0;
+  // Which password checks and matches may unlock, and the session Active state.
+  lockscreen::AuthPolicy m_authPolicy;
   bool m_lockPending = false;
   bool m_locked = false;
   bool m_lockStarting = false;
@@ -218,4 +237,10 @@ private:
   double m_pointerEnterX = 0.0;
   double m_pointerEnterY = 0.0;
   Timer m_unlockTransitionTimer;
+  std::function<void()> m_refreshActivity;
+  Timer m_activityRetryTimer;
+  // Keeps a reader error on the status line for a moment (see kFingerprintErrorHold); the reader's
+  // "ready" that arrived meanwhile is shown afterwards.
+  Timer m_fingerprintErrorHold;
+  std::string m_heldFingerprintMessage;
 };

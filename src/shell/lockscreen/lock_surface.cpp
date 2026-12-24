@@ -22,6 +22,7 @@
 #include "time/time_format.h"
 #include "ui/builders.h"
 #include "ui/controls/button.h"
+#include "ui/controls/glyph.h"
 #include "ui/controls/image.h"
 #include "ui/controls/label.h"
 #include "ui/palette.h"
@@ -36,6 +37,7 @@
 #include <ctime>
 #include <format>
 #include <memory>
+#include <numbers>
 #include <string_view>
 #include <tuple>
 #include <utility>
@@ -563,6 +565,18 @@ LockSurface::LockSurface(WaylandConnection& connection, ConfigService* config) :
       })
   );
 
+  // Shown while the reader listens, which it does alongside the password field.
+  m_loginContentRow->addChild(
+      ui::glyph({
+          .out = &m_fingerprintGlyph,
+          .glyph = "fingerprint",
+          .glyphSize = 16.0F,
+          .color = colorSpecFromRole(ColorRole::Primary),
+          .visible = false,
+          .configure = [](Glyph& glyph) { glyph.setZIndex(2); },
+      })
+  );
+
   m_loginContentRow->addChild(
       ui::input({
           .out = &m_passwordField,
@@ -792,6 +806,10 @@ void LockSurface::setPromptState(
       && m_error == error
       && m_authenticating == authenticating) {
     return;
+  }
+  // Never leave a revealed password on screen while it is being checked.
+  if (authenticating) {
+    concealPassword();
   }
   m_user = std::move(user);
   m_password = std::move(password);
@@ -1340,6 +1358,9 @@ void LockSurface::layoutScene(std::uint32_t width, std::uint32_t height) {
     if (m_layoutChip != nullptr) {
       m_layoutChip->setVisible(false);
     }
+    if (m_fingerprintGlyph != nullptr) {
+      m_fingerprintGlyph->setVisible(false);
+    }
     if (m_authPanel != nullptr) {
       m_authPanel->setVisible(false);
     }
@@ -1662,6 +1683,11 @@ void LockSurface::layoutScene(std::uint32_t width, std::uint32_t height) {
     m_passwordRevealButton->setGlyphSize(sessionGlyphSize);
   }
 
+  if (m_fingerprintGlyph != nullptr) {
+    m_fingerprintGlyph->setGlyphSize(std::round(controlHeight * 0.6F));
+  }
+  syncFingerprintCue();
+
   m_loginPanel->arrange(renderer, LayoutRect{panelX, panelY, panelWidth, panelHeight});
 
   // Auth panel: sibling above/below the login box (flips below when near the top edge).
@@ -1707,8 +1733,116 @@ void LockSurface::layoutScene(std::uint32_t width, std::uint32_t height) {
   syncTransitionCover();
 }
 
+void LockSurface::setFingerprintState(FingerprintState state) {
+  if (m_fingerprintState == state) {
+    return;
+  }
+  m_fingerprintState = state;
+  if (state == FingerprintState::NoMatch) {
+    playFingerprintNoMatch();
+  }
+  requestUpdate();
+}
+
+void LockSurface::playFingerprintNoMatch() {
+  if (m_fingerprintGlyph == nullptr) {
+    return;
+  }
+  if (m_fingerprintAnimation != 0) {
+    m_animations.cancel(m_fingerprintAnimation);
+  }
+  m_fingerprintNoMatchHold = true;
+  Glyph* glyph = m_fingerprintGlyph;
+  // Fixed duration: the red hold is feedback, not decoration, so it ignores reduced motion; the shake
+  // fades out within the first half.
+  m_fingerprintAnimation = m_animations.animateTimer(
+      0.0F, 1.0F, 1200.0F, Easing::Linear,
+      [glyph](float t) {
+        const float shake = t < 0.5F ? std::sin(t * 2.0F * std::numbers::pi_v<float> * 4.0F) * (1.0F - t * 2.0F) : 0.0F;
+        glyph->setTranslate(shake * Style::spaceXs, 0.0F);
+      },
+      [this, glyph] {
+        glyph->setTranslate(0.0F, 0.0F);
+        m_fingerprintNoMatchHold = false;
+        m_fingerprintAnimation = 0;
+        requestUpdate();
+      },
+      glyph
+  );
+}
+
+void LockSurface::syncFingerprintCue() {
+  if (m_fingerprintGlyph == nullptr) {
+    return;
+  }
+  const bool show =
+      m_locked && !m_blackout && isLoginBoxEnabled() && m_fingerprintState != FingerprintState::Unavailable;
+  m_fingerprintGlyph->setVisible(show);
+
+  bool listening = false;
+  if (show) {
+    ColorRole role = ColorRole::Primary;
+    float opacity = 1.0F;
+    std::string_view name = "fingerprint";
+    switch (m_fingerprintState) {
+    case FingerprintState::Unavailable:
+    case FingerprintState::Ready:
+      opacity = 0.85F;
+      listening = true;
+      break;
+    case FingerprintState::FingerPresent:
+    case FingerprintState::Retry:
+      listening = true;
+      break;
+    case FingerprintState::NoMatch:
+      role = ColorRole::Error;
+      listening = true;
+      break;
+    case FingerprintState::Exhausted:
+    case FingerprintState::Disconnected:
+      role = ColorRole::OnSurfaceVariant;
+      opacity = 0.6F;
+      name = "fingerprint-off";
+      break;
+    }
+    if (m_fingerprintNoMatchHold && listening) {
+      role = ColorRole::Error;
+      opacity = 1.0F;
+    }
+    // The reader keeps listening through a password check: dim only when it is not.
+    if (m_authenticating && !listening) {
+      opacity *= 0.5F;
+    }
+    m_fingerprintGlyph->setGlyph(name);
+    m_fingerprintGlyph->setColor(colorSpecFromRole(role));
+    m_fingerprintGlyph->setOpacity(opacity);
+  }
+
+  if (m_passwordField != nullptr) {
+    m_passwordField->setPlaceholder(
+        listening ? i18n::tr("lockscreen.password-or-fingerprint-placeholder")
+                  : i18n::tr("lockscreen.password-placeholder")
+    );
+  }
+}
+
+void LockSurface::concealPassword() {
+  if (m_passwordField == nullptr || !m_passwordField->passwordRevealed()) {
+    return;
+  }
+  m_passwordField->setPasswordRevealed(false);
+  if (m_passwordRevealButton != nullptr) {
+    m_passwordRevealButton->setGlyph("eye");
+  }
+}
+
 void LockSurface::updateCopy() {
-  m_passwordField->setValue(m_password);
+  syncFingerprintCue();
+  // Reader updates arrive while typing: rewriting an unchanged value would move the caret and break
+  // an IME composition.
+  if (m_passwordField->value() != m_password) {
+    m_passwordField->setValue(m_password);
+  }
   m_passwordField->setEnabled(!m_authenticating);
   if (m_passwordRevealButton != nullptr) {
     m_passwordRevealButton->setEnabled(!m_authenticating);
