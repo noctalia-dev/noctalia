@@ -1363,6 +1363,7 @@ void Application::initSystemBusServices() {
     try {
       m_accountsService = std::make_unique<AccountsService>(*m_systemBus);
       m_accountsService->setChangeCallback([this] {
+        m_desktopWidgetsController.requestUpdate();
         m_panelManager.refresh();
         m_settingsWindow.onExternalOptionsChanged();
       });
