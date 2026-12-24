@@ -1278,6 +1278,7 @@ if build_tests
     'plugin_catalog',
     'plugin_file_cache',
     'plugin_file_privacy',
+    'plugin_file_read',
     'plugin_git_export',
     'plugin_gpu_monitoring',
     'plugin_i18n',
