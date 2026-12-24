@@ -1014,6 +1014,42 @@ bool ClipboardService::removeHistoryEntry(std::size_t index) {
   return true;
 }
 
+ClipboardFingerprint ClipboardFingerprint::of(const std::vector<std::uint8_t>& data) {
+  const std::string_view bytes(reinterpret_cast<const char*>(data.data()), data.size());
+  return {.byteSize = data.size(), .hash = std::hash<std::string_view>{}(bytes)};
+}
+
+bool ClipboardService::forgetData(const ClipboardFingerprint& fingerprint) {
+  if (fingerprint.byteSize == 0) {
+    return false;
+  }
+  const auto matches = [&fingerprint](const std::vector<std::uint8_t>& data) {
+    return data.size() == fingerprint.byteSize && ClipboardFingerprint::of(data) == fingerprint;
+  };
+  bool removed = false;
+  for (std::size_t i = m_history.size(); i-- > 0;) {
+    ClipboardEntry& entry = m_history[i];
+    if (entry.pinned || entry.byteSize != fingerprint.byteSize || !loadEntryPayload(entry) || !matches(entry.data)) {
+      continue;
+    }
+    removed |= removeHistoryEntry(i);
+  }
+
+  if (m_selectionBackup.has_value() && m_selectionBackup->data != nullptr && matches(*m_selectionBackup->data)) {
+    m_selectionBackup.reset();
+    removed = true;
+  }
+
+  const bool offered = std::ranges::any_of(m_outgoingSources, [&matches](const OutgoingSource& source) {
+    return source.data != nullptr && matches(*source.data);
+  });
+  if (offered && m_device != nullptr && m_ops != nullptr) {
+    m_ops->deviceSetSelection(m_device, nullptr);
+    removed = true;
+  }
+  return removed;
+}
+
 void ClipboardService::clearUnpinnedHistory() {
   const std::size_t firstUnpinned = pinnedCount();
   if (firstUnpinned >= m_history.size()) {

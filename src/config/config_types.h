@@ -1193,11 +1193,13 @@ struct ShellConfig {
   enum class LauncherLayout : std::uint8_t {
     Full = 0,
     Simple = 1,
+    StartMenu = 2,
   };
 
   static constexpr EnumOption<LauncherLayout> kLauncherLayouts[] = {
       {LauncherLayout::Full, "full", "settings.options.shell.launcher-layout.full"},
       {LauncherLayout::Simple, "simple", "settings.options.shell.launcher-layout.simple"},
+      {LauncherLayout::StartMenu, "startmenu", "settings.options.shell.launcher-layout.startmenu"},
   };
 
   enum class LauncherDefaultView : std::uint8_t {
@@ -1285,6 +1287,7 @@ struct ShellConfig {
   struct ScreenshotConfig {
     bool saveToFile = true;
     bool copyToClipboard = true;
+    bool deleteClearsClipboard = true;
     bool freezeScreen = true;
     bool confirmRegion = false;
     bool rememberLastRegion = false;
@@ -1558,6 +1561,7 @@ struct SystemConfig {
 };
 
 struct AudioConfig {
+  std::vector<std::string> applicationVolumeSinks;
   bool colorizeIcons = false;
   bool enableOverdrive = false;
   bool enableSounds = true;

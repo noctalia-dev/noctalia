@@ -11,7 +11,7 @@ default:
 configure m=mode install_prefix=prefix:
     #!/usr/bin/env bash
     set -euo pipefail
-    args=(--buildtype={{ if m == "release" { "release" } else { "debug" } }} -Dcpp_std={{cpp-std}} -Dtests=auto)
+    args=(--buildtype={{ if m == "release" { "release" } else { "debug" } }} -Dcpp_std={{cpp-std}} -Dtests=auto -Dwerror=true)
     [[ "{{m}}" == "release" ]] && args+=(-Db_lto=true)
     [[ "{{m}}" == "asan"    ]] && args+=(-Db_sanitize=address,undefined)
     if [[ -d "build-{{m}}" ]]; then
@@ -34,9 +34,11 @@ _ensure-configured m=mode:
     configure_output="$(meson configure "build-{{m}}")"
     current_cpp_std="$(awk '$1 == "cpp_std" { print $2; found=1 } END { if (!found) exit 1 }' <<<"$configure_output")"
     current_tests="$(awk '$1 == "tests" { print $2; found=1 } END { if (!found) exit 1 }' <<<"$configure_output")"
+    current_werror="$(awk '$1 == "werror" { print $2; found=1 } END { if (!found) exit 1 }' <<<"$configure_output")"
     args=()
     [[ "$current_cpp_std" != "{{cpp-std}}" ]] && args+=(-Dcpp_std={{cpp-std}})
     [[ "$current_tests" != "auto" ]] && args+=(-Dtests=auto)
+    [[ "$current_werror" != "true" ]] && args+=(-Dwerror=true)
     if (( ${#args[@]} > 0 )); then
         meson configure "build-{{m}}" "${args[@]}"
     fi
@@ -52,6 +54,17 @@ test m=mode *args: (_ensure-configured m)
         meson setup "build-{{m}}" -Dtests=enabled --reconfigure >/dev/null
     fi
     meson test -C build-{{m}} {{args}}
+
+# Optimized build of everything, tests included, with warnings as errors: GCC's flow-based warnings
+# (-Wmaybe-uninitialized, -Wstringop-*, -Warray-bounds) only fire when optimizing, and release builds skip the tests,
+# so this is the only build that sees optimized test code. Uses its own build-warnings directory, without LTO, and
+# leaves compile_commands.json alone.
+warnings:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    args=(--buildtype=release -Dcpp_std={{cpp-std}} -Dtests=enabled -Dwerror=true)
+    if [[ -f build-warnings/build.ninja ]]; then meson setup build-warnings "${args[@]}" --reconfigure; else meson setup build-warnings "${args[@]}"; fi
+    ninja -C build-warnings
 
 # Regressions for the GitHub workflow scripts. Pure Python, builds nothing.
 test-workflows:

@@ -20,6 +20,7 @@
     "polkit": {
       "authenticate": "Doğrula",
       "authenticating": "Doğrulanıyor...",
+      "authentication-failed": "Kimlik doğrulama başarısız",
       "default-message": "Doğrulama gerekli",
       "invalid-password": "Geçersiz şifre",
       "password-placeholder": "Şifre",
@@ -28,25 +29,85 @@
   },
   "bar": {
     "annotate": {
-      "color-black": "Siyah",
-      "color-blue": "Mavi",
-      "color-green": "Yeşil",
-      "color-orange": "Turuncu",
-      "color-purple": "Mor",
-      "color-red": "Kırmızı",
-      "color-white": "Beyaz",
-      "color-yellow": "Sarı",
+      "backdrop": "Arka plan",
+      "backdrop-angle": "Açı",
+      "backdrop-enabled": "Arka plan",
+      "backdrop-gradient": "Gradyan",
+      "backdrop-padding": "İç boşluk",
+      "backdrop-radius": "Köşeler",
+      "backdrop-shadow": "Gölge",
+      "backdrop-shadow-blur": "Bulanıklık",
+      "backdrop-shadow-offset-x": "X ofseti",
+      "backdrop-shadow-offset-y": "Y ofseti",
+      "backdrop-shadow-opacity": "Opaklık",
+      "capture": "Yeniden yakala",
+      "capture-new-region": "Yeni alan yakala (Ctrl+R) · mevcut düzenlemeyi iptal eder",
+      "capture-window": "Düzenleyici açıldığında odaktaki pencereyi yakala (Ctrl+W) · mevcut düzenlemeyi iptal eder",
+      "close": "Düzenleyiciyi kapat",
+      "color-black": "Siyah (8)",
+      "color-blue": "Mavi (4)",
+      "color-green": "Yeşil (3)",
+      "color-orange": "Turuncu (5)",
+      "color-purple": "Mor (6)",
+      "color-red": "Kırmızı (1)",
+      "color-white": "Beyaz (7)",
+      "color-yellow": "Sarı (2)",
+      "copy": "İşaretlenmiş görüntüyü kopyala (Ctrl+C)",
+      "cursor": "Ekranla birlikte yakalanan imleci göster (p)",
+      "cursor-capture-failed": "İmleç gösterimi değiştirilemiyor: kompozitör ayrı bir imleç görüntüsü sağlayamadı",
+      "cursor-live": "Yakalanan imleci değiştirmek için önce ekranı dondur (Z)",
+      "cursor-not-captured": "İmleç gösterimi değiştirilemiyor: bu kompozitör ayrı imleç yakalamayı desteklemiyor",
+      "done": "Ekran görüntüsü ayarlarını uygula (Enter)",
+      "fill-off": "Şekil dolgusu: kapalı (f)",
+      "fill-opaque": "Şekil dolgusu: opak (f)",
+      "fill-semi": "Şekil dolgusu: yarı saydam (f)",
+      "freeze": "Çizimin altındaki ekranı dondur (z)",
+      "gradient-graphite": "Grafit",
+      "gradient-mint": "Nane",
+      "gradient-paper": "Kâğıt",
+      "gradient-sky": "Gökyüzü",
+      "gradient-sunset": "Gün batımı",
       "gradient-theme": "Tema",
+      "gradient-theme-accent": "Tema vurgusu",
+      "gradient-theme-soft": "Yumuşak tema",
+      "gradient-theme-subtle": "Sade tema",
+      "move-toolbar": "Araç çubuğunu taşımak için sürükle",
       "redo": "İleri al (Ctrl+Shift+Z)",
+      "save": "İşaretlenmiş görüntüyü kaydet (Ctrl+S)",
+      "size-decrease": "Daha ince ([)",
+      "size-increase": "Daha kalın (])",
       "size-large": "Büyük",
       "size-medium": "Orta",
       "size-small": "Küçük",
+      "stroke": "Renk ve kalınlık",
+      "tool-arrow": "Ok (a) · açıyı hizalamak için Shift'e basılı tut",
+      "tool-blur": "Bir alanı bulanıklaştır (u)",
+      "tool-brush": "Fırça (b)",
+      "tool-circle": "Elips (o) · daire için Shift'e basılı tut",
+      "tool-crop": "Çıktıyı kırp (c)",
+      "tool-eraser": "Silgi (e)",
+      "tool-highlighter": "Fosforlu kalem (h)",
+      "tool-line": "Çizgi (l) · açıyı hizalamak için Shift'e basılı tut",
+      "tool-move": "Bir işaretlemeyi taşı (m)",
+      "tool-numbering": "Numaralı işaretleyici (n)",
+      "tool-rectangle": "Dikdörtgen (s) · kare için Shift'e basılı tut",
       "tool-text": "Metin (t)",
-      "undo": "Geri al (Ctrl+Z)"
+      "undo": "Geri al (Ctrl+Z)",
+      "zoom": "Yakınlaştırma · yakınlaştırmak için Ctrl+tekerlek, kaydırmak için Ctrl+sürükle",
+      "zoom-in": "Yakınlaştır (Ctrl++)",
+      "zoom-out": "Uzaklaştır (Ctrl+-)",
+      "zoom-reset": "Görünüme sığdır (Ctrl+0)"
+    },
+    "color-picker": {
+      "copied": "Renk kopyalandı",
+      "copy-failed": "Renk kopyalanamadı",
+      "hint": "Kopyalamak için tıkla, {pick} veya Space tuşuna bas · Yakınlaştırmak için kaydır · Bir piksel hareket için {move} (Shift: 10) · İptal etmek için {cancel}"
     },
     "screenshot": {
+      "annotate-export-failed": "İşaretlenmiş görüntü oluşturulamadı",
       "choose-display": "Ekran seçin",
       "confirm-region": "Kopyalamak için {copy} · Kaydetmek için {save} · Varsayılanlar için Enter veya Space · İptal etmek için {cancel} · Tekrar seçmek için sürükle",
+      "confirm-region-space": "Kopyalamak için {copy} · Kaydetmek için {save} · Varsayılanlar için Enter · İptal etmek için {cancel} · Yeniden seçmek için sürükle · Taşımak için Space'e basılı tut",
       "fullscreen": "Tam ekran",
       "overlay-alloc-failed": "Ekran görüntüsü menüsü gösterilemedi (Ekran kartınızın belleği dolmuş olabilir)",
       "region": "Bölge seç"
@@ -60,7 +121,8 @@
       },
       "brightness": {
         "brightness": "Parlaklık",
-        "display": "Ekran"
+        "display": "Ekran",
+        "unavailable": "Parlaklık denetimi kullanılamıyor"
       },
       "lock-keys": {
         "caps": "Büyük Harf",
@@ -142,6 +204,7 @@
         "off": "Hava durumu kapalı",
         "tooltip": {
           "condition": "Durum",
+          "feels-like": "Hissedilen",
           "high": "Yüksek",
           "humidity": "Nem",
           "low": "Düşük",
@@ -152,6 +215,30 @@
           "wind": "Rüzgar"
         }
       }
+    }
+  },
+  "calendar": {
+    "sync": {
+      "connecting": "Eşitleniyor: bağlanılıyor…",
+      "downloading": "Eşitleniyor: etkinlikler indiriliyor…",
+      "failed": "Eşitleme başarısız: {reason}",
+      "failure": {
+        "access-denied": "Sunucu kaynağa erişimi reddetti.",
+        "authentication": "Sunucu kullanıcı adını veya parolayı reddetti.",
+        "client-certificate": "İstemci sertifikası veya anahtar dosyası okunamadı.",
+        "configuration": "Hesap ayarları eksik.",
+        "credentials": "Bu hesap için kayıtlı parola yok veya parola okunamadı.",
+        "credentials-locked": "Kimlik bilgilerini tutan anahtarlık kilitli; kilidini açıp tekrar dene.",
+        "google-authorization": "Google yetkilendirmesi eksik veya iptal edilmiş; hesabı yeniden bağla.",
+        "invalid-response": "Sunucunun yanıtı okunamadı.",
+        "network": "Sunucuya ulaşılamadı.",
+        "no-calendars": "Etkinlik içeren takvim bulunamadı.",
+        "not-found": "Yapılandırılan adreste takvim bulunamadı.",
+        "server": "Sunucu bir hata bildirdi.",
+        "timeout": "Sunucunun yanıt vermesi çok uzun sürdü."
+      },
+      "not-synced": "Henüz eşitlenmedi",
+      "synced": "{when} eşitlendi"
     }
   },
   "clipboard": {
@@ -193,11 +280,17 @@
       "apply": "Uygula",
       "cancel": "İptal"
     },
+    "minimize": "Küçült",
+    "minimized": "Küçültülmüş",
+    "minimized-count": "{count} küçültülmüş",
+    "restore": "Geri yükle",
     "states": {
       "auto": "Otomatik",
       "custom": "Özel",
       "inherit": "Devral",
-      "off": "Kapat"
+      "inherit-value": "Devral ({value})",
+      "off": "Kapat",
+      "on": "Açık"
     }
   },
   "control-center": {
@@ -244,6 +337,7 @@
         "connected": "Bağlı",
         "paired": "Eşleşmiş"
       },
+      "trust-and-allow": "Güven ve izin ver",
       "unavailable": "Bluetooth servisi kullanılamıyor",
       "unknown-device": "Bilinmeyen cihaz",
       "visible": "Yakındaki cihazlar tarafından keşfedilebilir"
@@ -251,13 +345,18 @@
     "calendar": {
       "all-day": "Tüm gün",
       "events": "Etkinlikler",
+      "hide-past-events": "{count} geçmiş etkinliği gizle",
+      "hide-past-events-plural": "{count} geçmiş etkinliği gizle",
       "no-events": "Etkinlik yok.",
+      "show-past-events": "{count} geçmiş etkinliği göster",
+      "show-past-events-plural": "{count} geçmiş etkinliği göster",
       "today": "Bugün",
       "toggle-events-card": "Etkinlik kartlarını aç/kapat"
     },
     "display": {
       "disabled": "Devre dışı",
       "no-displays": "Mevcut monitör yok",
+      "rescan": "DDC/CI monitörlerini yeniden tara",
       "unknown-resolution": "Bilinmeyen çözünürlük"
     },
     "home": {
@@ -285,18 +384,45 @@
       "active-player": "Aktif oynatıcı",
       "nothing-playing": "Hiçbir Şey Çalmıyor",
       "now-playing": "Şimdi çalıyor",
-      "start-playback": "Bir MPRIS uygulamasında oynatmayı başlat"
+      "start-playback": "Bir MPRIS uygulamasında oynatmayı başlat",
+      "toggle-visualizer": "Görselleştiriciyi aç/kapat"
     },
     "network": {
+      "anonymous-identity": "Anonim kimlik (isteğe bağlı)",
       "available": "Kullanılabilir",
+      "ca-certificate": "CA sertifika yolu (isteğe bağlı)",
+      "cellular": "Hücresel",
+      "cellular-connected": "Bağlı",
+      "cellular-connecting": "Bağlanılıyor…",
+      "cellular-connection": "Hücresel bağlantı",
+      "cellular-enabling": "Açılıyor…",
+      "cellular-failed": "Başarısız",
+      "cellular-locked": "SIM kilitli",
+      "cellular-no-service": "Servis yok",
+      "cellular-off": "Kapalı",
+      "cellular-registered": "Kayıtlı",
+      "cellular-searching": "Aranıyor…",
       "connect": "Bağlan",
       "current-connection": "Mevcut Bağlantı",
+      "domain-suffix-match": "Sunucu alan adı son eki",
+      "eap-method": "EAP yöntemi",
+      "enterprise-prompt-for": "{ssid} ağına giriş yap",
+      "error-ca-not-absolute": "Sertifika yolu / ile başlayan mutlak bir yol olmalı.",
+      "error-certificate-required": "Bu ağ, henüz desteklenmeyen sertifika tabanlı kimlik doğrulama (EAP-TLS) gerektiriyor.",
+      "error-enterprise-unsupported": "Etkin ağ arka ucu 802.1X ağlarını yapılandıramıyor.",
+      "error-missing-identity": "Kuruluşunun sana verdiği kimliği gir.",
+      "error-missing-password": "Parolanı gir.",
+      "error-unsupported-phase2": "PEAP, MSCHAPv2 iç kimlik doğrulaması gerektirir.",
       "external-ip": "WAN {ip}",
+      "hotspot-active": "Wi-Fi üzerinden bir erişim noktası çalışıyor; Wi-Fi kapatılırsa durur",
+      "identity": "Kimlik",
       "no-networks": "Yakında ağ yok",
       "not-connected": "Bağlı değil",
       "password": "Şifre",
       "password-prompt": "Şifre girin",
       "password-prompt-for": "{ssid} için şifreyi girin",
+      "phase2-auth": "İç kimlik doğrulama",
+      "priority": "Öncelik",
       "saved": "Kaydedildi",
       "unavailable-detail": "Ağları buradan yönetmek için NetworkManager, wpa_supplicant veya iwd yükleyip etkinleştirin",
       "unavailable-title": "İnternet servisi kullanılamıyor",
@@ -309,10 +435,16 @@
     },
     "notifications": {
       "clear-all": "Tüm bildirimleri temizle",
+      "collapse": "Daralt",
+      "collapse-group": "Grubu daralt",
+      "dismiss": "Kapat",
+      "dismiss-group": "Grubu kapat",
       "dnd-off": "Rahatsız Etmeyi Kapat",
       "dnd-on": "Rahatsız Etmeyi Aç",
       "empty-body": "Son bildirimler burada gözükecek.",
       "empty-title": "Bildirim yok.",
+      "expand": "Genişlet",
+      "expand-group": "Grubu genişlet",
       "filter": {
         "all": "Tümü",
         "older": "Daha eski",
@@ -325,6 +457,22 @@
     },
     "power": {
       "battery": "Pil",
+      "charging": {
+        "configured": "Yapılandırılan: {limits}",
+        "display-only": "Yalnızca görüntüleme",
+        "error-denied": "Yetkilendirme reddedildi. Şarj eşikleri değiştirilmedi.",
+        "error-failed": "Şarj eşikleri değiştirilemedi.",
+        "externally-managed": "Başka bir araç tarafından ayarlandı. Şarj eşiklerini yönetmek için UPower'ı yapılandır.",
+        "firmware-managed": "Şarj işlemi sistem donanım yazılımı tarafından yönetiliyor",
+        "full-charge": "%100'e kadar şarj olabilir",
+        "starts": "%{start} altında başlar",
+        "starts-stops": "%{start} altında başlar · %{end} seviyesinde durur",
+        "stops": "%{end} seviyesinde durur",
+        "title": "Pil şarjı",
+        "unreadable": "Kullanılamıyor",
+        "unsupported": "Şarj eşikleri desteklenmiyor",
+        "use-thresholds": "Şarj eşiklerini kullan"
+      },
       "design-capacity": "Dizayn kapasitesi",
       "health": "Pil Sağlığı",
       "performance-inhibited": "Performans kullanılamıyor",
@@ -426,6 +574,7 @@
       "data-unavailable": "Hava durumu verisi kullanılamıyor",
       "details": {
         "elevation": "Yükseklik",
+        "feels-like": "Hissedilen",
         "sunrise": "Gün Doğumu",
         "sunset": "Gün Batımı",
         "temp-max": "Maksimum Derece",
@@ -480,7 +629,10 @@
         "select-sticker-image": "Çıkartma Resmi Seç"
       },
       "settings": {
+        "album-art-background": "Albüm kapağı arka planı",
+        "album-art-blur": "Albüm kapağı bulanıklığı",
         "aspect-ratio": "En Boy Oranı",
+        "audio-visualizer": "Ses görselleştirici",
         "background": "Arka Plan",
         "background-color": "Renk",
         "background-opacity": "Şeffaflık",
@@ -532,6 +684,7 @@
         "layout": "Düzen",
         "mirrored": "Yansıt",
         "network-speed-compact": "Kompakt Ağ Hızı",
+        "network-speed-decimal-places": "Ağ hızı ondalık basamakları",
         "network-speed-unit": "Ağ Hız Birimi",
         "network-speed-unit-auto": "Otomatik",
         "network-speed-unit-kilobytes": "kB/s",
@@ -549,15 +702,20 @@
         "show-caps-lock": "Caps Lock Uyarısı",
         "show-device": "Cihazı Göster",
         "show-events": "Etkinlikleri Göster",
+        "show-events-location": "Etkinlik konumunu göster",
         "show-forecast": "Hava Tahminini Göster",
         "show-keyboard-layout": "Klavye Düzeni",
         "show-label": "Etiketi Göster",
         "show-login-button": "Oturum Aç Butonu",
         "show-media": "Medya",
+        "show-media-controls": "Medya denetimleri",
         "show-password-hint": "Şifre İpucu",
+        "show-password-reveal": "Parola gösterme düğmesi",
+        "show-seconds": "Saniye ibresi",
         "show-session-buttons": "Oturum Butonları",
         "show-unlock-hint": "Kilit Açama İpucu",
         "show-vpn-label": "VPN Etiketini Göster",
+        "show-wave": "Dalgayı göster",
         "show-weather": "Hava Durumu",
         "show-week-numbers": "Hafta Numaralarını Göster",
         "show-when-idle": "Boştayken Göster",
@@ -599,6 +757,7 @@
         "grid": "Izgara"
       },
       "title": "Masaüstü Bileşenleri",
+      "title-lockscreen": "Kilit ekranı widget'ları",
       "types": {
         "audio-visualizer": "Ses Görselleştiricisi",
         "button": "Buton",
@@ -642,6 +801,11 @@
     }
   },
   "launcher": {
+    "browser": {
+      "actions": {
+        "power": "Güç"
+      }
+    },
     "categories": {
       "all": "Tümü",
       "applications": {
@@ -748,7 +912,7 @@
     },
     "internal": {
       "battery": "Pil",
-      "battery-critical-body": "{device}: {percent}% – bilgisayarınız yakında kapanacak",
+      "battery-critical-body": "{device}: %{percent}; bilgisayarın yakında kapanacak",
       "battery-critical-title": "Pil kritik seviyede",
       "battery-device": "Pil aygıtı",
       "battery-low-body": "{device}: {percent}% kaldı",
@@ -772,12 +936,12 @@
       "desktop-widgets-editor": "Bileşen düzenleyici",
       "desktop-widgets-editor-enabled": "Masaüstü bileşen düzenleyicisi açık. Açık pencerelerin düzenleyiciyi kapatmaması için boş bir çalışma alanına geçin.",
       "greeter-sync": "Noctalia Karşılama Ekranı",
-      "greeter-sync-pending": "Karşılama ekranına yazmak için yönetici onayı bekleniyor.",
-      "greeter-sync-pending-console": "Yönetici onayı bekleniyor. Noctalia içindeki, bir TTY veya konsoldaki polkit istemini onaylayın ya da pkexec'i manuel olarak çalıştırın.",
-      "greeter-sync-pending-manual": "Dosyalar hazırlandı. Terminalde çalıştırın: pkexec noctalia-greeter-apply-appearance \"$XDG_RUNTIME_DIR/noctalia-greeter-sync\". Veya shell.greeter_sync.privilege_command (örneğin ghostty -e pkexec) ayarlayıp tekrar senkronize edin.",
+      "greeter-sync-pending": "Görünüm karşılama ekranıyla eşitleniyor. Yönetici istemi görünürse onayla; parolasız yetkilendirme sistem ilkesini izler.",
+      "greeter-sync-pending-console": "Görünüm karşılama ekranıyla eşitleniyor. Yetkilendirme gerekirse Noctalia'da, bir TTY'de veya bir konsolda polkit istemini onayla.",
+      "greeter-sync-pending-manual": "Dosyalar kimlik doğrulamalı eski eşitleme için hazırlandı. Özel bir yol kullanıyorsan NOCTALIA_GREETER_STATE_DIR değişkenini koruyarak bir terminalde konumsal uygulama yardımcısını çalıştır veya shell.greeter_sync.privilege_command ayarını yapılandırıp tekrar eşitle.",
       "greeter-sync-success": "Görünüm senkronize edildi. Değişiklikler bir sonraki giriş ekranında uygulanacak.",
-      "greeter-sync-timeout": "Karşılama ekranı senkronizasyonu hâlâ yönetici onayı bekliyor. Polkit istemi için bir TTY veya konsolu kontrol edin, Güvenlik ayarlarında polkit aracısını etkinleştirin veya pkexec'i manuel olarak çalıştırın.",
-      "greeter-sync-timeout-manual": "Karşılama ekranı senkronizasyonu hâlâ yönetici onayı gerektiriyor. Terminalde şunu çalıştırın: pkexec noctalia-greeter-apply-appearance \"$XDG_RUNTIME_DIR/noctalia-greeter-sync\"",
+      "greeter-sync-timeout": "Karşılama ekranı eşitlemesi hâlâ yetkilendirme bekliyor. Bir polkit istemi için TTY veya konsolu kontrol et, Güvenlik ayarlarında polkit aracısını etkinleştir veya pkexec komutunu elle çalıştır.",
+      "greeter-sync-timeout-manual": "Kimlik doğrulamalı eski eşitleme hâlâ yönetici onayı gerektiriyor. Bir terminalde konumsal uygulama yardımcısını çalıştır ve özel bir yol kullanıyorsan NOCTALIA_GREETER_STATE_DIR değişkenini koru.",
       "keybind-app": "Noctalia",
       "keybind-invalid-modifier": "Bu kısayol, değiştirici olmadan yalnızca tek bir tuş kabul eder.",
       "keybind-invalid-printable": "Yazdırılabilir tuşlar (harfler, sayılar, semboller) Ctrl veya Alt gibi bir değiştirici tuş gerektirir.",
@@ -976,7 +1140,7 @@
       "bar": {
         "create": "Oluştur",
         "delete": "Sil",
-        "delete-confirm-desc": "Arayüz üzerinden oluşturulan bu çubuk settings.toml dosyasından kaldırılacaktır.",
+        "delete-confirm-desc": "Arayüz üzerinden oluşturulan bu çubuk settings.toml dosyasından kaldırılacak.",
         "delete-confirm-title": "\"{name}\"i sil?",
         "id-placeholder": "Çubuk ID'si",
         "label": "Çubuk: {name}",
@@ -1005,7 +1169,7 @@
           "custom": "özel araç"
         },
         "editor": {
-          "description": "Araçları çubuk alanlarına göre düzenleyin",
+          "description": "Widget'ları çubuk bölümlerinde düzenle",
           "title": "Çubuk Araçları"
         },
         "group": {
@@ -1068,7 +1232,7 @@
         "instance": {
           "create-save": "Oluştur",
           "delete": "Sil",
-          "delete-confirm-desc": "İsimlendirilmiş bu araç tüm çubuklardan kaldırılacak ve ayarları silinecek.",
+          "delete-confirm-desc": "Bu adlandırılmış widget tüm çubuklardan kaldırılacak ve ayarları silinecek.",
           "delete-confirm-title": "\"{name}\"i sil?",
           "id-description": "Sadece harf, rakam, alt çizgi veya tire kullanın. Boşluk kullanılamaz; benzersiz olmalıdır.",
           "id-placeholder": "Araç ID'si",
@@ -1136,8 +1300,8 @@
       "reset-page": "Bazı ayarlar sıfırlanamadı.",
       "support-report": "Destek raporu kaydedilemedi.",
       "sync-greeter": "Görünüm, Noctalia Karşılama Ekranı ile senkronize edilemedi.",
-      "sync-greeter-timeout": "Karşılama ekranı senkronizasyonu hala yönetici onayı bekliyor. TTY veya konsoldaki polkit onayını kontrol edin, Güvenlik ayarlarından polkit aracını etkinleştirin veya pkexec komutunu manuel olarak çalıştırın.",
-      "sync-greeter-timeout-manual": "Karşılama ekranı senkronizasyonu hala yönetici onayına ihtiyaç duyuyor. Terminalde şu komutu çalıştırın: pkexec noctalia-greeter-apply-appearance \"$XDG_RUNTIME_DIR/noctalia-greeter-sync\"",
+      "sync-greeter-timeout": "Karşılama ekranı eşitlemesi hâlâ yetkilendirme bekliyor. Bir polkit istemi için TTY veya konsolu kontrol et, Güvenlik ayarlarında polkit aracısını etkinleştir veya pkexec komutunu elle çalıştır.",
+      "sync-greeter-timeout-manual": "Kimlik doğrulamalı eski eşitleme hâlâ yönetici onayı gerektiriyor. Bir terminalde konumsal uygulama yardımcısını çalıştır ve özel bir yol kullanıyorsan NOCTALIA_GREETER_STATE_DIR değişkenini koru.",
       "widget": {
         "rename": "İsimlendirilmiş araç yeniden adlandırılamadı."
       },
@@ -1275,7 +1439,7 @@
         "plugins": "Eklentiler",
         "popups": "Açılır Pencereler",
         "power": "Güç",
-        "security": "Güvenlik",
+        "security": "Gizlilik ve güvenlik",
         "services": "Hizmetler",
         "shell": "Kabuk",
         "system": "Sistem",
@@ -1443,6 +1607,9 @@
           "community": "Topluluk",
           "custom": "Özel",
           "wallpaper": "Duvar Kağıdı"
+        },
+        "terminal-colors": {
+          "palette": "Palet"
         }
       },
       "theme-role": {
@@ -1478,6 +1645,17 @@
         }
       }
     },
+    "palette-inspector": {
+      "copied": "Kopyalandı {value}",
+      "copy-failed": "Renk panoya kopyalanamadı.",
+      "copy-hex": "HEX değerini kopyala",
+      "copy-name": "Renk ismini kopyala",
+      "empty": "Eşleşen renk yok.",
+      "filter-all": "Tüm renkler",
+      "filter-palette": "Palet",
+      "search-placeholder": "Renk ismi ya da HEX değerini arayın",
+      "terminal-number": "{number} · ANSI {index}"
+    },
     "plugins": {
       "browse-store": "Eklentileri Keşfet",
       "panels": {
@@ -1485,15 +1663,15 @@
           "label": "Katman"
         },
         "open-near-click": {
-          "description": "Çubuk bileşenine tıklayarak açıldığında panelin nerede konumlandırılacağı",
-          "label": "Çubuk Boyunca"
+          "description": "Çubuk widget'ına tıklanarak açıldığında paneli Konum ayarı yerine widget'ın yanında aç",
+          "label": "Tıklanan widget'ın yanında aç"
         },
         "placement": {
           "description": "Paneli çubuğa iliştirin ya da çubuğun kenarında yüzen halde bırakın",
           "label": "Yerleşim"
         },
         "position": {
-          "description": "Panel yüzer haldeyken ekrandaki konumu",
+          "description": "Yüzen: panelin ekranda nerede duracağını belirler, Çubuğu takip et onu çubuğun yanında tutar; Yapışık: çubuk kenarı boyunca bir konum onu çubuğun o ucuna hizalar",
           "label": "Konum"
         }
       },
@@ -1591,7 +1769,7 @@
           "label": "Animasyonlar"
         },
         "app-icon-color": {
-          "description": "Uygulama simgelerini renklendirirken kullanılacak palet rengi",
+          "description": "“Uygulama Simgelerini Renklendir” özelliği etkinleştirilmiş bileşenler için ortak palet rengi",
           "label": "Uygulama Simge Rengi"
         },
         "app-icon-colorize": {
@@ -1647,6 +1825,11 @@
           "description": "Otomatik dil algılamasını geçersiz kıl",
           "label": "Dil"
         },
+        "palette-inspector": {
+          "button": "Renkleri Kontrol Et",
+          "description": "Etkin paletin şablon renk adlarını, renk örneklerini ve HEX değerlerini görüntüle",
+          "label": "Palet Denetleyici"
+        },
         "palette-source": {
           "description": "Renk paletinin nereden alınacağı",
           "label": "Palet Kaynağı"
@@ -1663,8 +1846,12 @@
           "description": "Koyu yüzeyleri tam siyaha sabitler, OLED panellerde bantlanmayı önler (yalnızca koyu mod)",
           "label": "Tam Siyah"
         },
+        "terminal-colors": {
+          "description": "“Palet” seçeneği, terminal renklerini duvar kağıdına uyarlar; “Standart” seçeneği ise kırmızı, yeşil ve sarı renklerin ayırt edilebilir olmasını sağlar",
+          "label": "Terminal Renkleri"
+        },
         "theme-mode": {
-          "description": "Günün saatine göre koyu, açık veya otomatik seçeneğini seçin",
+          "description": "Koyu, Açık veya günün saatine göre Otomatik seç; şablonlar aracılığıyla uygulamalara da uygulanır",
           "label": "Tema Modu"
         },
         "ui-scale": {
@@ -1729,7 +1916,7 @@
           "label": "Kapsül Kavisi"
         },
         "capsule-thickness": {
-          "description": "Çubuk genelinde kapsül boyutunun çubuk kalınlığına oranı (1.0 çubuğu tamamen doldurur)",
+          "description": "Çubuk üzerindeki kapsül boyutunun çubuk kalınlığına oranı (1.0 çubuğu doldurur)",
           "label": "Kapsül Kalınlığı"
         },
         "center-widgets": {
@@ -1741,7 +1928,7 @@
           "label": "İçbükey Kenar Köşeleri"
         },
         "contact-shadow": {
-          "description": "Derinlik hissi vermek için çubuğa iliştirilmiş panel ile çubuk arasındaki koyu geçiş"
+          "description": "Birleşim yerinde derinlik hissi vermek için yapışık panel ile çubuk arasındaki koyu gradyan"
         },
         "content-padding": {
           "description": "Çubuk içerik alanının iç boşluğu",
@@ -1780,14 +1967,14 @@
           "label": "Son Araçlar"
         },
         "ends-margin": {
-          "description": "Çubuğu uzunluğu boyunca her iki ucundan kısaltır; tam genişlik veya tam yükseklik için 0 piksel yapın"
+          "description": "Çubuğu uzunluğu boyunca her iki uçtan piksel veya ekran yüzdesi cinsinden kısaltır; tam genişlikte veya tam yükseklikte bir çubuk için 0 olarak ayarla"
         },
         "font-family": {
           "description": "Bu çubuğun araçları için yazı tipi ailesi; genel yazı tipini devralmak için boş bırakın (araçlara özel 'Yazı Tipi Ailesi' ayarı bunu ezer)",
           "label": "Yazı Tipi Ailesi"
         },
         "font-weight": {
-          "description": "Bu çubuktaki araç yazıları için varsayılan kalınlık.",
+          "description": "Bu çubuktaki widget etiketleri için varsayılan kalınlık",
           "label": "Yazı Kalınlığı"
         },
         "hover-highlight": {
@@ -1795,14 +1982,14 @@
           "label": "Üzerine Gelme Vurgusu"
         },
         "layer": {
-          "description": "Çubuğu tam ekran uygulamaların üzerinde göstermek için Arayüz Katmanını kullanın; iliştirilmiş paneller çubuğu takip eder",
+          "description": "Üst, tam ekran uygulamaların altında kalır; Overlay bunların üstünde kalır; Otomatik ise yalnızca yapışık bir panel açıkken üste çıkar",
           "label": "Wayland Katmanı"
         },
         "opposite-edge-margin": {
           "description": "Çubuğun ekran kenarından uzak, iç kısmında fazladan ayrılmış boşluk; büyütülmüş pencereler sınırları yok saydığında kullanın"
         },
         "panel-overlap": {
-          "description": "İliştirilmiş bir panelin birleşim yerini gizlemek için çubuk kenarının üzerine bineceği piksel miktarı (çizgi veya boşluk görüyorsanız ayarlayın)",
+          "description": "Yapışık bir panelin birleşim yerini gizlemek için çubuk kenarının üzerine bindiği piksel miktarı (çizgi veya boşluk görüyorsan ayarla)",
           "label": "Panel Örtüşmesi"
         },
         "position": {
@@ -1812,7 +1999,7 @@
           "description": "Pencereleri çubuk kenarından uzağa it"
         },
         "shadow": {
-          "description": "Genel yüzey gölgesini çubuktan düşür"
+          "description": "Çubuk için genel yüzey gölgesi oluştur"
         },
         "show-on-workspace-switch": {
           "description": "Aktif çalışma alanı değiştiğinde çubuğu kısa süreliğine göster",
@@ -1831,11 +2018,11 @@
           "label": "Araç Kapsülleri"
         },
         "widget-color": {
-          "description": "Bu çubuktaki araçlar için varsayılan simge ve yazı renk rolü; sabit hex renkleri de desteklenir",
+          "description": "Bu çubuktaki widget'lar için varsayılan simge ve etiket renk rolü; sabit hex renkleri de desteklenir",
           "label": "Araç Rengi"
         },
         "widget-icon-color": {
-          "description": "Bu çubuktaki simgeler için araç rengini ezer; sabit hex renkleri de desteklenir",
+          "description": "Bu çubuktaki simgeler için widget rengini geçersiz kılar; sabit hex renkleri de desteklenir",
           "label": "Araç Simge Rengi"
         },
         "widget-spacing": {
@@ -2197,7 +2384,7 @@
           "label": "Monitörler"
         },
         "tint-intensity": {
-          "description": "Kilit ekranı arka planı üzerindeki yüzey renk tonu yoğunluğu",
+          "description": "Kilit ekranı arka planı üzerindeki renk tonu yoğunluğu",
           "label": "Renk Tonu Yoğunluğu"
         },
         "wallpaper": {
@@ -2338,7 +2525,7 @@
           "label": "Otomatik Yapıştırma"
         },
         "launcher-categories": {
-          "description": "Başlat menüsünde kategori filtrelerini göster; F6 ile göster, sonrasında F6 ve Shift+F6 ile değiştir",
+          "description": "Arama alanının altında Tümü, Son kullanılanlar ve kategori etiketlerini göster",
           "label": "Kategorileri Göster"
         },
         "launcher-compact": {
@@ -2370,11 +2557,11 @@
           "label": "Global Aramada Pencereler"
         },
         "launcher-grid": {
-          "description": "Sonuçlar yalnızca uygulamalarken uygulamaları, altlarında etiketleri yer alan bir uygulama ikonu ızgarası olarak göster",
-          "label": "Uygulama Izgarası Görünümü"
+          "description": "Izgarayı destekleyen sağlayıcı sonuçlarını ve sağlayıcı genel bakışını satırlar yerine simge ızgarası olarak göster",
+          "label": "Izgara görünümü"
         },
         "launcher-pinned-apps": {
-          "description": "Başlat menüsüne sabitlenmiş uygulamaların masaüstü girdi ID'leri; başlat menüsü açıldığında ilk olarak onlar görünür",
+          "description": "Sabitlenenler görünümünde elle belirlenen sırada gösterilen masaüstü girdisi kimlikleri",
           "label": "Sabitlenmiş Uygulamalar"
         },
         "launcher-prefix-calculator": {
@@ -2403,7 +2590,7 @@
         },
         "launcher-reset-usage": {
           "button": "Sıfırla",
-          "description": "Başlat menüsü sıralaması için kullanılan çalıştırma sayısını ve son kullanılanlar geçmişini temizle",
+          "description": "Son kullanılanlar ve kullanım tabanlı sıralama için tutulan başlatıcı geçmişini temizle",
           "label": "Kullanım Verisini Sıfırla"
         },
         "launcher-session-search": {
@@ -2415,7 +2602,7 @@
           "label": "Uygulama İkonlarını Göster"
         },
         "launcher-sort-by-usage": {
-          "description": "Sık kullanılan uygulamaları yukarı çıkart ve En Son Kullanılanlar kategori filtresi göster",
+          "description": "Normal gezinme ve aramada sık kullanılan sonuçlara öncelik ver",
           "label": "Kullanıma Göre Sırala"
         },
         "list-item-background": {
@@ -2423,27 +2610,27 @@
           "label": "Liste Öğesi Arka Planı"
         },
         "open-near-click-clipboard": {
-          "description": "Çubuk bileşenine tıklayarak açıldığında panonun nerede konumlandırılacağı",
-          "label": "Çubuk Boyunca"
+          "description": "Çubuk widget'ına tıklanarak açıldığında panoyu Konum ayarı yerine widget'ın yanında aç",
+          "label": "Tıklanan widget'ın yanında aç"
         },
         "open-near-click-control-center": {
-          "description": "Çubuk bileşenine tıklayarak açıldığında kontrol merkezinin nerede konumlandırılacağı",
-          "label": "Çubuk Boyunca"
+          "description": "Çubuk widget'ına tıklanarak açıldığında Denetim Merkezi'ni Konum ayarı yerine widget'ın yanında aç",
+          "label": "Tıklanan widget'ın yanında aç"
         },
         "open-near-click-launcher": {
-          "description": "Çubuk bileşenine tıklayarak açıldığında başlatın nerede konumlandırılacağı",
-          "label": "Çubuk Boyunca"
+          "description": "Çubuk widget'ına tıklanarak açıldığında başlatıcıyı Konum ayarı yerine widget'ın yanında aç",
+          "label": "Tıklanan widget'ın yanında aç"
         },
         "open-near-click-session": {
-          "description": "Çubuk bileşenine tıklayarak açıldığında oturum panelinin nerede konumlandırılacağı",
-          "label": "Çubuk Boyunca"
+          "description": "Çubuk widget'ına tıklanarak açıldığında oturum panelini Konum ayarı yerine widget'ın yanında aç",
+          "label": "Tıklanan widget'ın yanında aç"
         },
         "open-near-click-wallpaper": {
-          "description": "Çubuk bileşenine tıklayarak açıldığında duvar kağıdı seçicisinin nerede konumlandırılacağı",
-          "label": "Çubuk Boyunca"
+          "description": "Çubuk widget'ına tıklanarak açıldığında duvar kâğıdı seçiciyi Konum ayarı yerine widget'ın yanında aç",
+          "label": "Tıklanan widget'ın yanında aç"
         },
         "panel-anchor-bar": {
-          "description": "Panellerin açıldığında tutunacağı çubuk; paneli açan aracı, kısayolu veya rıhtımı takip etmesi için boş bırakın",
+          "description": "Panellerin açıldığında bağlanacağı çubuk; onları açan widget'ı, kısayolu veya Dock'u takip etmeleri için boş bırak",
           "label": "Çapalanan Çubuk"
         },
         "placement-clipboard": {
@@ -2471,27 +2658,27 @@
           "label": "Yerleşim"
         },
         "position-clipboard": {
-          "description": "Panonun nerede açılacağı; Çubuğu Takip Et, çubuğa yakın olmasını sağlar",
+          "description": "Yüzen: panonun ekranda nerede duracağını belirler, Çubuğu takip et onu çubuğun yanında tutar; Yapışık: çubuk kenarı boyunca bir konum onu çubuğun o ucuna hizalar",
           "label": "Konum"
         },
         "position-control-center": {
-          "description": "Kontrol Merkezinin nerede açılacağı; Çubuğu Takip Et, çubuğa yakın olmasını sağlar",
+          "description": "Yüzen: Denetim Merkezi'nin ekranda nerede duracağını belirler, Çubuğu takip et onu çubuğun yanında tutar; Yapışık: çubuk kenarı boyunca bir konum onu çubuğun o ucuna hizalar",
           "label": "Konum"
         },
         "position-launcher": {
-          "description": "Başlatın nerede açılacağı; Çubuğu Takip Et, çubuğa yakın olmasını sağlar",
+          "description": "Yüzen: başlatıcının ekranda nerede duracağını belirler, Çubuğu takip et onu çubuğun yanında tutar; Yapışık: çubuk kenarı boyunca bir konum onu çubuğun o ucuna hizalar",
           "label": "Konum"
         },
         "position-polkit": {
-          "description": "Polkit doğrulamasının nerede açılacağı; Çubuğu Takip Et, çubuğa yakın olmasını sağlar",
+          "description": "Yüzen: polkit isteminin ekranda nerede duracağını belirler, Çubuğu takip et onu çubuğun yanında tutar; Yapışık: çubuk kenarı boyunca bir konum onu çubuğun o ucuna hizalar",
           "label": "Konum"
         },
         "position-session": {
-          "description": "Oturum panelinin nerede açılacağı; Çubuğu Takip Et, çubuğa yakın olmasını sağlar",
+          "description": "Yüzen: oturum panelinin ekranda nerede duracağını belirler, Çubuğu takip et onu çubuğun yanında tutar; Yapışık: çubuk kenarı boyunca bir konum onu çubuğun o ucuna hizalar",
           "label": "Konum"
         },
         "position-wallpaper": {
-          "description": "Duvar kağıdı seçicisinin nerede açılacağı; Çubuğu Takip Et, çubuğa yakın olmasını sağlar",
+          "description": "Yüzen: duvar kâğıdı seçicinin ekranda nerede duracağını belirler, Çubuğu takip et onu çubuğun yanında tutar; Yapışık: çubuk kenarı boyunca bir konum onu çubuğun o ucuna hizalar",
           "label": "Konum"
         },
         "shadow": {
@@ -2550,11 +2737,11 @@
           "button-retry": "Yeniden Dene"
         },
         "calendar-event-date-format": {
-          "description": "Seçili tarih için etkinlik kartında gösterilen tarih biçimi",
+          "description": "Takvim görünümlerinde etkinlik listesinin üstünde gösterilen tarih biçimi",
           "label": "Etkinlik Tarihi Biçimi"
         },
         "calendar-event-time-format": {
-          "description": "Takvim etkinlikleri için gösterilen saat biçimi",
+          "description": "Takvim görünümlerinde etkinlikler için gösterilen saat biçimi",
           "label": "Etkinlik Saati Biçimi"
         },
         "calendar-refresh-interval": {
@@ -2634,7 +2821,7 @@
           "placeholder": "/ses/dosyasi/yolu.wav"
         },
         "shell-sounds": {
-          "description": "Kabuk olayları için ses efektleri oynat",
+          "description": "Kabuk ses efektleri için genel anahtar",
           "label": "Kabuk Sesleri"
         },
         "sound-volume": {
@@ -2831,11 +3018,11 @@
           "label": "WAN IP'yi Göster"
         },
         "greeter-sync-auto": {
-          "description": "Duvar kağıdı, renkler, veya tema modu değiştiğinde otomatikman karşılayıcı ekranını senkronize et",
+          "description": "Duvar kâğıdı, renkler, tema modu veya kabuk yazı tipi her değiştiğinde karşılama ekranını otomatik olarak eşitle; yetkilendirme yine sistem ilkesini izler ve bu ayar parolasız eşitlemeyi etkinleştirmez",
           "label": "Karşılayıcıyı Otomatik Senkronize Et"
         },
         "greeter-sync-privilege-command": {
-          "description": "Karşılayıcı (greeter) 'Şimdi Senkronize Et' için pkexec/run0 komutunu değiştirin; uygulama yardımcısı yolu ve hazırlama dizini otomatik olarak eklenir (örnek: ghostty -e pkexec)",
+          "description": "Karşılama ekranı Şimdi eşitle işlemi için ayrıcalıklı başlatmayı geçersiz kıl; eski mod (daha eski bir yardımcı veya özel bir karşılama ekranı durum dizini) başka bir yönetici yetki yükseltme aracını kabul eder; kısıtlı eşitleme --sync ekler ve ön ekin sonuçta pkexec başlatmasını gerektirir (örnek: ghostty -e pkexec)",
           "label": "Karşılayıcı Senkronizasyon Yetki Komutu"
         },
         "keyboard-layout-custom-labels": {
@@ -2998,12 +3185,12 @@
           "label": "Panoya Kopyala"
         },
         "screenshot-directory": {
-          "description": "Kaydedilen PNG dosyaları için klasör; ~/Pictures klasörünü kullanmak için boş bırakın",
+          "description": "Kaydedilen ekran görüntüsü dosyalarının klasörü; standart XDG Pictures dizinini kullanmak için boş bırak",
           "label": "Çıktı Klasörü",
-          "placeholder": "~/Pictures"
+          "placeholder": "XDG Pictures dizini"
         },
         "screenshot-filename-pattern": {
-          "description": "Uzantısız strftime biçim dizgesi (.png otomatik eklenir); Unix zaman damgası için %s kullanın",
+          "description": "Uzantısız strftime deseni (biçimin uzantısı eklenir); Unix epoch için %s kullan",
           "label": "Dosya Adı Biçimi"
         },
         "screenshot-freeze-screen": {
@@ -3024,7 +3211,7 @@
           "label": "Son Alanı Hatırla"
         },
         "screenshot-save-to-file": {
-          "description": "Ekran alıntılarını PNG dosyaları olarak çıktı klasörüne yaz",
+          "description": "Ekran görüntülerini seçilen dosya biçiminde çıktı dizinine yaz",
           "label": "Dosyaya Kaydet"
         },
         "screenshot-show-cursor": {
@@ -3041,7 +3228,7 @@
         },
         "sync-greeter": {
           "button": "Şimdi Senkronize Et",
-          "description": "Geçerli duvar kağıdını ve renkleri Noctalia Karşılayıcısına (Greeter) kopyala (yönetici izni gerektirir)",
+          "description": "Mevcut görünümü ve monitör düzenini Noctalia Greeter'a kopyala; sistem ilkesi kullanıcın için parolasız eşitlemeye izin vermediği sürece yönetici onayı istenir",
           "label": "Noctalia Karşılayıcısı"
         },
         "telemetry": {
@@ -3102,7 +3289,7 @@
           "label": "Alt Klasörler Dahil"
         },
         "directory": {
-          "description": "Duvar kağıtlarını içeren klasör",
+          "description": "Duvar kâğıtlarını içeren klasör; standart XDG Pictures dizinini kullanmak için boş bırak",
           "label": "Duvar Kağıdı Klasörü"
         },
         "directory-dark": {
@@ -3191,7 +3378,7 @@
     "storage-recovery": {
       "button": "Özel Depolamayı Sıfırla",
       "button-confirm": "Depolama Sıfırlamasını Onayla",
-      "description": "Kaydedilen pano geçmişini ve takvim etkinliği önbelleğini kalıcı olarak sil, ardından özel depolamayı yeniden aç (yapılandırılmış bir anahtar dosyası asla değiştirilmez)",
+      "description": "Kayıtlı pano ve bildirim geçmişini, bildirim görsellerini ve takvim etkinliği önbelleğini kalıcı olarak sil, ardından özel depolamayı yeniden aç (yapılandırılmış bir anahtar dosyası asla değiştirilmez)",
       "error-delete": "Bazı özel depolama dosyaları silinemedi. Depolama anahtarı korundu.",
       "error-key": "Özel depolama dosyaları silindi, ancak güvenli depolama yeniden açılamadı. Erişimi düzeltin ve tekrar deneyin.",
       "label": "Özel Depolamayı Kurtar",
@@ -3219,6 +3406,9 @@
       "actions": {
         "command-placeholder": "Kabuk komutu",
         "commands": {
+          "color-scheme-set": {
+            "description": "settings.toml dosyasında palet kaynağını ve seçimi ayarlayın (yerleşik ad, duvar kağıdı oluşturucu şeması, topluluk kimliği veya özel şema klasör adı)"
+          },
           "dock-reload": {
             "label": "Doku yenile"
           },
@@ -3236,6 +3426,9 @@
           },
           "settings-open-plugin": {
             "label": "Eklenti ayarlarını kapat"
+          },
+          "templates-apply": {
+            "description": "Mevcut palete yapılandırılmış tema şablonlarını uygula"
           }
         },
         "default": "Varsayılan",
@@ -3355,7 +3548,7 @@
           "workspaces-description": "Çubuk boyunca minimum aktif çalışma alanı hapı uzunluğu, hap kalınlığının bir katı olarak; etiketler bunun ötesine genişleyebilir"
         },
         "album-art-only": {
-          "description": "Parça adı olmadan sadece dairesel albüm resmini göster",
+          "description": "Parça başlığı olmadan yalnızca albüm kapağını göster",
           "label": "Sadece Albüm Resmi"
         },
         "anchor": {
@@ -3446,7 +3639,7 @@
           "label": "Cihaz"
         },
         "display": {
-          "active-window-description": "Yatay çubuklarda ikon, başlık veya her ikisi; dikey çubuklar sadece ikon olarak kalır",
+          "active-window-description": "Yatay çubuklarda simge, başlık veya her ikisi; dikey çubuklar yalnızca simge olarak kalır",
           "description": "Bu bileşen için görünüm modu",
           "label": "Görünüm"
         },
@@ -3485,7 +3678,7 @@
         "focused-output-only": {
           "description": "Sadece odaklanılan monitördeki aktif çalışma alanını vurgula",
           "label": "Sadece Odaklanılan Monitörü Vurgula",
-          "taskbar-description": "Yalnızca klavye veya işaretçi odağına sahip monitördeki aktif çalışma alanı için odak rengini kullan; diğer monitörler meşgul rengini kullanır",
+          "taskbar-description": "Yalnızca klavye veya imleç odağına sahip monitördeki etkin çalışma alanını vurgula; diğer monitörlerdeki etkin çalışma alanları dolu rengini ve etkin olmayan kapsül stilini kullanır",
           "workspaces-description": "Yalnızca klavye veya işaretçi odağına sahip monitördeki aktif çalışma alanını vurgula; diğer monitörler bunun yerine aktif çalışma alanlarını meşgul olarak gösterir"
         },
         "font-family": {
@@ -3507,7 +3700,7 @@
           "volume-description": "Özel ikon sembolü; yerleşik dinamik ikonları kullanmak için boş bırakın"
         },
         "glyph-position": {
-          "description": "Sembolün metin, grafik veya göstergeye göre hangi sırada gösterileceği",
+          "description": "Simgeyi değerin öncesine veya sonrasına yerleştir; Göz atma açıkken değer diğer tarafta görünür",
           "label": "Sembol Konumu"
         },
         "group-by-workspace": {
@@ -3617,7 +3810,7 @@
           "label": "Etkileşimli"
         },
         "interface": {
-          "description": "İzlenecek ağ arayüzü; tüm arayüzlerin toplamını kullanmak için boş bırakın",
+          "description": "İzlenecek ağ arayüzü; fiziksel arayüzlerin toplamını kullanmak için boş bırakın",
           "label": "Arayüz"
         },
         "label": {
@@ -3650,7 +3843,7 @@
           "label": "Uzunluk"
         },
         "match-adjacent-spacing": {
-          "description": "Tepsi ikonları arasındaki boşlukları, komşu çubuk bileşenlerinin görsel boşluğuna uyacak şekilde genişlet (kapsül dolgusu dahil)",
+          "description": "Satır içi sistem tepsisi simgeleri arasındaki boşlukları, komşu çubuk widget'larının görsel boşluğuna uyacak şekilde genişlet (kapsül iç boşluğu dâhil)",
           "label": "Komşu Bileşen Boşluğunu Eşleştir"
         },
         "max-label-chars": {
@@ -3713,7 +3906,7 @@
           "workspaces-description": "Çalışma alanı haplarının ölçeğini ayarla"
         },
         "pinned": {
-          "description": "Çekmece modu etkinken çubukta görünür kalan tepsi öğesi kimlikleri",
+          "description": "Çekmece modu etkinken çubukta görünür kalan sistem tepsisi öğesi kimlikleri",
           "label": "Sabitlenmiş Öğeler",
           "taskbar-description": "Çalışmadığında görev çubuğunda kalan masaüstü uygulamaları; Çalışma Alanına Göre Grupla açıkken yoksayılır",
           "taskbar-label": "Sabitlenmiş Uygulamalar"
@@ -3727,11 +3920,11 @@
           "label": "Tersine Çevrilmiş"
         },
         "scale": {
-          "description": "Bu bileşeni çubuk içerik ölçeğine göre ölçeklendir",
+          "description": "Bu widget'ı çubuk içerik ölçeğine göre ölçeklendir",
           "label": "Ölçek"
         },
         "scope": {
-          "description": "Canlı bileşen yerleşimi başına bir betik çalışma zamanı çalıştırın veya aynı bileşen kimliğine sahip çubuklar arasında bir çalışma zamanı paylaşın",
+          "description": "Her canlı widget yerleşimi için ayrı bir betik çalışma zamanı başlat veya aynı widget kimliğine sahip çubuklar arasında tek bir çalışma zamanı paylaş",
           "label": "Çalışma Zamanı Kapsamı"
         },
         "script": {
@@ -3803,7 +3996,7 @@
           "label": "Boştayken Göster"
         },
         "show-window-title": {
-          "description": "Pencere başlığını ikonunun yanında göster (sadece yatay çubuklarda)",
+          "description": "Pencere başlığını simgesinin yanında göster (yalnızca yatay çubuklarda)",
           "label": "Pencere Başlığını Göster"
         },
         "show-workspace-label": {
@@ -3852,7 +4045,7 @@
           "label": "Acil Renk"
         },
         "vertical-format": {
-          "description": "Yatay çubuklarda kullanılan isteğe bağlı biçim",
+          "description": "Dikey çubuklarda kullanılan isteğe bağlı biçim",
           "label": "Dikey Biçim"
         },
         "visualization": {
@@ -3982,10 +4175,10 @@
       "dysfunctional": "İşlevsiz",
       "faithful": "Doğru",
       "m3-content": "M3 İçerik",
-      "m3-fruit-salad": "M3 Meyve Salatası",
+      "m3-fruit-salad": "M3 Fruit Salad",
       "m3-monochrome": "M3 Tek Renkli",
       "m3-rainbow": "M3 Gökkuşağı",
-      "m3-tonal-spot": "M3 Tonal Nokta",
+      "m3-tonal-spot": "M3 Tonal Spot",
       "muted": "Soluk",
       "soft": "Yumuşak",
       "vibrant": "Canlı"
@@ -4130,7 +4323,7 @@
   },
   "window-switcher": {
     "empty": "Açık pencere yok",
-    "hint": "Tab · Shift+Tab · Yön tuşları · Değiştirmek için Alt'ı bırak · İptal etmek için Esc",
+    "hint": "Tab · Shift+Tab · Ok tuşları · Geçiş yapmak için kısayol değiştirici tuşunu bırak · İptal etmek için Esc",
     "title": "Pencereler"
   }
 }

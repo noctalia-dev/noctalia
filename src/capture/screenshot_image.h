@@ -7,6 +7,8 @@
 
 namespace capture {
 
+  enum class ConfirmAction : std::uint8_t { None, ForceClipboard, ForceSave };
+
   enum class CursorToggleStatus : std::uint8_t { Available, NotCaptured, CaptureFailed };
 
   struct ScreenshotImage {
@@ -34,6 +36,7 @@ namespace capture {
   std::optional<ScreenshotImage>
   cropScreenshotImage(const ScreenshotImage& source, int logicalWidth, int logicalHeight, LogicalRect region);
 
-  ScreenshotImage composeCapturedCursor(ScreencopyImage background, CapturedCursor cursor);
+  ScreenshotImage
+  composeCapturedCursor(ScreencopyImage background, CapturedCursor cursor, bool retainBackground = true);
 
 } // namespace capture

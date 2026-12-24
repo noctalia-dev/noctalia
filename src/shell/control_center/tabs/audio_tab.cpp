@@ -414,29 +414,16 @@ namespace {
     return tokens;
   }
 
+  std::string_view reverseDnsAppSegment(std::string_view id) {
+    const auto lastDot = id.rfind('.');
+    if (lastDot == std::string_view::npos || lastDot + 1 >= id.size()) {
+      return {};
+    }
+    return id.substr(lastDot + 1);
+  }
+
   const DesktopEntry* findDesktopEntryByTerm(std::string_view term) {
-    const std::string trimmed = StringUtils::trim(term);
-    if (trimmed.empty()) {
-      return nullptr;
-    }
-    const std::string key = lowerIdentifier(trimmed);
-    if (isBlankSearchKey(key)) {
-      return nullptr;
-    }
-    const auto& entries = desktopEntries();
-    // Entries are sorted by name, so without this an unrelated launcher that only shares the term via
-    // its Icon (e.g. a browser-profile entry with Icon=librewolf) wins over librewolf.desktop itself.
-    for (const auto& entry : entries) {
-      if (lowerIdentifier(entry.id) == key) {
-        return &entry;
-      }
-    }
-    for (const auto& entry : entries) {
-      if (isValidDesktopMatch(key, entry)) {
-        return &entry;
-      }
-    }
-    return nullptr;
+    return AudioTab::matchDesktopEntryByTerm(term, desktopEntries());
   }
 
   struct DesktopEntryMatch {
@@ -1229,7 +1216,9 @@ namespace {
         const AudioNode& node, const MprisPlayerInfo* player, bool isDefault, float sliderMax, bool nodeEnabled,
         std::size_t mprisPlayerCount
     ) {
-      const ResolveProgramNameResult resolved = resolveProgramDisplayName(node, player);
+      const bool isSink = node.mediaClass == "Audio/Sink";
+      const ResolveProgramNameResult resolved = isSink ? ResolveProgramNameResult{.displayName = audioDeviceLabel(node)}
+                                                       : resolveProgramDisplayName(node, player);
       const std::string& resolvedAppName = resolved.displayName;
       logDesktopEntryMatchIfChanged(m_desktopMatchLogKey, node.id, resolved.desktop);
       logProgramVolumeResolutionIfChanged(m_programResolutionLogKey, node, player, resolvedAppName, mprisPlayerCount);
@@ -1249,7 +1238,7 @@ namespace {
       if (m_appNameLabel->text() != appNameText) {
         m_appNameLabel->setText(appNameText);
       }
-      const bool showSubtitle = !title.empty() && title != resolvedAppName;
+      const bool showSubtitle = !isSink && !title.empty() && title != resolvedAppName;
       if (m_subtitleLabel->visible() != showSubtitle) {
         m_subtitleLabel->setVisible(showSubtitle);
       }
@@ -1279,7 +1268,7 @@ namespace {
       }
 
       if (m_routingButton != nullptr) {
-        m_routingButton->setEnabled(nodeEnabled);
+        m_routingButton->setEnabled(nodeEnabled && !isSink);
         m_routingButton->setVariant(node.routePinned ? ButtonVariant::Outline : ButtonVariant::Ghost);
       }
 
@@ -2453,4 +2442,41 @@ void AudioTab::flushPendingVolumes(bool force) {
       m_inputDeviceVolume.volumeDebounceTimer.stop();
     }
   }
+}
+
+const DesktopEntry* AudioTab::matchDesktopEntryByTerm(std::string_view term, std::span<const DesktopEntry> entries) {
+  const std::string trimmed = StringUtils::trim(term);
+  if (trimmed.empty()) {
+    return nullptr;
+  }
+  const std::string key = lowerIdentifier(trimmed);
+  if (isBlankSearchKey(key)) {
+    return nullptr;
+  }
+  // Entries are sorted by name, so prefer exact id, exact name, and exact reverse-DNS app suffix
+  // before falling back to whole-token substring matching. Otherwise an unrelated launcher that
+  // shares a vendor prefix (e.g. dev.noctalia.luciole for "noctalia") or icon (e.g. a browser
+  // profile with Icon=librewolf) can win simply by sorting earlier alphabetically.
+  for (const auto& entry : entries) {
+    if (lowerIdentifier(entry.id) == key) {
+      return &entry;
+    }
+  }
+  for (const auto& entry : entries) {
+    if (lowerIdentifier(entry.name) == key) {
+      return &entry;
+    }
+  }
+  for (const auto& entry : entries) {
+    const std::string id = lowerIdentifier(entry.id);
+    if (reverseDnsAppSegment(id) == key) {
+      return &entry;
+    }
+  }
+  for (const auto& entry : entries) {
+    if (isValidDesktopMatch(key, entry)) {
+      return &entry;
+    }
+  }
+  return nullptr;
 }

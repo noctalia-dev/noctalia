@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ui/signal.h"
+
 #include <cstdint>
 #include <unordered_set>
 
@@ -19,11 +21,13 @@ public:
   void setSpeed(float speed);
 
   bool enabled() const noexcept { return m_enabled; }
+  Signal<>& resumed() noexcept { return m_resumed; }
   float speed() const noexcept { return m_speed; }
 
 private:
   MotionService() = default;
 
+  Signal<> m_resumed;
   bool m_enabled = true;
   float m_speed = 1.0F;
   std::unordered_set<AnimationManager*> m_managers;

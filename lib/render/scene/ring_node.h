@@ -3,7 +3,7 @@
 #include "render/core/render_styles.h"
 #include "render/scene/custom_draw_node.h"
 
-// Paints RingStyle centred in its bounds. Shell code uses the Ring control instead.
+// Paints RingStyle centred in its bounds. Use the Ring control in application code.
 class RingNode : public CustomDrawNode {
 public:
   void setStyle(const RingStyle& style) {

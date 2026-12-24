@@ -92,6 +92,18 @@ namespace {
     }
   }
 
+  // A word far wider than the line fills every line with as many characters as fit, however long it is.
+  void longWordWrapsEvenlyCase(CairoTextRenderer& renderer) {
+    const TextFont font{.family = "monospace"};
+    constexpr std::size_t kColumns = 60;
+    const float width = renderer.measure(1.0F, std::string(kColumns, 'x'), 14.0F, font).width + 1.0F;
+    for (const std::size_t length : {std::size_t{600}, std::size_t{8193}, std::size_t{20000}}) {
+      const auto metrics = renderer.measure(1.0F, std::string(length, 'x'), 14.0F, font, width);
+      TEST_CHECK(metrics.lineCount == static_cast<int>((length + kColumns - 1) / kColumns));
+      TEST_CHECK(metrics.width <= width);
+    }
+  }
+
   // Ceiled buffer extents paired with uniform renderScale projection keep
   // fixed logical positions on identical buffer pixels across resize steps.
   void fractionalScaleResizeStabilityCase() {
@@ -132,6 +144,7 @@ int main() {
   scaleKeyedCacheCase(renderer);
   wrappingBoundaryCase(renderer);
   middleEllipsisSpacingCase(renderer);
+  longWordWrapsEvenlyCase(renderer);
   fractionalScaleResizeStabilityCase();
   return 0;
 }

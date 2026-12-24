@@ -12,6 +12,7 @@
 #include "ui/controls/separator.h"
 #include "ui/palette.h"
 #include "ui/style.h"
+#include "util/string_utils.h"
 
 #include <algorithm>
 #include <cctype>
@@ -39,18 +40,6 @@ namespace {
     sep->setColor(colorSpecFromRole(ColorRole::OutlineVariant));
     sep->setFlexGrow(0.0F);
     return sep;
-  }
-
-  std::string trimAscii(std::string_view s) {
-    std::size_t a = 0;
-    std::size_t b = s.size();
-    while (a < b && std::isspace(static_cast<unsigned char>(s[a])) != 0) {
-      ++a;
-    }
-    while (b > a && std::isspace(static_cast<unsigned char>(s[b - 1])) != 0) {
-      --b;
-    }
-    return std::string(s.substr(a, b - a));
   }
 
 } // namespace
@@ -350,14 +339,14 @@ void Stepper::commitValueField() {
     return;
   }
   const int previous = m_value;
-  std::string t = trimAscii(m_valueInput->value());
+  std::string t = StringUtils::trim(m_valueInput->value());
   if (t.empty()) {
     syncValueField();
     return;
   }
   while (!m_valueSuffix.empty() && t.size() >= m_valueSuffix.size() && t.ends_with(m_valueSuffix)) {
     t.resize(t.size() - m_valueSuffix.size());
-    t = trimAscii(t);
+    t = StringUtils::trim(t);
   }
   if (t.empty()) {
     syncValueField();
