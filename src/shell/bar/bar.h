@@ -144,13 +144,13 @@ private:
   void beginAccordionAnimation(BarInstance& instance, BarCapsuleRun& run, bool expanded);
   // Click accordions: flips the run, syncs its arrow, (re)arms auto-close and records the open state.
   void setClickAccordionExpanded(BarInstance& instance, BarCapsuleRun& run, bool expanded);
-  void toggleClickAccordionForHandle(BarInstance& instance, const Widget* handle);
-  // Left button for click accordions whose handle is their first widget. Returns whether it was consumed.
+  // Left button on a click accordion's handle. Returns whether it was consumed.
   bool handleAccordionHandleButton(BarInstance& instance, float sx, float sy, bool pressed);
   void armAccordionAutoClose(BarInstance& instance, BarCapsuleRun& run);
   // True while folding would pull widgets out from under the user: pointer over the group, or a panel
   // or popup opened from this bar on this output.
   bool accordionAutoCloseBlocked(const BarInstance& instance, const BarCapsuleRun& run) const;
+  void loadPersistedAccordionState();
   bool clickAccordionInitiallyOpen(const BarCapsuleRun& run);
   void persistClickAccordionState(const BarCapsuleRun& run, bool expanded);
   void updateWidgetPeek(BarInstance& instance, InputArea* hoveredArea);

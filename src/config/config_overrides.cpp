@@ -599,9 +599,6 @@ namespace {
               if (item.accordionAutoCloseMs.has_value()) {
                 row.insert_or_assign("accordion_auto_close_ms", static_cast<std::int64_t>(*item.accordionAutoCloseMs));
               }
-              if (item.accordionGlyph.has_value()) {
-                row.insert_or_assign("accordion_glyph", *item.accordionGlyph);
-              }
               if (item.widgetSpacing.has_value()) {
                 row.insert_or_assign("widget_spacing", static_cast<std::int64_t>(*item.widgetSpacing));
               }

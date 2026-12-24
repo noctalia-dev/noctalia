@@ -67,8 +67,6 @@ struct BarCapsuleGroupStyle {
   std::optional<std::int32_t> accordionAutoCloseMs;
   // Click trigger only: what the user clicks to toggle the group.
   BarAccordionHandle accordionHandle = BarAccordionHandle::Arrow;
-  // Arrow handle only: glyph for the toggle arrow; unset picks a chevron that points along the reveal.
-  std::optional<std::string> accordionGlyph;
   // Gap between members inside the capsule, in logical pixels; unset inherits the bar's widget_spacing.
   std::optional<std::int32_t> widgetSpacing;
 
@@ -455,9 +453,6 @@ struct WidgetBarCapsuleSpec {
   std::optional<float> accordionDelayMs;
   // Click accordions: idle time before folding again; 0 = stay open until clicked.
   std::int32_t accordionAutoCloseMs = 0;
-  BarAccordionHandle accordionHandle = BarAccordionHandle::Arrow;
-  // Click accordions: toggle arrow glyph; empty = automatic chevron.
-  std::string accordionGlyph;
   // Gap between group members; unset inherits the bar's widget_spacing. Meaningless for single widgets.
   std::optional<float> widgetSpacing;
 

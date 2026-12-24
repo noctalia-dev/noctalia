@@ -124,7 +124,6 @@ namespace noctalia::config::schema {
               &BarCapsuleGroupStyle::accordionAutoCloseMs, "accordion_auto_close_ms",
               kBarCapsuleAccordionAutoCloseMsRange
           ),
-          optionalTrimmedStringField(&BarCapsuleGroupStyle::accordionGlyph, "accordion_glyph"),
           optionalIntField(&BarCapsuleGroupStyle::widgetSpacing, "widget_spacing"),
       };
       return s;

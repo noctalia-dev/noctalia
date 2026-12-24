@@ -1617,8 +1617,8 @@
     },
     "options": {
       "accordion-direction": {
-        "end": "After first widget",
-        "start": "Before first widget"
+        "end": "After",
+        "start": "Before"
       },
       "accordion-handle": {
         "arrow": "Arrow",

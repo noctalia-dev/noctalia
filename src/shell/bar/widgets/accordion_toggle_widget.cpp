@@ -1,26 +1,16 @@
 #include "shell/bar/widgets/accordion_toggle_widget.h"
 
+#include "cursor-shape-v1-client-protocol.h"
 #include "i18n/i18n.h"
 #include "render/scene/input_area.h"
 #include "ui/builders.h"
 #include "ui/palette.h"
 #include "ui/style.h"
-#include "util/string_utils.h"
 
-#include <linux/input-event-codes.h>
 #include <utility>
 
-AccordionToggleWidget::AccordionToggleWidget(Options options) : m_options(std::move(options)) {
-  m_options.glyph = StringUtils::trim(m_options.glyph);
-}
-
 void AccordionToggleWidget::create() {
-  auto area = ui::inputArea({});
-  area->setOnClick([this](const InputArea::PointerData& data) {
-    if (data.button == BTN_LEFT && m_onToggle) {
-      m_onToggle();
-    }
-  });
+  auto area = ui::inputArea({.cursorShape = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER});
   area->addChild(
       ui::glyph({
           .out = &m_glyph,
@@ -64,11 +54,8 @@ void AccordionToggleWidget::doLayout(Renderer& renderer, float containerWidth, f
 }
 
 std::string AccordionToggleWidget::resolveGlyphName() const {
-  if (!m_options.glyph.empty()) {
-    return m_options.glyph;
-  }
   // Collapsed: point toward where the members unfold. Expanded: point back, toward where they fold.
-  const bool towardEnd = (m_options.direction == BarAccordionDirection::End) != m_expanded;
+  const bool towardEnd = (m_direction == BarAccordionDirection::End) != m_expanded;
   if (m_vertical) {
     return towardEnd ? "chevron-down" : "chevron-up";
   }

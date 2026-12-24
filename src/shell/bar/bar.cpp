@@ -1483,15 +1483,14 @@ namespace {
         && pointInsideNode(run.shell, instance.lastPointerSx, instance.lastPointerSy);
   }
 
-  // The click accordion toggled by its own first widget whose handle covers the point. Folded, the whole
-  // capsule is the handle; unfolded, only the first widget is, so the other members keep their clicks.
-  BarCapsuleRun* firstWidgetAccordionAt(BarInstance& instance, float sx, float sy) {
+  // The click accordion whose handle covers the point. Folded, the whole capsule is the handle; unfolded, only
+  // the always-visible member (the arrow or the first widget) is, so the other members keep their clicks.
+  BarCapsuleRun* clickAccordionAt(BarInstance& instance, float sx, float sy) {
     const Widget* hovered = widgetFromHoveredArea(instance, instance.inputDispatcher.hoveredArea());
     for (auto* runs : {&instance.startCapsuleRuns, &instance.centerCapsuleRuns, &instance.endCapsuleRuns}) {
       for (auto& run : *runs) {
         if (!run.accordion
             || run.accordionTrigger != BarAccordionTrigger::Click
-            || run.accordionToggle != nullptr
             || run.shell == nullptr
             || !run.shell->visible()) {
           continue;
@@ -2737,10 +2736,7 @@ void Bar::populateWidgets(BarInstance& instance) {
             && group->accordionTrigger == BarAccordionTrigger::Click
             && group->accordionHandle == BarAccordionHandle::Arrow
             && dest.size() > firstMember) {
-          auto toggle = std::make_unique<AccordionToggleWidget>(AccordionToggleWidget::Options{
-              .direction = group->accordionDirection,
-              .glyph = group->accordionGlyph.value_or(std::string{}),
-          });
+          auto toggle = std::make_unique<AccordionToggleWidget>(group->accordionDirection);
           toggle->setConfigName(name);
           toggle->setContentScale(instance.barConfig.scale);
           toggle->setBarCapsuleSpec(groupSpec);
@@ -2755,9 +2751,6 @@ void Bar::populateWidgets(BarInstance& instance) {
               toggle->setWidgetIconColor(instance.barConfig.widgetIconColor);
             }
           }
-          toggle->setOnToggle([this, inst = &instance, handle = toggle.get()] {
-            toggleClickAccordionForHandle(*inst, handle);
-          });
           dest.insert(dest.begin() + static_cast<std::ptrdiff_t>(firstMember), std::move(toggle));
         }
         continue;
@@ -3288,19 +3281,8 @@ void Bar::setClickAccordionExpanded(BarInstance& instance, BarCapsuleRun& run, b
   }
 }
 
-void Bar::toggleClickAccordionForHandle(BarInstance& instance, const Widget* handle) {
-  for (auto* runs : {&instance.startCapsuleRuns, &instance.centerCapsuleRuns, &instance.endCapsuleRuns}) {
-    for (auto& run : *runs) {
-      if (run.accordionToggle != nullptr && run.accordionToggle == handle) {
-        setClickAccordionExpanded(instance, run, !run.accordionExpanded);
-        return;
-      }
-    }
-  }
-}
-
 bool Bar::handleAccordionHandleButton(BarInstance& instance, float sx, float sy, bool pressed) {
-  BarCapsuleRun* run = firstWidgetAccordionAt(instance, sx, sy);
+  BarCapsuleRun* run = clickAccordionAt(instance, sx, sy);
   if (pressed) {
     instance.accordionPressShell = run != nullptr ? run->shell : nullptr;
     return run != nullptr;
@@ -3347,6 +3329,16 @@ bool Bar::accordionAutoCloseBlocked(const BarInstance& instance, const BarCapsul
       && pointInsideNode(run.shell, instance.lastPointerSx, instance.lastPointerSy);
 }
 
+void Bar::loadPersistedAccordionState() {
+  if (m_persistedAccordionLoaded) {
+    return;
+  }
+  m_persistedAccordionLoaded = true;
+  if (const auto stored = m_config->stateStringArray("bar_accordion", "open")) {
+    m_persistedAccordionOpen.insert(stored->begin(), stored->end());
+  }
+}
+
 bool Bar::clickAccordionInitiallyOpen(const BarCapsuleRun& run) {
   if (auto it = m_clickAccordionOpen.find(run.accordionStateKey); it != m_clickAccordionOpen.end()) {
     return it->second;
@@ -3356,12 +3348,7 @@ bool Bar::clickAccordionInitiallyOpen(const BarCapsuleRun& run) {
   if (run.accordionAutoCloseMs > 0 || m_config == nullptr) {
     return false;
   }
-  if (!m_persistedAccordionLoaded) {
-    m_persistedAccordionLoaded = true;
-    if (const auto stored = m_config->stateStringArray("bar_accordion", "open")) {
-      m_persistedAccordionOpen.insert(stored->begin(), stored->end());
-    }
-  }
+  loadPersistedAccordionState();
   return m_persistedAccordionOpen.contains(run.accordionStateKey);
 }
 
@@ -3373,12 +3360,7 @@ void Bar::persistClickAccordionState(const BarCapsuleRun& run, bool expanded) {
   if (m_config == nullptr) {
     return;
   }
-  if (!m_persistedAccordionLoaded) {
-    m_persistedAccordionLoaded = true;
-    if (const auto stored = m_config->stateStringArray("bar_accordion", "open")) {
-      m_persistedAccordionOpen.insert(stored->begin(), stored->end());
-    }
-  }
+  loadPersistedAccordionState();
   const bool persistOpen = expanded && run.accordionAutoCloseMs <= 0;
   const bool changed = persistOpen ? m_persistedAccordionOpen.insert(run.accordionStateKey).second
                                    : m_persistedAccordionOpen.erase(run.accordionStateKey) > 0;
