@@ -3258,6 +3258,14 @@
           "description": "Prevent the screen from going completely dark",
           "label": "Minimum Brightness"
         },
+        "monitor-sdr-max-brightness": {
+          "description": "SDR white level in nits that 100% maps to for this monitor",
+          "label": "SDR Max Brightness"
+        },
+        "monitor-sdr-min-brightness": {
+          "description": "SDR white level in nits that 0% maps to for this monitor",
+          "label": "SDR Min Brightness"
+        },
         "mpris-blacklist": {
           "description": "Players to ignore for media controls and Now Playing",
           "label": "MPRIS Player Blacklist"
