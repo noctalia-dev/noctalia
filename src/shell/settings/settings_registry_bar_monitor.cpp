@@ -223,6 +223,21 @@ namespace settings::registry {
               tr("settings.schema.bar.compositor-blur.description"), monitorPath("compositor_blur"),
               ToggleSetting{ovr.compositorBlur.value_or(bar.compositorBlur)}, "blur frosted background effect wayland"
           ));
+          auto e = makeEntry(
+              section, "effects", tr("settings.schema.bar.blur-region.label"),
+              tr("settings.schema.bar.blur-region.description"), monitorPath("blur_region"),
+              asSegmented(enumSelect(kBarBlurRegions, ovr.blurRegion.value_or(bar.blurRegion))),
+              "blur frosted background effect wayland capsules"
+          );
+          e.visibleWhen = [barName = bar.name, match = ovr.match](const Config& c) {
+            const BarConfig* b = findBar(c, barName);
+            if (b == nullptr) {
+              return false;
+            }
+            const BarMonitorOverride* mo = findMonitorOverride(*b, match);
+            return mo && mo->compositorBlur.has_value() ? *mo->compositorBlur : b->compositorBlur;
+          };
+          entries.push_back(std::move(e));
         }
         entries.push_back(makeEntry(
             section, "effects", tr("settings.schema.shared.shadow.label"), tr("settings.schema.bar.shadow.description"),
