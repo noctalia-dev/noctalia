@@ -72,7 +72,7 @@ Use these context IDs with `noctalia msg panel-toggle control-center <context>` 
 | `screen-time`   | Screen Time   | Foreground app usage totals and charts for today, three days, or fourteen days                                |
 | `power`         | Power         | Battery charge and status, power profiles, battery health, and connected-device battery levels                |
 
-- `weather`, `system`, and `screen-time` open only when their services are enabled. `power` opens only when UPower or `power-profiles-daemon` is available. Otherwise Noctalia falls back to the first visible tab.
+- `weather`, `system`, and `screen-time` open only when their services are enabled. `power` opens only when UPower or a profile provider is available. Otherwise Noctalia falls back to the first visible tab.
 - Tabs listed in [`hidden_tabs`](#sidebar) drop from the sidebar, keyboard navigation, and the launcher's [Panels provider](/noctalia/launcher/#panels).
 - Every other tab except Home gets its own row in the [Panels provider](/noctalia/launcher/#panels) (`/pan`), so you can jump straight to, say, Bluetooth. Home stays available through the main Control Center row.
 
@@ -235,14 +235,14 @@ Open it from the sidebar (`screen-time` context) or a Home shortcut with `type =
 
 ## Power
 
-The Power tab consolidates battery and power-management status, backed by UPower and `power-profiles-daemon`:
+The Power tab consolidates battery and power-management status, backed by UPower and the selected power profile provider:
 
 - **Battery** - charge percentage, charging/discharging state, time remaining (or time until full), and current draw in watts
-- **Power Profile** - a selector for the profiles your machine exposes (power-saver, balanced, performance); same as the Home shortcut and bar widget
+- **Power Profile** - a selector for the visible profiles configured in **Settings → System → Power**. The Home shortcut and bar widget cycle through the same order, skipping profiles excluded from cycling
 - **Battery Health** - current full-charge capacity as a percentage of the original design capacity
 - **Connected Devices** - battery levels for peripherals such as Bluetooth mice, keyboards, and headsets
 
-Each section appears only with its data: battery and health need a system battery, the profile selector needs `power-profiles-daemon`, and connected devices appear when peripherals report a battery. The tab is hidden when neither UPower nor `power-profiles-daemon` runs.
+Each section appears only with its data: battery and health need a system battery, the profile selector needs at least one visible profile, and connected devices appear when peripherals report a battery. The tab is hidden when neither UPower nor a profile provider is available.
 
 ## Related IPC
 

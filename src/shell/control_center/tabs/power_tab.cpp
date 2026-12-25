@@ -710,6 +710,7 @@ void PowerTab::syncPowerProfiles() {
     m_revision = m_powerProfiles->revision();
     m_profileOrder = m_powerProfiles->visibleProfiles();
     std::vector<std::string> labels;
+    labels.reserve(m_profileOrder.size());
     for (const auto& id : m_profileOrder) {
       labels.push_back(m_powerProfiles->presentation(id).label);
     }

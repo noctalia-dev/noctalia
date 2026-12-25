@@ -1474,6 +1474,20 @@ if build_tests
     test('url_open', dbus_run_session, args: ['--', url_open_test_exe])
   endif
   if dbus_run_session.found()
+    power_provider_exe = executable('power_provider_integration_test',
+      sources: files('tests/power_provider_integration_test.cpp'),
+      dependencies: noctalia_core_dep,
+      override_options: ['b_ndebug=false'],
+    )
+    test('power_provider_integration',
+      dbus_run_session,
+      args: [
+        '--', 'sh', '-c',
+        'export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"; exec "$1"',
+        'sh', power_provider_exe.full_path(),
+      ],
+      depends: power_provider_exe,
+    )
     test('upower_charge_limit_integration',
       dbus_run_session,
       args: [

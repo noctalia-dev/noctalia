@@ -1645,6 +1645,7 @@ void SettingsWindow::addPowerSettings(const Config& cfg) {
   }
   const auto bulk = [this, backend, ids](bool visible) {
     std::vector<std::pair<std::vector<std::string>, ConfigOverrideValue>> changes;
+    changes.reserve(ids.size());
     for (const auto& id : ids) {
       changes.emplace_back(std::vector<std::string>{"system", "power", backend, id, "visible"}, visible);
     }
@@ -1657,6 +1658,7 @@ void SettingsWindow::addPowerSettings(const Config& cfg) {
   action(tr("power.settings.hide"), {}, tr("power.settings.none"), [bulk] { bulk(false); });
   action(tr("power.settings.order"), {}, tr("power.settings.reset"), [this, backend, ids] {
     std::vector<std::vector<std::string>> paths;
+    paths.reserve(ids.size());
     for (const auto& id : ids) {
       paths.push_back({"system", "power", backend, id, "position"});
     }
@@ -1667,6 +1669,9 @@ void SettingsWindow::addPowerSettings(const Config& cfg) {
     const auto view = service->presentation(id);
     const auto& item = options.entry(backend, id);
     std::string detail = id;
+    if (id == state.activeProfile) {
+      detail += " · " + tr("power.settings.active");
+    }
     if (!item.visible) {
       detail += " · " + tr("power.settings.hidden");
     }
@@ -1681,18 +1686,15 @@ void SettingsWindow::addPowerSettings(const Config& cfg) {
         },
         view.icon
     );
-    if (id == state.activeProfile) {
-      detail = tr("power.settings.active");
-    } else {
-      detail.clear();
-    }
-    action(id, detail, tr("power.settings.activate"), [service, id, backend] {
-      if (service->state().backend == backend) {
-        (void)service->setActiveProfile(id);
-      }
-    });
     if (m_editingPowerProfile != id) {
       continue;
+    }
+    if (id != state.activeProfile) {
+      action(id, {}, tr("power.settings.activate"), [service, id, backend] {
+        if (service->state().backend == backend) {
+          (void)service->setActiveProfile(id);
+        }
+      });
     }
     const auto field = [&](std::string title, std::string key, SettingControl control) {
       add(std::move(title), id, {"system", "power", backend, id, std::move(key)}, std::move(control));
@@ -1709,6 +1711,7 @@ void SettingsWindow::addPowerSettings(const Config& cfg) {
       auto ordered = ids;
       std::swap(ordered[index], ordered[target]);
       std::vector<std::pair<std::vector<std::string>, ConfigOverrideValue>> changes;
+      changes.reserve(ordered.size());
       for (std::size_t i = 0; i < ordered.size(); ++i) {
         changes.emplace_back(
             std::vector<std::string>{"system", "power", backend, ordered[i], "position"}, static_cast<std::int64_t>(i)
@@ -1735,7 +1738,13 @@ void SettingsWindow::refreshSettingsRegistry(const Config& cfg) {
   logSettingsProfile("refreshRegistry registryEnvironment", phaseProfileWatch);
   phaseProfileWatch.reset();
   m_settingsRegistry = settings::buildSettingsRegistry(cfg, nullptr, nullptr, env);
+  const auto previousSize = m_settingsRegistry.size();
   addPowerSettings(cfg);
+  const auto profiles = m_settingsRegistry.begin() + static_cast<std::ptrdiff_t>(previousSize);
+  const auto system = std::ranges::find_if(m_settingsRegistry.begin(), profiles, [](const auto& entry) {
+    return entry.section == settings::SettingsSection::System;
+  });
+  std::ranges::rotate(system, profiles, m_settingsRegistry.end());
   logSettingsProfile("refreshRegistry registry", phaseProfileWatch);
   phaseProfileWatch.reset();
 

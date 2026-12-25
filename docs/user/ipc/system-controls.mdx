@@ -118,7 +118,7 @@ Open **Settings → System → Power** to select a provider. The default is Powe
 
 Use **Refresh** after installing a profile. Search Settings by name or ID and choose **Edit** to change the label, short name, icon, description, OSD name or OSD icon. Move profiles up or down, hide them, or exclude them from cycling. Hidden profiles remain available in Settings and by ID over IPC. With all profiles hidden, cycling is disabled. Reset removes Settings overrides and restores the file or built-in defaults.
 
-The bar widget's **Show glyph**, **Show label** and **Format** settings control its appearance. The format and the power profile text under **Settings → OSD** accept `{label}`, `{short_label}`, `{profile}`, `{description}` and `{backend}`. IPC and external profile changes show the configured OSD after confirmation. External feedback can be disabled separately. Hooks receive the original IDs.
+The bar widget's **Show glyph**, **Show label** and **Profile format** settings control its appearance. The format and the power profile text under **Settings → OSD** accept `{label}`, `{short_label}`, `{profile}`, `{description}` and `{backend}`. IPC and external profile changes show the configured OSD after confirmation. External feedback can be disabled separately. Hooks receive the original IDs.
 
 For example, to use TuneD with a custom label for one installed profile, add the following to your config.
 
@@ -141,10 +141,10 @@ cycle = true
 
 Use `system.power.ppd` for PPD overrides. Lower positions come first. Equal positions retain provider order, with known PPD modes ordered from power saver to performance. IPC success means the request was accepted for asynchronous dispatch. Settings shows provider errors.
 
-| Action | Command | Description |
-| --- | --- | --- |
-| Set power profile | <IpcCommand command="power-set balanced" /> | Activate an available profile by its exact ID. |
-| Cycle power profile | <IpcCommand command="power-cycle" /> | Cycle through visible entries with cycling enabled. Accepts `next` (default) or `prev` and wraps at either end. |
+| Action              | Command                                     | Description                                                                                                     |
+| ------------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Set power profile   | <IpcCommand command="power-set balanced" /> | Activate an available profile by its exact ID.                                                                  |
+| Cycle power profile | <IpcCommand command="power-cycle" />        | Cycle through visible entries with cycling enabled. Accepts `next` (default) or `prev` and wraps at either end. |
 
 ## Monitor power
 

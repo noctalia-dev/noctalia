@@ -4868,6 +4868,10 @@
           "description": "Default inherits the bar font weight",
           "label": "Font Weight"
         },
+        "profile-format": {
+          "description": "Use {label}, {short_label}, {profile}, {description} or {backend}",
+          "label": "Profile format"
+        },
         "format": {
           "description": "Time format string",
           "label": "Format"
