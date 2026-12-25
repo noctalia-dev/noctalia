@@ -57,20 +57,20 @@ Keyboard navigation uses the global [`[keybinds]`](/noctalia/configuration/keybi
 
 Use these context IDs with `noctalia msg panel-toggle control-center <context>` or `noctalia msg panel-open control-center <context>` to open a specific tab.
 
-| Context         | Tab           | What it shows                                                                                                 |
-| --------------- | ------------- | ------------------------------------------------------------------------------------------------------------- |
-| `home`          | Home          | User card, media summary, date/time, weather summary, and shortcut buttons                                    |
-| `media`         | Media         | MPRIS players, playback controls, queue-style player switching, and artwork                                   |
-| `audio`         | Audio         | Output/input volume, mute controls, devices, streams, and media-related audio controls                        |
-| `monitor`       | Monitor       | Brightness controls for displays that expose writable backlight devices                                       |
-| `system`        | System        | Distro/kernel, hardware summary, uptime, CPU/RAM/GPU/network graphs, and resource details                     |
-| `network`       | Network       | Wi-Fi state, connection status, cellular controls, known wireless controls, and NetworkManager-backed actions |
-| `bluetooth`     | Bluetooth     | Adapter power, discoverability, paired devices, connection controls, and pairing flows                        |
-| `weather`       | Weather       | Current conditions, forecast, location status, and weather service diagnostics                                |
-| `calendar`      | Calendar      | Month view and configured calendar account events                                                             |
-| `notifications` | Notifications | Notification history, Do Not Disturb, and notification cleanup controls                                       |
-| `screen-time`   | Screen Time   | Foreground app usage totals and charts for today, three days, or fourteen days                                |
-| `power`         | Power         | Battery charge and status, power profiles, battery health, and connected-device battery levels                |
+| Context         | Tab           | What it shows                                                                                                           |
+| --------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `home`          | Home          | User card, media summary, date/time, weather summary, and shortcut buttons                                              |
+| `media`         | Media         | MPRIS players, playback controls, queue-style player switching, and artwork                                             |
+| `audio`         | Audio         | Output/input volume, mute controls, devices, streams, and media-related audio controls                                  |
+| `monitor`       | Monitor       | Brightness controls for displays that expose writable backlight devices                                                 |
+| `system`        | System        | Distro/kernel, hardware summary, uptime, CPU/RAM/GPU/network graphs, and resource details                               |
+| `network`       | Network       | Wi-Fi state, connection status, wired and cellular controls, known wireless controls, and NetworkManager-backed actions |
+| `bluetooth`     | Bluetooth     | Adapter power, discoverability, paired devices, connection controls, and pairing flows                                  |
+| `weather`       | Weather       | Current conditions, forecast, location status, and weather service diagnostics                                          |
+| `calendar`      | Calendar      | Month view and configured calendar account events                                                                       |
+| `notifications` | Notifications | Notification history, Do Not Disturb, and notification cleanup controls                                                 |
+| `screen-time`   | Screen Time   | Foreground app usage totals and charts for today, three days, or fourteen days                                          |
+| `power`         | Power         | Battery charge and status, power profiles, battery health, and connected-device battery levels                          |
 
 - `weather`, `system`, and `screen-time` open only when their services are enabled. `power` opens only when UPower or `power-profiles-daemon` is available. Otherwise Noctalia falls back to the first visible tab.
 - Tabs listed in [`hidden_tabs`](#sidebar) drop from the sidebar, keyboard navigation, and the launcher's [Panels provider](/noctalia/launcher/#panels).
@@ -171,6 +171,15 @@ Clicking a WPA2/WPA3-Enterprise network opens a credential form instead of the p
 :::caution
 Enterprise networks are recognized on the NetworkManager backend only; wpa_supplicant and iwd show a pre-shared-key prompt an 802.1X network cannot accept. Certificate-based EAP-TLS, including WPA3-Enterprise 192-bit, is not supported; the form says so. Use `nmcli` or another NetworkManager front end for those.
 :::
+
+### Wired
+
+When NetworkManager reports one or more Ethernet devices, the Network tab adds an expandable **Wired** card with one row per interface showing its status and a per-device connect or disconnect button.
+
+- Unfold an interface row to inspect its active or selected profile, IPv4 address, negotiated link speed, and MAC address.
+- When multiple compatible `802-3-ethernet` profiles are available for an interface, the expanded row shows a **Profile** selector. Picking another profile switches immediately when the interface is connected or connecting, or selects the profile used the next time you click connect.
+- Wired actions target only the chosen interface without affecting other Ethernet adapters or Wi-Fi.
+- Requires NetworkManager and at least one compatible `802-3-ethernet` profile (including NetworkManager's default auto-generated profile). Noctalia does not create or edit wired profiles.
 
 ### Cellular
 

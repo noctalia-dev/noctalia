@@ -12,11 +12,13 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 class AccessPointRow;
 class Button;
 class CellularRow;
+class Collapsible;
 class ExternalIpService;
 class Flex;
 class Input;
@@ -26,6 +28,7 @@ class ScrollView;
 class Select;
 class Spinner;
 class Toggle;
+class WiredDeviceRow;
 class INetworkService;
 
 class NetworkTab : public Tab {
@@ -45,15 +48,40 @@ private:
   void doUpdate(Renderer& renderer) override;
   void onPanelCardOpacityChanged(float opacity) override;
 
+  enum class PendingAction : std::uint8_t {
+    None,
+    Disconnect,
+  };
+
+  struct PendingWiredAction {
+    enum class Kind : std::uint8_t {
+      Connect,
+      Disconnect,
+    };
+    Kind kind = Kind::Connect;
+    std::string targetProfilePath;
+    std::chrono::steady_clock::time_point startedAt;
+  };
+
   // A backend exists and its daemon is on the bus.
   bool networkAvailable() const noexcept;
-  void syncCurrentCard();
-  void beginPendingAction(bool wasConnected);
+  bool syncCurrentCard();
+  void beginPendingAction(PendingAction action);
   void requestWirelessEnabled(bool enabled);
   void handleWirelessEnabledCompletion(std::uint64_t generation, bool success);
   void rebuildApList(Renderer& renderer);
   // Pushes live signal values into the existing rows. Returns true if any changed.
   bool syncApRows();
+  // Reconciles per-interface wired pending actions before rebuilds, and syncs
+  // button/dropdown enabled states afterward.
+  void reconcilePendingWiredActions();
+  void scheduleNextWiredPendingTimeout();
+  bool anyWiredSelectOpen() const noexcept;
+  bool syncWiredCard();
+  std::string resolvedWiredProfilePath(const WiredDeviceInfo& device) const;
+  bool requestWiredDeviceConnect(const WiredDeviceInfo& device, const std::string& profilePath);
+  void requestWiredDeviceDisconnect(const WiredDeviceInfo& device);
+  void beginPendingWiredAction(const std::string& devicePath, PendingWiredAction action);
   // Same for the cellular rows and the cellular toggle. Returns true if any changed.
   bool syncCellularCard();
   // GNOME-style mobile-data semantics when the network backend owns a saved gsm
@@ -78,7 +106,10 @@ private:
   void setCredentialError(const std::string& message);
   // Reason this access point cannot be joined with a password, empty when it can.
   std::string enterpriseBlockReason(const AccessPointInfo& ap) const;
-  std::string structureKey(const std::vector<AccessPointInfo>& aps, const std::vector<VpnConnectionInfo>& vpns) const;
+  std::string structureKey(
+      const std::vector<AccessPointInfo>& aps, const std::vector<VpnConnectionInfo>& vpns,
+      const std::vector<WiredDeviceInfo>& wiredDevices
+  ) const;
 
   INetworkService* m_network = nullptr;
   NetworkSecretAgent* m_secrets = nullptr;
@@ -117,6 +148,14 @@ private:
   Button* m_disconnectButton = nullptr;
   Spinner* m_scanSpinner = nullptr;
   bool m_vpnVisible = true;
+  bool m_wiredExpanded = true;
+  bool m_wiredRebuildDeferred = false;
+
+  Collapsible* m_wiredCardCollapsible = nullptr;
+  std::unordered_map<std::string, WiredDeviceRow*> m_wiredRows;
+  std::unordered_set<std::string> m_expandedWiredDevices;
+  std::unordered_map<std::string, std::string> m_selectedWiredProfiles;
+  std::unordered_map<std::string, PendingWiredAction> m_pendingWiredActions;
 
   std::unordered_map<std::string, AccessPointRow*> m_apRows;
 
@@ -137,10 +176,12 @@ private:
   bool m_vpnFieldsDirty = false;
   bool m_active = false;
 
-  // Connect/disconnect stays disabled from click until the state flips (or a
-  // timeout), so a click on stale state cannot fire the inverse action.
-  bool m_actionPending = false;
-  bool m_actionPendingConnected = false;
+  // Disconnect stays disabled from click until the requested transition
+  // lands (or times out), so a click on stale state cannot race another action.
+  PendingAction m_pendingAction = PendingAction::None;
+  NetworkConnectivity m_pendingBaselineKind = NetworkConnectivity::Unknown;
+  std::string m_pendingBaselineInterface;
+  std::string m_pendingBaselineSsid;
   std::chrono::steady_clock::time_point m_actionPendingSince;
 
   bool m_wifiTogglePending = false;
@@ -157,8 +198,10 @@ private:
   std::chrono::steady_clock::time_point m_cellularTogglePendingSince;
 
   Timer m_actionPendingTimer;
+  Timer m_wiredPendingTimer;
   Timer m_cellularTogglePendingTimer;
 
   static constexpr std::chrono::seconds kActionPendingTimeout = std::chrono::seconds(6);
+  static constexpr std::chrono::milliseconds kWiredSelectDeferredPoll = std::chrono::milliseconds(200);
   static constexpr std::chrono::seconds kCellularPendingTimeout = std::chrono::seconds(25);
 };
