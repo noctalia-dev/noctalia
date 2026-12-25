@@ -24,6 +24,8 @@ Most `noctalia.*` functions are synchronous. Methods that start subprocesses, HT
 
 `getColor(role)` reads a color role from Noctalia's current [palette](/noctalia/theming/palette/). For example, `noctalia.getColor("primary")` returns the primary accent color as `#RRGGBB`.
 
+It also accepts the palette's [terminal tokens](/noctalia/theming/templates/#terminal-tokens), such as `"terminal_normal_yellow"` or `"terminal_bright_green"`, for colors the roles do not cover. Requires <PluginApiBadge feature="terminal-colors" />. With a wallpaper-generated palette, these only keep their usual hues when [`terminal_colors`](/noctalia/theming/#terminal_colors) is `standard`. Terminal tokens are not color roles, so pass the returned hex string to color props instead of the token name.
+
 `getConfig(key)` reads the calling plugin entry's declared settings. `getSetting(path)` instead reads the shell's effective configuration. For example, `noctalia.getSetting("shell.offline_mode")` returns a boolean, `noctalia.getSetting("bar.order[0]")` returns the first configured bar name, and `noctalia.getSetting("widget.clock")` returns the whole table when it exists.
 
 When a value an entry read through `getSetting` changes, the entry's `onConfigChanged()` runs, or its script reloads when it defines none. Changes to config the entry never read are ignored. See [Reacting to shell setting changes](/noctalia/plugins/development/entries/#reacting-to-shell-setting-changes).

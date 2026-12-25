@@ -799,6 +799,7 @@ void Application::initStyleThemeAndWayland() {
     const std::string resolvedMode(mode);
     const std::string configuredMode(enumToKey(kThemeModes, m_themeService.configuredMode()));
     m_scriptApi.setDarkMode(!m_themeService.isLightMode());
+    m_scriptApi.setThemeTokens(m_themeService.isLightMode() ? generated.light : generated.dark);
     syncScriptApiWallpaperDirectory();
     const std::optional<std::string> previousMode = lastResolvedThemeMode;
     lastResolvedThemeMode = resolvedMode;
