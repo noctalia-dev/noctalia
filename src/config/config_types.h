@@ -700,6 +700,13 @@ constexpr EnumOption<DockLauncherPosition> kDockLauncherPositions[] = {
     {DockLauncherPosition::End, "end", "settings.options.dock-launcher-position.end"},
 };
 
+enum class DockMiddleClickAction : std::uint8_t { None, CloseWindow };
+
+constexpr EnumOption<DockMiddleClickAction> kDockMiddleClickActions[] = {
+    {DockMiddleClickAction::None, "none", "settings.options.dock-middle-click-action.none"},
+    {DockMiddleClickAction::CloseWindow, "close_window", "settings.options.dock-middle-click-action.close-window"},
+};
+
 struct DockMonitorOverride {
   // tableName is the TOML subtable key; match may be overridden explicitly.
   std::string tableName;
@@ -727,6 +734,7 @@ struct DockMonitorOverride {
   std::optional<std::int32_t> marginEnds;
   std::optional<std::int32_t> marginEdge;
   std::optional<bool> shadow;
+  std::optional<DockMiddleClickAction> middleClickAction;
   std::optional<bool> showRunning;
   std::optional<bool> autoHide;
   std::optional<bool> smartAutoHide;
@@ -791,6 +799,7 @@ struct DockConfig {
   bool colorizeIcons = false;
   bool showDots = false;         // show optional running window dots below app icons
   bool showInstanceCount = true; // show a badge with count when app has >1 window
+  DockMiddleClickAction middleClickAction = DockMiddleClickAction::None;
   DockLauncherPosition launcherPosition = DockLauncherPosition::None;
   std::string launcherIcon = "grid-dots";   // Tabler glyph name
   std::string launcherCustomImage;          // image path; overrides launcherIcon glyph when set
