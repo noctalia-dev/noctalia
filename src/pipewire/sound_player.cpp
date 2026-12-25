@@ -568,7 +568,10 @@ void SoundPlayer::armStartTimeout() {
       )
   );
   const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(remaining);
-  timespec value{.tv_sec = seconds.count(), .tv_nsec = (remaining - seconds).count()};
+  timespec value{
+      .tv_sec = static_cast<decltype(timespec{}.tv_sec)>(seconds.count()),
+      .tv_nsec = static_cast<decltype(timespec{}.tv_nsec)>((remaining - seconds).count()),
+  };
   pw_loop_update_timer(m_loop, m_startTimeoutTimer, &value, nullptr, false);
 }
 
