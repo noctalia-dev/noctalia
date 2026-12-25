@@ -248,12 +248,12 @@ void PowerProfilesService::refreshTuned() {
             finishRefresh({.error = error->what()});
             return;
           }
-          PowerProfilesState next;
-          next.backend = "tuned";
+          auto next = std::make_shared<PowerProfilesState>();
+          next->backend = "tuned";
           for (const auto& profile : profiles) {
             const auto& id = profile.get<0>();
-            if (!id.empty() && next.descriptions.emplace(id, profile.get<1>()).second) {
-              next.profiles.push_back(id);
+            if (!id.empty() && next->descriptions.emplace(id, profile.get<1>()).second) {
+              next->profiles.push_back(id);
             }
           }
           try {
@@ -261,7 +261,7 @@ void PowerProfilesService::refreshTuned() {
                 .onInterface(kTunedInterface)
                 .uponReplyInvoke([this, token, next = std::move(next)](
                                      std::optional<sdbus::Error> err, const std::string& active
-                                 ) mutable { // NOLINT(performance-unnecessary-value-param)
+                                 ) { // NOLINT(performance-unnecessary-value-param)
                   if (token.expired()) {
                     return;
                   }
@@ -269,8 +269,8 @@ void PowerProfilesService::refreshTuned() {
                     finishRefresh({.error = err->what()});
                     return;
                   }
-                  next.activeProfile = active;
-                  finishRefresh(std::move(next));
+                  next->activeProfile = active;
+                  finishRefresh(std::move(*next));
                 });
           } catch (const sdbus::Error& e) {
             finishRefresh({.error = e.what()});
