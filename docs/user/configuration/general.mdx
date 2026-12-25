@@ -90,6 +90,7 @@ Settings → Shell → General holds these toggles, including **Circular Avatar*
 - Noctalia uses `$TERMINAL` when set. Give only the executable name or path, without `-e`; Noctalia adds `-e` (or `--` for gnome-terminal, kgx and ptyxis).
 - If `$TERMINAL` is unset or not on `PATH`, it tries `x-terminal-emulator`, then common emulators such as Ghostty, Kitty, Alacritty, WezTerm, Foot and Konsole.
 - Plugins' `noctalia.runInTerminal()` uses the same discovery. `launch_apps_custom_command` and dmenu `exec` lines never open a terminal on their own.
+- For terminal apps, `launch_apps_custom_command` wraps the terminal: `niri msg action spawn -- $CMD` runs `niri msg action spawn -- ghostty -e sh -lc btop`. A quoted `$CMD`, as in `sh -c "$CMD"`, receives the whole command as one shell-quoted string.
 
 ## Settings window and setup
 

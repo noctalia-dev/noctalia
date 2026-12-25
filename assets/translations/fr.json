@@ -684,6 +684,7 @@
         "layout": "Disposition",
         "mirrored": "Miroir",
         "network-speed-compact": "Vitesse de connection compacte",
+        "network-speed-decimal-places": "Vitesse du Réseau: nombre de décimales",
         "network-speed-unit": "Limite de vitesse de connection",
         "network-speed-unit-auto": "Auto",
         "network-speed-unit-kilobytes": "kB/s",
@@ -707,12 +708,14 @@
         "show-label": "Afficher l’étiquette",
         "show-login-button": "Bouton de connexion",
         "show-media": "Média",
+        "show-media-controls": "Contrôle Média",
         "show-password-hint": "Indice de mot de passe",
         "show-password-reveal": "Afficher le mot de passe",
         "show-seconds": "Afficher les secondes",
         "show-session-buttons": "Boutons de session",
         "show-unlock-hint": "Indice de déverrouillage",
         "show-vpn-label": "Afficher le libellé VPN",
+        "show-wave": "Afficher Vague",
         "show-weather": "Météo",
         "show-week-numbers": "Afficher les numéros de semaine",
         "show-when-idle": "Afficher si inactif",
@@ -888,7 +891,9 @@
           "clipboard": "Presse-papiers",
           "control-center": "Centre de contrôle",
           "launcher": "Lanceur",
+          "polkit": "Invite d'Authentification",
           "session": "Session",
+          "setup-wizard": "Assistant de configuration",
           "test": "Panneau de test",
           "tray-drawer": "Tiroir à plateaux",
           "wallpaper": "Fond d'écran"
@@ -957,6 +962,7 @@
       "bluetooth-connected-title": "{device} connecté",
       "bluetooth-disconnected-title": "{device} déconnecté",
       "calendar": "Calendrier",
+      "calendar-credential-locked-body": "Déverrouiller le trousseau utilisé par Secret Service, ensuite réessayer dans les Paramètres. Avec GNOME Keyring, définir le trousseau par défaut un trousseau qui se déverrouille automatiquement, tel que « Connexion » par défaut. ",
       "calendar-credential-locked-title": "Le trousseau de clés du calendrier est verrouillé ",
       "calendar-digest-more": "+{count}  en plus",
       "calendar-digest-title": "Toute la journée d'aujourd'hui",
@@ -972,6 +978,7 @@
       "calendar-google-connect-timeout": "Délai d’attente de l’autorisation Google dépassé. Relancez la connexion lorsque vous êtes prêt à vous connecter.",
       "calendar-reminder-catchup-body": "{count} évènements vont bientôt commencer",
       "calendar-reminder-catchup-title": "Plus évènements à venir  ",
+      "calendar-reminder-in-duration": "Démarre dans {duration} · {time}",
       "calendar-reminder-now": "Commence maintenant · {time}",
       "calendar-reminder-open": "Ouvrir",
       "calendar-reminder-untitled": "Événement sans nom",
@@ -984,6 +991,7 @@
       "greeter-sync": "Noctalia Greeter",
       "greeter-sync-pending": "En attente de l'approbation de l'administrateur pour écrire dans le greeter.",
       "greeter-sync-pending-console": "En attente de l'autorisation de l'administrateur. Accepte la demande polkit dans Noctalia, sur un TTY ou une console, ou exécute pkexec manuellement.",
+      "greeter-sync-pending-legacy": "Synchronisation via l'assistant hérité authentifié. \nL'approbation d'un administrateur est requise",
       "greeter-sync-pending-manual": "Les fichiers sont prêts. Exécute cette commande dans un terminal : pkexec noctalia-greeter-apply-appearance \"$XDG_RUNTIME_DIR/noctalia-greeter-sync\". Tu peux aussi définir shell.greeter_sync.privilege_command (par exemple ghostty -e pkexec), puis relancer la synchronisation.",
       "greeter-sync-success": "Apparence synchronisée. Les modifications s’appliqueront au prochain écran de connexion.",
       "greeter-sync-timeout": "La synchronisation du greeter est toujours en attente de l'autorisation de l'administrateur. Vérifie si une demande polkit est affichée sur un TTY ou une console, active le polkit agent dans les paramètres de sécurité, ou exécute pkexec manuellement.",
@@ -1163,6 +1171,7 @@
       "save": "Sauvegarder",
       "save-connect": "Sauvegarder et se connecter",
       "save-error": "Impossible d’enregistrer le compte de calendrier.",
+      "secret-cleanup-error": "Le compte n'a pas pu être sauvegardé, et les identifiants de son trousseau n'ont pas pu être restaurés ni supprimés. Réessayez après avoir déverrouiller Secret Service.",
       "secret-service-cancelled": "La demande Secret Service a été annulée. Réessayez lorsque vous serez prêt à la déverrouiller.",
       "secret-service-error": "Impossible d'accéder aux identifiants du calendrier dans Secret Service. Réessayez l'opération.",
       "secret-service-locked": "Les identifiants du calendrier sont verrouillés ou l'accès a été refusé. Déverrouillez Secret Service et réessayez.",
@@ -1179,6 +1188,7 @@
         "unset-placeholder": "Cliquez pour associer…"
       },
       "list": {
+        "add-entry": "Ajouter une entrée",
         "add-entry-placeholder": "Ajouter une entrée…",
         "drag": "Réordonner "
       },
@@ -1236,6 +1246,7 @@
         },
         "group": {
           "accordion": "Accordéon",
+          "accordion-delay": "Délai de dépliage",
           "accordion-delay-description": "Nombre de milliseconde pour passer la souris dessus avant que le groupe commence à se déplier (0 réagit instantanément) ",
           "accordion-description": "Affiche seulement le premier widget ; survolez la capsule pour voir les autres",
           "accordion-direction": "Révéler la Direction",
@@ -1253,7 +1264,9 @@
           "drawer-columns": "Colonnes de tiroir ",
           "drawer-columns-description": "Nombre de widgets par rangée dans le panneau du tiroir",
           "drawer-detached": "Panel détaché",
+          "drawer-detached-description": "Ouvrir le tiroir comme un panneau flottant avec son propre fond à la place de le fusionner avec le tiroir.",
           "drawer-enabled": "Tiroir ",
+          "drawer-enabled-description": "Bouger un groupe de widgets dans un panneau tiroir activé/désactivé par un bouton",
           "drawer-glyph-closed": "Icon fermé",
           "drawer-glyph-opened": "Icon ouvert",
           "edit": "Modifier le style",
@@ -1283,7 +1296,8 @@
           "style": "Style",
           "title": "Groupe de capsules",
           "ungroup": "Dégrouper",
-          "widget-spacing": "Espacement"
+          "widget-spacing": "Espacement",
+          "widget-spacing-description": "Espacement entre les widgets dans ce groupe, en pixels; l'option Auto hérite de l'espacement des widgets de la barre"
         },
         "inspector": {
           "add-instance-title": "Ajouter un nouveau widget nommé {widget} dans {lane}",
@@ -1324,6 +1338,7 @@
           "groups": {
             "actions": "Actions",
             "behavior": "Comportement",
+            "capsule": "Capsule",
             "colors": "Couleurs",
             "content": "Contenu",
             "size-text": "Taille et texte",
@@ -1333,7 +1348,8 @@
               "workspace-labels": "Label d'espace de travail"
             },
             "tray": {
-              "drawer": "Tiroir"
+              "drawer": "Tiroir",
+              "icon-overrides": "Remplacement d’icônes "
             },
             "widget": "Widget",
             "workspaces": {
@@ -1378,6 +1394,9 @@
       "credentials-blank": "Vide",
       "credentials-keep": "Conserver",
       "credentials-keep-description": "Exporte les identifiants comme configuré. Conservez le fichier de manière sécurisée.",
+      "credentials-omit": "Omettre",
+      "credentials-omit-description": "Laisse les identifiants hors du fichier.",
+      "credentials-title": "Identifiants",
       "export": "Exporter",
       "full-effective-description": "Exporte tous les paramètres actifs, y compris les valeurs par défaut intégrées. Utile pour l’inspection ou le partage d’un instantané, mais fige explicitement les valeurs par défaut actuelles.",
       "full-effective-save-title": "Enregistrer la configuration complète effective",
@@ -1386,6 +1405,7 @@
       "merged-user-save-title": "Enregistrer la configuration utilisateur fusionnée",
       "merged-user-title": "Configuration utilisateur fusionnée (recommandé)",
       "privacy-warning-description": "Les identifiants sont des URLs de serveur de calendrier, des URLs git des sources de plugins, et des paramètres de plugin que le plugin a déclarés secrets. Tout le reste de ce qui a été entré dans la configuration, comme un token dans une commande, est exporté. Relis le fichier avant de le partager. ",
+      "privacy-warning-title": "L'export peut contenir des secrets",
       "title": "Exporter la configuration"
     },
     "idle": {
@@ -1497,7 +1517,8 @@
         "wallpaper": "Fond d'écran",
         "weather": "Météo",
         "widget-list": "Liste des widgets",
-        "widgets": "Widgets"
+        "widgets": "Widgets",
+        "window-switcher": "Échangeur de fenêtre"
       },
       "sections": {
         "accessibility": "Accessibilité",
@@ -1526,6 +1547,7 @@
         "shell": "Shell",
         "system": "Système",
         "templates": "Modèles",
+        "umbriel": "Umbriel",
         "wallpaper": "Fond d'écran"
       }
     },

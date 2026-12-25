@@ -50,7 +50,7 @@ Blur and tint can be adjusted live from Settings while locked. For widgets on th
 ## Suspend and sleep
 
 - With `lock_before_suspend`, you don't need a separate idle daemon to lock before sleep.
-- **Lock and Suspend** waits until the lock screen is fully shown on every output before suspending. If rendering stalls, it proceeds after the transition duration plus three seconds.
+- **Lock and Suspend** waits until the lock screen is fully shown on every output before suspending. Outputs that Sway, Hyprland or Umbriel report as powered off are not awaited, since they cannot show a frame. If rendering stalls, it proceeds after the transition duration plus three seconds.
 - Unlocking, aborting the lock or resuming from an external sleep cancels a pending **Lock and Suspend**.
 
 :::note
@@ -63,6 +63,10 @@ With `grace_period_seconds` set to `1` to `60`, any key press or mouse movement 
 
 - It is opt-in; the default `0` always requires authentication.
 - Locks from `PrepareForSleep` or **Lock and Suspend** never allow passwordless unlock, and resuming revokes any remaining window. Time suspended counts toward expiry.
+
+## Fingerprint unlock
+
+If the lock screen says "Fingerprint reader disconnected" after a long idle period, the reader may have stopped scanning to prevent overheating. Once it cools down, wake the display, press a key, or click to retry. Noctalia limits these retries to one every 30 seconds.
 
 ## Background and transitions
 

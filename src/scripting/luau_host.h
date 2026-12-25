@@ -19,7 +19,6 @@
 #include <vector>
 
 struct lua_State;
-class CompositorPlatform;
 class HttpClient;
 struct Color;
 struct HttpRequest;
@@ -42,7 +41,7 @@ class LuauHost {
 public:
   // `runtimeName` is the canonical full entry id ("author/plugin:entry"). It identifies
   // every log line and scopes the shared state store, so it is required, not settable later.
-  LuauHost(scripting::ScriptApiContext& api, std::string runtimeName, CompositorPlatform* platform = nullptr);
+  LuauHost(scripting::ScriptApiContext& api, std::string runtimeName);
   ~LuauHost();
 
   LuauHost(const LuauHost&) = delete;
@@ -97,7 +96,6 @@ public:
   bool lastCallTimedOut() const noexcept { return m_lastCallTimedOut; }
 
   lua_State* state() { return m_thread; }
-  CompositorPlatform* platform() const noexcept { return m_platform; }
   scripting::ScriptApiContext& api() const noexcept { return m_api; }
   std::uint64_t hostId() const noexcept { return m_hostId; }
   void setScriptContext(scripting::PluginBindingContext* context) { m_scriptContext = context; }
@@ -315,7 +313,6 @@ private:
 
   std::uint64_t m_hostId = 0;
   scripting::ScriptApiContext& m_api;
-  CompositorPlatform* m_platform = nullptr;
   scripting::PluginBindingContext* m_scriptContext = nullptr;
   std::filesystem::path m_pluginDir;
   SettingReadRecorder m_settingReadRecorder;

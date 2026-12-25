@@ -138,6 +138,20 @@ namespace scripting {
       return m_outputs;
     }
 
+    // Focused output connector, copied whenever the main thread already resolves it (output
+    // changes, workspace changes, bar widget and shortcut calls); empty when none.
+    // shortcut: no dedicated focus-change event drives it, so a focus move with no workspace
+    // change, bar widget or shortcut call is missed; publish from a focus event if one exists.
+    void setFocusedOutputName(std::string_view name) {
+      std::scoped_lock lock(m_mutex);
+      m_focusedOutputName = name;
+    }
+
+    std::string focusedOutputName() const {
+      std::scoped_lock lock(m_mutex);
+      return m_focusedOutputName;
+    }
+
     using ConfigSnapshotListener = std::function<
         void(const std::shared_ptr<const toml::table>& previous, const std::shared_ptr<const toml::table>& current)>;
 
@@ -508,6 +522,7 @@ namespace scripting {
     std::string m_timeFormat;
     std::string m_dateFormat;
     std::vector<ScriptOutputInfo> m_outputs;
+    std::string m_focusedOutputName;
     std::unordered_map<std::string, std::string> m_wallpaperPaths;
     std::optional<std::string> m_clipboardText;
     std::shared_ptr<const std::vector<ScriptCalendarEvent>> m_calendarEvents;

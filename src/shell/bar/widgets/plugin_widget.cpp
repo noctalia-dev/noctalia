@@ -9,6 +9,7 @@
 #include "pipewire/pipewire_spectrum.h"
 #include "render/scene/input_area.h"
 #include "render/scene/node.h"
+#include "scripting/script_api_context.h"
 #include "ui/builders.h"
 #include "ui/controls/image.h"
 #include "ui/palette.h"
@@ -793,11 +794,13 @@ void PluginWidget::applyUiTreePatch(const ui::UiTreeNode& patchTree) {
 }
 
 scripting::ScriptSnapshot PluginWidget::makeScriptSnapshot() const {
+  std::string focused = focusedOutputName();
+  m_scriptApi.setFocusedOutputName(focused);
   return scripting::ScriptSnapshot{
       .isVertical = m_isVertical,
       .outputName = m_outputName,
       .barName = m_barName,
-      .focusedOutputName = focusedOutputName(),
+      .focusedOutputName = std::move(focused),
   };
 }
 

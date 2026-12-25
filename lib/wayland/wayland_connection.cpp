@@ -820,6 +820,10 @@ bool WaylandConnection::hasFractionalScale() const noexcept {
 }
 
 std::string WaylandConnection::requestActivationToken(wl_surface* surface) const {
+  return requestActivationToken(surface, m_seatHandler.lastSerial());
+}
+
+std::string WaylandConnection::requestActivationToken(wl_surface* surface, std::uint32_t serial) const {
   if (m_xdgActivation == nullptr || m_display == nullptr) {
     return {};
   }
@@ -838,7 +842,7 @@ std::string WaylandConnection::requestActivationToken(wl_surface* surface) const
   };
 
   xdg_activation_token_v1_add_listener(token, &tokenListener, &tokenData);
-  xdg_activation_token_v1_set_serial(token, m_seatHandler.lastSerial(), m_seatHandler.seat());
+  xdg_activation_token_v1_set_serial(token, serial, m_seatHandler.seat());
   if (surface != nullptr) {
     xdg_activation_token_v1_set_surface(token, surface);
   }
@@ -1027,9 +1031,7 @@ void WaylandConnection::handleGlobalRemove(void* data, wl_registry* /*registry*/
     return;
   }
 
-  // Detach the entry from m_outputs before running any callbacks: m_outputRemovedCallback runs
-  // shell code that reads m_outputs (and may re-enter Wayland dispatch), so the container must be
-  // in a consistent state — never observed or mutated mid-removal.
+  // Detach first: the removal callback can read m_outputs and re-enter Wayland dispatch.
   WaylandOutput output = std::move(*it);
   self->m_outputs.erase(it);
 
@@ -1162,8 +1164,7 @@ void WaylandConnection::bindGlobal(
       m_outputs.back().xdgOutput = xdgOut;
       zxdg_output_v1_add_listener(xdgOut, &kXdgOutputListener, this);
     }
-    // Notify the shell only after m_outputs is fully populated for this output: the callback runs
-    // shell code that may mutate m_outputs, which would invalidate the back() access above.
+    // Finish populating the output before notifying callers: callbacks may invalidate m_outputs.back().
     if (m_outputAddedCallback) {
       m_outputAddedCallback(output);
     }

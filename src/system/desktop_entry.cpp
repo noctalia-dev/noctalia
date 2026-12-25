@@ -3,6 +3,7 @@
 #include "core/inotify/inotify.h"
 #include "core/log.h"
 #include "i18n/language_tag.h"
+#include "system/freedesktop_key_file.h"
 #include "util/file_utils.h"
 #include "util/string_utils.h"
 
@@ -44,6 +45,11 @@ namespace {
     return mismatch.in1 == applications.end();
   }
 
+  bool isExecutableFile(const fs::path& path) {
+    std::error_code ec;
+    return ::access(path.c_str(), X_OK) == 0 && fs::is_regular_file(path, ec) && !ec;
+  }
+
   fs::path resolveExecutable(std::string_view executable) {
     fs::path path(executable);
     if (path.has_parent_path()) {
@@ -62,8 +68,7 @@ namespace {
       const std::string_view directory =
           end == std::string_view::npos ? searchPath.substr(start) : searchPath.substr(start, end - start);
       const fs::path candidate = directory.empty() ? path : fs::path(directory) / path;
-      std::error_code ec;
-      if (::access(candidate.c_str(), X_OK) == 0 && fs::is_regular_file(candidate, ec)) {
+      if (isExecutableFile(candidate)) {
         return candidate;
       }
       if (end == std::string_view::npos) {
@@ -72,6 +77,17 @@ namespace {
       start = end + 1;
     }
     return {};
+  }
+
+  bool tryExecAvailable(std::string_view tryExec) {
+    if (tryExec.empty()) {
+      return true;
+    }
+    const fs::path path(tryExec);
+    if (path.has_parent_path()) {
+      return isExecutableFile(path);
+    }
+    return !resolveExecutable(tryExec).empty();
   }
 
   // Returns the next whitespace-separated Exec token, honoring double-quoted arguments.
@@ -399,7 +415,7 @@ namespace {
       } else if (key == "Exec") {
         entry.exec = std::string(value);
       } else if (key == "TryExec") {
-        tryExec = std::string(value);
+        tryExec = freedesktop::unescapeValue(value);
       } else if (key == "Icon") {
         entry.icon = std::string(value);
       } else if (key == "Categories") {
@@ -438,7 +454,8 @@ namespace {
         || entry.noDisplay
         || entry.hidden
         || entry.name.empty()
-        || !shouldShowOnCurrentDesktop(onlyShowIn, notShowIn)) {
+        || !shouldShowOnCurrentDesktop(onlyShowIn, notShowIn)
+        || !tryExecAvailable(tryExec)) {
       return;
     }
 
@@ -448,22 +465,45 @@ namespace {
     entry.comment = localizedValue(language, localizedComments, entry.comment);
     entry.keywords = localizedValue(language, localizedKeywords, entry.keywords);
 
-    entry.localizedNamesLower.reserve(localizedNames.size() + 1);
-    auto appendNameAlias = [&](std::string_view name) {
-      const std::string lower = StringUtils::toLower(name);
-      if (!lower.empty()
-          && lower != StringUtils::toLower(entry.name)
-          && !std::ranges::contains(entry.localizedNamesLower, lower)) {
-        entry.localizedNamesLower.push_back(lower);
-      }
-    };
-    appendNameAlias(defaultName);
-    for (const auto& [_, name] : localizedNames) {
-      appendNameAlias(name);
-    }
-
+    // Two alias tiers: localizedNamesLower holds names a user of the active language
+    // could plausibly be typing (untranslated default + active-language fallback chain
+    // + English), scored like the displayed name. otherLocalizedNamesLower holds every
+    // remaining translation - still searchable (e.g. a multilingual user typing an
+    // app's name in a language they know, unrelated to the active UI language), but
+    // scored far lower by the caller so a coincidental match in an unrelated,
+    // irrelevant translation can't outrank a real match elsewhere (see
+    // noctalia-dev/noctalia#5428: a short query only needs to be a subsequence of ONE
+    // of a few dozen translations to spuriously out-rank a genuinely relevant result).
     // Pre-lowercase for matching
     entry.nameLower = StringUtils::toLower(entry.name);
+    entry.localizedNamesLower.reserve(4);
+    std::vector<std::string> primaryLocales = i18n::detail::catalogLanguageCandidates(language);
+    primaryLocales.emplace_back("en");
+
+    auto appendAlias = [&](std::vector<std::string>& target, std::string_view name) {
+      const std::string lower = StringUtils::toLower(name);
+      if (!lower.empty()
+          && lower != entry.nameLower
+          && !std::ranges::contains(entry.localizedNamesLower, lower)
+          && !std::ranges::contains(entry.otherLocalizedNamesLower, lower)) {
+        target.push_back(lower);
+      }
+    };
+    appendAlias(entry.localizedNamesLower, defaultName);
+    // Two passes so a primary-locale name always claims the high-score tier before any
+    // other-locale name with an identical string can claim it instead; localizedNames is
+    // an unordered_map, so iterating it in a single pass would let hash order decide which
+    // locale's name wins the dedupe in appendAlias (see noctalia-dev/noctalia#5556 review).
+    for (const auto& [locale, name] : localizedNames) {
+      if (std::ranges::contains(primaryLocales, locale)) {
+        appendAlias(entry.localizedNamesLower, name);
+      }
+    }
+    for (const auto& [locale, name] : localizedNames) {
+      if (!std::ranges::contains(primaryLocales, locale)) {
+        appendAlias(entry.otherLocalizedNamesLower, name);
+      }
+    }
     entry.genericNameLower = StringUtils::toLower(entry.genericName);
     entry.keywordsLower = StringUtils::toLower(entry.keywords);
     entry.categoriesLower = StringUtils::toLower(entry.categories);

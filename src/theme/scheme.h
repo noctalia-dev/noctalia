@@ -9,7 +9,7 @@
 namespace noctalia::theme {
 
   // Color generation strategies. The first five are Material Design 3 schemes
-  // (TonalPalette + tone tables, built on top of material_color_utilities).
+  // (TonalPalette + tone tables, see theme/material/).
   // The last five are custom HSL-space generators with very different
   // aesthetics — they are not Material You and will produce different output.
   enum class Scheme {

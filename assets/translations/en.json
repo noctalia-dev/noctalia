@@ -633,6 +633,10 @@
         "album-art-blur": "Album Art Blur",
         "aspect-ratio": "Aspect Ratio",
         "audio-visualizer": "Audio Visualizer",
+        "avatar-shape": "Avatar Shape",
+        "avatar-shape-circular": "Circular",
+        "avatar-shape-square": "Square",
+        "avatar-size": "Avatar Size",
         "background": "Background",
         "background-color": "Color",
         "background-opacity": "Opacity",
@@ -669,6 +673,7 @@
         "format": "Format",
         "gauge-layout": "Gauge Layout",
         "glyph": "Glyph",
+        "greeting-text": "Greeting Text",
         "hide-when-no-media": "Hide When No Media",
         "highlight-color": "Highlight Color",
         "horizontal": "Horizontal",
@@ -683,6 +688,7 @@
         "label-min-width": "Label Min Width",
         "layout": "Layout",
         "mirrored": "Mirrored",
+        "name-text": "Name",
         "network-speed-compact": "Compact Network Speed",
         "network-speed-decimal-places": "Network Speed Decimal Places",
         "network-speed-unit": "Network Speed Unit",
@@ -700,6 +706,8 @@
         "sensitivity": "Sensitivity",
         "shadow": "Shadow",
         "show-artist": "Show Artist",
+        "show-avatar": "Show Avatar",
+        "show-avatar-border": "Show Avatar Border",
         "show-caps-lock": "Caps Lock Warning",
         "show-controls": "Show Controls",
         "show-device": "Show Device",
@@ -711,6 +719,7 @@
         "show-login-button": "Login Button",
         "show-media": "Media",
         "show-media-controls": "Media Controls",
+        "show-name": "Show Name",
         "show-password-hint": "Password Hint",
         "show-password-reveal": "Password Reveal",
         "show-seconds": "Second Hand",
@@ -773,7 +782,8 @@
         "sticker": "Sticker",
         "system-monitor": "System Monitor",
         "volume": "Volume",
-        "weather": "Weather"
+        "weather": "Weather",
+        "welcome": "Welcome"
       }
     },
     "media": {
@@ -789,6 +799,9 @@
       "loading": "Loading…",
       "no-location": "No location",
       "off": "Weather off"
+    },
+    "welcome": {
+      "greeting": "Welcome Back"
     }
   },
   "dock": {
@@ -821,7 +834,8 @@
         "show-grid": "Show Grid View",
         "show-list": "Show List View",
         "sort-by-frequency": "Prioritize Frequent Results",
-        "use-default-order": "Use Default Ordering"
+        "use-default-order": "Use Default Ordering",
+        "use-pin-order": "Use Manual Pin Order"
       },
       "sections": {
         "all-apps": "All Apps",
@@ -945,6 +959,8 @@
   },
   "notifications": {
     "actions": {
+      "annotate": "Annotate",
+      "delete": "Delete",
       "fallback": "Action",
       "open": "Open",
       "show-in-folder": "Show in folder"
@@ -1732,7 +1748,8 @@
         },
         "launcher-layout": {
           "full": "Full",
-          "simple": "Simple"
+          "simple": "Simple",
+          "startmenu": "Start Menu"
         },
         "launcher-search-position": {
           "bottom": "Bottom",
@@ -2884,7 +2901,7 @@
           "label": "Show Categories"
         },
         "launcher-category-icons-only": {
-          "description": "Show only icons for application and provider categories, with full names in hover tooltips",
+          "description": "Show only icons in category filters and the Start Menu sidebar. Hover to see names",
           "label": "Category Icons Only"
         },
         "launcher-compact": {
@@ -2936,11 +2953,11 @@
           "label": "Panels Ignored"
         },
         "launcher-layout": {
-          "description": "Full adds view tabs and a toolbar with your profile and shortcuts; Simple shows a search field, optional category chips, and results",
+          "description": "Full uses tabs, Simple puts search first, and Start Menu pairs pinned apps with a category sidebar",
           "label": "Layout"
         },
         "launcher-pinned-apps": {
-          "description": "Desktop entry IDs shown in manual order in the Pinned view",
+          "description": "Desktop entry IDs in the default order for the Pinned view",
           "label": "Pinned Apps"
         },
         "launcher-prefix-calculator": {
@@ -3724,6 +3741,10 @@
         "screenshot-copy-to-clipboard": {
           "description": "Place the captured PNG on the clipboard selection",
           "label": "Copy to Clipboard"
+        },
+        "screenshot-delete-clears-clipboard": {
+          "description": "Delete in the saved notification also removes the capture from the clipboard and its history",
+          "label": "Delete Clears Clipboard"
         },
         "screenshot-directory": {
           "description": "Folder for saved screenshot files; leave empty to use the standard XDG Pictures directory",
@@ -5382,7 +5403,14 @@
       "support-report": "Support Report",
       "support-report-saved": "Support report saved.",
       "support-report-title": "Save Support Report",
-      "title": "Settings"
+      "title": "Settings",
+      "wallpaper-theme": {
+        "clear": "Use global theme",
+        "clear-hint": "Remove the saved theme and keep the wallpaper in favorites",
+        "description": "{theme}\nChanges below update your global defaults. This wallpaper keeps its saved settings.",
+        "edit": "Edit wallpaper theme",
+        "title": "Wallpaper theme active · {name}"
+      }
     }
   },
   "setup-wizard": {
@@ -5577,6 +5605,8 @@
       "choose-color": "Choose wallpaper color",
       "close": "Close wallpaper panel",
       "color-title": "Wallpaper color",
+      "editing-favorite": "Editing wallpaper theme",
+      "editing-global": "Editing global theme",
       "favorite-add": "Add to favorites",
       "favorite-current": "Add current wallpaper to favorites",
       "favorite-remove": "Remove from favorites",
@@ -5585,6 +5615,8 @@
       "loading": "Loading wallpapers…",
       "navigate-up": "Go to parent folder",
       "refresh": "Refresh wallpapers",
+      "remember-theme": "Remember theme for {name}",
+      "saved-theme": "Saved theme\n{theme}",
       "sort-date-asc": "Sort by date (oldest first)",
       "sort-date-desc": "Sort by date (newest first)",
       "sort-name-asc": "Sort by name (A-Z)",
@@ -5592,6 +5624,11 @@
       "sort-random": "Sort by random (shuffle)",
       "title": "Wallpaper",
       "unfavorite-current": "Remove current wallpaper from favorites"
+    },
+    "theme": {
+      "mode": "Mode · {mode}",
+      "palette": "Palette · {name} ({source})",
+      "source": "Palette source · {source}"
     }
   },
   "weather": {
