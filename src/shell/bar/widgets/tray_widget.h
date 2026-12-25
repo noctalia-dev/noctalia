@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -76,7 +77,10 @@ private:
   void syncState(Renderer& renderer);
   void rebuild(Renderer& renderer);
   std::string iconForItem(const TrayItemInfo& item) const;
-  bool isPinnedItem(const TrayItemInfo& item) const;
+  void bindPinDrag(InputArea& area, std::size_t index);
+  void updatePinDrag(InputArea& area, float x, float y);
+  void finishPinDrag(bool save);
+  void previewPinDrag();
   bool isHiddenItem(const TrayItemInfo& item) const;
   bool isIconOverrideBlacklisted(const TrayItemInfo& item) const;
   std::string_view resolvedGlyph() const;
@@ -100,6 +104,23 @@ private:
   std::vector<TrayItemInfo> m_items;
   std::vector<std::string> m_hiddenItems;
   std::vector<std::string> m_pinnedItems;
+  struct PinSlot {
+    InputArea* area;
+    Node* icon;
+    std::size_t index;
+    float iconX;
+    float iconY;
+  };
+  std::vector<PinSlot> m_pinSlots;
+  struct PinDrag {
+    InputArea* area = nullptr;
+    std::size_t source = 0;
+    std::size_t target = 0;
+    float start = 0.0F;
+    bool active = false;
+  } m_drag;
+  std::shared_ptr<void> m_pendingDrop;
+  bool m_suppressClick = false;
   bool m_hidePassive = true;
   bool m_colorizeIcons = false;
   std::vector<Image*> m_loadedImages;
