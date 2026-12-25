@@ -19,10 +19,10 @@ int main() {
   std::vector<ToplevelInfo> windows;
   TEST_CHECK(windowToClose(windows, {}, {}) == nullptr);
   windows.push_back({.identifier = "one", .exactIdentity = true});
-  TEST_CHECK(windowToClose(windows, {}, {}) == &windows[0]);
+  TEST_CHECK(windowToClose(windows, {}, {}) == windows.data());
   windows.push_back({.identifier = "two", .exactIdentity = true});
   TEST_CHECK(windowToClose(windows, {.identifier = "two"}, {.identifier = "one"}) == &windows[1]);
-  TEST_CHECK(windowToClose(windows, {.identifier = "other"}, {.identifier = "one"}) == &windows[0]);
+  TEST_CHECK(windowToClose(windows, {.identifier = "other"}, {.identifier = "one"}) == windows.data());
   TEST_CHECK(windowToClose(windows, {}, {.identifier = "gone"}) == nullptr);
   TEST_CHECK(windowToClose(windows, {}, {}) == nullptr);
 
@@ -31,7 +31,7 @@ int main() {
   auto* second = reinterpret_cast<zwlr_foreign_toplevel_handle_v1*>(0x2);
   windows = {{.identifier = "same", .handle = first}, {.identifier = "same", .handle = second}};
   TEST_CHECK(windowToClose(windows, {.handle = second}, {.handle = first}) == &windows[1]);
-  TEST_CHECK(windowToClose(windows, {}, {.handle = first}) == &windows[0]);
+  TEST_CHECK(windowToClose(windows, {}, {.handle = first}) == windows.data());
   TEST_CHECK(windowToClose(windows, {}, {.identifier = "same"}) == nullptr);
   windows = {{.identifier = "synthetic"}};
   TEST_CHECK(windowToClose(windows, {}, {}) == nullptr);
