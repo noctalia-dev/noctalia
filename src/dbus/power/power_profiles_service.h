@@ -1,10 +1,12 @@
 #pragma once
 
+#include "config/power_profiles.h"
+
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
-#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -19,13 +21,13 @@ namespace sdbus {
 std::string profileLabel(std::string_view profile);
 std::string_view profileGlyphName(std::string_view profile);
 
-/// Canonical low-power to high-power ordering of the well-known profiles.
-std::span<const std::string_view> powerProfileOrder();
-
 struct PowerProfilesState {
   std::string activeProfile;
   std::vector<std::string> profiles;
   std::string performanceInhibited;
+  std::string backend;
+  std::string error;
+  std::map<std::string, std::string> descriptions;
 
   bool operator==(const PowerProfilesState&) const = default;
 };
@@ -38,33 +40,51 @@ enum class PowerProfilesChangeOrigin : std::uint8_t {
 class PowerProfilesService {
 public:
   using ChangeCallback = std::function<void(const PowerProfilesState&, PowerProfilesChangeOrigin)>;
-  using StateFeedbackCallback = std::function<void(std::string_view profile)>;
 
   explicit PowerProfilesService(SystemBus& bus);
   ~PowerProfilesService();
 
   void setChangeCallback(ChangeCallback callback);
   void refresh();
+  void configure(const PowerProfileConfig& config);
+  power::Presentation presentation(std::string_view id, bool osd = false) const;
+  const std::vector<std::string>& visibleProfiles() const { return m_visible; }
+  std::uint64_t revision() const { return m_revision; }
+  const PowerProfileConfig& config() const { return m_config; }
 
   bool hasStateSnapshot() const noexcept { return m_hasStateSnapshot; }
   const PowerProfilesState& state() const noexcept { return m_state; }
   const std::string& activeProfile() const noexcept { return m_state.activeProfile; }
   const std::vector<std::string>& profiles() const noexcept { return m_state.profiles; }
 
-  [[nodiscard]] bool setActiveProfile(std::string_view profile);
-  /// Step through profiles in canonical power order, wrapping at the ends.
-  /// direction >= 0 moves toward performance, direction < 0 toward power-saver.
-  /// Returns false when no active profile is known and UPower returned no profile list,
-  /// or when the D-Bus set dispatch fails synchronously.
-  [[nodiscard]] bool cycleActiveProfile(int direction = 1);
+  [[nodiscard]] bool setActiveProfile(std::string_view profile, bool feedback = false);
+  [[nodiscard]] bool cycleActiveProfile(int direction = 1, bool feedback = false);
+  bool feedbackRequested() const { return m_feedback; }
 
-  void registerIpc(IpcService& ipc, const StateFeedbackCallback& stateFeedback = {});
+  void registerIpc(IpcService& ipc);
 
 private:
   [[nodiscard]] PowerProfilesChangeOrigin consumeActiveProfileChangeOrigin(std::string_view profile);
   void emitChangedIfNeeded(PowerProfilesState next, bool stateSnapshot);
 
+  void restart();
+  void finishRefresh(PowerProfilesState next);
+  void refreshTuned();
+  void finishSwitch(std::string error);
+  void updateLists();
+
   SystemBus& m_bus;
+  std::unique_ptr<sdbus::IProxy> m_owner;
+  std::unique_ptr<sdbus::IProxy> m_tuned;
+  PowerProfileConfig m_config;
+  std::vector<std::string> m_visible;
+  std::vector<std::string> m_cycle;
+  std::string m_queued;
+  std::string m_switchError;
+  bool m_switching = false;
+  bool m_feedback = false;
+  bool m_queuedFeedback = false;
+  std::uint64_t m_revision = 0;
   std::unique_ptr<sdbus::IProxy> m_proxy;
   std::shared_ptr<int> m_lifetimeToken = std::make_shared<int>(0);
   PowerProfilesState m_state;

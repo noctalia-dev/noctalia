@@ -146,7 +146,7 @@ int main() {
   checkDefinition("network", networkWidgetDefinition);
   checkDefinition<true>("nightlight", nightlightWidgetDefinition);
   checkDefinition("notifications", notificationWidgetDefinition);
-  checkDefinition<true>("power_profile", powerProfileWidgetDefinition);
+  checkDefinition("power_profile", powerProfileWidgetDefinition);
   checkDefinition("privacy", privacyWidgetDefinition);
   checkDefinition("screenshot", screenshotWidgetDefinition);
   checkDefinition("session", sessionWidgetDefinition);

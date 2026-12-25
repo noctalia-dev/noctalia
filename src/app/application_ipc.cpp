@@ -495,9 +495,7 @@ void Application::initIpc() {
   registerSessionIpc(m_ipcService, m_sessionActionRunner, m_lockScreen, m_configService);
 
   if (m_powerProfilesService != nullptr) {
-    m_powerProfilesService->registerIpc(m_ipcService, [this](std::string_view profile) {
-      m_osdOverlay.show(powerProfileOsdContent(profile));
-    });
+    m_powerProfilesService->registerIpc(m_ipcService);
   }
   if (m_networkService != nullptr) {
     m_networkService->registerIpc(m_ipcService, [this](bool enabled) { m_osdOverlay.show(wifiOsdContent(enabled)); });

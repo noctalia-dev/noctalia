@@ -178,6 +178,15 @@ namespace settings::registry {
         ToggleSetting{cfg.osd.kinds.powerProfile}, "hud overlay balanced performance power saver"
     ));
     entries.push_back(makeEntry(
+        SettingsSection::Osd, "kinds", tr("power.settings.external"), {}, {"system", "power", "external_osd"},
+        ToggleSetting{cfg.system.power.externalOsd}, "power profile"
+    ));
+    entries.push_back(makeEntry(
+        SettingsSection::Osd, "kinds", tr("power.settings.format"),
+        "{label}  {short_label}  {profile}  {description}  {backend}", {"system", "power", "osd_format"},
+        TextSetting{cfg.system.power.osdFormat, "{label}"}, "power profile"
+    ));
+    entries.push_back(makeEntry(
         SettingsSection::Osd, "kinds", tr("settings.schema.shell.osd-kinds-caffeine.label"),
         tr("settings.schema.shell.osd-kinds-caffeine.description"), {"osd", "kinds", "caffeine"},
         ToggleSetting{cfg.osd.kinds.caffeine}, "hud overlay idle inhibitor"

@@ -114,14 +114,37 @@ Caffeine IPC commands show a short OSD when they change the state.
 
 ## Power profile
 
-Requires `org.freedesktop.UPower.PowerProfiles` (same as the Control Center home shortcut). Profile ids come from the compositor/session; common values are `performance`, `balanced`, and `power-saver`.
+Open **Settings → System → Power** to select a provider. The default is Power Profiles Daemon (`org.freedesktop.UPower.PowerProfiles`), including systems using tuned-ppd. Select **TuneD** to use `com.redhat.tuned` directly and see its full profile catalog. Automatic mode tries PPD first. Only the selected provider receives switch requests. Authorization is handled by the provider.
 
-When another app or an IPC command changes the active profile, Noctalia shows a short OSD with the active mode's icon and profile name. Profile changes made through Noctalia's UI update the UI and fire hooks without showing extra OSD feedback.
+Use **Refresh** after installing a profile. Search Settings by name or ID and choose **Edit** to change the label, short name, icon, description, OSD name or OSD icon. Move profiles up or down, hide them, or exclude them from cycling. Hidden profiles remain available in Settings and by ID over IPC. With all profiles hidden, cycling is disabled. Reset removes Settings overrides and restores the file or built-in defaults.
 
-| Action              | Command                                     | Description                                                                                                                                                                              |
-| ------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Set power profile   | <IpcCommand command="power-set balanced" /> | Activate the named profile. If the service reports a profile list, the name must match one of those entries exactly.                                                                     |
-| Cycle power profile | <IpcCommand command="power-cycle" />        | Switch to the next profile in UPower's ordered list (same order as the bar power widget and control center shortcut). Wraps from the last profile back to the first. Takes no arguments. |
+The bar widget's **Show glyph**, **Show label** and **Format** settings control its appearance. The format and the power profile text under **Settings → OSD** accept `{label}`, `{short_label}`, `{profile}`, `{description}` and `{backend}`. IPC and external profile changes show the configured OSD after confirmation. External feedback can be disabled separately. Hooks receive the original IDs.
+
+For example, to use TuneD with a custom label for one installed profile, add the following to your config.
+
+```toml
+[system.power]
+backend = "tuned"
+osd_format = "{label} · {backend}"
+external_osd = true
+
+[system.power.tuned.desktop]
+label = "Work"
+short_label = "Desk"
+icon = "balanced"
+osd_label = "Desktop mode"
+osd_icon = "balanced"
+position = -1
+visible = true
+cycle = true
+```
+
+Use `system.power.ppd` for PPD overrides. Lower positions come first. Equal positions retain provider order, with known PPD modes ordered from power saver to performance. IPC success means the request was accepted for asynchronous dispatch. Settings shows provider errors.
+
+| Action | Command | Description |
+| --- | --- | --- |
+| Set power profile | <IpcCommand command="power-set balanced" /> | Activate an available profile by its exact ID. |
+| Cycle power profile | <IpcCommand command="power-cycle" /> | Cycle through visible entries with cycling enabled. Accepts `next` (default) or `prev` and wraps at either end. |
 
 ## Monitor power
 

@@ -7,12 +7,11 @@
 #include "util/string_utils.h"
 
 #include <algorithm>
-#include <array>
 #include <map>
 #include <optional>
 #include <sdbus-c++/IProxy.h>
 #include <sdbus-c++/Types.h>
-#include <span>
+#include <utility>
 #include <vector>
 
 std::string profileLabel(std::string_view profile) {
@@ -91,40 +90,9 @@ namespace {
     return next;
   }
 
-  bool isTimeoutError(const sdbus::Error& error) {
-    const auto& name = error.getName();
-    return (
-        name == sdbus::Error::Name{"org.freedesktop.DBus.Error.NoReply"}
-        || name == sdbus::Error::Name{"org.freedesktop.DBus.Error.Timeout"}
-        || name == sdbus::Error::Name{"org.freedesktop.DBus.Error.TimedOut"}
-    );
-  }
-
-  void appendCanonicalCycleSequence(std::vector<std::string_view>& seq) {
-    for (const auto& candidate : powerProfileOrder()) {
-      seq.push_back(candidate);
-    }
-  }
-
-  std::vector<std::string_view>
-  cycleSequenceFor(const std::vector<std::string>& profs, std::string_view activeProfile) {
-    std::vector<std::string_view> seq;
-    if (!profs.empty()) {
-      for (const auto& candidate : powerProfileOrder()) {
-        if (std::ranges::contains(profs, candidate)) {
-          seq.push_back(candidate);
-        }
-      }
-      if (seq.empty()) {
-        seq.assign(profs.begin(), profs.end());
-      }
-      return seq;
-    }
-    if (!activeProfile.empty()) {
-      appendCanonicalCycleSequence(seq);
-    }
-    return seq;
-  }
+  constexpr auto kTunedInterface = "com.redhat.tuned.control";
+  using TunedProfiles = std::vector<sdbus::Struct<std::string, std::string>>;
+  using SwitchResult = sdbus::Struct<bool, std::string>;
 
 } // namespace
 
@@ -138,12 +106,35 @@ std::string_view profileGlyphName(std::string_view profile) {
   return "balanced";
 }
 
-std::span<const std::string_view> powerProfileOrder() {
-  static constexpr std::array<std::string_view, 3> kOrder = {"power-saver", "balanced", "performance"};
-  return kOrder;
-}
-
 PowerProfilesService::PowerProfilesService(SystemBus& bus) : m_bus(bus) {
+  m_owner = sdbus::createProxy(
+      m_bus.connection(), sdbus::ServiceName{"org.freedesktop.DBus"}, sdbus::ObjectPath{"/org/freedesktop/DBus"}
+  );
+  m_owner->uponSignal("NameOwnerChanged")
+      .onInterface("org.freedesktop.DBus")
+      .call([this](const std::string& name, const std::string& previous, const std::string& current) {
+        const bool relevant = (name == kPowerProfilesInterface && m_config.backend != "tuned")
+            || (name == "com.redhat.tuned"
+                && (m_config.backend == "tuned" || (m_config.backend == "auto" && m_state.backend != "ppd")));
+        if (!relevant) {
+          return;
+        }
+        if (!previous.empty()) {
+          restart();
+        }
+        if (!current.empty() || m_config.backend == "auto") {
+          refresh();
+        }
+      });
+  m_tuned = sdbus::createProxy(m_bus.connection(), sdbus::ServiceName{"com.redhat.tuned"}, sdbus::ObjectPath{"/Tuned"});
+  m_tuned->uponSignal("profile_changed")
+      .onInterface(kTunedInterface)
+      .call([this](const std::string&, bool success, const std::string& message) {
+        if (m_state.backend == "tuned") {
+          m_switchError = success ? std::string{} : message;
+          refresh();
+        }
+      });
   m_proxy = sdbus::createProxy(m_bus.connection(), kPowerProfilesBusName, kPowerProfilesObjectPath);
 
   m_proxy->uponSignal("PropertiesChanged")
@@ -152,7 +143,7 @@ PowerProfilesService::PowerProfilesService(SystemBus& bus) : m_bus(bus) {
                 const std::string& interfaceName, const std::map<std::string, sdbus::Variant>& changedProperties,
                 const std::vector<std::string>& invalidatedProperties
             ) {
-        if (interfaceName != kPowerProfilesInterface) {
+        if (interfaceName != kPowerProfilesInterface || m_config.backend == "tuned") {
           return;
         }
 
@@ -170,113 +161,235 @@ PowerProfilesService::PowerProfilesService(SystemBus& bus) : m_bus(bus) {
           refresh();
         }
       });
-
-  refresh();
 }
 
 PowerProfilesService::~PowerProfilesService() { m_lifetimeToken.reset(); }
 
 void PowerProfilesService::setChangeCallback(ChangeCallback callback) { m_changeCallback = std::move(callback); }
 
+void PowerProfilesService::restart() {
+  m_lifetimeToken = std::make_shared<int>(0);
+  m_refreshInFlight = false;
+  m_refreshQueued = false;
+  m_switching = false;
+  m_pendingLocalActiveProfile.reset();
+  m_queued.clear();
+  m_switchError.clear();
+  m_hasStateSnapshot = false;
+  emitChangedIfNeeded({}, false);
+}
+
+void PowerProfilesService::updateLists() {
+  m_visible = m_config.ordered(m_state.backend, profiles());
+  m_cycle = m_config.ordered(m_state.backend, profiles(), false, true);
+  ++m_revision;
+}
+
+void PowerProfilesService::configure(const PowerProfileConfig& config) {
+  const bool changed = m_config.backend != config.backend;
+  if (m_config == config && (m_hasStateSnapshot || m_refreshInFlight)) {
+    return;
+  }
+  m_config = config;
+  if (changed) {
+    restart();
+  }
+  updateLists();
+  if (!m_hasStateSnapshot) {
+    refresh();
+  } else if (m_changeCallback) {
+    m_changeCallback(m_state, PowerProfilesChangeOrigin::External);
+  }
+}
+
+power::Presentation PowerProfilesService::presentation(std::string_view id, bool osd) const {
+  const auto it = m_state.descriptions.find(std::string(id));
+  auto label = profileLabel(id);
+  if (label == id && !label.empty()) {
+    std::ranges::replace(label, '-', ' ');
+    std::ranges::replace(label, '_', ' ');
+    if (label.front() >= 'a' && label.front() <= 'z') {
+      label.front() = static_cast<char>(label.front() - 'a' + 'A');
+    }
+  }
+  return power::customize(
+      {.label = label,
+       .description = it == m_state.descriptions.end() ? std::string{} : it->second,
+       .icon = std::string(profileGlyphName(id))},
+      m_config.entry(m_state.backend, id), osd
+  );
+}
+
+void PowerProfilesService::finishRefresh(PowerProfilesState next) {
+  m_refreshInFlight = false;
+  if (m_refreshQueued) {
+    m_refreshQueued = false;
+    refresh();
+    return;
+  }
+  if (next.error.empty()) {
+    next.error = m_switchError;
+  }
+  emitChangedIfNeeded(std::move(next), true);
+}
+
+void PowerProfilesService::refreshTuned() {
+  const std::weak_ptr<int> token = m_lifetimeToken;
+  try {
+    m_tuned->callMethodAsync("profiles2")
+        .onInterface(kTunedInterface)
+        .uponReplyInvoke([this, token](
+                             std::optional<sdbus::Error> error, const TunedProfiles& profiles
+                         ) { // NOLINT(performance-unnecessary-value-param)
+          if (token.expired()) {
+            return;
+          }
+          if (error) {
+            finishRefresh({.error = error->what()});
+            return;
+          }
+          PowerProfilesState next;
+          next.backend = "tuned";
+          for (const auto& profile : profiles) {
+            const auto& id = profile.get<0>();
+            if (!id.empty() && next.descriptions.emplace(id, profile.get<1>()).second) {
+              next.profiles.push_back(id);
+            }
+          }
+          try {
+            m_tuned->callMethodAsync("active_profile")
+                .onInterface(kTunedInterface)
+                .uponReplyInvoke([this, token, next = std::move(next)](
+                                     std::optional<sdbus::Error> err, const std::string& active
+                                 ) mutable { // NOLINT(performance-unnecessary-value-param)
+                  if (token.expired()) {
+                    return;
+                  }
+                  if (err) {
+                    finishRefresh({.error = err->what()});
+                    return;
+                  }
+                  next.activeProfile = active;
+                  finishRefresh(std::move(next));
+                });
+          } catch (const sdbus::Error& e) {
+            finishRefresh({.error = e.what()});
+          }
+        });
+  } catch (const sdbus::Error& e) {
+    finishRefresh({.error = e.what()});
+  }
+}
+
 void PowerProfilesService::refresh() {
   if (m_refreshInFlight) {
     m_refreshQueued = true;
     return;
   }
-
   m_refreshInFlight = true;
-  const std::weak_ptr<int> lifetimeToken = m_lifetimeToken;
-
+  if (m_config.backend == "tuned") {
+    refreshTuned();
+    return;
+  }
+  if (m_config.backend != "auto" && m_config.backend != "ppd") {
+    finishRefresh({.error = i18n::tr("power.settings.invalid")});
+    return;
+  }
+  const std::weak_ptr<int> token = m_lifetimeToken;
   try {
     m_proxy->callMethodAsync("GetAll")
         .onInterface(kPropertiesInterface)
         .withArguments(std::string{kPowerProfilesInterface})
-        .uponReplyInvoke([this, lifetimeToken](std::optional<sdbus::Error> err, const VariantMap& properties) {
-          if (lifetimeToken.expired()) {
+        .uponReplyInvoke([this, token](std::optional<sdbus::Error> err, const VariantMap& properties) {
+          if (token.expired()) {
             return;
           }
-
-          if (err.has_value()) {
-            kLog.debug("power profiles refresh failed: {}", err->what());
-            if (!m_hasStateSnapshot && isTimeoutError(*err)) {
-              m_refreshQueued = true;
+          if (err) {
+            if (m_config.backend == "auto") {
+              refreshTuned();
+            } else {
+              finishRefresh({.error = err->what()});
             }
-          } else {
-            emitChangedIfNeeded(decodeState(properties), true);
+            return;
           }
-
-          m_refreshInFlight = false;
-          if (m_refreshQueued) {
-            m_refreshQueued = false;
-            refresh();
-          }
+          auto next = decodeState(properties);
+          next.backend = "ppd";
+          finishRefresh(std::move(next));
         });
   } catch (const sdbus::Error& e) {
-    kLog.debug("power profiles refresh dispatch failed: {}", e.what());
-    m_refreshInFlight = false;
-    if (m_refreshQueued) {
-      m_refreshQueued = false;
-      refresh();
-    }
+    finishRefresh({.error = e.what()});
   }
 }
 
-bool PowerProfilesService::setActiveProfile(std::string_view profile) {
-  if (profile.empty()) {
-    return false;
+void PowerProfilesService::finishSwitch(std::string error) {
+  m_switching = false;
+  m_switchError = std::move(error);
+  if (!m_switchError.empty()) {
+    kLog.warn("power profile change failed: {}", m_switchError);
+    m_pendingLocalActiveProfile.reset();
   }
-
-  const std::string requested(profile);
-  if (requested != m_state.activeProfile) {
-    m_pendingLocalActiveProfile = requested;
-  }
-
-  const std::weak_ptr<int> lifetimeToken = m_lifetimeToken;
-  try {
-    m_proxy->setPropertyAsync("ActiveProfile")
-        .onInterface(kPowerProfilesInterface)
-        .toValue(requested)
-        .uponReplyInvoke([lifetimeToken, requested](std::optional<sdbus::Error> err) {
-          if (lifetimeToken.expired() || !err.has_value()) {
-            return;
-          }
-          // The optimistic update below already reconciles via refresh(); just surface the failure.
-          kLog.warn("power profile change failed profile={} err={}", requested, err->what());
-        });
-  } catch (const sdbus::Error& e) {
-    if (m_pendingLocalActiveProfile.has_value() && *m_pendingLocalActiveProfile == requested) {
-      m_pendingLocalActiveProfile.reset();
+  if (!m_queued.empty()) {
+    const auto target = std::exchange(m_queued, {});
+    if (setActiveProfile(target, m_queuedFeedback)) {
+      return;
     }
-    kLog.warn("power profile change dispatch failed profile={} err={}", requested, e.what());
+  }
+  refresh();
+}
+
+bool PowerProfilesService::setActiveProfile(std::string_view profile, bool feedback) {
+  if (profile.empty() || m_state.backend.empty() || !std::ranges::contains(profiles(), profile)) {
     return false;
   }
-
-  PowerProfilesState next = m_state;
-  next.activeProfile = requested;
-  emitChangedIfNeeded(std::move(next), false);
-  refresh();
+  if (m_switching) {
+    m_queuedFeedback = feedback;
+    m_queued = profile;
+    return true;
+  }
+  m_feedback = feedback;
+  m_switching = true;
+  const std::string requested(profile);
+  m_pendingLocalActiveProfile = requested;
+  const std::weak_ptr<int> token = m_lifetimeToken;
+  try {
+    if (m_state.backend == "tuned") {
+      m_tuned->callMethodAsync("switch_profile")
+          .onInterface(kTunedInterface)
+          .withArguments(requested)
+          .uponReplyInvoke([this, token](
+                               std::optional<sdbus::Error> err, const SwitchResult& result
+                           ) { // NOLINT(performance-unnecessary-value-param)
+            if (!token.expired()) {
+              finishSwitch(
+                  err ? std::string(err->what())
+                      : result.get<0>()         ? std::string{}
+                      : result.get<1>().empty() ? i18n::tr("power.settings.failed")
+                                                : result.get<1>()
+              );
+            }
+          });
+    } else {
+      m_proxy->setPropertyAsync("ActiveProfile")
+          .onInterface(kPowerProfilesInterface)
+          .toValue(requested)
+          .uponReplyInvoke([this, token](std::optional<sdbus::Error> err) {
+            if (!token.expired()) {
+              finishSwitch(err ? std::string(err->what()) : std::string{});
+            }
+          });
+    }
+  } catch (const sdbus::Error& e) {
+    finishSwitch(e.what());
+    return false;
+  }
   return true;
 }
 
-bool PowerProfilesService::cycleActiveProfile(int direction) {
-  const std::vector<std::string_view> seq = cycleSequenceFor(profiles(), activeProfile());
-  if (seq.empty()) {
-    return false;
-  }
-
-  const long n = static_cast<long>(seq.size());
-  const int step = direction >= 0 ? 1 : -1;
-  const auto it = std::ranges::find(seq, activeProfile());
-  if (it == seq.end()) {
-    // Current profile unknown: land on the end matching the requested direction.
-    return setActiveProfile(seq[step > 0 ? 0U : static_cast<std::size_t>(n - 1)]);
-  }
-  long target = std::distance(seq.begin(), it) + step;
-  target %= n;
-  if (target < 0) {
-    target += n;
-  }
-  return setActiveProfile(seq[static_cast<std::size_t>(target)]);
+bool PowerProfilesService::cycleActiveProfile(int direction, bool feedback) {
+  const auto& current = !m_queued.empty() ? m_queued
+      : m_pendingLocalActiveProfile       ? *m_pendingLocalActiveProfile
+                                          : activeProfile();
+  return setActiveProfile(power::nextProfile(m_cycle, current, direction), feedback);
 }
 
 PowerProfilesChangeOrigin PowerProfilesService::consumeActiveProfileChangeOrigin(std::string_view profile) {
@@ -289,17 +402,21 @@ PowerProfilesChangeOrigin PowerProfilesService::consumeActiveProfileChangeOrigin
 }
 
 void PowerProfilesService::emitChangedIfNeeded(PowerProfilesState next, bool stateSnapshot) {
-  if (stateSnapshot && next.profiles.empty() && !m_state.profiles.empty()) {
-    next.profiles = m_state.profiles;
-  }
-
   const bool firstSnapshot = stateSnapshot && !m_hasStateSnapshot;
   const bool stateChanged = next != m_state;
   const bool activeProfileChanged = next.activeProfile != m_state.activeProfile;
   const PowerProfilesChangeOrigin origin =
       activeProfileChanged ? consumeActiveProfileChangeOrigin(next.activeProfile) : PowerProfilesChangeOrigin::External;
 
+  const bool catalogChanged =
+      next.backend != m_state.backend || next.profiles != m_state.profiles || next.descriptions != m_state.descriptions;
   m_state = std::move(next);
+  if (catalogChanged) {
+    updateLists();
+  }
+  if (!m_switching && stateSnapshot) {
+    m_pendingLocalActiveProfile.reset();
+  }
   if (stateSnapshot) {
     m_hasStateSnapshot = true;
   }
@@ -309,8 +426,8 @@ void PowerProfilesService::emitChangedIfNeeded(PowerProfilesState next, bool sta
   }
 }
 
-void PowerProfilesService::registerIpc(IpcService& ipc, const StateFeedbackCallback& stateFeedback) {
-  ipc.bind(noctalia::cli::msg::powerSet, [this, stateFeedback](const std::string& args) -> std::string {
+void PowerProfilesService::registerIpc(IpcService& ipc) {
+  ipc.bind(noctalia::cli::msg::powerSet, [this](const std::string& args) -> std::string {
     const std::string profile = StringUtils::trim(args);
     if (profile.empty()) {
       return "error: profile required (power-set <profile>); typical values: performance, balanced, "
@@ -327,16 +444,12 @@ void PowerProfilesService::registerIpc(IpcService& ipc, const StateFeedbackCallb
       return "error: unknown profile \"" + profile + "\"" + suffix;
     }
 
-    const std::string previous = activeProfile();
-    if (!setActiveProfile(profile)) {
+    if (!setActiveProfile(profile, true)) {
       return "error: failed to set power profile\n";
-    }
-    if (stateFeedback && previous != activeProfile() && !activeProfile().empty()) {
-      stateFeedback(activeProfile());
     }
     return "ok\n";
   });
-  ipc.bindCycle(noctalia::cli::msg::powerCycle, [this, stateFeedback](const std::string& args) -> std::string {
+  ipc.bindCycle(noctalia::cli::msg::powerCycle, [this](const std::string& args) -> std::string {
     const std::string direction = StringUtils::trim(args);
     int step = 1;
     if (direction == "prev") {
@@ -344,15 +457,11 @@ void PowerProfilesService::registerIpc(IpcService& ipc, const StateFeedbackCallb
     } else if (!direction.empty() && direction != "next") {
       return "error: power-cycle takes next or prev\n";
     }
-    const std::string previous = activeProfile();
-    if (!cycleActiveProfile(step)) {
+    if (!cycleActiveProfile(step, true)) {
       if (profiles().empty() && activeProfile().empty()) {
-        return "error: could not cycle power profile (UPower profile list not loaded)\n";
+        return "error: could not cycle power profile (profile list not loaded)\n";
       }
       return "error: could not cycle power profile (set failed)\n";
-    }
-    if (stateFeedback && previous != activeProfile() && !activeProfile().empty()) {
-      stateFeedback(activeProfile());
     }
     return "ok\n";
   });

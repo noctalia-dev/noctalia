@@ -1289,6 +1289,7 @@ if build_tests
     'plugin_recommendations',
     'plugin_source_locks',
     'plugin_source_paths',
+    'power_profiles',
     'pixel_stream_client',
     'scheme',
     'screenshot_region_badge',

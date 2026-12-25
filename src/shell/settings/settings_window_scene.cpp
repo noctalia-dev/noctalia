@@ -8,6 +8,7 @@
 #include "core/log.h"
 #include "core/scoped_timer.h"
 #include "core/ui_phase.h"
+#include "dbus/power/power_profiles_service.h"
 #include "dbus/upower/upower_service.h"
 #include "i18n/i18n.h"
 #include "ipc/ipc_service.h"
@@ -24,6 +25,7 @@
 #include "shell/settings/settings_content.h"
 #include "shell/settings/settings_content_common.h"
 #include "shell/settings/settings_content_plugins.h"
+#include "shell/settings/settings_registry_common.h"
 #include "shell/settings/settings_sidebar.h"
 #include "shell/settings/settings_window.h"
 #include "shell/tooltip/tooltip_manager.h"
@@ -1591,6 +1593,141 @@ std::unique_ptr<Flex> SettingsWindow::buildBody(
   return body;
 }
 
+void SettingsWindow::addPowerSettings(const Config& cfg) {
+  using i18n::tr;
+  using settings::ButtonSetting;
+  using settings::SelectSetting;
+  using settings::SettingControl;
+  using settings::SettingsSection;
+  using settings::TextSetting;
+  using settings::ToggleSetting;
+  const auto& options = cfg.system.power;
+  const auto add =
+      [this](std::string title, std::string detail, std::vector<std::string> path, SettingControl control) {
+        m_settingsRegistry.push_back(
+            settings::registry::makeEntry(
+                SettingsSection::System, "power", std::move(title), std::move(detail), std::move(path),
+                std::move(control), "power profile tuned ppd"
+            )
+        );
+      };
+  const auto action = [&](const std::string& title, const std::string& detail, std::string label,
+                          std::function<void()> callback, std::string glyph = {}) {
+    add(title, detail, {}, ButtonSetting{std::move(label), std::move(callback), std::move(glyph)});
+  };
+  add(tr("power.settings.backend"), tr("power.settings.policy"), {"system", "power", "backend"},
+      SelectSetting{
+          .options = {{"ppd", "Power Profiles Daemon"}, {"tuned", "TuneD"}, {"auto", tr("power.settings.auto")}},
+          .selectedValue = options.backend
+      });
+  if (m_powerProfiles == nullptr) {
+    return;
+  }
+  auto* service = m_powerProfiles;
+  const auto& state = service->state();
+  const auto& backend = state.backend;
+  const auto status = backend.empty() ? tr("power.settings.unavailable")
+                                      : backend + " · " + service->presentation(state.activeProfile).label;
+  action(status, state.error, tr("power.settings.refresh"), [service] { service->refresh(); }, "refresh");
+  action(tr("power.settings.resetAll"), {}, tr("power.settings.reset"), [this] {
+    clearSettingOverride({"system", "power"});
+  });
+  if (backend.empty() || state.profiles.empty()) {
+    return;
+  }
+  const auto ids = options.ordered(backend, state.profiles, true);
+  std::string preview;
+  for (const auto& id : service->visibleProfiles()) {
+    if (!preview.empty()) {
+      preview += " · ";
+    }
+    preview += service->presentation(id).label;
+  }
+  const auto bulk = [this, backend, ids](bool visible) {
+    std::vector<std::pair<std::vector<std::string>, ConfigOverrideValue>> changes;
+    for (const auto& id : ids) {
+      changes.emplace_back(std::vector<std::string>{"system", "power", backend, id, "visible"}, visible);
+    }
+    setSettingOverrides(std::move(changes));
+  };
+  action(
+      tr("power.settings.preview"), preview.empty() ? tr("power.settings.empty") : preview, tr("power.settings.all"),
+      [bulk] { bulk(true); }
+  );
+  action(tr("power.settings.hide"), {}, tr("power.settings.none"), [bulk] { bulk(false); });
+  action(tr("power.settings.order"), {}, tr("power.settings.reset"), [this, backend, ids] {
+    std::vector<std::vector<std::string>> paths;
+    for (const auto& id : ids) {
+      paths.push_back({"system", "power", backend, id, "position"});
+    }
+    clearSettingOverrides(std::move(paths));
+  });
+  for (std::size_t index = 0; index < ids.size(); ++index) {
+    const auto& id = ids[index];
+    const auto view = service->presentation(id);
+    const auto& item = options.entry(backend, id);
+    std::string detail = id;
+    if (!item.visible) {
+      detail += " · " + tr("power.settings.hidden");
+    }
+    if (!view.description.empty()) {
+      detail += " · " + view.description;
+    }
+    action(
+        view.label, detail, m_editingPowerProfile == id ? tr("power.settings.done") : tr("power.settings.edit"),
+        [this, id] {
+          m_editingPowerProfile = m_editingPowerProfile == id ? std::string{} : id;
+          onExternalOptionsChanged();
+        },
+        view.icon
+    );
+    if (id == state.activeProfile) {
+      detail = tr("power.settings.active");
+    } else {
+      detail.clear();
+    }
+    action(id, detail, tr("power.settings.activate"), [service, id, backend] {
+      if (service->state().backend == backend) {
+        (void)service->setActiveProfile(id);
+      }
+    });
+    if (m_editingPowerProfile != id) {
+      continue;
+    }
+    const auto field = [&](std::string title, std::string key, SettingControl control) {
+      add(std::move(title), id, {"system", "power", backend, id, std::move(key)}, std::move(control));
+    };
+    field(tr("power.settings.visible"), "visible", ToggleSetting{item.visible});
+    field(tr("power.settings.cycle"), "cycle", ToggleSetting{item.cycle});
+    field(tr("power.settings.label"), "label", TextSetting{item.label, view.label});
+    field(tr("power.settings.short"), "short_label", TextSetting{item.shortLabel, view.shortLabel});
+    field(tr("power.settings.icon"), "icon", TextSetting{item.icon, view.icon});
+    field(tr("power.settings.description"), "description", TextSetting{item.description, view.description});
+    field(tr("power.settings.osdLabel"), "osd_label", TextSetting{item.osdLabel, view.label});
+    field(tr("power.settings.osdIcon"), "osd_icon", TextSetting{item.osdIcon, view.icon});
+    const auto move = [this, ids, index, backend](std::size_t target) {
+      auto ordered = ids;
+      std::swap(ordered[index], ordered[target]);
+      std::vector<std::pair<std::vector<std::string>, ConfigOverrideValue>> changes;
+      for (std::size_t i = 0; i < ordered.size(); ++i) {
+        changes.emplace_back(
+            std::vector<std::string>{"system", "power", backend, ordered[i], "position"}, static_cast<std::int64_t>(i)
+        );
+      }
+      setSettingOverrides(std::move(changes));
+    };
+    if (index > 0) {
+      action(id, {}, tr("power.settings.up"), [move, index] { move(index - 1); });
+    }
+    if (index + 1 < ids.size()) {
+      action(id, {}, tr("power.settings.down"), [move, index] { move(index + 1); });
+    }
+    action(id, {}, tr("power.settings.reset"), [this, backend, id] {
+      clearSettingOverride({"system", "power", backend, id});
+    });
+  }
+}
+
 void SettingsWindow::refreshSettingsRegistry(const Config& cfg) {
   SettingsProfileWatch phaseProfileWatch;
 
@@ -1598,6 +1735,7 @@ void SettingsWindow::refreshSettingsRegistry(const Config& cfg) {
   logSettingsProfile("refreshRegistry registryEnvironment", phaseProfileWatch);
   phaseProfileWatch.reset();
   m_settingsRegistry = settings::buildSettingsRegistry(cfg, nullptr, nullptr, env);
+  addPowerSettings(cfg);
   logSettingsProfile("refreshRegistry registry", phaseProfileWatch);
   phaseProfileWatch.reset();
 

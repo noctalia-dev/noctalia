@@ -52,11 +52,14 @@ inline bool lockKeysConsumersEnabled(const Config& config) {
   return config.osd.kinds.lockKeys || configHasLockKeysWidget(config);
 }
 
-inline OsdContent powerProfileOsdContent(std::string_view profile) {
+inline OsdContent powerProfileOsdContent(const PowerProfilesService& service) {
+  const auto& id = service.activeProfile();
+  const auto view = service.presentation(id, true);
+  const auto text = view.format(service.config().osdFormat, id, service.state().backend);
   return OsdContent{
       .kind = OsdKind::PowerProfile,
-      .icon = std::string(profileGlyphName(profile)),
-      .value = profileLabel(profile),
+      .icon = view.icon,
+      .value = text.empty() ? view.label : text,
       .showProgress = false,
   };
 }

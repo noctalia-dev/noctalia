@@ -263,15 +263,11 @@ void PowerTab::buildProfilesCard(Flex& root, float scale) {
     return;
   }
 
-  m_profileOrder.clear();
-  const auto& available = m_powerProfiles->profiles();
-  for (const auto& candidate : powerProfileOrder()) {
-    if (std::ranges::find(available, candidate) != available.end()) {
-      m_profileOrder.emplace_back(candidate);
-    }
-  }
-  if (m_profileOrder.empty()) {
-    return;
+  m_segments = m_powerProfiles->visibleProfiles();
+  if (m_segments.size() > 3 || !std::ranges::all_of(m_segments, [](const auto& id) {
+        return id == "balanced" || id == "performance" || id == "power-saver";
+      })) {
+    m_segments.clear();
   }
 
   auto card = ui::column({
@@ -283,29 +279,48 @@ void PowerTab::buildProfilesCard(Flex& root, float scale) {
 
   card->addChild(makeCardHeaderRow(i18n::tr("control-center.power.power-profile"), scale));
 
-  std::vector<ui::SegmentedOption> options;
-  options.reserve(m_profileOrder.size());
-  for (const auto& profile : m_profileOrder) {
-    options.push_back({.label = profileLabel(profile), .glyph = std::string(profileGlyphName(profile))});
-  }
+  if (!m_segments.empty()) {
+    std::vector<ui::SegmentedOption> options;
+    options.reserve(m_segments.size());
+    for (const auto& profile : m_segments) {
+      options.push_back({.label = profileLabel(profile), .glyph = std::string(profileGlyphName(profile))});
+    }
 
+    card->addChild(
+        ui::segmented({
+            .out = &m_profiles,
+            .options = std::move(options),
+            .fontSize = Style::fontSizeCaption,
+            .scale = scale,
+            .surfaceOpacity = panelCardOpacity(),
+            .surfaceRole = ColorRole::Surface,
+            .equalSegmentWidths = true,
+            .onChange = [this](std::size_t index) {
+              if (m_syncingProfiles || m_powerProfiles == nullptr || index >= m_segments.size()) {
+                return;
+              }
+              (void)m_powerProfiles->setActiveProfile(m_segments[index]);
+            },
+        })
+    );
+  }
   card->addChild(
-      ui::segmented({
-          .out = &m_profiles,
-          .options = std::move(options),
-          .fontSize = Style::fontSizeCaption,
-          .scale = scale,
-          .surfaceOpacity = panelCardOpacity(),
-          .surfaceRole = ColorRole::Surface,
-          .equalSegmentWidths = true,
-          .onChange = [this](std::size_t index) {
-            if (m_syncingProfiles || m_powerProfiles == nullptr || index >= m_profileOrder.size()) {
-              return;
-            }
-            (void)m_powerProfiles->setActiveProfile(m_profileOrder[index]);
-          },
-      })
+      ui::row(
+          {.out = &m_pickerRow, .align = FlexAlign::Center, .gap = Style::spaceSm * scale},
+          ui::glyph({.out = &m_currentIcon, .glyph = "balanced", .glyphSize = Style::baseGlyphSize * scale}),
+          ui::select(
+              {.out = &m_picker,
+               .fontSize = Style::fontSizeCaption * scale,
+               .flexGrow = 1.0F,
+               .onSelectionChanged = [this](std::size_t index, std::string_view) {
+                 if (!m_syncingProfiles && index < m_profileOrder.size()) {
+                   (void)m_powerProfiles->setActiveProfile(m_profileOrder[index]);
+                 }
+               }}
+          )
+      )
   );
+  syncPowerProfiles();
 
   auto inhibitedRow = ui::row(
       {.out = &m_inhibitedRow, .align = FlexAlign::Center, .gap = Style::spaceXs * scale, .visible = false},
@@ -412,6 +427,10 @@ void PowerTab::onClose() {
   m_lastChargeLimitKey.clear();
   m_profilesCard = nullptr;
   m_profiles = nullptr;
+  m_picker = nullptr;
+  m_pickerRow = nullptr;
+  m_currentIcon = nullptr;
+  m_revision = 0;
   m_inhibitedRow = nullptr;
   m_inhibitedLabel = nullptr;
   m_healthCard = nullptr;
@@ -683,21 +702,48 @@ void PowerTab::syncBatteryStatus() {
 }
 
 void PowerTab::syncPowerProfiles() {
-  if (m_profiles == nullptr || m_powerProfiles == nullptr || m_profileOrder.empty()) {
+  if (m_picker == nullptr || m_powerProfiles == nullptr) {
     return;
   }
-
+  m_syncingProfiles = true;
+  if (m_revision != m_powerProfiles->revision()) {
+    m_revision = m_powerProfiles->revision();
+    m_profileOrder = m_powerProfiles->visibleProfiles();
+    std::vector<std::string> labels;
+    for (const auto& id : m_profileOrder) {
+      labels.push_back(m_powerProfiles->presentation(id).label);
+    }
+    m_picker->setOptions(std::move(labels));
+    m_profilesCard->setVisible(!m_profileOrder.empty());
+    m_profilesCard->setParticipatesInLayout(!m_profileOrder.empty());
+  }
   const auto& active = m_powerProfiles->activeProfile();
   const auto it = std::ranges::find(m_profileOrder, active);
-  if (it != m_profileOrder.end()) {
-    const auto index = static_cast<std::size_t>(std::distance(m_profileOrder.begin(), it));
-    if (index != m_profiles->selectedIndex()) {
-      m_syncingProfiles = true;
+  const bool segmented = m_profiles != nullptr
+      && m_profileOrder == m_segments
+      && it != m_profileOrder.end()
+      && m_powerProfiles->state().backend == "ppd"
+      && m_powerProfiles->config().ppd.empty();
+  if (m_profiles != nullptr) {
+    m_profiles->setVisible(segmented);
+    m_profiles->setParticipatesInLayout(segmented);
+  }
+  m_pickerRow->setVisible(!segmented);
+  m_pickerRow->setParticipatesInLayout(!segmented);
+  const auto view = m_powerProfiles->presentation(active);
+  m_currentIcon->setGlyph(view.icon);
+  if (it == m_profileOrder.end()) {
+    m_picker->setPlaceholder(view.label);
+    m_picker->clearSelection();
+  } else {
+    const auto index = static_cast<std::size_t>(it - m_profileOrder.begin());
+    if (segmented) {
       m_profiles->setSelectedIndex(index);
-      m_syncingProfiles = false;
+    } else {
+      m_picker->setSelectedIndexSilently(index);
     }
   }
-
+  m_syncingProfiles = false;
   if (m_inhibitedRow != nullptr) {
     m_inhibitedRow->setVisible(!m_powerProfiles->state().performanceInhibited.empty());
   }
