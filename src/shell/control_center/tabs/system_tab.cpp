@@ -11,6 +11,7 @@
 #include "ui/builders.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <format>
 #include <vector>
 
@@ -115,6 +116,37 @@ namespace {
       return "--";
     }
     return FormatUnits::formatBinaryBytesAsGib(*stats.gpuVramUsedBytes);
+  }
+
+  // Compact uptime for the System card: "3d 5h 12m" instead of "3 days 5 hours 12 minutes".
+  std::string formatUptimeCompact(std::chrono::seconds duration) {
+    const auto totalSeconds = static_cast<std::uint64_t>(duration.count());
+    const std::uint64_t days = totalSeconds / 86400;
+    std::uint64_t rem = totalSeconds % 86400;
+    const std::uint64_t hours = rem / 3600;
+    rem %= 3600;
+    const std::uint64_t minutes = rem / 60;
+
+    std::vector<std::string> parts;
+    if (days > 0) {
+      parts.emplace_back(i18n::tr("time.units.day-compact", "count", static_cast<long>(days)));
+    }
+    if (hours > 0) {
+      parts.emplace_back(i18n::tr("time.units.hour-compact", "count", static_cast<long>(hours)));
+    }
+    if (minutes > 0) {
+      parts.emplace_back(i18n::tr("time.units.minute-compact", "count", static_cast<long>(minutes)));
+    }
+    if (parts.empty()) {
+      return i18n::tr("time.duration.less-than-minute");
+    }
+    if (parts.size() == 1) {
+      return parts[0];
+    }
+    if (parts.size() == 2) {
+      return i18n::tr("time.duration.two-parts", "first", parts[0], "second", parts[1]);
+    }
+    return i18n::tr("time.duration.three-parts", "first", parts[0], "second", parts[1], "third", parts[2]);
   }
 
   // Resource row: glyph + name (grows, left) + value (natural width, right-aligned).
@@ -887,7 +919,7 @@ void SystemTab::syncLabels() {
   if (m_systemLines[5] != nullptr) {
     const auto uptime = systemUptime();
     const std::string uptimeText =
-        uptime.has_value() ? formatDuration(*uptime) : i18n::tr("control-center.system.unknown");
+        uptime.has_value() ? formatUptimeCompact(*uptime) : i18n::tr("control-center.system.unknown");
     m_systemLines[5]->setText(
         i18n::tr("control-center.system.uptime-prefix", "uptime", uptimeText, "osAge", osAgeLabel())
     );

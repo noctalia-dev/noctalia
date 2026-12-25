@@ -176,22 +176,25 @@ std::string osAgeLabel() {
   }
   const std::time_t now = std::time(nullptr);
   if (now <= 0 || static_cast<std::uint64_t>(now) <= oldest) {
-    return i18n::tr("time.duration.less-than-day");
+    return i18n::tr("time.duration.less-than-day-compact");
   }
 
   const std::uint64_t seconds = static_cast<std::uint64_t>(now) - oldest;
   const std::uint64_t days = seconds / 86400;
+  if (days == 0) {
+    return i18n::tr("time.duration.less-than-day-compact");
+  }
   const std::uint64_t years = days / 365;
   const std::uint64_t months = (days % 365) / 30;
   if (years > 0) {
-    std::string yearText = i18n::trp("time.units.year", static_cast<long>(years));
+    std::string yearText = i18n::tr("time.units.year-compact", "count", static_cast<long>(years));
     if (months > 0) {
-      const std::string monthText = i18n::trp("time.units.month", static_cast<long>(months));
+      const std::string monthText = i18n::tr("time.units.month-compact", "count", static_cast<long>(months));
       return i18n::tr("time.duration.two-parts", "first", yearText, "second", monthText);
     }
     return yearText;
   }
-  return i18n::trp("time.units.day", static_cast<long>(days));
+  return i18n::tr("time.units.day-compact", "count", static_cast<long>(days));
 }
 
 std::string sessionUserName() {
