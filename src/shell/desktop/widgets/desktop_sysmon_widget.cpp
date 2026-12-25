@@ -24,6 +24,14 @@ namespace {
   constexpr float kGraphLineWidth = 0.75F;
   constexpr double kBytesPerMb = 1000.0 * 1000.0;
   constexpr double kFreqFallbackCeilingMhz = 5000.0;
+  constexpr auto kSamplePublishSlack = std::chrono::milliseconds(20);
+  constexpr auto kSampleRetryDelay = std::chrono::milliseconds(25);
+  constexpr auto kInitialSampleRetryDelay = std::chrono::milliseconds(250);
+
+  std::chrono::steady_clock::duration historyInterval(const SystemMonitorService* monitor) {
+    return monitor != nullptr ? monitor->historySampleInterval()
+                              : std::chrono::steady_clock::duration{std::chrono::seconds(1)};
+  }
 
   ColorSpec gaugeTrackColor(const ColorSpec& fill) {
     ColorSpec track = fill;
@@ -203,6 +211,11 @@ void DesktopSysmonWidget::create() {
   }
 
   setRoot(std::move(rootNode));
+
+  // Kick off an initial update request even if the host (e.g. the lockscreen host) has not yet
+  // called update() because its render target was not ready. Timer callbacks are asynchronous,
+  // so this can be armed before the host installs the update callback.
+  m_updateTimer.start(kInitialSampleRetryDelay, [this] { requestUpdate(); });
 }
 
 bool DesktopSysmonWidget::needsFrameTick() const {
@@ -552,15 +565,32 @@ void DesktopSysmonWidget::doUpdate(Renderer& renderer) {
     syncLabel();
     syncGaugeProgress(currentNormalized());
     syncValueColor();
+  } else {
+    if (m_monitor->isRunning()) {
+      updateGraph(renderer);
+    } else {
+      clearGraph();
+    }
+    syncLabel();
+  }
+
+  scheduleNextUpdate(m_monitor->isRunning() ? m_monitor->latest().sampledAt : std::chrono::steady_clock::time_point{});
+}
+
+void DesktopSysmonWidget::scheduleNextUpdate(std::chrono::steady_clock::time_point latestSampleAt) {
+  if (latestSampleAt == std::chrono::steady_clock::time_point{}) {
+    m_updateTimer.start(kInitialSampleRetryDelay, [this] { requestUpdate(); });
     return;
   }
 
-  if (m_monitor->isRunning()) {
-    updateGraph(renderer);
-  } else {
-    clearGraph();
-  }
-  syncLabel();
+  const auto now = std::chrono::steady_clock::now();
+  const auto nextExpectedAt = latestSampleAt + historyInterval(m_monitor) + kSamplePublishSlack;
+  const auto delay = now < nextExpectedAt
+      ? std::max(
+            std::chrono::duration_cast<std::chrono::milliseconds>(nextExpectedAt - now), std::chrono::milliseconds(1)
+        )
+      : kSampleRetryDelay;
+  m_updateTimer.start(delay, [this] { requestUpdate(); });
 }
 
 void DesktopSysmonWidget::syncGaugeProgress(double normalized) {
