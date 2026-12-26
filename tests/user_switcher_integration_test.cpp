@@ -93,6 +93,15 @@ namespace {
           ->addVTable(
               sdbus::registerMethod("GetSession").implementedAs([this, autoSession](const std::string& id) {
                 const std::string resolved = id == "auto" ? autoSession : id;
+                std::string appears;
+                if (id == "auto") {
+                  std::scoped_lock lock(m_mutex);
+                  appears = std::exchange(m_appearsOnAuto, {});
+                }
+                if (!appears.empty()) {
+                  // Registered while the lookup runs: announced before "auto" is answered.
+                  ownSessionAppears(appears);
+                }
                 std::scoped_lock lock(m_mutex);
                 if (resolved.empty() || find(resolved) == nullptr) {
                   throw sdbus::Error(sdbus::Error::Name{"org.freedesktop.login1.NoSuchSession"}, id);
@@ -172,6 +181,12 @@ namespace {
       m_manager->emitSignal("SessionNew").onInterface(kLogindManagerInterface).withArguments(id, pathOf(id));
     }
 
+    // Our PID's session shows up the moment "auto" is asked for, mid-lookup.
+    void appearWhenAskedForAuto(const std::string& id) {
+      std::scoped_lock lock(m_mutex);
+      m_appearsOnAuto = id;
+    }
+
     std::vector<std::string> activated() const {
       std::scoped_lock lock(m_mutex);
       return m_activated;
@@ -195,6 +210,7 @@ namespace {
     mutable std::mutex m_mutex;
     std::vector<Session> m_sessions;
     std::string m_pidSession;
+    std::string m_appearsOnAuto;
     std::vector<std::string> m_activated;
     std::unique_ptr<sdbus::IConnection> m_connection;
     std::unique_ptr<sdbus::IObject> m_manager;
@@ -623,8 +639,9 @@ namespace {
   }
 
   // Our PID has no session yet and "auto" names our other session, on seat1: that seat holds only
-  // until ours shows up (SessionNew), and then the login screen of seat0 is the one activated.
-  void provisionalSeatGivesWayToOurOwn() {
+  // until ours shows up (SessionNew), and then the login screen of seat0 is the one activated. Also
+  // when it shows up during the first lookup, after the PID found nothing and before "auto" answers.
+  void provisionalSeatGivesWayToOurOwn(bool duringLookup) {
     ::unsetenv("XDG_SEAT_PATH");
     ::unsetenv("XDG_SESSION_ID");
     FakeLogind logind(
@@ -634,9 +651,14 @@ namespace {
          {.id = "c1", .seat = "seat0", .sessionClass = "greeter"}},
         "", "5"
     );
+    if (duringLookup) {
+      logind.appearWhenAskedForAuto("2");
+    }
     SystemBus bus;
     auto switcher = settledSwitcher(bus);
-    logind.ownSessionAppears("2");
+    if (!duringLookup) {
+      logind.ownSessionAppears("2");
+    }
     settle(bus);
     bool refreshed = false;
     switcher->refresh([&refreshed] { refreshed = true; });
@@ -1343,7 +1365,8 @@ int main() {
   targetsKeptForTheRequest();
   destroyedWhileLookingUp();
   ownSessionFoundByProcess();
-  provisionalSeatGivesWayToOurOwn();
+  provisionalSeatGivesWayToOurOwn(false);
+  provisionalSeatGivesWayToOurOwn(true);
   onlyAutoKnowsOurSession();
   openLoginScreen();
   commandOverride();

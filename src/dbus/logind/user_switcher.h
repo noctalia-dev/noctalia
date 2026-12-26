@@ -170,6 +170,8 @@ private:
   // Our session was only found as logind's "auto" (XDG_SESSION_ID and our PID gave nothing), which
   // may name another session of the same user: looked up again when sessions come and go.
   bool m_ownSessionProvisional = false;
+  // Sessions came or went (or logind restarted) while that lookup ran: its answer may predate ours.
+  bool m_sessionsChangedDuringLookup = false;
   // GDM answers on the bus.
   bool m_gdm = false;
   // The DisplayManager seat asked to switch (empty: none that can): XDG_SEAT_PATH, or the only seat

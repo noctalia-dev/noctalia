@@ -198,11 +198,21 @@ void UserSwitcher::resolveOwnSessionFromEnv() {
   lookups.emplace_back(std::nullopt);
   lookups.emplace_back("auto");
   m_resolvingOwnSession = true;
+  m_sessionsChangedDuringLookup = false;
   resolveOwnSession(std::move(lookups));
 }
 
 void UserSwitcher::ownSessionLookupEnded() {
   m_resolvingOwnSession = false;
+  // A session appeared while we looked (ours, registered late, say) and we only have "auto"'s
+  // answer, or none: look once more before anyone hears back. Notices during one lookup count once,
+  // and with nothing changing meanwhile the next lookup is the last.
+  if (std::exchange(m_sessionsChangedDuringLookup, false)
+      && m_manager != nullptr
+      && (m_seat.empty() || m_ownSessionProvisional)) {
+    resolveOwnSessionFromEnv();
+    return;
+  }
   // Only once something was learnt: refresh() itself retries a lookup that found nothing. The new
   // refresh carries the waiters held back meanwhile.
   if (!m_seat.empty()) {
@@ -222,7 +232,11 @@ void UserSwitcher::handleLogindOwnerChanged() {
   if (m_manager == nullptr) {
     connectLogind();
   }
-  if (m_manager != nullptr && (m_seat.empty() || m_ownSessionProvisional) && !m_resolvingOwnSession) {
+  if (m_resolvingOwnSession) {
+    m_sessionsChangedDuringLookup = true;
+    return;
+  }
+  if (m_manager != nullptr && (m_seat.empty() || m_ownSessionProvisional)) {
     resolveOwnSessionFromEnv();
   }
 }
@@ -237,7 +251,10 @@ void UserSwitcher::connectLogind() {
       }
       // Ours may be the one that just appeared: a seat taken from "auto" is looked up again, and the
       // refresh that follows the lookup goes by its answer.
-      if (m_ownSessionProvisional && !m_resolvingOwnSession) {
+      if (m_resolvingOwnSession) {
+        // Its answer may already be stale: ownSessionLookupEnded() decides whether to look again.
+        m_sessionsChangedDuringLookup = true;
+      } else if (m_ownSessionProvisional) {
         resolveOwnSessionFromEnv();
         return;
       }
