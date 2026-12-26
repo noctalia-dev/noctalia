@@ -142,6 +142,17 @@ private:
   void animateWidgetHoverHighlight(BarInstance& instance, Widget& widget, bool hovered);
   void updateAccordionExpansion(BarInstance& instance, InputArea* hoveredArea);
   void beginAccordionAnimation(BarInstance& instance, BarCapsuleRun& run, bool expanded);
+  // Click accordions: flips the run, syncs its arrow, (re)arms auto-close and records the open state.
+  void setClickAccordionExpanded(BarInstance& instance, BarCapsuleRun& run, bool expanded);
+  // Left button on a click accordion's handle. Returns whether it was consumed.
+  bool handleAccordionHandleButton(BarInstance& instance, float sx, float sy, bool pressed);
+  void armAccordionAutoClose(BarInstance& instance, BarCapsuleRun& run);
+  // True while folding would pull widgets out from under the user: pointer over the group, or a panel
+  // or popup opened from this bar on this output.
+  bool accordionAutoCloseBlocked(const BarInstance& instance, const BarCapsuleRun& run) const;
+  void loadPersistedAccordionState();
+  bool clickAccordionInitiallyOpen(const BarCapsuleRun& run);
+  void persistClickAccordionState(const BarCapsuleRun& run, bool expanded);
   void updateWidgetPeek(BarInstance& instance, InputArea* hoveredArea);
   void beginWidgetPeekAnimation(BarInstance& instance, Widget& widget, bool expanded);
   void rebuildInstanceContents(BarInstance& instance, const BarConfig& newConfig);
@@ -168,6 +179,7 @@ private:
   std::string showBarIpc(std::string_view args);
   std::string hideBarIpc(std::string_view args);
   std::string toggleBarIpc(std::string_view args);
+  std::string toggleAccordionIpc(std::string_view args);
   std::string toggleBarReserveSpaceIpc(std::string_view args);
   std::string setBarAutoHideIpc(std::string_view args);
   std::string setBarLayerIpc(std::string_view args);
@@ -226,6 +238,11 @@ private:
   // Surface → BarInstance mapping for pointer event routing
   std::unordered_map<wl_surface*, BarInstance*> m_surfaceMap;
   BarInstance* m_hoveredInstance = nullptr;
+  // Click accordion open state by BarCapsuleRun::accordionStateKey. The runtime map survives widget
+  // rebuilds (config reloads); the persisted set mirrors state.toml for groups without auto-close.
+  std::unordered_map<std::string, bool> m_clickAccordionOpen;
+  std::unordered_set<std::string> m_persistedAccordionOpen;
+  bool m_persistedAccordionLoaded = false;
   std::function<bool(const BarInstance&)> m_autoHideSuppressionCallback;
   noctalia::bar::WidgetActionDispatcher m_actionDispatcher;
   Timer m_workspaceRevealDebounce;

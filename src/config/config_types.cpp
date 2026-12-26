@@ -489,6 +489,8 @@ WidgetBarCapsuleSpec capsuleSpecFromGroup(const BarConfig& bar, const BarCapsule
   spec.opacity = group.opacity;
   spec.accordion = group.accordion;
   spec.accordionDirection = group.accordionDirection;
+  spec.accordionTrigger = group.accordionTrigger;
+  spec.accordionAutoCloseMs = group.accordionAutoCloseMs.value_or(0);
   spec.accordionDurationMs = group.accordionDurationMs.has_value()
       ? std::optional<float>{static_cast<float>(*group.accordionDurationMs)}
       : std::nullopt;

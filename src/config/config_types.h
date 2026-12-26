@@ -26,6 +26,14 @@ struct WaylandOutput;
 // bar lane's main axis.
 enum class BarAccordionDirection : std::uint8_t { End = 0, Start = 1 };
 
+// What unfolds a collapsed accordion. Hover keeps the first member visible and unfolds the rest while the
+// pointer is over the capsule; Click toggles them and keeps the state until the next click.
+enum class BarAccordionTrigger : std::uint8_t { Hover = 0, Click = 1 };
+
+// What a click accordion is toggled with. Arrow hides every member behind a group-owned arrow; FirstWidget
+// keeps the first member visible and gives its left click to the group, so no extra slot is needed.
+enum class BarAccordionHandle : std::uint8_t { Arrow = 0, FirstWidget = 1 };
+
 // Shared defaults for hover reveals in the bar (capsule group accordion and widget peek).
 inline constexpr std::int32_t kBarRevealDelayMs = 100;
 inline constexpr std::int32_t kBarRevealDurationMs = static_cast<std::int32_t>(Style::animNormal);
@@ -50,10 +58,15 @@ struct BarCapsuleGroupStyle {
   // Collapse the group to its first member; hovering the capsule reveals the rest inline.
   bool accordion = false;
   BarAccordionDirection accordionDirection = BarAccordionDirection::End;
+  BarAccordionTrigger accordionTrigger = BarAccordionTrigger::Hover;
   // Unfold animation time in milliseconds; unset means kBarRevealDurationMs.
   std::optional<std::int32_t> accordionDurationMs;
   // Hover time in milliseconds before unfolding starts; unset means kBarRevealDelayMs, 0 reacts at once.
   std::optional<std::int32_t> accordionDelayMs;
+  // Click trigger only: fold again after this long without the pointer over the group; unset or 0 = never.
+  std::optional<std::int32_t> accordionAutoCloseMs;
+  // Click trigger only: what the user clicks to toggle the group.
+  BarAccordionHandle accordionHandle = BarAccordionHandle::Arrow;
   // Gap between members inside the capsule, in logical pixels; unset inherits the bar's widget_spacing.
   std::optional<std::int32_t> widgetSpacing;
 
@@ -433,10 +446,13 @@ struct WidgetBarCapsuleSpec {
   // Accordion mode (capsule groups only): collapse to the first member; hover expands.
   bool accordion = false;
   BarAccordionDirection accordionDirection = BarAccordionDirection::End;
+  BarAccordionTrigger accordionTrigger = BarAccordionTrigger::Hover;
   // Accordion unfold animation time in milliseconds; unset means kBarRevealDurationMs.
   std::optional<float> accordionDurationMs;
   // Accordion hover time in milliseconds before unfolding starts; unset means kBarRevealDelayMs, 0 reacts at once.
   std::optional<float> accordionDelayMs;
+  // Click accordions: idle time before folding again; 0 = stay open until clicked.
+  std::int32_t accordionAutoCloseMs = 0;
   // Gap between group members; unset inherits the bar's widget_spacing. Meaningless for single widgets.
   std::optional<float> widgetSpacing;
 
@@ -672,6 +688,16 @@ template <typename T, std::size_t N> constexpr std::string_view enumToKey(const 
 constexpr EnumOption<BarAccordionDirection> kBarAccordionDirections[] = {
     {BarAccordionDirection::End, "end", "settings.options.accordion-direction.end"},
     {BarAccordionDirection::Start, "start", "settings.options.accordion-direction.start"},
+};
+
+constexpr EnumOption<BarAccordionTrigger> kBarAccordionTriggers[] = {
+    {BarAccordionTrigger::Hover, "hover", "settings.options.accordion-trigger.hover"},
+    {BarAccordionTrigger::Click, "click", "settings.options.accordion-trigger.click"},
+};
+
+constexpr EnumOption<BarAccordionHandle> kBarAccordionHandles[] = {
+    {BarAccordionHandle::Arrow, "arrow", "settings.options.accordion-handle.arrow"},
+    {BarAccordionHandle::FirstWidget, "first_widget", "settings.options.accordion-handle.first-widget"},
 };
 
 enum class DockEdge : std::uint8_t {
