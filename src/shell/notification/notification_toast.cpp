@@ -49,6 +49,8 @@ namespace {
   constexpr float kPaddingX = Style::spaceMd;
   constexpr float kPaddingTop = 0.0F;
   constexpr float kPaddingBottom = Style::spaceMd;
+  // Leave room for the final sampled row or column to be repeated or cropped.
+  constexpr int kSamplingPad = 2;
   constexpr int kFallbackVisibleCards = 5;
   constexpr float kQueuedY = -1.0F;
   constexpr float kCardInnerPad = Style::spaceMd;
@@ -205,10 +207,11 @@ namespace {
     );
   }
 
-  std::uint32_t fallbackSurfaceHeight(float scale) {
+  std::uint32_t fallbackSurfaceHeight(float scale, bool bottom) {
     const float totalHeight = maxToastCardHeight(scale) * kFallbackVisibleCards
         + (kGap * scale) * (kFallbackVisibleCards - 1)
-        + paddingBottom(scale);
+        + paddingBottom(scale)
+        + (bottom ? kSamplingPad : 0);
     return static_cast<std::uint32_t>(std::max(1, static_cast<int>(std::ceil(totalHeight))));
   }
 
@@ -225,7 +228,7 @@ namespace {
   }
 
   float cardRevealFromNode(
-      const Node* cardNode, NotificationToast::RevealDirection direction, float cardHeight, float scale, float width
+      const Node* cardNode, NotificationToast::RevealDirection direction, float cardHeight, float fullWidth
   ) {
     if (cardNode == nullptr) {
       return 0.0F;
@@ -233,7 +236,7 @@ namespace {
     switch (direction) {
     case NotificationToast::RevealDirection::FromLeft:
     case NotificationToast::RevealDirection::FromRight:
-      return std::clamp(cardNode->width() / cardWidth(scale, width), 0.0F, 1.0F);
+      return fullWidth > 0.0F ? std::clamp(cardNode->width() / fullWidth, 0.0F, 1.0F) : 0.0F;
     case NotificationToast::RevealDirection::FromTop:
     case NotificationToast::RevealDirection::FromBottom:
       return cardHeight > 0.0F ? std::clamp(cardNode->height() / cardHeight, 0.0F, 1.0F) : 0.0F;
@@ -256,7 +259,7 @@ namespace {
 
   void applyCardRevealNodes(
       Node* cardNode, Node* cardContent, Node* cardForeground, float reveal, float y,
-      NotificationToast::RevealDirection direction, float cardHeight, float scale, float width, float edgePadX
+      NotificationToast::RevealDirection direction, float cardHeight, float scale, float edgePadX
   ) {
     if (cardNode == nullptr || cardContent == nullptr || cardForeground == nullptr) {
       return;
@@ -267,7 +270,7 @@ namespace {
 
     switch (direction) {
     case NotificationToast::RevealDirection::FromLeft: {
-      const float visibleWidth = std::round(cardWidth(scale, width) * clampedReveal);
+      const float visibleWidth = std::round(cardContent->width() * clampedReveal);
       cardNode->setPosition(edgePadX, y);
       cardNode->setFrameSize(visibleWidth, cardHeight);
       cardContent->setPosition(0.0F, 0.0F);
@@ -276,8 +279,8 @@ namespace {
       break;
     }
     case NotificationToast::RevealDirection::FromRight: {
-      const float visibleWidth = std::round(cardWidth(scale, width) * clampedReveal);
-      const float hiddenWidth = cardWidth(scale, width) - visibleWidth;
+      const float visibleWidth = std::round(cardContent->width() * clampedReveal);
+      const float hiddenWidth = cardContent->width() - visibleWidth;
       cardNode->setPosition(edgePadX + hiddenWidth, y);
       cardNode->setFrameSize(visibleWidth, cardHeight);
       cardContent->setPosition(-hiddenWidth, 0.0F);
@@ -288,7 +291,7 @@ namespace {
     case NotificationToast::RevealDirection::FromTop: {
       const float visibleHeight = std::round(cardHeight * clampedReveal);
       cardNode->setPosition(edgePadX, y);
-      cardNode->setFrameSize(cardWidth(scale, width), visibleHeight);
+      cardNode->setFrameSize(cardContent->width(), visibleHeight);
       cardContent->setPosition(0.0F, 0.0F);
       cardForeground->setOpacity(contentOpacityForReveal(clampedReveal));
       cardForeground->setPosition(0.0F, -contentSlide);
@@ -298,7 +301,7 @@ namespace {
       const float visibleHeight = std::round(cardHeight * clampedReveal);
       const float hiddenHeight = cardHeight - visibleHeight;
       cardNode->setPosition(edgePadX, y + hiddenHeight);
-      cardNode->setFrameSize(cardWidth(scale, width), visibleHeight);
+      cardNode->setFrameSize(cardContent->width(), visibleHeight);
       cardContent->setPosition(0.0F, -hiddenHeight);
       cardForeground->setOpacity(contentOpacityForReveal(clampedReveal));
       cardForeground->setPosition(0.0F, contentSlide);
@@ -586,13 +589,13 @@ namespace {
     std::int32_t left = 0;
   };
 
-  ToastSurfaceMargins toastSurfaceMargins(std::string_view position, int offsetX, int offsetY, float scale) {
-    const auto sideMargin = shell::surface_edge_inset::resolve(offsetX, paddingX(scale)).layerMargin;
+  ToastSurfaceMargins toastSurfaceMargins(std::string_view position, int offsetX, int offsetY, float innerPad) {
+    const auto sideMargin = offsetX - static_cast<int>(innerPad);
     const auto verticalMargin = static_cast<std::int32_t>(offsetY);
     ToastSurfaceMargins margins{
         .top = verticalMargin,
         .right = sideMargin,
-        .bottom = verticalMargin,
+        .bottom = verticalMargin - (isBottomPosition(position) ? kSamplingPad : 0),
         .left = sideMargin,
     };
     if (position.ends_with("_center")) {
@@ -640,7 +643,9 @@ void NotificationToast::initialize(
 
 float NotificationToast::horizontalInnerPad(float scale) const {
   const int offX = m_config != nullptr ? std::max(0, m_config->config().notification.offsetX) : 0;
-  return shell::surface_edge_inset::resolve(offX, paddingX(scale)).innerPadding;
+  return std::max(
+      static_cast<float>(kSamplingPad), shell::surface_edge_inset::resolve(offX, paddingX(scale)).innerPadding
+  );
 }
 
 void NotificationToast::onConfigReload() {
@@ -884,10 +889,9 @@ void NotificationToast::onNotificationEvent(const Notification& n, NotificationE
                   preservedReveal, 1.0F, Style::animNormal, Easing::EaseOutCubic,
                   [this, viewport = cs.cardNode, content = cs.cardContent, foreground = cs.cardForeground, targetY,
                    cardHeight = cs.clipHeight, scale = notificationUiScale(m_config),
-                   width = notificationWidth(m_config),
                    edgePad = horizontalInnerPad(notificationUiScale(m_config))](float v) {
                     applyCardRevealNodes(
-                        viewport, content, foreground, v, targetY, revealDirection(), cardHeight, scale, width, edgePad
+                        viewport, content, foreground, v, targetY, revealDirection(), cardHeight, scale, edgePad
                     );
                   },
                   [this, instPtr, id = n.id] {
@@ -1191,10 +1195,10 @@ void NotificationToast::addCardToInstance(Instance& inst, std::size_t entryIndex
     cs.entryAnimId = inst.animations.animate(
         0.0F, 1.0F, Style::animNormal, Easing::EaseOutCubic,
         [this, viewport = cs.cardNode, content = cs.cardContent, foreground = cs.cardForeground, targetY,
-         cardHeight = cs.clipHeight, scale = notificationUiScale(m_config), width = notificationWidth(m_config),
+         cardHeight = cs.clipHeight, scale = notificationUiScale(m_config),
          edgePad = horizontalInnerPad(notificationUiScale(m_config))](float v) {
           applyCardRevealNodes(
-              viewport, content, foreground, v, targetY, revealDirection(), cardHeight, scale, width, edgePad
+              viewport, content, foreground, v, targetY, revealDirection(), cardHeight, scale, edgePad
           );
         },
         [this, &inst, notificationId] {
@@ -1407,10 +1411,8 @@ void NotificationToast::dismissCardFromInstance(Instance& inst, std::size_t entr
   cs.exitAnimId = inst.animations.animate(
       startReveal, 0.0F, Style::animNormal, Easing::EaseInOutQuad,
       [this, card, content, foreground, targetY, cardHeight, scale = notificationUiScale(m_config),
-       width = notificationWidth(m_config), edgePad = horizontalInnerPad(notificationUiScale(m_config))](float v) {
-        applyCardRevealNodes(
-            card, content, foreground, v, targetY, revealDirection(), cardHeight, scale, width, edgePad
-        );
+       edgePad = horizontalInnerPad(notificationUiScale(m_config))](float v) {
+        applyCardRevealNodes(card, content, foreground, v, targetY, revealDirection(), cardHeight, scale, edgePad);
       },
       [this, &inst, removingId] {
         if (removingId != 0) {
@@ -1903,7 +1905,7 @@ void NotificationToast::refreshEntryGeometry(PopupEntry& entry) const {
 
 float NotificationToast::layoutBottomForSurfaceHeight(float surfaceHeight) const {
   const float scale = notificationUiScale(m_config);
-  const float edgePadding = isBottomStacking() ? 0.0F : paddingBottom(scale);
+  const float edgePadding = isBottomStacking() ? kSamplingPad : paddingBottom(scale);
   return std::max(paddingTop(scale), surfaceHeight - edgePadding);
 }
 
@@ -1952,7 +1954,10 @@ float NotificationToast::cardSurfaceY(const Instance& inst, std::size_t entryInd
   for (std::size_t k = 0; k < items.size(); ++k) {
     const float realHeight = inst.cards[items[k].index].clipHeight;
     if (items[k].index == entryIndex) {
-      return bottom ? (layoutBottom - cursor - realHeight) : cursor;
+      // Round only the final position, so fractional gaps do not accumulate down the stack.
+      const float y = bottom ? (layoutBottom - cursor - realHeight) : cursor;
+      const float renderScale = inst.surface->effectiveBufferScale();
+      return renderScale == std::floor(renderScale) ? y : std::round(y);
     }
     // Preserve the gap the shared skeleton placed after this card (kGap normally, larger
     // when hover or a dismissed-but-not-collapsed slot left extra space), but advance by
@@ -1994,7 +1999,7 @@ float NotificationToast::maxPlacementBottom(wl_output* targetOutput) const {
     }
   }
   if (!haveSurfaceHeight) {
-    maxSurfaceHeight = static_cast<float>(fallbackSurfaceHeight(notificationUiScale(m_config)));
+    maxSurfaceHeight = static_cast<float>(fallbackSurfaceHeight(notificationUiScale(m_config), isBottomStacking()));
   }
   return layoutBottomForSurfaceHeight(maxSurfaceHeight);
 }
@@ -2179,10 +2184,10 @@ void NotificationToast::collapseStack() {
           Node* foreground = cs.cardForeground;
           cs.entryAnimId = inst->animations.animate(
               currentReveal, 1.0F, Style::animNormal, Easing::EaseOutCubic,
-              [this, viewport, content, foreground, newSurfY, cardHeight, scale, width = notificationWidth(m_config),
+              [this, viewport, content, foreground, newSurfY, cardHeight, scale,
                edgePad = horizontalInnerPad(scale)](float v) {
                 applyCardRevealNodes(
-                    viewport, content, foreground, v, newSurfY, revealDirection(), cardHeight, scale, width, edgePad
+                    viewport, content, foreground, v, newSurfY, revealDirection(), cardHeight, scale, edgePad
                 );
               },
               [this, instPtr, entryId] {
@@ -2305,13 +2310,13 @@ uint32_t NotificationToast::surfaceHeightForOutput(wl_output* output) const {
         const auto offsetY = m_config != nullptr
             ? static_cast<std::int32_t>(std::max(0, m_config->config().notification.offsetY))
             : std::int32_t{8};
-        const std::int32_t available = logicalHeight - (offsetY * 2);
+        const std::int32_t available = logicalHeight - (offsetY * 2) + (isBottomStacking() ? kSamplingPad : 0);
         return static_cast<uint32_t>(std::max(1, available));
       }
     }
   }
 
-  return fallbackSurfaceHeight(notificationUiScale(m_config));
+  return fallbackSurfaceHeight(notificationUiScale(m_config), isBottomStacking());
 }
 
 // --- Surface lifecycle ---
@@ -2354,9 +2359,10 @@ void NotificationToast::ensureSurfaces() {
   const int offX = std::max(0, notifCfg.offsetX);
   const int offY = std::max(0, notifCfg.offsetY);
   const float width = notificationWidth(m_config);
-  const auto surfaceWidth = ::surfaceWidth(scale, width, horizontalInnerPad(scale));
+  const float innerPad = horizontalInnerPad(scale);
+  const auto surfaceWidth = ::surfaceWidth(scale, width, innerPad);
   const std::uint32_t anchor = toastSurfaceAnchor(position);
-  const ToastSurfaceMargins margins = toastSurfaceMargins(position, offX, offY, scale);
+  const ToastSurfaceMargins margins = toastSurfaceMargins(position, offX, offY, innerPad);
   if (!m_instances.empty()
       && (position != m_lastPosition || layer != m_lastLayer || selectedMonitors != m_lastMonitorSelectors)) {
     for (auto& inst : m_instances) {
@@ -2450,6 +2456,7 @@ void NotificationToast::ensureSurfaces() {
 
     inst->surface = std::make_unique<LayerSurface>(*m_wayland, std::move(surfaceConfig));
     inst->surface->setRenderContext(m_renderContext);
+    inst->surface->setRoundViewportSourceUp(true);
 
     auto* instPtr = inst.get();
     inst->surface->setConfigureCallback([instPtr](uint32_t /*w*/, uint32_t /*h*/) {
@@ -2602,6 +2609,8 @@ void NotificationToast::updateInputRegion(Instance& inst) const {
 
   std::vector<InputRect> rects;
   std::vector<InputRect> blurRects;
+  const float renderScale = inst.surface->effectiveBufferScale();
+  const float radius = Style::scaledRadiusXl(notificationUiScale(m_config));
   rects.reserve(inst.cards.size());
   for (const auto& card : inst.cards) {
     if (card.cardNode == nullptr) {
@@ -2620,7 +2629,7 @@ void NotificationToast::updateInputRegion(Instance& inst) const {
     const int by = static_cast<int>(std::lround(card.cardNode->y()));
     const int bw = std::max(1, static_cast<int>(std::lround(card.cardNode->x() + card.cardNode->width())) - bx);
     const int bh = std::max(1, static_cast<int>(std::lround(card.cardNode->y() + card.cardNode->height())) - by);
-    auto strips = Surface::tessellateRoundedRect(bx, by, bw, bh, Style::scaledRadiusXl(notificationUiScale(m_config)));
+    const auto strips = Surface::tessellateShape(bx, by, bw, bh, {}, {}, Radii{radius}, 1, renderScale);
     blurRects.insert(blurRects.end(), strips.begin(), strips.end());
   }
 
@@ -2630,15 +2639,14 @@ void NotificationToast::updateInputRegion(Instance& inst) const {
 
 float NotificationToast::cardReveal(const Instance::CardState& cs, float cardHeight) const {
   return cardRevealFromNode(
-      cs.cardNode, revealDirection(), cardHeight, notificationUiScale(m_config), notificationWidth(m_config)
+      cs.cardNode, revealDirection(), cardHeight, cs.cardContent != nullptr ? cs.cardContent->width() : 0.0F
   );
 }
 
 void NotificationToast::applyCardReveal(Instance::CardState& cs, float reveal, float y, float cardHeight) const {
   const float scale = notificationUiScale(m_config);
-  const float width = notificationWidth(m_config);
   applyCardRevealNodes(
-      cs.cardNode, cs.cardContent, cs.cardForeground, reveal, y, revealDirection(), cardHeight, scale, width,
+      cs.cardNode, cs.cardContent, cs.cardForeground, reveal, y, revealDirection(), cardHeight, scale,
       horizontalInnerPad(scale)
   );
 }
@@ -3060,14 +3068,19 @@ InputArea* NotificationToast::buildCard(
   foreground->addChild(std::move(contentRow));
   foreground->layout(renderer);
 
-  const float cardHeight = std::min(maxCardHeight, foreground->height());
-  cardRoot->setSize(cardW, cardHeight);
-  viewport->setSize(cardW, cardHeight);
+  // Share the final logical edges with wl_region; keep text measurement at full precision.
+  const float renderScale = outputInstance.surface->effectiveBufferScale();
+  const bool fractional = renderScale != std::floor(renderScale);
+  const float frameWidth = fractional ? std::round(cardW) : cardW;
+  const float measuredHeight = std::min(maxCardHeight, foreground->height());
+  const float cardHeight = fractional ? std::round(measuredHeight) : measuredHeight;
+  cardRoot->setSize(frameWidth, cardHeight);
+  viewport->setSize(frameWidth, cardHeight);
   viewport->setClipChildren(true);
 
   cardRoot->addChild(
       ui::box({
-          .width = cardW,
+          .width = frameWidth,
           .height = cardHeight,
           .configure = [scale, bgAlpha, borderWidth, borderColor](Box& box) {
             box.setCardStyle(scale);
