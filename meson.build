@@ -1496,6 +1496,11 @@ if build_tests
         )
       endforeach
     endforeach
+    test('tray_unlisted_default_integration',
+      dbus_run_session,
+      args: ['--', tray_registration_integration_exe.full_path(), 'unlisted', 'default'],
+      depends: tray_registration_integration_exe,
+    )
     test('tray_signal_sender_integration',
       dbus_run_session,
       args: ['--', tray_signal_sender_integration_exe.full_path()],

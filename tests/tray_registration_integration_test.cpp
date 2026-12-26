@@ -46,15 +46,19 @@ int main(int argc, char** argv) {
       std::string{argv[1]} == "discovery"
       || std::string{argv[1]} == "registration"
       || std::string{argv[1]} == "external-watcher"
+      || std::string{argv[1]} == "unlisted"
   );
   const bool discovery = std::string{argv[1]} == "discovery";
-  const bool externalWatcher = std::string{argv[1]} == "external-watcher";
+  // An external watcher that doesn't know a running item, as after it took the name straight from another one.
+  const bool unlisted = std::string{argv[1]} == "unlisted";
+  const bool externalWatcher = std::string{argv[1]} == "external-watcher" || unlisted;
   const std::string scenario{argv[2]};
   TEST_CHECK(scenario == "default" || scenario == "ayatana" || scenario == "both");
+  TEST_CHECK(!unlisted || scenario == "default");
   const std::size_t expectedCount = scenario == "both" ? 2 : 1;
   auto itemConnection = sdbus::createSessionBusConnection();
   const sdbus::ServiceName itemName{"org.kde.StatusNotifierItem-4242-1"};
-  if (discovery || externalWatcher) {
+  if (discovery || (externalWatcher && !unlisted)) {
     itemConnection->requestName(itemName);
   }
   auto createItem = [&](const std::string& path, bool hasProperties) {
@@ -75,14 +79,24 @@ int main(int argc, char** argv) {
 
   std::unique_ptr<sdbus::IConnection> externalConnection;
   std::unique_ptr<sdbus::IObject> externalObject;
+  std::atomic<int> registrations = 0;
   if (externalWatcher) {
     externalConnection = sdbus::createSessionBusConnection(sdbus::ServiceName{kWatcherInterface});
     externalObject = sdbus::createObject(*externalConnection, sdbus::ObjectPath{"/StatusNotifierWatcher"});
     externalObject
         ->addVTable(
             sdbus::registerMethod("RegisterStatusNotifierHost").implementedAs([](const std::string&) {}),
+            sdbus::registerMethod("RegisterStatusNotifierItem").implementedAs([&](const std::string& service) {
+              ++registrations;
+              externalObject->emitSignal("StatusNotifierItemRegistered")
+                  .onInterface(kWatcherInterface)
+                  .withArguments(service + "/StatusNotifierItem");
+            }),
             sdbus::registerProperty("RegisteredStatusNotifierItems").withGetter([&] {
               std::vector<std::string> items;
+              if (unlisted) {
+                return items;
+              }
               if (scenario != "ayatana") {
                 items.push_back(std::string{itemName} + "/StatusNotifierItem");
               }
@@ -109,6 +123,12 @@ int main(int argc, char** argv) {
       return items.size() == expectedCount
           && std::ranges::all_of(items, [](const auto& item) { return item.iconName == "test-tray-icon"; });
     }));
+    if (unlisted) {
+      TEST_CHECK(registrations == 1);
+      externalConnection->leaveEventLoop();
+      itemConnection->leaveEventLoop();
+      return 0;
+    }
     externalObject.reset();
     externalConnection->leaveEventLoop();
     externalConnection.reset();
