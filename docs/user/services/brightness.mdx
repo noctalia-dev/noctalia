@@ -11,7 +11,7 @@ Brightness control uses the kernel backlight interface by default. `ddcutil` sup
 [brightness]
 enable_ddcutil     = false
 ignore_mmids       = []     # e.g. ["ACI-ROG_PG279Q-10220"] - skip in all ddcutil commands
-minimum_brightness = 0.0    # never let brightness drop below this floor (0.0 to 1.0)
+minimum_brightness = 0.0    # brightness floor as a fraction (0.0 to 1.0); shown in Settings as 0-100%
 sync_all_monitors = false   # if set to true, makes every display have the same brightness
 
 [brightness.monitor.eDP-1]
@@ -28,7 +28,7 @@ Notes:
 
 - `enable_ddcutil = true` only enables DDC/CI discovery - it does not force every monitor to `ddcutil`.
 - `ignore_mmids` passes `--ignore-mmid` to every `ddcutil` invocation. Run `ddcutil --verbose detect` to find monitor model id strings.
-- `minimum_brightness` is an opt-in floor (default `0.0` = disabled). Any brightness change is clamped to at least this value, and the control center slider cannot go below it - useful to keep the screen from going completely dark.
+- `minimum_brightness` is an opt-in floor (default `0.0` = disabled). Any brightness change is clamped to at least this value, and the control center slider cannot go below it - useful to keep the screen from going completely dark. In **Settings**, the floor is shown and edited as a percentage (0–100%) while the stored config value stays a 0.0–1.0 fraction; 100% locks the screen at full brightness.
 - `sync_all_monitors` only syncs the brightnesses when one of the display brightnesses change, it does not actively sync them every now and then
 - Per-monitor overrides use the same connector/description matching rules as bar monitor overrides.
 - `backend = "auto"` prefers kernel backlight when available and falls back to `ddcutil`.

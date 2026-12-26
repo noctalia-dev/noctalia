@@ -250,11 +250,16 @@ namespace settings::registry {
         {"brightness", "enable_ddcutil"},
         ToggleSetting{.checked = cfg.brightness.enableDdcutil, .enabled = env.ddcutilAvailable}, "monitor ddcutil"
     ));
-    entries.push_back(makeEntry(
-        SettingsSection::Services, "brightness", tr("settings.schema.services.minimum-brightness.label"),
-        tr("settings.schema.services.minimum-brightness.description"), {"brightness", "minimum_brightness"},
-        sliderFor(cfg.brightness.minimumBrightness, noctalia::config::schema::kUnitRange, false), "floor clamp"
-    ));
+    {
+      SliderSetting minimumBrightness{cfg.brightness.minimumBrightness, 0.0, 100.0, 1.0, false};
+      minimumBrightness.valueSuffix = "%";
+      minimumBrightness.percentageDisplay = true;
+      entries.push_back(makeEntry(
+          SettingsSection::Services, "brightness", tr("settings.schema.services.minimum-brightness.label"),
+          tr("settings.schema.services.minimum-brightness.description"), {"brightness", "minimum_brightness"},
+          std::move(minimumBrightness), "floor clamp"
+      ));
+    }
     entries.push_back(makeEntry(
         SettingsSection::Services, "brightness", tr("settings.schema.services.sync-monitor-brightness.label"),
         tr("settings.schema.services.sync-monitor-brightness.description"), {"brightness", "sync_all_monitors"},
