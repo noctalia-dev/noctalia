@@ -474,7 +474,7 @@ bool Dock::onPointerEvent(const PointerEvent& event) {
     }
     m_hoveredInstance = it->second;
     shell::dock::DockInstance* const entered = m_hoveredInstance;
-    shell::dock::setDockPointerInside(*entered, true);
+    entered->pointerInside = true;
     entered->inputDispatcher.pointerEnter(static_cast<float>(event.sx), static_cast<float>(event.sy), event.serial);
     // pointerEnter can re-enter the Wayland event loop (tooltip popup creation),
     // which may clear or change m_hoveredInstance before we dereference it.
@@ -505,7 +505,7 @@ bool Dock::onPointerEvent(const PointerEvent& event) {
         endDrag(*m_hoveredInstance, false);
       }
       clearHoverZoomPointer(*m_hoveredInstance);
-      shell::dock::setDockPointerInside(*m_hoveredInstance, false);
+      m_hoveredInstance->pointerInside = false;
       m_hoveredInstance->inputDispatcher.pointerLeave();
 
       if (dockPointerHideAllowed(m_hoveredInstance->config, *m_hoveredInstance) && m_popupOwnerInstance == nullptr) {
@@ -536,11 +536,11 @@ bool Dock::onPointerEvent(const PointerEvent& event) {
       if (m_hoveredInstance != targetInstance) {
         if (m_hoveredInstance != nullptr) {
           clearHoverZoomPointer(*m_hoveredInstance);
-          shell::dock::setDockPointerInside(*m_hoveredInstance, false);
+          m_hoveredInstance->pointerInside = false;
           m_hoveredInstance->inputDispatcher.pointerLeave();
         }
         m_hoveredInstance = targetInstance;
-        shell::dock::setDockPointerInside(*m_hoveredInstance, true);
+        m_hoveredInstance->pointerInside = true;
         m_hoveredInstance->inputDispatcher.pointerEnter(
             static_cast<float>(event.sx), static_cast<float>(event.sy), event.serial
         );
@@ -695,13 +695,13 @@ void Dock::reevaluateSmartAutoHide() {
         m_platform->hasPointerPosition() && surface != nullptr && m_platform->lastPointerSurface() == surface;
     if (instance->pointerInside && !pointerOnDock) {
       clearHoverZoomPointer(*instance);
-      shell::dock::setDockPointerInside(*instance, false);
+      instance->pointerInside = false;
       instance->inputDispatcher.pointerLeave();
       if (m_hoveredInstance == instance) {
         m_hoveredInstance = nullptr;
       }
     } else if (!instance->pointerInside && pointerOnDock) {
-      shell::dock::setDockPointerInside(*instance, true);
+      instance->pointerInside = true;
       instance->inputDispatcher.pointerEnter(
           static_cast<float>(m_platform->lastPointerX()), static_cast<float>(m_platform->lastPointerY()),
           m_platform->lastInputSerial()
@@ -1045,11 +1045,10 @@ void Dock::closeItemMenu() {
 
   // Resync hover after grab dismiss; Leave is often missing while the menu is open.
   const wl_surface* ownerSurface = owner->surface != nullptr ? owner->surface->wlSurface() : nullptr;
-  const bool pointerInside = m_platform != nullptr
+  owner->pointerInside = m_platform != nullptr
       && ownerSurface != nullptr
       && m_platform->hasPointerPosition()
       && m_platform->lastPointerSurface() == ownerSurface;
-  shell::dock::setDockPointerInside(*owner, pointerInside);
 
   if (owner->pointerInside) {
     const auto sx = static_cast<float>(m_platform->lastPointerX());

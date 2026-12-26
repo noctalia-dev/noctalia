@@ -51,9 +51,7 @@ namespace {
   constexpr float kLauncherGlyphSizeRatio = 0.8F;
   constexpr float kHoverZoomLerp = 0.28F;
   constexpr float kHoverZoomReferenceFrameMs = 1000.0F / 60.0F;
-  // Pointer hit padding (in item pitches) — keep generous so edge icons still magnify.
-  constexpr float kHoverZoomInfluence = 2.25F;
-  // Scale falloff radius — tighter than hit padding so neighbors stay closer to rest size.
+  // Scale falloff radius (in item pitches) — tight so neighbors stay closer to rest size.
   constexpr float kHoverZoomFalloffInfluence = 1.5F;
   constexpr std::int32_t kHoverZoomZScale = 100;
   constexpr auto kDragHoldDelay = std::chrono::milliseconds(300);
@@ -1074,20 +1072,7 @@ namespace shell::dock {
     }
 
     const bool vertical = shell::dock::isVerticalEdge(cfg.position);
-    const float cellMain = static_cast<float>(cfg.iconSize) + 2.0F * kCellPad;
-    const float itemPitch = cellMain + static_cast<float>(cfg.itemSpacing);
-    const float mainPad = itemPitch * kHoverZoomInfluence;
-    const float crossPad = static_cast<float>(shell::dock::dockHoverZoomCrossPad(cfg)) + kCellPad;
-    const float main = vertical ? localY : localX;
-    const float cross = vertical ? localX : localY;
-    const float mainSize = vertical ? instance.row->height() : instance.row->width();
-    const float crossSize = vertical ? instance.row->width() : instance.row->height();
-    if (main < -mainPad || main > mainSize + mainPad || cross < -crossPad || cross > crossSize + crossPad) {
-      instance.hoverPointerValid = false;
-      return false;
-    }
-
-    instance.hoverPointerMain = main;
+    instance.hoverPointerMain = vertical ? localY : localX;
     instance.hoverPointerValid = true;
     return true;
   }

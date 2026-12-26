@@ -66,7 +66,7 @@ namespace shell::dock {
               && !instance.revealTimer.active());
       instance.surface->setInputRegion(
           shell::dock::computeInputRegion(
-              cfg, instance.panelGeometry, surfW, surfH, !revealed, instance.fractionalScale, instance.pointerInside
+              cfg, instance.panelGeometry, surfW, surfH, !revealed, instance.fractionalScale
           )
       );
     }
@@ -123,23 +123,6 @@ namespace shell::dock {
       instance.slideRoot->setPosition(instance.slideHiddenDx * t, instance.slideHiddenDy * t);
     } else {
       instance.slideRoot->setPosition(0.0F, 0.0F);
-    }
-  }
-
-  void setDockPointerInside(DockInstance& instance, bool inside) {
-    if (instance.pointerInside == inside) {
-      return;
-    }
-    instance.pointerInside = inside;
-    // Sliding docks update their region when the reveal or hide starts.
-    if (instance.config.magnification
-        && !dockUsesSlideAutoHide(instance.config, instance)
-        && instance.surface != nullptr) {
-      syncDockInputRegion(instance);
-      // Input must follow hover even when the compositor delays the next frame callback.
-      if (auto* surface = instance.surface->wlSurface()) {
-        wl_surface_commit(surface);
-      }
     }
   }
 
