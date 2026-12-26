@@ -137,6 +137,32 @@ namespace shell::dock {
     return platform.enrichedWindowsForApp(std::string(idLower), std::string(wmClassLower), outputFilter);
   }
 
+  const ToplevelInfo*
+  windowToClose(const std::vector<ToplevelInfo>& windows, DockWindowIdentity focused, DockWindowIdentity lastActive) {
+    // Never cycle or guess from a title when closing a grouped item.
+    if (windows.size() == 1) {
+      const auto& window = windows.front();
+      return window.handle != nullptr || (window.exactIdentity && !window.identifier.empty()) ? &window : nullptr;
+    }
+    for (const auto target : {focused, lastActive}) {
+      if (target.handle != nullptr) {
+        const auto it = std::ranges::find(windows, target.handle, &ToplevelInfo::handle);
+        if (it != windows.end()) {
+          return &*it;
+        }
+      }
+      if (!target.identifier.empty()) {
+        const auto it = std::ranges::find_if(windows, [&](const auto& window) {
+          return window.exactIdentity && window.identifier == target.identifier;
+        });
+        if (it != windows.end()) {
+          return &*it;
+        }
+      }
+    }
+    return nullptr;
+  }
+
   DockSnapshot buildDockSnapshot(DockModelDependencies deps) {
     DockSnapshot snapshot;
     snapshot.output = deps.output;

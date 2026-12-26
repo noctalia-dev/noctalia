@@ -67,6 +67,8 @@ private:
   void updateVisuals(shell::dock::DockInstance& instance);
   void updateHoverZoomPointer(shell::dock::DockInstance& instance, float sceneX, float sceneY);
   void clearHoverZoomPointer(shell::dock::DockInstance& instance);
+  shell::dock::DockWindowIdentity lastActiveWindow(const std::string& idLower) const;
+  void closeItemWindow(shell::dock::DockInstance& instance, const shell::dock::DockItemAction& action);
   void activateOrLaunchItem(shell::dock::DockInstance& instance, const shell::dock::DockItemAction& action);
   void tryFulfillPendingLaunchFocus();
   void openItemMenu(shell::dock::DockInstance& instance, const shell::dock::DockItemAction& action);

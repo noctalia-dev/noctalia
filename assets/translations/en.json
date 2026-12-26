@@ -1636,6 +1636,10 @@
         "none": "None",
         "start": "Start"
       },
+      "dock-middle-click-action": {
+        "close-window": "Close window",
+        "none": "Do nothing"
+      },
       "edge": {
         "bottom": "Bottom",
         "left": "Left",
@@ -2458,6 +2462,10 @@
         "launcher-position": {
           "description": "Show a launcher button at the start or end of the dock",
           "label": "Launcher Button"
+        },
+        "middle-click-action": {
+          "description": "Choose what happens when you middle-click a running app in the dock",
+          "label": "Middle-click Action"
         },
         "layer": {
           "description": "Use Overlay to show the dock above fullscreen apps",
