@@ -165,6 +165,8 @@ LockSurface::LockSurface(WaylandConnection& connection, ConfigService* config) :
   auto wallpaper = std::make_unique<WallpaperNode>();
   m_wallpaper = static_cast<WallpaperNode*>(m_backgroundLayer->addChild(std::move(wallpaper)));
   m_wallpaper->setZIndex(0);
+  m_wallpaperDither = m_config != nullptr && m_config->config().wallpaper.dither;
+  m_wallpaper->setDither(m_wallpaperDither);
 
   m_backgroundLayer->addChild(
       ui::box({
@@ -852,6 +854,17 @@ void LockSurface::setWallpaperCoverage(TextureCoverage coverage) {
   m_wallpaperCoverage = coverage;
   m_wallpaperDirty = true;
   requestLayout();
+}
+
+void LockSurface::setWallpaperDither(bool dither) {
+  if (m_wallpaperDither == dither) {
+    return;
+  }
+  m_wallpaperDither = dither;
+  if (m_wallpaper != nullptr) {
+    m_wallpaper->setDither(dither);
+  }
+  requestRedraw();
 }
 
 void LockSurface::setWallpaperFillColor(Color fillColor) {

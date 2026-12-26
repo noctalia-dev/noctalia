@@ -88,4 +88,6 @@ struct WallpaperDrawParams {
   Color fillColor = rgba(0.0F, 0.0F, 0.0F, 1.0F);
   Mat3 transform = Mat3::identity();
   WallpaperSpanParams span{};
+  // Peak-to-peak noise added before the store, in output units (1/255 for an 8-bit surface); 0 turns dithering off.
+  float ditherAmplitude = 0.0F;
 };

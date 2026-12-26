@@ -32,6 +32,7 @@ private:
     GLint quadSizeLoc = -1;
     GLint transformLoc = -1;
     // Samplers
+    GLint ditherAmplitudeLoc = -1;
     GLint source1Loc = -1;
     GLint source2Loc = -1;
     GLint sourceKind1Loc = -1;
