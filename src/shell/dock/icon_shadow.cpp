@@ -8,7 +8,7 @@
 
 namespace shell::dock {
 
-  LoadedImageFile makeIconShadow(const LoadedImageFile& source, int iconSize, int density) {
+  LoadedImageFile makeIconShadow(const LoadedImageFile& source, int iconSize, int density, const AppIconShape& shape) {
     if (iconSize <= 0
         || density <= 0
         || source.width <= 0
@@ -23,9 +23,21 @@ namespace shell::dock {
     const float sigma = surface_shadow::kMaskSigma * static_cast<float>(density);
     const auto sourceWidth = static_cast<float>(source.width);
     const auto sourceHeight = static_cast<float>(source.height);
-    const float scale = static_cast<float>(size) / std::max(sourceWidth, sourceHeight);
-    const float left = (static_cast<float>(size) - sourceWidth * scale) * 0.5F;
-    const float top = (static_cast<float>(size) - sourceHeight * scale) * 0.5F;
+    const float inset = shape.padding * static_cast<float>(density);
+    const float content = static_cast<float>(size) - 2.0F * inset;
+    const float radius = std::min(shape.radius * static_cast<float>(density), content * 0.5F);
+    const float scale = content / std::max(sourceWidth, sourceHeight);
+    const float left = inset + (content - sourceWidth * scale) * 0.5F;
+    const float top = inset + (content - sourceHeight * scale) * 0.5F;
+    // Antialiased coverage of the rounded content square at a pixel center.
+    const auto cornerCoverage = [half = static_cast<float>(size) * 0.5F, edge = content * 0.5F - radius,
+                                 radius](float px, float py) {
+      const float qx = std::abs(px - half) - edge;
+      const float qy = std::abs(py - half) - edge;
+      const float outside = std::hypot(std::max(qx, 0.0F), std::max(qy, 0.0F));
+      const float distance = outside + std::min(std::max(qx, qy), 0.0F) - radius;
+      return std::clamp(0.5F - distance, 0.0F, 1.0F);
+    };
     // Every index below is non-negative: coordinates are clamped or offset by the padding.
     const auto index = [](int x, int y, int rowWidth) {
       return static_cast<std::size_t>(y) * static_cast<std::size_t>(rowWidth) + static_cast<std::size_t>(x);
@@ -49,10 +61,14 @@ namespace shell::dock {
         const int iy = static_cast<int>(std::floor(v - 0.5F));
         const float fx = u - 0.5F - static_cast<float>(ix);
         const float fy = v - 0.5F - static_cast<float>(iy);
-        alpha[index(x + pad, y + pad, width)] = std::lerp(
+        float value = std::lerp(
             std::lerp(sample(ix, iy), sample(ix + 1, iy), fx),
             std::lerp(sample(ix, iy + 1), sample(ix + 1, iy + 1), fx), fy
         );
+        if (radius > 0.0F) {
+          value *= cornerCoverage(static_cast<float>(x) + 0.5F, static_cast<float>(y) + 0.5F);
+        }
+        alpha[index(x + pad, y + pad, width)] = value;
       }
     }
     std::vector<float> kernel(tap(pad) + 1);
