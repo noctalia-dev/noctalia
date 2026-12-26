@@ -129,5 +129,55 @@ int main() {
   TEST_CHECK(!backend.closeWindowById("not-an-id"));
 
   ::close(listener);
+
+  // Window geometry: output origin + tile position + window offset; only active workspaces, tiles
+  // scrolled out of view (null position) left out, floating windows above tiles, most recently
+  // focused first.
+  {
+    const auto window = [](int id, int workspace, bool floating, nlohmann::json tilePos, int secs) {
+      return nlohmann::json{
+          {"id", id},
+          {"workspace_id", workspace},
+          {"is_floating", floating},
+          {"is_focused", false},
+          {"focus_timestamp", {{"secs", secs}, {"nanos", 0}}},
+          {"layout",
+           {{"tile_pos_in_workspace_view", tilePos},
+            {"window_offset_in_tile", {4.0, 4.0}},
+            {"window_size", {800, 600}},
+            {"tile_size", {808.0, 608.0}}}},
+      };
+    };
+    const nlohmann::json windows{
+        window(1, 10, false, {16.0, 16.0}, 5),  window(2, 10, false, nullptr, 9),
+        window(3, 10, true, {300.0, 200.0}, 3), window(4, 10, true, {350.0, 250.0}, 7),
+        window(5, 20, false, {0.0, 0.0}, 1),    window(6, 30, false, {0.0, 0.0}, 1),
+    };
+    const nlohmann::json workspaces{
+        {{"id", 10}, {"output", "DP-1"}, {"is_active", true}},
+        {{"id", 20}, {"output", "DP-2"}, {"is_active", true}},
+        {{"id", 30}, {"output", "DP-2"}, {"is_active", false}},
+    };
+    const nlohmann::json outputs{
+        {"DP-1", {{"logical", {{"x", 0}, {"y", 0}, {"width", 1920}, {"height", 1080}}}}},
+        {"DP-2", {{"logical", {{"x", 1920}, {"y", 0}, {"width", 1920}, {"height", 1080}}}}},
+    };
+    const auto geometries = NiriWorkspaceBackend::windowGeometriesFromJson(windows, workspaces, outputs);
+    std::vector<std::string> ids;
+    ids.reserve(geometries.size());
+    for (const auto& geometry : geometries) {
+      ids.push_back(geometry.windowId);
+    }
+    TEST_CHECK(ids == std::vector<std::string>({"4", "3", "1", "5"}));
+    TEST_CHECK(
+        geometries.size() == 4
+        && geometries[2].x == 20
+        && geometries[2].y == 20
+        && geometries[3].x == 1924
+        && geometries[3].width == 800
+        && geometries[3].height == 600
+    );
+  }
+
   return 0;
 }

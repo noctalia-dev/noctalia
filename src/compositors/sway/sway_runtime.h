@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -15,6 +16,9 @@ namespace compositors::sway {
     inline constexpr std::uint32_t kGetWorkspaces = 1;
     inline constexpr std::uint32_t kSubscribe = 2;
     inline constexpr std::uint32_t kGetTree = 4;
+    inline constexpr std::uint32_t kGetVersion = 7;
+    // Scroll only (its GET_VERSION reports "variant": "scroll"): the focused workspace's scroller state.
+    inline constexpr std::uint32_t kGetScroller = 120;
     inline constexpr std::uint32_t kWorkspaceEvent = 0x80000000U;
     inline constexpr std::uint32_t kWindowEvent = 0x80000003U;
     inline constexpr std::uint32_t kInputEvent = 0x80000015U;
@@ -41,6 +45,9 @@ namespace compositors::sway {
     [[nodiscard]] bool connectSocket();
     bool connected() const noexcept { return m_eventSocketFd >= 0; }
     void sendMessage(std::uint32_t type, std::string_view payload);
+    // One request on its own short-lived connection, answered synchronously (bounded by
+    // kIpcRequestTimeout); the reply payload, or nullopt on failure.
+    std::optional<std::string> request(std::uint32_t type, std::string_view payload) const;
     void cleanup();
 
     void registerEventHandler(SwayEventHandler* handler);

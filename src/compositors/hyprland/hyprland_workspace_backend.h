@@ -40,6 +40,8 @@ public:
   std::unordered_map<std::string, std::vector<std::string>> appIdsByWorkspace(wl_output* output) const override;
   std::vector<WorkspaceWindow> workspaceWindows(wl_output* output) const override;
   std::vector<std::string> openOverlayWorkspaceKeys(wl_output* output) const override;
+  std::vector<WindowGeometry> visibleWindowGeometries() const override;
+  bool providesWindowGeometry() const noexcept override { return m_ipcSchema != IpcSchema::Unknown; }
   std::optional<std::string> focusedWindowId() const;
   void focusWindow(const std::string& windowId) override;
   void cleanup() override;

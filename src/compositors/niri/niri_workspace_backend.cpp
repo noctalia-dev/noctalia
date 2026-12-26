@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cctype>
 #include <charconv>
+#include <cmath>
 #include <limits>
 #include <nlohmann/json.hpp>
 #include <unordered_set>
@@ -675,6 +676,10 @@ bool NiriWorkspaceBackend::applyWindowFields(const nlohmann::json& json, WindowS
 
   if (json.contains("layout")) {
     const auto& layout = json["layout"];
+    if (layout.is_object() && layout.contains("tile_pos_in_workspace_view") && !state.reportsTilePosition) {
+      state.reportsTilePosition = true;
+      changed = true;
+    }
     if (layout.contains("pos_in_scrolling_layout")) {
       const auto& pos = layout["pos_in_scrolling_layout"];
       if (pos.is_array() && pos.size() >= 2) {
@@ -686,6 +691,157 @@ bool NiriWorkspaceBackend::applyWindowFields(const nlohmann::json& json, WindowS
   }
 
   return changed;
+}
+
+bool NiriWorkspaceBackend::providesWindowGeometry() const noexcept {
+  return std::ranges::any_of(m_windows, [](const auto& entry) { return entry.second.reportsTilePosition; });
+}
+
+std::vector<WindowGeometry> NiriWorkspaceBackend::visibleWindowGeometries() const {
+  // The overview shows workspaces scaled down, away from their layout positions.
+  if (m_overviewOpen) {
+    return {};
+  }
+  const auto okPayload = [this](std::string_view request, const char* key) -> std::optional<nlohmann::json> {
+    const auto reply = m_runtime.requestJson(request);
+    if (!reply.has_value() || !reply->is_object()) {
+      return std::nullopt;
+    }
+    const auto okIt = reply->find("Ok");
+    if (okIt == reply->end() || !okIt->is_object()) {
+      return std::nullopt;
+    }
+    const auto it = okIt->find(key);
+    return it != okIt->end() ? std::make_optional(*it) : std::nullopt;
+  };
+  const auto windows = okPayload("\"Windows\"\n", "Windows");
+  const auto workspaces = okPayload("\"Workspaces\"\n", "Workspaces");
+  const auto outputs = okPayload("\"Outputs\"\n", "Outputs");
+  if (!windows.has_value() || !workspaces.has_value() || !outputs.has_value()) {
+    return {};
+  }
+  return windowGeometriesFromJson(*windows, *workspaces, *outputs);
+}
+
+std::vector<WindowGeometry> NiriWorkspaceBackend::windowGeometriesFromJson(
+    const nlohmann::json& windows, const nlohmann::json& workspaces, const nlohmann::json& outputs
+) {
+  if (!windows.is_array() || !workspaces.is_array() || !outputs.is_object()) {
+    return {};
+  }
+  const auto number = [](const nlohmann::json& json, std::size_t index) -> std::optional<double> {
+    if (!json.is_array() || json.size() <= index || !json[index].is_number()) {
+      return std::nullopt;
+    }
+    return json[index].get<double>();
+  };
+
+  // Logical origin of each output, by name.
+  std::unordered_map<std::string, std::pair<double, double>> outputOrigins;
+  for (const auto& [name, output] : outputs.items()) {
+    const auto logicalIt = output.is_object() ? output.find("logical") : output.end();
+    if (logicalIt == output.end() || !logicalIt->is_object()) {
+      continue;
+    }
+    const auto x = logicalIt->find("x");
+    const auto y = logicalIt->find("y");
+    if (x != logicalIt->end() && x->is_number() && y != logicalIt->end() && y->is_number()) {
+      outputOrigins[name] = {x->get<double>(), y->get<double>()};
+    }
+  }
+
+  // Active workspace of each output, mapped to that output's origin.
+  std::unordered_map<std::uint64_t, std::pair<double, double>> shownWorkspaces;
+  for (const auto& workspace : workspaces) {
+    if (!workspace.is_object() || !workspace.value("is_active", false)) {
+      continue;
+    }
+    const auto id = jsonOptionalUnsigned(workspace, "id");
+    const auto outputIt = workspace.find("output");
+    if (!id.has_value() || outputIt == workspace.end() || !outputIt->is_string()) {
+      continue;
+    }
+    if (const auto origin = outputOrigins.find(outputIt->get<std::string>()); origin != outputOrigins.end()) {
+      shownWorkspaces[*id] = origin->second;
+    }
+  }
+
+  struct Entry {
+    WindowGeometry geometry;
+    int layer = 0;
+    bool focused = false;
+    double focusTime = 0.0;
+  };
+  std::vector<Entry> entries;
+  for (const auto& window : windows) {
+    if (!window.is_object()) {
+      continue;
+    }
+    const auto id = jsonOptionalUnsigned(window, "id");
+    const auto workspaceId = jsonOptionalUnsigned(window, "workspace_id");
+    const auto layoutIt = window.find("layout");
+    if (!id.has_value() || !workspaceId.has_value() || layoutIt == window.end() || !layoutIt->is_object()) {
+      continue;
+    }
+    const auto origin = shownWorkspaces.find(*workspaceId);
+    if (origin == shownWorkspaces.end()) {
+      continue;
+    }
+    // Null for tiles scrolled out of view.
+    const auto tilePosIt = layoutIt->find("tile_pos_in_workspace_view");
+    const auto offsetIt = layoutIt->find("window_offset_in_tile");
+    const auto sizeIt = layoutIt->find("window_size");
+    if (tilePosIt == layoutIt->end() || offsetIt == layoutIt->end() || sizeIt == layoutIt->end()) {
+      continue;
+    }
+    const auto tileX = number(*tilePosIt, 0);
+    const auto tileY = number(*tilePosIt, 1);
+    const auto offsetX = number(*offsetIt, 0);
+    const auto offsetY = number(*offsetIt, 1);
+    const auto width = number(*sizeIt, 0);
+    const auto height = number(*sizeIt, 1);
+    if (!tileX || !tileY || !offsetX || !offsetY || !width || !height || *width <= 0.0 || *height <= 0.0) {
+      continue;
+    }
+    double focusTime = 0.0;
+    if (const auto tsIt = window.find("focus_timestamp"); tsIt != window.end() && tsIt->is_object()) {
+      focusTime = tsIt->value("secs", 0.0) + (tsIt->value("nanos", 0.0) / 1e9);
+    }
+    entries.push_back(
+        Entry{
+            .geometry =
+                WindowGeometry{
+                    .windowId = std::to_string(*id),
+                    .x = static_cast<std::int32_t>(std::lround(origin->second.first + *tileX + *offsetX)),
+                    .y = static_cast<std::int32_t>(std::lround(origin->second.second + *tileY + *offsetY)),
+                    .width = static_cast<std::int32_t>(std::lround(*width)),
+                    .height = static_cast<std::int32_t>(std::lround(*height)),
+                    .extIdentifier = {},
+                },
+            // Floating windows sit above the scrolling layout.
+            .layer = window.value("is_floating", false) ? 0 : 1,
+            .focused = window.value("is_focused", false),
+            .focusTime = focusTime,
+        }
+    );
+  }
+  // Within a layer the focused window leads, then the most recently focused (niri raises floating
+  // windows on focus); scrolling tiles do not overlap.
+  std::ranges::stable_sort(entries, [](const Entry& a, const Entry& b) {
+    if (a.layer != b.layer) {
+      return a.layer < b.layer;
+    }
+    if (a.focused != b.focused) {
+      return a.focused;
+    }
+    return a.focusTime > b.focusTime;
+  });
+  std::vector<WindowGeometry> result;
+  result.reserve(entries.size());
+  for (auto& entry : entries) {
+    result.push_back(std::move(entry.geometry));
+  }
+  return result;
 }
 
 bool NiriWorkspaceBackend::sameWindowMembership(const WindowState& lhs, const WindowState& rhs) noexcept {
