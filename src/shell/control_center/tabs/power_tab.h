@@ -12,6 +12,7 @@ class Label;
 class ProgressBar;
 class Renderer;
 class Segmented;
+class Select;
 class Toggle;
 class UPowerService;
 class PowerProfilesService;
@@ -100,6 +101,11 @@ private:
   // Power profiles
   Flex* m_profilesCard = nullptr;
   Segmented* m_profiles = nullptr;
+  Select* m_picker = nullptr;
+  Glyph* m_currentIcon = nullptr;
+  Flex* m_pickerRow = nullptr;
+  std::uint64_t m_revision = 0;
+  std::vector<std::string> m_segments;
   Flex* m_inhibitedRow = nullptr;
   Label* m_inhibitedLabel = nullptr;
   std::vector<std::string> m_profileOrder;

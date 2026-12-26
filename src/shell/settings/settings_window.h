@@ -35,6 +35,7 @@ class AsyncTextureCache;
 class Button;
 class AccountsService;
 class CalendarService;
+class PowerProfilesService;
 class ClipboardService;
 class NotificationManager;
 class IpcService;
@@ -134,6 +135,7 @@ public:
     m_saveWallpaperPaletteAsCustom = std::move(callback);
   }
   // Also rebuilds the calendar account rows when an account's sync failure changes.
+  void setPowerProfiles(PowerProfilesService* service) { m_powerProfiles = service; }
   void setCalendarService(CalendarService* service);
   // Source for the bar widget gesture action picker.
   void setIpcService(IpcService* service) { m_ipcService = service; }
@@ -286,6 +288,9 @@ private:
   DependencyService* m_dependencies = nullptr;
   UPowerService* m_upower = nullptr;
   AccountsService* m_accounts = nullptr;
+  PowerProfilesService* m_powerProfiles = nullptr;
+  std::string m_editingPowerProfile;
+  void addPowerSettings(const Config& cfg);
   CalendarService* m_calendarService = nullptr;
   std::optional<std::uint64_t> m_calendarCallbackId;
   std::uint64_t m_calendarSyncStatusRevision = 0;

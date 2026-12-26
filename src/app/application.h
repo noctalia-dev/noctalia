@@ -313,6 +313,7 @@ private:
       m_wayland, m_compositorPlatform, m_configService, m_notificationManager, &m_clipboardService
   };
   std::unique_ptr<MprisService> m_mprisService;
+  std::string m_powerBackend;
   std::unique_ptr<PowerProfilesService> m_powerProfilesService;
   std::unique_ptr<INetworkService> m_networkService;
   std::unique_ptr<NetworkSecretAgent> m_networkSecretAgent;

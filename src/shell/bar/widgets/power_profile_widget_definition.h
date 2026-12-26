@@ -1,7 +1,6 @@
 #pragma once
 
 #include "shell/bar/widget_definition.h"
+#include "shell/bar/widgets/power_profile_widget.h"
 
-#include <variant>
-
-const noctalia::bar::WidgetDefinition<std::monostate>& powerProfileWidgetDefinition();
+const noctalia::bar::WidgetDefinition<PowerProfileWidget::Options>& powerProfileWidgetDefinition();
