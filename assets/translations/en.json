@@ -2368,6 +2368,10 @@
         "auto-hide": {
           "description": "Off keeps the dock visible; On hides it until you move the pointer to the screen edge; Smart shows the dock on an empty workspace and hides it when windows are open"
         },
+        "auto-hide-full-edge": {
+          "description": "Reveal the hidden dock from anywhere along its screen edge instead of only next to it",
+          "label": "Reveal From Whole Edge"
+        },
         "auto-hide-reveal-delay": {
           "description": "How long the pointer must stay at the screen edge before a hidden dock reveals; 0 reveals immediately",
           "label": "Reveal Delay"

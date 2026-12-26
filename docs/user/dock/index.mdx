@@ -46,6 +46,7 @@ show_running        = true
 auto_hide           = false
 smart_auto_hide     = false
 auto_hide_reveal_delay_ms = 250
+auto_hide_full_edge = false
 reserve_space       = true
 layer               = "top"
 
@@ -81,6 +82,7 @@ pinned = ["firefox", "code", "kitty"]
 | `auto_hide`                 | bool   | `false`  | Pointer auto-hide. See [Auto-hide](#auto-hide).                                                     |
 | `smart_auto_hide`           | bool   | `false`  | Hide while the active workspace has windows.                                                        |
 | `auto_hide_reveal_delay_ms` | int    | `250`    | Pointer dwell on the edge before revealing, 0 to 2000 ms. `0` reveals at once.                      |
+| `auto_hide_full_edge`       | bool   | `false`  | Reveal from anywhere along the edge, not only next to the dock.                                     |
 | `reserve_space`             | bool   | `true`   | Reserve a compositor exclusive zone so windows are pushed away.                                     |
 | `layer`                     | string | `top`    | `top` or `overlay`. `overlay` keeps the dock reachable above fullscreen apps.                       |
 
@@ -224,6 +226,7 @@ Dock settings offer **Off**, **On** and **Smart** as one control:
 
 - **On** slides the dock out when the pointer leaves and back in at the screen edge.
 - In both modes, the pointer must rest on the edge for `auto_hide_reveal_delay_ms` before the dock reveals.
+- `auto_hide_full_edge = true` reveals the dock from anywhere along its edge, which helps on wide screens. While the pointer is on the revealed dock, that whole edge, up to the dock's height, counts as the dock.
 
 `reserve_space` decides whether the dock keeps a compositor gap:
 
