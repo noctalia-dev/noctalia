@@ -100,7 +100,7 @@ namespace {
     NightlightShortcut(GammaService* svc, CompositorPlatform* platform) : m_svc(svc), m_platform(platform) {}
     std::string_view id() const override { return "nightlight"; }
     std::string defaultLabel() const override { return i18n::tr("control-center.shortcuts.nightlight"); }
-    bool enabled() const override { return m_platform != nullptr && m_platform->hasGammaControl(); }
+    bool enabled() const override { return m_platform != nullptr && m_platform->hasNightLight(); }
     std::string displayLabel() const override {
       if (m_svc == nullptr) {
         return defaultLabel();

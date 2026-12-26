@@ -6,20 +6,16 @@
 #include "shell/wayland/shell_globals.h"
 #include "system/day_night_schedule.h"
 #include "wayland/wayland_connection.h"
-#include "wlr-gamma-control-unstable-v1-client-protocol.h"
 
 #include <algorithm>
 #include <charconv>
 #include <chrono>
 #include <cmath>
-#include <cstdlib>
-#include <cstring>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <sys/mman.h>
 #include <system_error>
-#include <unistd.h>
+#include <utility>
 
 namespace {
 
@@ -37,24 +33,25 @@ namespace {
   constexpr int kTargetStepKelvin = 50;
   constexpr auto kMinTickInterval = std::chrono::seconds(2);
 
-  // NOCTALIA_GAMMA_PROFILE=1 times each upload against an empty roundtrip, isolating what set_gamma
-  // costs the compositor. It adds two blocking roundtrips per upload, so it is diagnostics only.
-  bool gammaProfiling() {
-    static const bool enabled = std::getenv("NOCTALIA_GAMMA_PROFILE") != nullptr;
-    return enabled;
-  }
-
-  const zwlr_gamma_control_v1_listener kGammaControlListener = {
-      .gamma_size = &GammaService::onGammaSize,
-      .failed = &GammaService::onGammaFailed,
-  };
-
 } // namespace
 
 GammaService::GammaService(WaylandConnection& wayland)
-    : m_wayland(wayland), m_shellGlobals(wayland.extension<ShellGlobals>()) {}
+    : m_wayland(wayland), m_shellGlobals(wayland.extension<ShellGlobals>()),
+      m_backend(createNightLightBackend(wayland)) {
+  m_shellGlobals.setNightLightChangedCallback([this] {
+    restoreAll();
+    m_backend.reset();
+    m_backend = createNightLightBackend(m_wayland);
+    if (effectiveEnabled()) {
+      apply();
+    }
+  });
+}
 
-GammaService::~GammaService() { restoreAll(); }
+GammaService::~GammaService() {
+  m_shellGlobals.setNightLightChangedCallback({});
+  restoreAll();
+}
 
 void GammaService::setChangeCallback(ChangeCallback callback) { m_changeCallback = std::move(callback); }
 
@@ -90,6 +87,9 @@ void GammaService::reload(const NightLightConfig& config, const LocationConfig& 
     m_forceOverride.reset();
   }
   if (config.enabled != m_config.enabled || config.force != m_config.force) {
+    if (m_backend) {
+      m_backend->beginAdjustment();
+    }
     m_temperatureOverride.reset();
   }
   m_config = config;
@@ -98,6 +98,9 @@ void GammaService::reload(const NightLightConfig& config, const LocationConfig& 
 }
 
 void GammaService::setEnabled(bool enabled) {
+  if (m_backend) {
+    m_backend->beginAdjustment();
+  }
   m_enabledOverride = enabled;
   m_temperatureOverride.reset();
   apply();
@@ -139,6 +142,9 @@ void GammaService::setResolvedCoordinates(std::optional<double> latitude, std::o
 }
 
 void GammaService::setForceEnabled(bool enabled) {
+  if (m_backend) {
+    m_backend->beginAdjustment();
+  }
   m_forceOverride = enabled;
   m_temperatureOverride.reset();
   apply();
@@ -183,6 +189,7 @@ void GammaService::onOutputsChanged() {
   if (!effectiveEnabled()) {
     return;
   }
+  m_outputsChanged = true;
   apply();
 }
 
@@ -244,7 +251,7 @@ bool GammaService::nightPhase() const {
 
 // --- Gamma ramp math ---
 
-GammaService::RgbMultipliers GammaService::kelvinToRgb(int kelvin) {
+night_light::RgbMultipliers night_light::kelvinToRgb(int kelvin) {
   const double temp = std::clamp(kelvin, 1000, 10000) / 100.0;
   RgbMultipliers mul;
 
@@ -265,181 +272,22 @@ GammaService::RgbMultipliers GammaService::kelvinToRgb(int kelvin) {
   return mul;
 }
 
-void GammaService::fillGammaRamp(std::uint16_t* ramp, std::uint32_t size, const RgbMultipliers& mul) {
-  const double scale = 65535.0 / static_cast<double>(size - 1);
-  for (std::uint32_t i = 0; i < size; ++i) {
-    const double base = i * scale;
-    ramp[i] = static_cast<std::uint16_t>(std::clamp(mul.r * base, 0.0, 65535.0));
-    ramp[size + i] = static_cast<std::uint16_t>(std::clamp(mul.g * base, 0.0, 65535.0));
-    ramp[2 * size + i] = static_cast<std::uint16_t>(std::clamp(mul.b * base, 0.0, 65535.0));
-  }
-}
-
-// --- Per-output gamma management ---
-
-void GammaService::onGammaSize(void* data, zwlr_gamma_control_v1* /*ctrl*/, std::uint32_t size) {
-  auto* og = static_cast<OutputGamma*>(data);
-  og->gammaSize = size;
-  og->ready = true;
-  if (og->owner != nullptr && og->owner->m_currentKelvin >= 0) {
-    og->owner->applyGammaToOutput(*og, og->owner->m_currentKelvin);
-  }
-}
-
-void GammaService::onGammaFailed(void* data, zwlr_gamma_control_v1* /*ctrl*/) {
-  auto* og = static_cast<OutputGamma*>(data);
-  kLog.warn("gamma control failed for an output");
-  og->ready = false;
-  if (og->owner != nullptr) {
-    og->owner->destroyOutputGamma(*og);
-  }
-}
-
-void GammaService::syncOutputs() {
-  if (m_shellGlobals.gammaControlManager() == nullptr) {
-    return;
-  }
-
-  const auto& wlOutputs = m_wayland.outputs();
-
-  // Remove entries for outputs that no longer exist.
-  std::erase_if(m_outputs, [&](OutputGamma& og) {
-    for (const auto& wo : wlOutputs) {
-      if (wo.output == og.wlOutput) {
-        return false;
-      }
-    }
-    destroyOutputGamma(og);
-    return true;
-  });
-
-  // Add entries for new outputs.
-  for (const auto& wo : wlOutputs) {
-    if (wo.output == nullptr) {
-      continue;
-    }
-    bool found = false;
-    for (const auto& og : m_outputs) {
-      if (og.wlOutput == wo.output) {
-        found = true;
-        break;
-      }
-    }
-    if (found) {
-      continue;
-    }
-
-    auto* ctrl = zwlr_gamma_control_manager_v1_get_gamma_control(m_shellGlobals.gammaControlManager(), wo.output);
-    auto& og = m_outputs.emplace_back(
-        OutputGamma{
-            .wlOutput = wo.output,
-            .control = ctrl,
-            .gammaSize = 0,
-            .ready = false,
-            .owner = this,
-        }
-    );
-    zwlr_gamma_control_v1_add_listener(ctrl, &kGammaControlListener, &og);
-  }
-}
-
-void GammaService::destroyOutputGamma(OutputGamma& og) {
-  if (og.control != nullptr) {
-    zwlr_gamma_control_v1_destroy(og.control);
-    og.control = nullptr;
-  }
-  og.ready = false;
-  og.gammaSize = 0;
-}
-
-void GammaService::applyGammaToOutput(OutputGamma& og, int kelvin) {
-  if (og.control == nullptr || og.gammaSize == 0 || !og.ready) {
-    return;
-  }
-
-  const std::size_t tableBytes = 3 * og.gammaSize * sizeof(std::uint16_t);
-  const int fd = memfd_create("gamma", MFD_CLOEXEC);
-  if (fd < 0) {
-    kLog.warn("memfd_create failed");
-    return;
-  }
-
-  if (ftruncate(fd, static_cast<off_t>(tableBytes)) < 0) {
-    ::close(fd);
-    kLog.warn("ftruncate failed for gamma ramp");
-    return;
-  }
-
-  auto* data = static_cast<std::uint16_t*>(mmap(nullptr, tableBytes, PROT_WRITE, MAP_SHARED, fd, 0));
-  if (data == MAP_FAILED) {
-    ::close(fd);
-    kLog.warn("mmap failed for gamma ramp");
-    return;
-  }
-
-  const auto mul = kelvinToRgb(kelvin);
-  fillGammaRamp(data, og.gammaSize, mul);
-  munmap(data, tableBytes);
-
-  zwlr_gamma_control_v1_set_gamma(og.control, fd);
-  ::close(fd);
-}
-
-void GammaService::applyGammaToAll(int kelvin) {
-  if (!gammaProfiling()) {
-    for (auto& og : m_outputs) {
-      applyGammaToOutput(og, kelvin);
-    }
-    return;
-  }
-
-  // A roundtrip costs whatever the compositor takes to answer a client at all (often a frame,
-  // since clients are dispatched once per frame). So time an empty roundtrip first (baseline), then
-  // the gamma one. The marginal cost of set_gamma is the difference; the baseline alone is not it.
-  const auto baselineStart = std::chrono::steady_clock::now();
-  wl_display_roundtrip(m_wayland.display());
-  const auto baselineEnd = std::chrono::steady_clock::now();
-
-  for (auto& og : m_outputs) {
-    applyGammaToOutput(og, kelvin);
-  }
-  const auto submitEnd = std::chrono::steady_clock::now();
-  wl_display_roundtrip(m_wayland.display());
-  const auto done = std::chrono::steady_clock::now();
-
-  const auto ms = [](auto from, auto to) { return std::chrono::duration<double, std::milli>(to - from).count(); };
-  const int deltaKelvin = m_currentKelvin < 0 ? 0 : kelvin - m_lastProfiledKelvin;
-  m_lastProfiledKelvin = kelvin;
-  const double baselineMs = ms(baselineStart, baselineEnd);
-  const double gammaMs = ms(submitEnd, done);
-  kLog.info(
-      "profile: {}K (step {:+}K) outputs={} submit={:.2F}ms baseline-roundtrip={:.2F}ms gamma-roundtrip={:.2F}ms "
-      "marginal={:+.2F}ms",
-      kelvin, deltaKelvin, m_outputs.size(), ms(baselineEnd, submitEnd), baselineMs, gammaMs, gammaMs - baselineMs
-  );
-}
-
 void GammaService::restoreAll() {
-  m_transitionTimer.stop();
-  for (auto& og : m_outputs) {
-    destroyOutputGamma(og);
+  if (m_backend) {
+    m_backend->reset();
   }
-  m_outputs.clear();
+  m_transitionTimer.stop();
   m_transitioning = false;
   m_currentKelvin = -1;
   m_targetKelvin = -1;
+  m_outputsChanged = false;
 }
 
 // --- Schedule following ---
 
-// Upload the instantaneous target, pushing to the compositor only when the rounded Kelvin changed.
-// The transition timer controls the maximum upload rate while following a drifting schedule ramp.
 void GammaService::applyTarget(int kelvin) {
-  if (m_currentKelvin == kelvin) {
-    return;
-  }
   m_currentKelvin = kelvin;
-  applyGammaToAll(m_currentKelvin);
+  m_backend->apply(kelvin, night_light::kelvinToRgb(kelvin), std::exchange(m_outputsChanged, false));
 }
 
 // Spread the ramp over one upload per kTargetStepKelvin of swing. The upload count follows the
@@ -458,7 +306,7 @@ std::chrono::milliseconds GammaService::transitionTickInterval() const {
 void GammaService::ensureTick() {
   if (!m_transitionTimer.active()) {
     const auto interval = transitionTickInterval();
-    if (gammaProfiling()) {
+    if (night_light::profilingEnabled()) {
       const float ramp = kRampDurationMs;
       kLog.info(
           "profile: ramp timer armed, ramp={}ms tick={}ms => {} uploads across the window", static_cast<long>(ramp),
@@ -565,9 +413,9 @@ GammaService::GammaTarget GammaService::computeTarget() const {
 }
 
 void GammaService::apply() {
-  if (m_shellGlobals.gammaControlManager() == nullptr) {
+  if (!m_backend) {
     if (!m_gammaUnavailableLogged) {
-      kLog.warn("compositor does not support gamma control");
+      kLog.warn("night light requires Hyprland CTM v2 or wlr-gamma-control");
       m_gammaUnavailableLogged = true;
     }
     notifyStateSnapshot();
@@ -593,15 +441,13 @@ void GammaService::apply() {
 
   if (!effectiveEnabled()) {
     m_scheduleTimer.stop();
-    restoreAll(); // instant: releasing gamma control restores the compositor's native gamma
+    restoreAll();
     notifyStateSnapshot();
     if (m_changeCallback) {
       m_changeCallback();
     }
     return;
   }
-
-  syncOutputs();
 
   const GammaTarget t = computeTarget();
   if (t.kelvin < 0) {
@@ -621,6 +467,9 @@ void GammaService::apply() {
         "target {}K (day={}K night={}K force={} ramping={})", t.kelvin, dayTemperature(), nightTemperature(),
         effectiveForce(), t.transitioning
     );
+  }
+  if (t.transitioning && !m_transitioning) {
+    m_backend->beginAdjustment();
   }
   m_targetKelvin = t.kelvin;
   m_transitioning = t.transitioning;

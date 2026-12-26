@@ -324,7 +324,7 @@ namespace settings {
     bool backgroundEffectBlurSupported = false; // hide compositor blur toggles without ext-background-effect-v1
     bool ddcutilAvailable = false;              // disable ddcutil toggle when ddcutil is not on PATH
     bool systemdUserManaged = false;            // disable systemd app launching when the shell is not a user unit
-    bool gammaControlAvailable = false;         // hide night-light entries when gamma control is unavailable
+    bool nightLightAvailable = false;           // hide night-light entries when neither protocol is available
     bool greeterSyncAvailable = false;          // hide greeter appearance sync when greeter is not installed
     std::vector<SelectOption> availableOutputs; // monitor selectors available on this machine
     bool batteryAvailable = false;
