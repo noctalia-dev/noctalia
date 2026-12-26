@@ -9,7 +9,9 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <print>
+#include <string>
 #include <vector>
 #include <wayland-client-protocol.h>
 
@@ -165,6 +167,22 @@ namespace {
     TEST_CHECK(redChannel(decodedRotated->pixels) == std::vector<std::uint8_t>{10, 0, 11, 1, 12, 2});
   }
 
+  void checkPngEncode() {
+    auto rgba = sourceImage();
+    rgba[3] = 127;
+    const auto png = encodePng(rgba.data(), 3, 2);
+    TEST_CHECK(!png.empty());
+    const auto decoded = codecs::decodeRasterImage(png.data(), png.size());
+    TEST_CHECK(decoded.has_value());
+    TEST_CHECK(decoded->width == 3 && decoded->height == 2);
+    TEST_CHECK(decoded->pixels == rgba);
+
+    std::string error;
+    TEST_CHECK(encodePng(rgba.data(), std::numeric_limits<int>::max(), 1, &error).empty());
+    TEST_CHECK(error == "image too large for PNG");
+    TEST_CHECK(encodePng(rgba.data(), 1, std::numeric_limits<int>::max(), &error).empty());
+  }
+
   void checkMalformed() {
     // JPEG SOI followed by a truncated APP1 Exif segment.
     constexpr std::array<std::uint8_t, 10> kTruncatedApp1{0xFF, 0xD8, 0xFF, 0xE1, 0x00, 0x20, 'E', 'x', 'i', 'f'};
@@ -185,6 +203,7 @@ int main() {
   checkTransforms();
   checkScreencopyOrientation();
   checkPngDecode();
+  checkPngEncode();
   checkMalformed();
   return 0;
 }

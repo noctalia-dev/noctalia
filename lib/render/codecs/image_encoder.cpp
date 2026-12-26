@@ -1,5 +1,37 @@
 #include "render/codecs/image_encoder.h"
 
+#include <cstdlib>
+#include <limits>
+#include <zlib.h>
+
+namespace {
+
+  unsigned char* compressPng(unsigned char* data, int size, int* outputSize, int /*quality*/) {
+    if (size <= 0) {
+      return nullptr;
+    }
+    const auto inputSize = static_cast<uLong>(size);
+    uLongf capacity = compressBound(inputSize);
+    // stb stores the compressed stream and PNG framing in one int-sized buffer.
+    constexpr int kPngFramingBytes = 8 + (12 + 13) + 12 + 12;
+    if (capacity > static_cast<uLongf>(std::numeric_limits<int>::max() - kPngFramingBytes)) {
+      return nullptr;
+    }
+    auto* compressed = static_cast<unsigned char*>(std::malloc(static_cast<std::size_t>(capacity)));
+    if (compressed == nullptr) {
+      return nullptr;
+    }
+    if (compress2(compressed, &capacity, data, inputSize, 1) != Z_OK) {
+      std::free(compressed);
+      return nullptr;
+    }
+    *outputSize = static_cast<int>(capacity);
+    return compressed;
+  }
+
+} // namespace
+
+#define STBIW_ZLIB_COMPRESS compressPng
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb/stb_image_write.h"
 
@@ -58,8 +90,16 @@ std::vector<std::uint8_t> encodePng(const std::uint8_t* rgba, int width, int hei
     return {};
   }
 
+  // stb computes the filtered buffer size (including one filter byte per row) as an int.
+  constexpr int kComponents = 4;
+  constexpr int kMaxInt = std::numeric_limits<int>::max();
+  if (width > (kMaxInt - 1) / kComponents || height > kMaxInt / (width * kComponents + 1)) {
+    setError(errorOut, "image too large for PNG");
+    return {};
+  }
+
   int encodedLength = 0;
-  unsigned char* encoded = stbi_write_png_to_mem(rgba, width * 4, width, height, 4, &encodedLength);
+  unsigned char* encoded = stbi_write_png_to_mem(rgba, width * kComponents, width, height, kComponents, &encodedLength);
   if (encoded == nullptr || encodedLength <= 0) {
     setError(errorOut, "PNG encode failed");
     return {};
