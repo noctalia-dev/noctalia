@@ -59,6 +59,10 @@ private:
   void clearAllNotifications();
   void removeNotificationEntry(uint32_t id, bool wasActive);
   void removeGroupEntries(const std::string& key);
+  void beginRemovalTransition(bool clearAll);
+  void performRemovalCommit();
+  void onRowExitFinished(uint32_t id);
+  void scheduleCommitWhenIdle();
   void toggleDoNotDisturb();
   void toggleNotificationExpanded(uint32_t id);
   void toggleGroupExpanded(const std::string& key);
@@ -106,4 +110,20 @@ private:
   float m_filterSlideBaseX = 0.0F;
   float m_filterSlideBaseY = 0.0F;
   AnimationManager::Id m_filterSlideAnimId = 0;
+
+  // Removal transitions: clear-all slides the whole list, single and group removals animate their cards.
+  // Commit runs in Update after the animation.
+  AnimationManager::Id m_removalAnimId = 0;
+  bool m_removalCommitPending = false;
+  bool m_removalPendingPanelClose = false;
+  bool m_pendingClearAll = false;
+  std::vector<std::uint32_t> m_pendingRemovalIds;
+  std::vector<std::string> m_pendingRemovalGlobalKeys;
+  // Notification ids whose cards are currently playing their exit animation. The pending commit
+  // runs once this set drains (onRowExitFinished), or immediately when the tab closes.
+  std::unordered_set<uint32_t> m_exitingIds;
+  // ids marked for exit whose row has not started; bindItem promotes them,
+  // the first layout drops never-started ids
+  std::unordered_set<uint32_t> m_awaitingExitStart;
+  bool m_exitStartCheckPending = false;
 };
