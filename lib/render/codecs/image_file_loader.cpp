@@ -305,7 +305,7 @@ namespace codecs {
 
     std::expected<LoadedImageFile, std::string> loadImageBytes(
         std::vector<std::uint8_t> fileData, bool preferSvg, int targetSize, bool centerSquareCrop,
-        std::string_view stylesheet
+        std::string_view stylesheet, bool highPrecision = false
     ) {
       if (fileData.empty()) {
         return std::unexpected("empty image data");
@@ -325,9 +325,20 @@ namespace codecs {
         }
       }
 
-      auto decoded = decodeRasterImage(fileData.data(), fileData.size());
+      auto decoded = highPrecision ? decodeRasterImageHighPrecision(fileData.data(), fileData.size())
+                                   : decodeRasterImage(fileData.data(), fileData.size());
       if (!decoded) {
         return std::unexpected(decoded.error());
+      }
+      if (!decoded->pixels16.empty()) {
+        // Only the full-size high-precision load asks for these; no crop or resize exists for them.
+        return LoadedImageFile{
+            .rgba16 = std::move(decoded->pixels16),
+            .width = decoded->width,
+            .height = decoded->height,
+            .sourceWidth = decoded->width,
+            .sourceHeight = decoded->height,
+        };
       }
 
       LoadedImageFile loaded{
@@ -363,33 +374,48 @@ namespace codecs {
 
   } // namespace
 
+  namespace {
+
+    std::expected<LoadedImageFile, std::string>
+    loadImageFileImpl(const std::string& path, int targetSize, bool centerSquareCrop, bool highPrecision) {
+      if (path.empty()) {
+        return std::unexpected("empty image path");
+      }
+
+      if (asciiStartsWithDataScheme(path)) {
+        return decodeDataUri(path).and_then([&](DecodedDataUri dataUri) {
+          return loadImageBytes(
+              std::move(dataUri.bytes), dataUri.declaredSvg, targetSize, centerSquareCrop, {}, highPrecision
+          );
+        });
+      }
+
+      std::error_code ec;
+      if (!std::filesystem::is_regular_file(path, ec)) {
+        return std::unexpected("path is not a regular file");
+      }
+
+      auto fileData = FileUtils::readBinaryFile(path);
+      if (fileData.empty()) {
+        return std::unexpected("failed to read image file");
+      }
+
+      const auto stylesheet = iconColorSchemeStylesheetFor(path, fileData);
+      return loadImageBytes(
+          std::move(fileData), path.ends_with(".svg") || path.ends_with(".SVG"), targetSize, centerSquareCrop,
+          stylesheet != nullptr ? std::string_view(*stylesheet) : std::string_view(), highPrecision
+      );
+    }
+
+  } // namespace
+
   std::expected<LoadedImageFile, std::string>
   loadImageFile(const std::string& path, int targetSize, bool centerSquareCrop) {
-    if (path.empty()) {
-      return std::unexpected("empty image path");
-    }
+    return loadImageFileImpl(path, targetSize, centerSquareCrop, false);
+  }
 
-    if (asciiStartsWithDataScheme(path)) {
-      return decodeDataUri(path).and_then([&](DecodedDataUri dataUri) {
-        return loadImageBytes(std::move(dataUri.bytes), dataUri.declaredSvg, targetSize, centerSquareCrop, {});
-      });
-    }
-
-    std::error_code ec;
-    if (!std::filesystem::is_regular_file(path, ec)) {
-      return std::unexpected("path is not a regular file");
-    }
-
-    auto fileData = FileUtils::readBinaryFile(path);
-    if (fileData.empty()) {
-      return std::unexpected("failed to read image file");
-    }
-
-    const auto stylesheet = iconColorSchemeStylesheetFor(path, fileData);
-    return loadImageBytes(
-        std::move(fileData), path.ends_with(".svg") || path.ends_with(".SVG"), targetSize, centerSquareCrop,
-        stylesheet != nullptr ? std::string_view(*stylesheet) : std::string_view()
-    );
+  std::expected<LoadedImageFile, std::string> loadImageFileHighPrecision(const std::string& path) {
+    return loadImageFileImpl(path, 0, false, true);
   }
 
 } // namespace codecs

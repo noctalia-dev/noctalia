@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 enum class PixmapFormat {
   RGBA, // Red, Green, Blue, Alpha
@@ -37,6 +38,19 @@ public:
 
   [[nodiscard]] virtual TextureHandle
   loadFromRgba(const std::uint8_t* data, int width, int height, bool mipmap = false) = 0;
+  // RGBA16 (straight alpha, native endian) upload for images that carry more than 8 bits per channel. The default
+  // rounds to RGBA8; a backend with 16-bit textures overrides it and marks the handle as rgba16.
+  [[nodiscard]] virtual TextureHandle
+  loadFromRgba16(const std::uint16_t* data, int width, int height, bool mipmap = false) {
+    if (data == nullptr || width <= 0 || height <= 0) {
+      return {};
+    }
+    std::vector<std::uint8_t> rgba8(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4U);
+    for (std::size_t i = 0; i < rgba8.size(); ++i) {
+      rgba8[i] = static_cast<std::uint8_t>((static_cast<std::uint32_t>(data[i]) * 255U + 32767U) / 65535U);
+    }
+    return loadFromRgba(rgba8.data(), width, height, mipmap);
+  }
   [[nodiscard]] virtual TextureHandle loadFromRaw(
       const std::uint8_t* data, std::size_t size, int width, int height, int stride, PixmapFormat format,
       bool mipmap = false
