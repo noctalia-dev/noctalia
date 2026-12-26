@@ -96,6 +96,14 @@ public:
     markPaintDirty();
   }
 
+  void setDither(bool dither) {
+    if (m_dither == dither) {
+      return;
+    }
+    m_dither = dither;
+    markPaintDirty();
+  }
+
   void draw(RenderBackend& backend, const CustomDrawContext& context) const override;
 
 private:
@@ -112,6 +120,7 @@ private:
   float m_progress = 0.0F;
   WallpaperTransition m_transition = WallpaperTransition::Fade;
   WallpaperFillMode m_fillMode = WallpaperFillMode::Crop;
+  bool m_dither = false;
   Color m_fillColor = rgba(0.0F, 0.0F, 0.0F, 1.0F);
   TransitionParams m_params;
   WallpaperSpanParams m_span;
