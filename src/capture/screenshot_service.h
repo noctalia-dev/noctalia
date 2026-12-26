@@ -205,6 +205,8 @@ private:
       const std::filesystem::path& path, int width, int height, std::optional<ClipboardFingerprint> clipboardCopy
   );
   void annotateSavedScreenshot(const std::filesystem::path& path);
+  // Reads the file on the delivery worker, so a JPEG or WebP re-encode stays off the main loop.
+  void copySavedScreenshot(const std::filesystem::path& path);
   void
   deleteSavedScreenshot(const std::filesystem::path& path, const std::optional<ClipboardFingerprint>& clipboardCopy);
   void notifyError(const std::string& message);

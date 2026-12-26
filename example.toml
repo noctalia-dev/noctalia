@@ -47,8 +47,11 @@ shared_gl_context     = true         # startup-only; false isolates GPU contexts
 circular_avatar       = true         # launcher and Control Center avatars; false follows shell corner roundness
 
 [shell.screenshot]
-skip_annotate_on_copy_save = false  # Ctrl+C / Ctrl+S in the region overlay skip the annotation editor
-delete_clears_clipboard    = true   # Delete in the saved notification also removes the capture from the clipboard
+skip_annotate_on_copy_save = false    # Ctrl+C / Ctrl+S in the region overlay skip the annotation editor
+delete_clears_clipboard    = true     # Delete in the saved notification also removes the capture from the clipboard
+notification_preview       = "large"  # saved notification: "large" image under the text, "icon" thumbnail, or "none"
+notification_actions       = ["open", "reveal", "annotate", "delete"] # saved notification buttons in order; also "copy"
+notification_button_style  = "auto"   # "auto" (text when every label fits, else icons), "text", or "icon"
 
 [shell.privacy]
 mic_filter_regex = ""                # microphone app names to ignore in privacy indicators and OSD

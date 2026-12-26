@@ -51,7 +51,9 @@
 #include <format>
 #include <fstream>
 #include <gio/gio.h>
+#include <iterator>
 #include <nlohmann/json.hpp>
+#include <ranges>
 #include <sstream>
 #include <sys/wait.h>
 #include <thread>
@@ -250,6 +252,30 @@ namespace {
         .image = ScreencopyImage{.width = loaded->width, .height = loaded->height, .rgba = std::move(loaded->rgba)},
         .cursorStatus = capture::CursorToggleStatus::NotCaptured,
     };
+  }
+
+  // The saved file as PNG bytes for the clipboard: a PNG file as it is, other formats decoded and re-encoded.
+  [[nodiscard]] std::expected<std::vector<std::uint8_t>, std::string>
+  readScreenshotAsPng(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+      return std::unexpected("Failed to read screenshot");
+    }
+    std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    constexpr std::array<std::uint8_t, 8> kPngSignature{0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
+    if (bytes.size() >= kPngSignature.size() && std::ranges::equal(kPngSignature, bytes | std::views::take(8))) {
+      return bytes;
+    }
+    auto loaded = loadImageFile(path.string());
+    if (!loaded) {
+      return std::unexpected(loaded.error());
+    }
+    std::string encodeError;
+    std::vector<std::uint8_t> png = encodePng(loaded->rgba.data(), loaded->width, loaded->height, &encodeError);
+    if (png.empty()) {
+      return std::unexpected(encodeError.empty() ? "Failed to encode screenshot" : encodeError);
+    }
+    return png;
   }
 
   [[nodiscard]] bool resampleRgbaImage(ScreencopyImage& image, int targetWidth, int targetHeight) {
@@ -2576,20 +2602,56 @@ ScreenshotService::makeScreenshotPath(const OutputOptions& options, const std::s
 void ScreenshotService::notifySaved(
     const std::filesystem::path& path, int width, int height, std::optional<ClipboardFingerprint> clipboardCopy
 ) {
+  const auto& screenshotConfig = m_configService.config().shell.screenshot;
   std::optional<NotificationPreview> preview;
-  if (width > 0 && height > 0) {
-    preview = NotificationPreview{.path = path.string(), .width = width, .height = height};
+  std::string icon = "noctalia-glyph:screenshot";
+  switch (screenshotConfig.notificationPreview) {
+  case ScreenshotNotificationPreview::Large:
+    if (width > 0 && height > 0) {
+      preview = NotificationPreview{.path = path.string(), .width = width, .height = height};
+    }
+    break;
+  case ScreenshotNotificationPreview::Icon:
+    // The toast decodes an absolute icon path asynchronously at icon size.
+    icon = path.string();
+    break;
+  case ScreenshotNotificationPreview::None:
+    break;
   }
+
+  // Clicking the notification opens the file; the buttons follow notification_actions.
+  std::vector<std::string> actions = {"default", i18n::tr("notifications.actions.open")};
+  std::vector<ScreenshotNotificationAction> shown;
+  for (const auto action : screenshotConfig.notificationActions) {
+    const auto* const option =
+        std::ranges::find(kScreenshotNotificationActions, action, &EnumOption<ScreenshotNotificationAction>::value);
+    if (option == std::ranges::end(kScreenshotNotificationActions) || std::ranges::contains(shown, action)) {
+      continue;
+    }
+    shown.push_back(action);
+    actions.emplace_back(screenshotNotificationActionGlyph(action));
+    actions.push_back(i18n::tr(option->labelKey));
+  }
+
+  NotificationActionStyle actionStyle = NotificationActionStyle::Auto;
+  switch (screenshotConfig.notificationButtonStyle) {
+  case ScreenshotNotificationButtonStyle::Text:
+    actionStyle = NotificationActionStyle::Text;
+    break;
+  case ScreenshotNotificationButtonStyle::Icon:
+    actionStyle = NotificationActionStyle::Icon;
+    break;
+  case ScreenshotNotificationButtonStyle::Auto:
+    break;
+  }
+
   m_notifications.addOrReplace(
       NotificationRequest{
           .appName = "Noctalia",
           .summary = "Screenshot saved",
           .body = path.filename().string(),
           .origin = NotificationOrigin::Internal,
-          .actions =
-              {"default", i18n::tr("notifications.actions.open"), "photo", i18n::tr("notifications.actions.open"),
-               "folder-open", i18n::tr("notifications.actions.show-in-folder"), "pencil",
-               i18n::tr("notifications.actions.annotate"), "trash", i18n::tr("notifications.actions.delete")},
+          .actions = std::move(actions),
           .actionHandler =
               [this, path, clipboardCopy](const std::string& actionKey, const std::string& activationToken) {
                 if (actionKey == "default" || actionKey == "photo") {
@@ -2600,10 +2662,12 @@ void ScreenshotService::notifySaved(
                   annotateSavedScreenshot(path);
                 } else if (actionKey == "trash") {
                   deleteSavedScreenshot(path, clipboardCopy);
+                } else if (actionKey == "copy") {
+                  copySavedScreenshot(path);
                 }
               },
-          .icon = std::string("noctalia-glyph:screenshot"),
-          .actionIcons = true,
+          .icon = std::move(icon),
+          .actionStyle = actionStyle,
           .preview = std::move(preview),
       }
   );
@@ -2624,6 +2688,30 @@ void ScreenshotService::annotateSavedScreenshot(const std::filesystem::path& pat
       !started) {
     notifyError(started.error());
   }
+}
+
+void ScreenshotService::copySavedScreenshot(const std::filesystem::path& path) {
+  if (m_clipboard == nullptr || !m_clipboard->isAvailable()) {
+    notifyError("Clipboard is not available");
+    return;
+  }
+  runOnDeliveryWorker([this, alive = std::weak_ptr<int>(m_lifetime), path] {
+    auto png = readScreenshotAsPng(path);
+    DeferredCall::callLater([this, alive, path, png = std::move(png)] {
+      if (alive.expired()) {
+        return;
+      }
+      if (!png) {
+        kLog.warn("screenshot copy failed for {}: {}", path.string(), png.error());
+        notifyError(png.error());
+        return;
+      }
+      if (m_clipboard == nullptr || !m_clipboard->copyImagePng(*png)) {
+        kLog.warn("screenshot clipboard copy failed");
+        notifyError("Failed to copy screenshot to clipboard");
+      }
+    });
+  });
 }
 
 void ScreenshotService::deleteSavedScreenshot(

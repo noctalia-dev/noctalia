@@ -72,7 +72,7 @@ struct NotificationRequest {
   bool iconIsAppIcon = false;
   std::optional<NotificationImageData> imageData = std::nullopt;
   // Internal origin only (ignored for external).
-  bool actionIcons = false;
+  NotificationActionStyle actionStyle = NotificationActionStyle::Text;
   std::optional<NotificationPreview> preview = std::nullopt;
   std::optional<std::string> category = std::nullopt;
   std::optional<std::string> desktopEntry = std::nullopt;
