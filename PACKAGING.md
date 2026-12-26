@@ -162,17 +162,16 @@ Notes packagers hit often:
 
 ### Vendored (no system package)
 
-Shipped under `third_party/`: Luau, fzy; Wuffs ships under `lib/third_party/`, beside the shared UI library that uses it. Each carries its own license file beside the code.
+Shipped under `third_party/`: Luau; Wuffs ships under `lib/third_party/`, beside the shared UI library that uses it. Each carries its own license file beside the code.
 
-With `-Dsystem_libraries=true`, Meson uses system copies of all three instead; the option is all-or-nothing. None of them ship pkg-config files, so Meson finds them by library and header name on the compiler search paths:
+With `-Dsystem_libraries=true`, Meson uses system copies of both instead; the option is all-or-nothing. Neither ships pkg-config files, so Meson finds them by library and header name on the compiler search paths:
 
 | Library | Libraries                                                                             | Headers                          |
 | ------- | ------------------------------------------------------------------------------------- | -------------------------------- |
 | Wuffs   | none (single-file release, compiled into Noctalia)                                    | `wuffs-v0.4.c`                   |
-| fzy     | `libfzy` (built from `src/match.c`)                                                   | `fzy/match.h`                    |
 | Luau    | `libLuau.Compiler`, `libLuau.Bytecode`, `libLuau.Ast`, `libLuau.VM`, `libLuau.Common` | `lua.h`, `lualib.h`, `luacode.h` |
 
-Vendored versions: Wuffs 0.4.0-alpha.9, Luau 0.742 (0.724 also builds), fzy 1.1. Plugins only get the Luau language features of the linked release.
+Vendored versions: Wuffs 0.4.0-alpha.9, Luau 0.742 (0.724 also builds). Plugins only get the Luau language features of the linked release.
 
 ### Runtime
 

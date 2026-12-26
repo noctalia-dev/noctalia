@@ -43,7 +43,6 @@ Direct project dependencies are listed below; transitive dependencies are owned 
 | Config                     | `tomlplusplus`                                                                                                                                                      |
 | JSON                       | `nlohmann/json`                                                                                                                                                     |
 | Markdown                   | `md4c`                                                                                                                                                              |
-| Fuzzy matching             | `fzy` (vendored)                                                                                                                                                    |
 | Math expressions           | `libqalculate`                                                                                                                                                      |
 | Scripting                  | `Luau` (vendored)                                                                                                                                                   |
 | Memory allocation          | `jemalloc` (optional)                                                                                                                                               |
@@ -359,7 +358,6 @@ tests/              Unit tests and config validation fixtures
 tools/              Developer and translation helper scripts
 nix/                Nix package, module, and dev shell definitions
 third_party/
-  fzy/            Fuzzy matching (vendored)
   luau/           Plugin scripting runtime (vendored)
 ```
 

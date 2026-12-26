@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <stdexcept>
 
 namespace {
@@ -53,7 +54,8 @@ void main() {
     float halfStroke = u_thickness * 0.5;
     float ringDist = abs(length(p) - radius);
 
-    float trackCov = 1.0 - smoothstep(-u_aa, u_aa, ringDist - halfStroke);
+    float aaWidth = max(u_aa * 2.0, 1e-4);
+    float trackCov = clamp(0.5 - (ringDist - halfStroke) / aaWidth, 0.0, 1.0);
 
     float fillCov = 0.0;
     if (u_progress >= 1.0) {
@@ -71,7 +73,7 @@ void main() {
             vec2 endCap = vec2(sin(sweep), -cos(sweep)) * radius;
             arcDist = min(length(p - startCap), length(p - endCap));
         }
-        fillCov = 1.0 - smoothstep(-u_aa, u_aa, arcDist - halfStroke);
+        fillCov = clamp(0.5 - (arcDist - halfStroke) / aaWidth, 0.0, 1.0);
     }
 
     float fillA = fillCov * u_fill.a;
@@ -149,9 +151,13 @@ void RingProgram::draw(
       0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 1.0F, 1.0F, 0.0F, 1.0F, 1.0F,
   };
 
-  // The stroke sits inside the bounds; one px of padding keeps the outer anti-aliased edge.
-  const float aa = 0.5F / std::max(pixelScale, 0.01F);
-  const float padding = 1.0F;
+  // The stroke sits inside the bounds; pad at least two device pixels to keep outer AA.
+  const float baseScale = std::max(pixelScale, 0.01F);
+  const float px = std::hypot(baseScale * transform.m[0], baseScale * transform.m[1]);
+  const float py = std::hypot(baseScale * transform.m[3], baseScale * transform.m[4]);
+  const float effScale = std::max(std::min(px, py), 0.01F);
+  const float aa = 0.5F / effScale;
+  const float padding = std::clamp(2.0F / effScale, 1.0F, 32.0F);
   const float quadWidth = width + padding * 2.0F;
   const float quadHeight = height + padding * 2.0F;
   const Mat3 quadTransform = transform * Mat3::translation(-padding, -padding);

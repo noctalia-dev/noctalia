@@ -6,11 +6,12 @@
 
 namespace {
 
-  UPowerState batteryState(BatteryState state, double percent, bool present = true) {
+  UPowerState batteryState(BatteryState state, double percent, bool present = true, bool powerSupply = true) {
     UPowerState out;
     out.state = state;
     out.percentage = percent;
     out.isPresent = present;
+    out.powerSupply = powerSupply;
     return out;
   }
 
@@ -69,6 +70,18 @@ int main() {
   TEST_CHECK(hooks.update(batteryState(BatteryState::Unknown, 0.0, false)).empty());
   events = hooks.update(batteryState(BatteryState::Discharging, 40.0));
   expectSingleHook(events, HookKind::BatteryDischarging);
+  TEST_CHECK(events[0].env.empty());
+
+  // A wireless peripheral reporting FullyCharged does not imply external power.
+  BatteryHookState peripheralHooks;
+  peripheralHooks.reset(batteryState(BatteryState::Discharging, 95.0, true, false));
+  events = peripheralHooks.update(batteryState(BatteryState::FullyCharged, 100.0, true, false));
+  expectSingleHook(events, HookKind::BatteryPercentageChanged);
+  TEST_CHECK(envValue(events[0], "NOCTALIA_BATTERY_STATE") == "fully_charged");
+  TEST_CHECK(envValue(events[0], "NOCTALIA_BATTERY_PERCENT") == "100");
+
+  events = peripheralHooks.update(batteryState(BatteryState::Charging, 100.0, true, false));
+  expectSingleHook(events, HookKind::BatteryCharging);
   TEST_CHECK(events[0].env.empty());
 
   return 0;

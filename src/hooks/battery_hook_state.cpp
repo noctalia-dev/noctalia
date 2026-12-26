@@ -8,13 +8,14 @@
 
 namespace {
 
-  std::optional<HookKind> batteryStateHook(BatteryState state) {
+  std::optional<HookKind> batteryStateHook(BatteryState state, bool powerSupply) {
     switch (state) {
     case BatteryState::Charging:
       return HookKind::BatteryCharging;
     case BatteryState::Discharging:
       return HookKind::BatteryDischarging;
     case BatteryState::FullyCharged:
+      return powerSupply ? std::optional<HookKind>{HookKind::BatteryPlugged} : std::nullopt;
     case BatteryState::PendingCharge:
       return HookKind::BatteryPlugged;
     case BatteryState::Unknown:
@@ -56,7 +57,7 @@ namespace {
 
 void BatteryHookState::reset(const UPowerState& state) {
   m_initialized = true;
-  m_lastStateHook = batteryStateHook(state.state);
+  m_lastStateHook = batteryStateHook(state.state, state.powerSupply);
   if (state.isPresent) {
     m_lastPercent = normalizedBatteryPercent(state.percentage);
   } else {
@@ -77,7 +78,7 @@ std::vector<BatteryHookState::Event> BatteryHookState::update(const UPowerState&
     return events;
   }
 
-  if (const auto stateHook = batteryStateHook(state.state)) {
+  if (const auto stateHook = batteryStateHook(state.state, state.powerSupply)) {
     if (!m_lastStateHook.has_value() || *m_lastStateHook != *stateHook) {
       events.push_back({*stateHook, {}});
     }

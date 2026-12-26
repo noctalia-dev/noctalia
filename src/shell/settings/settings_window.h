@@ -104,6 +104,7 @@ public:
   bool onPointerEvent(const PointerEvent& event);
   void onKeyboardEvent(const KeyboardEvent& event);
   void onThemeChanged();
+  void onWallpaperChanged(bool themeChanged = false);
   void setResolvedPalette(const noctalia::theme::GeneratedPalette& generated, std::string_view mode);
   void onFontChanged();
   // Text size multiplier for the settings window and the popups it opens (its own, not the shell's).
@@ -117,7 +118,9 @@ public:
   void setOpenLockscreenWidgetEditor(std::function<void()> callback) {
     m_openLockscreenWidgetEditor = std::move(callback);
   }
-  void setOpenWallpaperPanel(std::function<void()> callback) { m_openWallpaperPanel = std::move(callback); }
+  void setOpenWallpaperPanel(std::function<void(std::string_view)> callback) {
+    m_openWallpaperPanel = std::move(callback);
+  }
   void setPluginRecommendations(scripting::PluginRecommendations* recommendations) {
     m_pluginRecommendations = recommendations;
   }
@@ -399,7 +402,8 @@ private:
   bool m_pendingEncryptedStorageReset = false;
   std::function<void()> m_openDesktopWidgetEditor;
   std::function<void()> m_openLockscreenWidgetEditor;
-  std::function<void()> m_openWallpaperPanel;
+  std::function<void(std::string_view)> m_openWallpaperPanel;
+  std::optional<WallpaperFavorite> m_activeWallpaperTheme;
   std::function<void()> m_syncGreeterAppearance;
   std::function<void()> m_resetLauncherUsage;
   std::function<void()> m_resetScreenTime;

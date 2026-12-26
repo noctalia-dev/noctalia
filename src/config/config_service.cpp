@@ -435,7 +435,7 @@ namespace {
       return files;
     }
     for (const auto& entry : std::filesystem::directory_iterator(configDir, ec)) {
-      if (entry.is_regular_file() && entry.path().extension() == ".toml") {
+      if (entry.path().extension() == ".toml" && entry.is_regular_file(ec)) {
         files.push_back(entry.path());
       }
     }
@@ -1692,7 +1692,7 @@ void ConfigService::loadAll() {
     }
   }
 
-  if (m_includeLoadedFiles.empty() && m_overridesTable.empty()) {
+  if (firstError.empty() && m_includeLoadedFiles.empty() && m_overridesTable.empty()) {
     kLog.info("no config files found, using defaults");
     m_lastChange = ConfigChangeSet{};
     m_config = makeDefaultConfig();
