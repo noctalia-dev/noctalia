@@ -60,7 +60,6 @@ namespace {
   constexpr std::string_view kEmojiProviderId = "Emoji";
   constexpr std::string_view kSessionProviderId = "Session";
   constexpr double kUsageScorePerCount = 0.1;
-  constexpr double kTypedUsageScoreCap = 0.5;
   constexpr std::string_view kProviderOverviewProviderId = "__launcher_provider_overview__";
   constexpr std::string_view kProviderOverviewResultPrefix = "provider:";
 
@@ -83,8 +82,9 @@ namespace {
     }
 
     // For typed searches, usage should nudge close matches without letting a
-    // weak fuzzy hit outrank a much stronger lexical match.
-    return std::min(rawBoost, kTypedUsageScoreCap);
+    // weak fuzzy hit outrank a much stronger lexical match. The logarithm keeps the
+    // order by usage, which a fixed cap loses as soon as both entries reach it.
+    return kUsageScorePerCount * std::log2(1.0 + static_cast<double>(usageCount));
   }
 
   bool isDescendantOf(const Node* node, const Node* ancestor) {
