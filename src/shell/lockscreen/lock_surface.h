@@ -1,5 +1,6 @@
 #pragma once
 
+#include "auth/fingerprint_state.h"
 #include "capture/screencopy_capture.h"
 #include "config/config_service.h"
 #include "render/animation/animation_manager.h"
@@ -57,6 +58,9 @@ public:
   bool initialize(ext_session_lock_v1* lock, wl_output* output, std::int32_t scale);
   void setLockedState(bool locked);
   void setPromptState(std::string user, std::string password, std::string status, bool error, bool authenticating);
+  void setFingerprintState(FingerprintState state);
+  // Hides a revealed password (when the seat moves elsewhere, or the check starts).
+  void concealPassword();
   void setKeyboardIndicators(bool capsLock, bool hasMultipleLayouts, bool layoutSwitchable, std::string layoutLabel);
   void setTextureCache(SharedTextureCache* cache) noexcept { m_textureCache = cache; }
   void setWallpaperPath(std::string wallpaperPath);
@@ -146,6 +150,8 @@ private:
   void syncRegularExtras(Renderer& renderer);
   void rebuildSessionButtons();
   void ensureLayoutChipInPasswordRow();
+  void syncFingerprintCue();
+  void playFingerprintNoMatch();
   std::vector<SessionPanelActionConfig> resolveSessionActions() const;
   lockscreen_login_box::LoginBoxStyle resolveLoginStyle() const;
   bool isLoginBoxEnabled() const;
@@ -193,6 +199,7 @@ private:
   Button* m_passwordRevealButton = nullptr;
   Button* m_loginButton = nullptr;
   Button* m_layoutChip = nullptr;
+  Glyph* m_fingerprintGlyph = nullptr;
   Flex* m_sessionRow = nullptr;
   std::vector<Button*> m_sessionButtons;
   SharedTextureCache* m_textureCache = nullptr;
@@ -235,6 +242,10 @@ private:
   std::string m_status;
   bool m_error = false;
   bool m_authenticating = false;
+  FingerprintState m_fingerprintState = FingerprintState::Unavailable;
+  // A rejected scan stays red for a moment, though the reader re-arms almost at once.
+  bool m_fingerprintNoMatchHold = false;
+  AnimationManager::Id m_fingerprintAnimation = 0;
   bool m_capsLock = false;
   bool m_hasMultipleLayouts = false;
   bool m_layoutSwitchable = false;
