@@ -5448,6 +5448,7 @@
   "time": {
     "duration": {
       "less-than-day": "less than 1 day",
+      "less-than-day-compact": "<1d",
       "less-than-minute": "<1m",
       "three-parts": "{first} {second} {third}",
       "two-parts": "{first} {second}"
@@ -5466,6 +5467,7 @@
     },
     "units": {
       "day": "{count} day",
+      "day-compact": "{count}d",
       "day-plural": "{count} days",
       "hour": "{count} hour",
       "hour-compact": "{count}h",
@@ -5474,8 +5476,10 @@
       "minute-compact": "{count}m",
       "minute-plural": "{count} minutes",
       "month": "{count} month",
+      "month-compact": "{count}mo",
       "month-plural": "{count} months",
       "year": "{count} year",
+      "year-compact": "{count}y",
       "year-plural": "{count} years"
     }
   },
