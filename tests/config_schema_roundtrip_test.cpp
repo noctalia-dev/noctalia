@@ -529,6 +529,7 @@ location = "https://example.invalid/bad"
     c.shell.shadow.direction = ShadowDirection::UpLeft;
     c.shell.panel.transparencyMode = PanelTransparencyMode::Glass;
     c.shell.panel.floatingLayer = "top";
+    c.shell.panel.clipboardWidth = 900;
     c.shell.panel.launcherPlacement = PanelPlacement::Floating;
     c.shell.launcher.layout = ShellConfig::LauncherLayout::Simple;
     c.shell.launcher.width = 680;
@@ -738,6 +739,19 @@ location = "https://example.invalid/bad"
       Diagnostics d;
       readInto(t, s, shellSchema(), "shell", d);
       TEST_CHECK(s.clipboardHistoryMaxEntries == 10000);
+    }
+    // Clipboard panel width shares its parser clamp with the Settings slider.
+    {
+      TEST_CHECK(ShellConfig::PanelConfig{}.clipboardWidth == 720);
+      auto below = toml::parse("[panel]\nclipboard_width = 100");
+      ShellConfig s{};
+      Diagnostics d;
+      readInto(below, s, shellSchema(), "shell", d);
+      TEST_CHECK(s.panel.clipboardWidth == static_cast<std::int32_t>(*kClipboardWidthRange.min));
+      auto above = toml::parse("[panel]\nclipboard_width = 2000");
+      Diagnostics dAbove;
+      readInto(above, s, shellSchema(), "shell", dAbove);
+      TEST_CHECK(s.panel.clipboardWidth == static_cast<std::int32_t>(*kClipboardWidthRange.max));
     }
     {
       auto t = toml::parse("width = 100");

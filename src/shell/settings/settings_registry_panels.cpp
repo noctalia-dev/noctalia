@@ -122,6 +122,15 @@ namespace settings::registry {
         "settings.schema.panels.open-near-click-clipboard.description", cfg.shell.panel.openNearClickClipboard,
         &ShellConfig::PanelConfig::clipboardPlacement, &ShellConfig::PanelConfig::clipboardPosition
     ));
+    {
+      auto width = sliderFor(cfg.shell.panel.clipboardWidth, noctalia::config::schema::kClipboardWidthRange, true);
+      width.valueSuffix = "px";
+      entries.push_back(makeEntry(
+          SettingsSection::Panels, "clipboard", tr("settings.schema.panels.clipboard-width.label"),
+          tr("settings.schema.panels.clipboard-width.description"), {"shell", "panel", "clipboard_width"},
+          std::move(width), "clipboard panel width size dimension wide narrow"
+      ));
+    }
     entries.push_back(makeEntry(
         SettingsSection::Panels, "polkit", tr("settings.schema.panels.placement-polkit.label"),
         tr("settings.schema.panels.placement-polkit.description"), {"shell", "panel", "polkit_placement"},

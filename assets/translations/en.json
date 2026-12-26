@@ -2841,6 +2841,10 @@
           "description": "Draw an outline on floating panels",
           "label": "Borders"
         },
+        "clipboard-width": {
+          "description": "Set the clipboard panel width in pixels before UI scaling",
+          "label": "Clipboard Width"
+        },
         "control-center-sidebar": {
           "description": "Choose how to display the sidebar",
           "label": "Sidebar"
