@@ -3,6 +3,7 @@
 #include "config/config_service.h"
 #include "i18n/i18n.h"
 #include "launcher/fuzzy_match.h"
+#include "shell/lockscreen/lockscreen_session_actions.h"
 #include "shell/session/session_action_meta.h"
 #include "shell/session/session_action_runner.h"
 #include "util/string_utils.h"
@@ -36,6 +37,9 @@ namespace {
     }
     if (action == "logout") {
       return "logout log out sign out exit session";
+    }
+    if (action == "switch_user") {
+      return "switch user change user other user fast user switching";
     }
     if (action == "suspend") {
       return "suspend sleep pause";
@@ -90,7 +94,7 @@ namespace {
     return i18n::tr("launcher.providers.session.action-subtitle");
   }
 
-  std::vector<SessionActionEntry> collectActions(const ConfigService* config) {
+  std::vector<SessionActionEntry> collectActions(const ConfigService* config, const SessionActionRunner* runner) {
     const std::vector<SessionPanelActionConfig> source =
         config != nullptr ? config->config().shell.session.actions : defaultSessionPanelActions();
 
@@ -104,9 +108,12 @@ namespace {
       if (row.action == "command" && (!row.command.has_value() || StringUtils::trim(*row.command).empty())) {
         continue;
       }
-      if ((row.action == "lock" || row.action == "lock_and_suspend")
+      if ((row.action == "lock" || row.action == "lock_and_suspend" || row.action == "switch_user")
           && config != nullptr
           && !config->isLockScreenEnabled()) {
+        continue;
+      }
+      if (lockscreen::isUnavailableSwitchUser(row, runner != nullptr && runner->canSwitchUser())) {
         continue;
       }
 
@@ -137,7 +144,7 @@ SessionProvider::SessionProvider(ConfigService* config, SessionActionRunner* act
 std::string SessionProvider::displayName() const { return i18n::tr("launcher.providers.session.title"); }
 
 std::vector<LauncherResult> SessionProvider::query(std::string_view text) const {
-  auto entries = collectActions(m_config);
+  auto entries = collectActions(m_config, m_actionRunner);
   if (entries.empty()) {
     return {};
   }
@@ -201,7 +208,7 @@ bool SessionProvider::activate(const LauncherResult& result) {
     return false;
   }
 
-  return std::ranges::any_of(collectActions(m_config), [&](const auto& entry) {
+  return std::ranges::any_of(collectActions(m_config, m_actionRunner), [&](const auto& entry) {
     if (entry.index == index && entry.config.action == action) {
       m_actionRunner->invoke(entry.config);
       return true;

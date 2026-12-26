@@ -114,6 +114,10 @@ std::vector<SessionPanelActionConfig> defaultSessionPanelActions() {
           .action = "logout",
           .shortcut = KeyChord{.sym = XKB_KEY_2},
       },
+      // Hidden wherever there is no login screen to switch to.
+      SessionPanelActionConfig{
+          .action = "switch_user",
+      },
       SessionPanelActionConfig{
           .action = "lock_and_suspend",
           .shortcut = KeyChord{.sym = XKB_KEY_3},

@@ -1,8 +1,10 @@
 #pragma once
 
+#include "auth/fingerprint_state.h"
 #include "core/timer_manager.h"
 
 #include <chrono>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
@@ -10,13 +12,15 @@
 class SystemBus;
 
 namespace sdbus {
+  class Error;
   class IProxy;
-}
+} // namespace sdbus
 
 class FingerprintAuthenticator {
 public:
   using AuthenticatedCallback = std::function<void()>;
   using StatusCallback = std::function<void(const std::string& message, bool isError)>;
+  using StateCallback = std::function<void(FingerprintState state)>;
 
   explicit FingerprintAuthenticator(SystemBus& bus);
   ~FingerprintAuthenticator();
@@ -28,9 +32,14 @@ public:
 
   void setAuthenticatedCallback(AuthenticatedCallback callback);
   void setStatusCallback(StatusCallback callback);
+  void setStateCallback(StateCallback callback);
 
+  // A new lock: fresh budgets. Nothing else refills them, not stop()/start() (a password check, a VT
+  // switch, a resume), so one lock never allows more than three non-matching fingerprints.
+  void beginLock();
   void start();
   void stop();
+  [[nodiscard]] bool active() const noexcept { return m_active; }
 
 private:
   bool createDeviceProxy();
@@ -42,6 +51,13 @@ private:
   auto parseVerifyResult(const std::string& result);
   void armVerification();
   void emitStatus(const std::string& message, bool isError);
+  void emitState(FingerprintState state);
+  // polkit refuses the reader until logind marks the session active again after a resume.
+  [[nodiscard]] bool retryAfterResume(const sdbus::Error& error, std::function<void()> retry);
+  // Gives the reader back to fprintd (and so to a greeter or another session) once verification
+  // is over for good, without waiting for stop(). Deferred: it must not destroy the proxy from
+  // inside one of its own handlers.
+  void releaseLater();
 
   SystemBus& m_bus;
   std::unique_ptr<sdbus::IProxy> m_loginManager;
@@ -52,6 +68,7 @@ private:
 
   AuthenticatedCallback m_onAuthenticated;
   StatusCallback m_onStatus;
+  StateCallback m_onState;
 
   Timer m_retryTimer;
 
@@ -61,5 +78,12 @@ private:
   bool m_sleeping = false;
   bool m_abort = false;
   bool m_reclaimAttempted = false;
-  int m_retries = 0;
+  int m_mismatches = 0;   // non-matching fingerprints this lock
+  int m_deviceErrors = 0; // reader errors this lock: a separate budget, they say nothing about the finger
+  bool m_claimed = false; // our Claim succeeded: only then is there anything to Release
+  std::chrono::steady_clock::time_point m_resumedAt;
+  int m_resumeRetries = 0;
+  // Bumped by start() and stop(): replies and deferred work from an earlier run are dropped.
+  std::uint64_t m_generation = 0;
+  Timer m_releaseTimer;
 };

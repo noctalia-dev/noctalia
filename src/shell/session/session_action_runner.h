@@ -1,6 +1,7 @@
 #pragma once
 
 #include "config/config_types.h"
+#include "shell/session/switch_user_request.h"
 
 #include <functional>
 #include <mutex>
@@ -8,6 +9,7 @@
 
 class CompositorPlatform;
 class LockScreen;
+class UserSwitcher;
 
 struct SessionActionHooks {
   std::function<bool()> onLogout;
@@ -24,6 +26,9 @@ public:
 
   void setHooks(SessionActionHooks hooks);
   void setPowerConfig(const ShellSessionConfig::ShellSessionPowerConfig& power);
+  void setUserSwitcher(UserSwitcher* userSwitcher);
+  // A greeter or another open session to switch to; switch_user is hidden without one.
+  [[nodiscard]] bool canSwitchUser() const;
   void invoke(const SessionPanelActionConfig& cfg) const;
   bool lock() const;
   bool requestSuspendDetached() const;
@@ -31,12 +36,17 @@ public:
   bool requestRebootUefiDetached() const;
   bool requestShutdownDetached() const;
   bool lockThenSuspendDetached() const;
+  // Locks first, like other desktops, then has the lock screen hand the seat to a login screen.
+  // `command`: a switch_user row's own command, run instead of asking for the greeter, still only
+  // once this session is locked.
+  SwitchUserRequest switchUser(std::optional<std::string> command = std::nullopt) const;
 
 private:
   std::function<bool()> hookFor(std::string_view action) const;
 
   CompositorPlatform& m_platform;
   LockScreen& m_lockScreen;
+  UserSwitcher* m_userSwitcher = nullptr;
   SessionActionHooks m_hooks;
 
   // Session power command resolution is used from UI threads and worker threads

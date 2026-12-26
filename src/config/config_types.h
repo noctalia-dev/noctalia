@@ -275,7 +275,8 @@ enum class SessionActionButtonVariant : std::uint8_t {
 };
 
 struct SessionPanelActionConfig {
-  // "lock" | "logout" | "suspend" | "lock_and_suspend" | "reboot" | "reboot_uefi" | "shutdown" | "command"
+  // "lock" | "logout" | "switch_user" | "suspend" | "lock_and_suspend" | "reboot" | "reboot_uefi" | "shutdown"
+  // | "command"
   std::string action;
   bool enabled = true;
   // When set, runs via `process::runAsync` (shell string) instead of the built-in handler.
@@ -306,6 +307,8 @@ struct ShellSessionConfig {
     std::optional<std::string> suspend;
     std::optional<std::string> reboot;
     std::optional<std::string> shutdown;
+    // Replaces asking the display manager for its greeter (switch_user).
+    std::optional<std::string> switchUser;
 
     bool operator==(const ShellSessionPowerConfig&) const = default;
   } power;

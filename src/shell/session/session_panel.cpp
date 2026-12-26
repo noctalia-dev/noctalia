@@ -6,6 +6,7 @@
 #include "core/log.h"
 #include "i18n/i18n.h"
 #include "render/scene/input_dispatcher.h"
+#include "shell/lockscreen/lockscreen_session_actions.h"
 #include "shell/panel/panel_manager.h"
 #include "shell/session/countdown_ring.h"
 #include "shell/session/session_action_meta.h"
@@ -69,9 +70,12 @@ std::vector<SessionPanelActionConfig> SessionPanel::effectiveActions() const {
       kLog.warn("session panel: skipping \"command\" entry with no command");
       continue;
     }
-    if ((row.action == "lock" || row.action == "lock_and_suspend")
+    if ((row.action == "lock" || row.action == "lock_and_suspend" || row.action == "switch_user")
         && m_config != nullptr
         && !m_config->isLockScreenEnabled()) {
+      continue;
+    }
+    if (lockscreen::isUnavailableSwitchUser(row, m_actionRunner != nullptr && m_actionRunner->canSwitchUser())) {
       continue;
     }
     out.push_back(row);

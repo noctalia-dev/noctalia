@@ -3,6 +3,7 @@
 #include "compositors/compositor_detect.h"
 #include "compositors/compositor_platform.h"
 #include "core/log.h"
+#include "dbus/logind/user_switcher.h"
 #include "i18n/i18n.h"
 #include "notification/notifications.h"
 #include "shell/lockscreen/lock_screen.h"
@@ -250,6 +251,22 @@ void SessionActionRunner::setPowerConfig(const ShellSessionConfig::ShellSessionP
 }
 
 void SessionActionRunner::invoke(const SessionPanelActionConfig& cfg) const {
+  // Before the generic command branch: a switch_user row with its own command must still lock first.
+  if (cfg.action == "switch_user") {
+    std::optional<std::string> command;
+    if (cfg.command.has_value() && !StringUtils::trim(*cfg.command).empty()) {
+      command = StringUtils::trim(*cfg.command);
+    }
+    const auto request = switchUser(std::move(command));
+    // Already under way or a password being checked: the lock screen shows that much.
+    if (request == SwitchUserRequest::Unavailable || request == SwitchUserRequest::NotLocked) {
+      notify::error(
+          "Noctalia", i18n::tr("session.errors.switch-user-title"), i18n::tr("session.errors.switch-user-body")
+      );
+    }
+    return;
+  }
+
   if (cfg.command.has_value() && !StringUtils::trim(*cfg.command).empty()) {
     runShellCommand(hookFor(cfg.action), StringUtils::trim(*cfg.command), cfg.action);
     return;
@@ -313,6 +330,37 @@ std::function<bool()> SessionActionRunner::hookFor(std::string_view action) cons
 }
 
 bool SessionActionRunner::lock() const { return requestLock(m_lockScreen); }
+
+void SessionActionRunner::setUserSwitcher(UserSwitcher* userSwitcher) { m_userSwitcher = userSwitcher; }
+
+bool SessionActionRunner::canSwitchUser() const { return m_userSwitcher != nullptr && m_userSwitcher->available(); }
+
+SwitchUserRequest SessionActionRunner::switchUser(std::optional<std::string> command) const {
+  logActionContext("switch_user");
+  if (m_userSwitcher == nullptr) {
+    kLog.warn("switch_user: no system bus to reach a display manager or logind");
+    return SwitchUserRequest::Unavailable;
+  }
+  // Checked before locking: a refused request must not lock the session as a side effect.
+  if (m_lockScreen.userSwitchInProgress()) {
+    return SwitchUserRequest::InProgress;
+  }
+  // Never leave this session unlocked behind another user's: no lock, no switch. A lock still
+  // pending opens the switcher once the compositor confirms it.
+  if (!m_lockScreen.isActive() && !requestLock(m_lockScreen)) {
+    return SwitchUserRequest::NotLocked;
+  }
+  // A lock deferred for want of an output is not a lock: refuse instead of waiting silently.
+  if (!m_lockScreen.isActive()) {
+    kLog.warn("switch_user: refused, the session lock is not up");
+    return SwitchUserRequest::NotLocked;
+  }
+  const auto request = m_lockScreen.requestUserSwitch(std::move(command));
+  if (request != SwitchUserRequest::Taken) {
+    kLog.info("switch_user: not taken by the lock screen ({})", static_cast<int>(request));
+  }
+  return request;
+}
 
 bool SessionActionRunner::requestSuspendDetached() const {
   logActionContext("suspend");

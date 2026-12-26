@@ -75,7 +75,7 @@ No special linker is required. The default linker from the compiler driver is fi
 - Tests: `-Dtests=disabled` (or leave `auto`, which skips tests for release).
 - `jemalloc`: recommended on glibc; Meson feature option `-Djemalloc=auto|enabled|disabled`. Only used on glibc builds.
 - `system_libraries`: `-Dsystem_libraries=true` links system copies of the vendored libraries instead of building `third_party/`. See [Vendored](#vendored-no-system-package) for the expected layout.
-- `pam_service`: PAM service the lock screen authenticates against, `login` by default. A different service (for example `-Dpam_service=noctalia`) needs a matching `/etc/pam.d/<service>` shipped by the package.
+- `pam_service`: PAM service the lock screen authenticates against, `login` by default. A different service (for example `-Dpam_service=noctalia`) needs a matching `/etc/pam.d/<service>` shipped by the package. The lock screen drives the fingerprint reader itself through fprintd, alongside the password, so this service must not include `pam_fprintd`: the two would compete for the sensor. Where the distribution's `login` stack does, ship a password-only service.
 
 Prefix/datadir are baked into the binary via `NOCTALIA_INSTALL_PREFIX` / `NOCTALIA_INSTALL_DATADIR`, and the PAM helper path (from libexecdir) via `NOCTALIA_PAM_HELPER`. Install with the same prefix you configured.
 
@@ -199,6 +199,8 @@ Typical startup is compositor autostart or the desktop entry (`noctalia --daemon
 Keep the `.desktop` daemon Exec unless you intentionally package a different session integration. Prefer the canonical description above for `Comment=` / AppStream summary as well.
 
 An experimental systemd user service is provided in `<prefix>/share/noctalia/assets/noctalia.service`. See `docs/user/compositor-settings/systemd-service.mdx` for details.
+
+**Switch User** finds the display manager's seat from `XDG_SEAT_PATH` (LightDM exports it), or uses the display manager's only seat. On a multi-seat machine whose display manager lists several seats, a shell started without `XDG_SEAT_PATH` (as a systemd user unit, say) skips the display manager and falls back to GDM or an open login screen on its logind seat; import the variable into the user manager's environment if the display manager is the way to switch.
 
 ## Session conflicts
 

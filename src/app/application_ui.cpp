@@ -7,6 +7,7 @@
 #include "core/log.h"
 #include "dbus/idle/screensaver_service.h"
 #include "dbus/logind/logind_service.h"
+#include "dbus/logind/user_switcher.h"
 #include "dbus/notification/kde_notification_client.h"
 #include "dbus/notification/notification_service.h"
 #include "debug/debug_service.h"
@@ -399,6 +400,10 @@ void Application::initLockScreenAndSession() {
   );
   m_compositorPlatform.setOutputPowerChangeCallback([this] { m_lockScreen.onOutputPowerChanged(); });
   if (m_logindService != nullptr) {
+    m_lockScreen.setActivityRefresh([this] { m_logindService->refreshActive(); });
+    m_logindService->setActiveCallback([this](std::optional<bool> active) {
+      m_lockScreen.onSessionActiveChanged(active);
+    });
     m_logindService->setSessionLockIntegrationEnabled(m_configService.isLockScreenEnabled());
     m_logindService->setLockBeforeSuspendEnabled(m_configService.shouldLockBeforeSuspend());
     m_logindService->setLockCallback([this] {
@@ -424,8 +429,20 @@ void Application::initLockScreenAndSession() {
   sessionActionHooks.onPlainSuspendAborted = [this] { m_skipLockOnNextSleep = false; };
   m_sessionActionRunner.setHooks(std::move(sessionActionHooks));
   m_sessionActionRunner.setPowerConfig(m_configService.config().shell.session.power);
+  if (m_userSwitcher != nullptr) {
+    m_userSwitcher->setCommandOverride(m_configService.config().shell.session.power.switchUser);
+    m_userSwitcher->setChangedCallback([this] { m_lockScreen.onUserSwitchAvailabilityChanged(); });
+  }
+  m_sessionActionRunner.setUserSwitcher(m_userSwitcher.get());
+  m_lockScreen.setUserSwitcher(m_userSwitcher.get());
   m_configService.addReloadCallback(
-      [this] { m_sessionActionRunner.setPowerConfig(m_configService.config().shell.session.power); }, "session-power"
+      [this] {
+        m_sessionActionRunner.setPowerConfig(m_configService.config().shell.session.power);
+        if (m_userSwitcher != nullptr) {
+          m_userSwitcher->setCommandOverride(m_configService.config().shell.session.power.switchUser);
+        }
+      },
+      "session-power"
   );
 }
 
