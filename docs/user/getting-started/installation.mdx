@@ -174,7 +174,8 @@ Noctalia is available in the main Guix repository as the package `noctalia-shell
 
 ## Debian {#debian}
 
-Noctalia provides an APT repository for Debian-based distributions.
+Noctalia is available from the default repositories for Debian unstable.
+Noctalia provides an APT repository for Debian stable, and the most recent Ubuntu and Ubuntu LTS releases.
 
 **Step 1**: Install the repository signing key
 
@@ -188,12 +189,6 @@ wget https://pkg.noctalia.dev/deb/nickh-archive-keyring.deb && sudo dpkg -i nick
   <TabItem label="Debian Trixie">
     ```bash
     sudo wget -O /etc/apt/sources.list.d/noctalia-trixie.sources https://pkg.noctalia.dev/deb/noctalia-trixie.sources
-    ```
-  </TabItem>
-
-  <TabItem label="Debian Sid">
-    ```bash
-    sudo wget -O /etc/apt/sources.list.d/noctalia-unstable.sources https://pkg.noctalia.dev/deb/noctalia-unstable.sources
     ```
   </TabItem>
 
