@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/frame_rate_limiter.h"
+#include "core/timer_manager.h"
 #include "shell/desktop/desktop_widget.h"
 #include "system/format_units.h"
 #include "ui/palette.h"
@@ -72,6 +73,7 @@ public:
 private:
   void doLayout(Renderer& renderer) override;
   void doUpdate(Renderer& renderer) override;
+  void scheduleNextUpdate(std::chrono::steady_clock::time_point latestSampleAt);
   void onFontFamilyChanged(const std::string& family, Renderer& renderer) override;
 
   void layoutGraphMode(Renderer& renderer);
@@ -120,6 +122,7 @@ private:
   bool m_graphInitialized = false;
   float m_scrollProgress = 1.0F;
   FrameRateLimiter m_redrawLimiter{std::chrono::milliseconds{200}};
+  Timer m_updateTimer;
   std::chrono::steady_clock::time_point m_lastSampleAt;
   std::string m_lastRawValue;
   std::string m_lastRawValue2;

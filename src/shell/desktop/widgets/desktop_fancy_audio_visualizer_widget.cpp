@@ -199,6 +199,7 @@ void DesktopFancyAudioVisualizerWidget::onFrameTick(float deltaMs, Renderer& ren
     if (shouldAnimateTime()) {
       m_shaderTime = std::fmod(m_shaderTime + std::max(0.0F, deltaMs) * 0.001F, 3600.0F);
       m_visualizer->setTime(m_shaderTime);
+      requestRedraw();
     }
   }
 }
