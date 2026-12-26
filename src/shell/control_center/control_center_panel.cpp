@@ -424,6 +424,8 @@ void ControlCenterPanel::onOpen(std::string_view context) {
   selectTab(tabFromContext(context), animateTabSwitch);
 }
 
+void ControlCenterPanel::onReanchor(std::string_view context) { selectTab(tabFromContext(context), false); }
+
 bool ControlCenterPanel::isContextActive(std::string_view context) const {
   return m_activeTab == tabFromContext(context);
 }
