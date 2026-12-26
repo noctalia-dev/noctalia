@@ -170,13 +170,13 @@ std::vector<KeyChord> defaultKeybindSet(KeybindAction action) {
   case KeybindAction::Cancel:
     return {{.sym = XKB_KEY_Escape, .modifiers = 0}};
   case KeybindAction::Left:
-    return {{.sym = XKB_KEY_Left, .modifiers = 0}};
+    return {{.sym = XKB_KEY_Left, .modifiers = 0}, {.sym = XKB_KEY_KP_Left, .modifiers = 0}};
   case KeybindAction::Right:
-    return {{.sym = XKB_KEY_Right, .modifiers = 0}};
+    return {{.sym = XKB_KEY_Right, .modifiers = 0}, {.sym = XKB_KEY_KP_Right, .modifiers = 0}};
   case KeybindAction::Up:
-    return {{.sym = XKB_KEY_Up, .modifiers = 0}};
+    return {{.sym = XKB_KEY_Up, .modifiers = 0}, {.sym = XKB_KEY_KP_Up, .modifiers = 0}};
   case KeybindAction::Down:
-    return {{.sym = XKB_KEY_Down, .modifiers = 0}};
+    return {{.sym = XKB_KEY_Down, .modifiers = 0}, {.sym = XKB_KEY_KP_Down, .modifiers = 0}};
   case KeybindAction::TabNext:
     return {{.sym = XKB_KEY_Tab, .modifiers = 0}};
   case KeybindAction::TabPrevious:
@@ -186,7 +186,7 @@ std::vector<KeyChord> defaultKeybindSet(KeybindAction action) {
   case KeybindAction::CategoryPrevious:
     return {{.sym = XKB_KEY_ISO_Left_Tab, .modifiers = KeyMod::Ctrl | KeyMod::Shift}};
   case KeybindAction::Delete:
-    return {{.sym = XKB_KEY_Delete, .modifiers = 0}};
+    return {{.sym = XKB_KEY_Delete, .modifiers = 0}, {.sym = XKB_KEY_KP_Delete, .modifiers = 0}};
   case KeybindAction::Copy:
     return {{.sym = XKB_KEY_c, .modifiers = KeyMod::Ctrl}};
   case KeybindAction::Save:
