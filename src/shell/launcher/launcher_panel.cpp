@@ -2566,6 +2566,9 @@ void LauncherPanel::showSessionActions() {
     m_launcherSections->scrollView().setScrollOffset(0.0F);
   }
   onInputChanged("");
+  if (m_grid != nullptr && !m_results.empty()) {
+    PanelManager::instance().focusArea(m_grid->focusArea());
+  }
 }
 
 void LauncherPanel::onOpen(std::string_view context) {
