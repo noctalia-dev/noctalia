@@ -116,6 +116,7 @@ class WallpaperPanel;
 class AccountsService;
 class BluetoothAgent;
 class BluetoothService;
+class ObexAgent;
 class BrightnessPollSource;
 class BrightnessService;
 class KeyboardBacklightService;
@@ -322,6 +323,7 @@ private:
   std::unique_ptr<UPowerService> m_upowerService;
   std::unique_ptr<BluetoothService> m_bluetoothService;
   std::unique_ptr<BluetoothAgent> m_bluetoothAgent;
+  std::unique_ptr<ObexAgent> m_obexAgent;
   std::unique_ptr<ModemManagerService> m_modemManagerService;
   Timer m_bluetoothResumeTimer;
   std::unique_ptr<PolkitAgent> m_polkitAgent;
