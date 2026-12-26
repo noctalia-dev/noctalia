@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 struct AccessPointInfo {
   std::string path;       // Backend access point object path.
@@ -34,6 +35,61 @@ struct VpnConnectionInfo {
   bool active = false;
 
   bool operator==(const VpnConnectionInfo&) const = default;
+};
+
+enum class WiredDeviceStatus : std::uint8_t {
+  Unknown = 0,
+  Unmanaged,
+  Unavailable,
+  Disconnected,
+  Connecting,
+  Connected,
+  Disconnecting,
+  Failed,
+};
+
+struct WiredProfileInfo {
+  std::string path; // Backend settings connection object path.
+  std::string name; // Human-readable connection.id.
+  std::int32_t priority = 0;
+  std::uint64_t timestamp = 0;
+
+  bool operator==(const WiredProfileInfo&) const = default;
+};
+
+struct WiredDeviceInfo {
+  std::string path;                 // Backend device object path.
+  std::string interfaceName;        // e.g. "eth0", "eth1", "enp3s0"
+  std::string hardwareAddress;      // MAC address, e.g. "00:00:5E:00:53:01"
+  std::string driver;               // Kernel driver name, e.g. "r8152"
+  std::string activeConnectionPath; // ActiveConnection object path, empty if none
+  std::string activeProfilePath;    // Settings Connection path of active profile, empty if none
+  std::string activeProfileName;    // Human-readable name of active profile
+  std::string ipv4;                 // First IPv4 address when connected/connecting
+  std::uint32_t speedMbps = 0;      // Negotiated link speed in Mbps (0 if down/unknown)
+  WiredDeviceStatus status = WiredDeviceStatus::Unknown;
+  bool managed = false;
+  bool carrier = false;
+  bool primary = false;
+  std::vector<WiredProfileInfo> availableProfiles; // Compatible saved profiles, priority/recency ordered
+
+  bool isConnected() const noexcept { return status == WiredDeviceStatus::Connected; }
+  bool isConnecting() const noexcept { return status == WiredDeviceStatus::Connecting; }
+  bool isDisconnecting() const noexcept { return status == WiredDeviceStatus::Disconnecting; }
+  bool isActive() const noexcept { return isConnected() || isConnecting(); }
+
+  bool canConnect() const noexcept {
+    return managed
+        && carrier
+        && !isActive()
+        && !isDisconnecting()
+        && !availableProfiles.empty()
+        && (status == WiredDeviceStatus::Disconnected || status == WiredDeviceStatus::Failed);
+  }
+
+  bool canDisconnect() const noexcept { return managed && (isConnected() || isConnecting()); }
+
+  bool operator==(const WiredDeviceInfo&) const = default;
 };
 
 enum class NetworkConnectivity {

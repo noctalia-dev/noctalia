@@ -27,6 +27,7 @@ namespace {
   const sdbus::ObjectPath kNmObjectPath{"/org/freedesktop/NetworkManager"};
   constexpr auto kNmInterface = "org.freedesktop.NetworkManager";
   constexpr auto kNmDeviceInterface = "org.freedesktop.NetworkManager.Device";
+  constexpr auto kNmDeviceWiredInterface = "org.freedesktop.NetworkManager.Device.Wired";
   constexpr auto kNmDeviceWirelessInterface = "org.freedesktop.NetworkManager.Device.Wireless";
   constexpr auto kNmSettingsInterface = "org.freedesktop.NetworkManager.Settings";
   const sdbus::ObjectPath kNmSettingsObjectPath{"/org/freedesktop/NetworkManager/Settings"};
@@ -68,8 +69,12 @@ namespace {
   constexpr std::uint32_t kNmDeviceTypeTeam = 15;
 
   // NMDeviceState: a device between Prepare and Activated is mid-activation.
+  constexpr std::uint32_t kNmDeviceStateUnmanaged = 10;
+  constexpr std::uint32_t kNmDeviceStateUnavailable = 20;
+  constexpr std::uint32_t kNmDeviceStateDisconnected = 30;
   constexpr std::uint32_t kNmDeviceStatePrepare = 40;
   constexpr std::uint32_t kNmDeviceStateActivated = 100;
+  constexpr std::uint32_t kNmDeviceStateDeactivating = 110;
   constexpr std::uint32_t kNmDeviceStateFailed = 120;
 
   // NMDeviceStateReason values a failed Wi-Fi activation reports.
@@ -89,6 +94,7 @@ namespace {
 
   // NMSettingsConnectionFlags / NMSettingsUpdate2Flags.
   constexpr std::uint32_t kNmSettingsConnectionFlagUnsaved = 0x01;
+  constexpr std::uint32_t kNmSettingsConnectionFlagVolatile = 0x04;
   constexpr std::uint32_t k_nmSettingsUpdate2FlagToDisk = 0x01;
 
   void notifyConnectFailed(const std::string& ssid, std::string body) {
@@ -144,20 +150,99 @@ namespace {
     return std::string(buf);
   }
 
+  WiredDeviceStatus wiredStatusFromNmState(bool managed, std::uint32_t state) noexcept {
+    if (!managed || state == kNmDeviceStateUnmanaged) {
+      return WiredDeviceStatus::Unmanaged;
+    }
+    if (state == kNmDeviceStateUnavailable) {
+      return WiredDeviceStatus::Unavailable;
+    }
+    if (state == kNmDeviceStateDisconnected) {
+      return WiredDeviceStatus::Disconnected;
+    }
+    if (state >= kNmDeviceStatePrepare && state < kNmDeviceStateActivated) {
+      return WiredDeviceStatus::Connecting;
+    }
+    if (state == kNmDeviceStateActivated) {
+      return WiredDeviceStatus::Connected;
+    }
+    if (state == kNmDeviceStateDeactivating) {
+      return WiredDeviceStatus::Disconnecting;
+    }
+    if (state == kNmDeviceStateFailed) {
+      return WiredDeviceStatus::Failed;
+    }
+    return WiredDeviceStatus::Unknown;
+  }
+
+  std::string firstIpv4FromProperties(const VariantMap& ip4Properties) {
+    if (auto addressDataIt = ip4Properties.find("AddressData"); addressDataIt != ip4Properties.end()) {
+      try {
+        const auto addressData = addressDataIt->second.get<std::vector<std::map<std::string, sdbus::Variant>>>();
+        for (const auto& entry : addressData) {
+          auto addressIt = entry.find("address");
+          if (addressIt == entry.end()) {
+            continue;
+          }
+          try {
+            auto addr = addressIt->second.get<std::string>();
+            if (!addr.empty()) {
+              return addr;
+            }
+          } catch (const sdbus::Error&) {
+          }
+        }
+      } catch (const sdbus::Error&) {
+      }
+    }
+    if (auto addressesIt = ip4Properties.find("Addresses"); addressesIt != ip4Properties.end()) {
+      try {
+        const auto addresses = addressesIt->second.get<std::vector<std::vector<std::uint32_t>>>();
+        if (!addresses.empty() && !addresses.front().empty()) {
+          return ipv4FromUint(addresses.front().front());
+        }
+      } catch (const sdbus::Error&) {
+      }
+    }
+    return {};
+  }
+
+  std::string fallbackProfileName(const std::string& filename, const std::string& connectionPath) {
+    if (!filename.empty()) {
+      const auto slash = filename.find_last_of('/');
+      std::string base = slash == std::string::npos ? filename : filename.substr(slash + 1);
+      constexpr std::string_view kSuffix = ".nmconnection";
+      if (base.size() > kSuffix.size() && base.ends_with(kSuffix)) {
+        base.resize(base.size() - kSuffix.size());
+      }
+      if (!base.empty()) {
+        return base;
+      }
+    }
+    return connectionPath;
+  }
+
   // Tracks in-flight async refresh operations so we only emit state changes after all complete.
   struct PendingRefresh {
     std::vector<AccessPointInfo> capturedAps;
     std::vector<VpnConnectionInfo> capturedVpns;
     std::map<std::string, NetworkManagerService::SavedWifi> capturedSaved;
-    std::vector<std::string> capturedWired;
+    std::vector<NetworkManagerService::WiredActivationCandidate> capturedWired;
+    std::vector<WiredDeviceInfo> capturedWiredDevices;
     std::vector<std::string> capturedCellular;
     int pendingOps = 0;
   };
 
   struct SavedConnectionsState {
     std::map<std::string, NetworkManagerService::SavedWifi> wifi;
-    std::vector<std::string> wiredConnectionPaths;
+    std::map<std::string, NetworkManagerService::SavedWired> wiredConnections;
     std::vector<std::string> cellularConnectionPaths;
+    int pending = 0;
+  };
+
+  struct WiredDevicesScan {
+    std::set<std::string> ethernetDevicePaths;
+    std::vector<NetworkManagerService::ScannedWiredDevice> devices;
     int pending = 0;
   };
 
@@ -306,6 +391,26 @@ void NetworkManagerService::attach() {
         }
       });
 
+  m_nm->uponSignal("DeviceAdded").onInterface(kNmInterface).call([this](const sdbus::ObjectPath& /*devicePath*/) {
+    refresh();
+  });
+  m_nm->uponSignal("DeviceRemoved").onInterface(kNmInterface).call([this](const sdbus::ObjectPath& /*devicePath*/) {
+    refresh();
+  });
+
+  try {
+    m_nmSettings = sdbus::createProxy(m_bus.connection(), kNmBusName, kNmSettingsObjectPath);
+    m_nmSettings->uponSignal("NewConnection")
+        .onInterface(kNmSettingsInterface)
+        .call([this](const sdbus::ObjectPath& /*connectionPath*/) { refresh(); });
+    m_nmSettings->uponSignal("ConnectionRemoved")
+        .onInterface(kNmSettingsInterface)
+        .call([this](const sdbus::ObjectPath& /*connectionPath*/) { refresh(); });
+  } catch (const sdbus::Error& e) {
+    kLog.debug("settings signal subscribe failed: {}", e.what());
+    m_nmSettings.reset();
+  }
+
   requestRebind();
   requestScan();
 }
@@ -318,10 +423,12 @@ void NetworkManagerService::detach() {
   // one must not land in the new state: expire them together with every proxy and cached path.
   m_lifetimeToken = std::make_shared<int>(0);
   m_nm.reset();
+  m_nmSettings.reset();
   m_activeConnection.reset();
   m_activeDevice.reset();
   m_activeAp.reset();
   m_wifiDevices.clear();
+  m_wiredDevices.clear();
   m_vpnActiveWatchers.clear();
   m_pendingApActivations.clear();
   m_retiredApActivations.clear();
@@ -331,7 +438,10 @@ void NetworkManagerService::detach() {
   m_accessPoints.clear();
   m_vpnConnections.clear();
   m_savedWifi.clear();
-  m_savedWiredConnectionPaths.clear();
+  m_wiredDeviceInfos.clear();
+  m_savedWiredConnections.clear();
+  m_scannedWiredDevices.clear();
+  m_wiredCandidates.clear();
   m_savedCellularConnectionPaths.clear();
   m_refreshInFlight = false;
   m_refreshQueued = false;
@@ -379,9 +489,10 @@ void NetworkManagerService::refresh() {
   pending->capturedAps = m_accessPoints;
   pending->capturedVpns = m_vpnConnections;
   pending->capturedSaved = m_savedWifi;
-  pending->capturedWired = m_savedWiredConnectionPaths;
+  pending->capturedWired = m_wiredCandidates;
+  pending->capturedWiredDevices = m_wiredDeviceInfos;
   pending->capturedCellular = m_savedCellularConnectionPaths;
-  pending->pendingOps = 3;
+  pending->pendingOps = 4;
 
   // Must stay local: `pending` must not own a callback that captures `pending`, or the refresh
   // state cannot be freed when the completion path is skipped (e.g. lifetime expiry).
@@ -389,6 +500,7 @@ void NetworkManagerService::refresh() {
     if (lifetimeToken.expired()) {
       return;
     }
+    rebuildWiredCandidates();
     readStateAsync([this, pending, lifetimeToken](NetworkState next) {
       if (lifetimeToken.expired()) {
         return;
@@ -396,7 +508,8 @@ void NetworkManagerService::refresh() {
       const bool apsChanged = pending->capturedAps != m_accessPoints;
       const bool vpnsChanged = pending->capturedVpns != m_vpnConnections;
       const bool savedChanged = pending->capturedSaved != m_savedWifi;
-      const bool wiredChanged = pending->capturedWired != m_savedWiredConnectionPaths;
+      const bool wiredChanged =
+          pending->capturedWired != m_wiredCandidates || pending->capturedWiredDevices != m_wiredDeviceInfos;
       const bool cellularChanged = pending->capturedCellular != m_savedCellularConnectionPaths;
       const bool stateChanged = next != m_state;
       const bool firstSnapshot = !m_hasStateSnapshot;
@@ -444,6 +557,7 @@ void NetworkManagerService::refresh() {
   refreshAccessPoints(onOpComplete);
   refreshVpnAndActiveConnections(onOpComplete);
   refreshSavedConnections(onOpComplete);
+  refreshWiredDevices(onOpComplete);
 }
 
 void NetworkManagerService::requestScan() {
@@ -1095,56 +1209,186 @@ bool NetworkManagerService::deactivateConnectionsByProfilePaths(
   }
 }
 
-bool NetworkManagerService::canActivateWiredConnection() const noexcept { return !m_savedWiredConnectionPaths.empty(); }
+bool NetworkManagerService::canActivateWiredConnection() const noexcept { return !m_wiredCandidates.empty(); }
 
 bool NetworkManagerService::activateWiredConnection() {
   if (m_state.kind == NetworkConnectivity::Wired && m_state.connected) {
     return true;
   }
-  if (m_savedWiredConnectionPaths.empty()) {
+  if (m_wiredCandidates.empty()) {
     return false;
   }
-  // The saved list is sorted by object path, which says nothing about which
-  // profile can actually activate — try each in turn until one succeeds.
-  auto candidates = std::make_shared<std::vector<std::string>>(m_savedWiredConnectionPaths);
+  auto candidates = std::make_shared<std::vector<WiredActivationCandidate>>(m_wiredCandidates);
   tryActivateWiredConnection(candidates, 0);
   return true;
 }
 
-void NetworkManagerService::tryActivateWiredConnection(
-    const std::shared_ptr<std::vector<std::string>>& candidates, std::size_t index
-) {
-  if (index >= candidates->size()) {
-    kLog.warn("ActivateConnection(wired) failed for all {} saved profiles", candidates->size());
-    m_emitOnNextRefresh = true;
-    refresh();
-    return;
+bool NetworkManagerService::activateWiredDevice(const std::string& devicePath, const std::string& connectionPath) {
+  if (!available() || devicePath.empty()) {
+    return false;
   }
-  const std::string connectionPath = (*candidates)[index];
+  const auto devIt = std::ranges::find(m_wiredDeviceInfos, devicePath, &WiredDeviceInfo::path);
+  if (devIt == m_wiredDeviceInfos.end()) {
+    return false;
+  }
+  const WiredDeviceInfo& device = *devIt;
+  if (!device.managed
+      || !device.carrier
+      || device.isDisconnecting()
+      || device.status == WiredDeviceStatus::Unavailable
+      || device.status == WiredDeviceStatus::Unknown) {
+    return false;
+  }
+
+  if (!connectionPath.empty()) {
+    const auto profIt = std::ranges::find(device.availableProfiles, connectionPath, &WiredProfileInfo::path);
+    if (profIt == device.availableProfiles.end()) {
+      kLog.warn("activateWiredDevice: profile {} is not compatible with device {}", connectionPath, device.path);
+      return false;
+    }
+    if (device.isActive() && device.activeProfilePath == connectionPath) {
+      return true;
+    }
+    const std::weak_ptr<int> lifetimeToken = m_lifetimeToken;
+    try {
+      m_nm->callMethodAsync("ActivateConnection")
+          .onInterface(kNmInterface)
+          .withArguments(sdbus::ObjectPath{connectionPath}, sdbus::ObjectPath{device.path}, sdbus::ObjectPath{"/"})
+          .uponReplyInvoke([this, lifetimeToken, connectionPath, targetDevice = device.path](
+                               std::optional<sdbus::Error> err, // NOLINT(performance-unnecessary-value-param)
+                               sdbus::ObjectPath activePath
+                           ) {
+            if (lifetimeToken.expired()) {
+              return;
+            }
+            if (err.has_value()) {
+              kLog.warn(
+                  "ActivateConnection(wired-device) failed path={} device={}: {}", connectionPath, targetDevice,
+                  err->what()
+              );
+              m_emitOnNextRefresh = true;
+              refresh();
+              return;
+            }
+            kLog.info(
+                "activating wired device connection path={} device={} active={}", connectionPath, targetDevice,
+                std::string(std::move(activePath))
+            );
+            m_emitOnNextRefresh = true;
+            requestRebind();
+          });
+      return true;
+    } catch (const sdbus::Error& e) {
+      kLog.warn(
+          "ActivateConnection(wired-device) dispatch failed path={} device={}: {}", connectionPath, device.path,
+          e.what()
+      );
+      return false;
+    }
+  }
+
+  if (device.isConnected()) {
+    return true;
+  }
+  if (!device.canConnect()) {
+    return false;
+  }
+  auto candidates = std::make_shared<std::vector<WiredActivationCandidate>>();
+  candidates->reserve(device.availableProfiles.size());
+  for (const auto& profile : device.availableProfiles) {
+    candidates->push_back(
+        WiredActivationCandidate{
+            .connectionPath = profile.path,
+            .devicePath = device.path,
+            .priority = profile.priority,
+            .timestamp = profile.timestamp,
+        }
+    );
+  }
+  tryActivateWiredConnection(candidates, 0);
+  return true;
+}
+
+bool NetworkManagerService::disconnectWiredDevice(const std::string& devicePath) {
+  if (!available() || devicePath.empty()) {
+    return false;
+  }
+  const auto devIt = std::ranges::find(m_wiredDeviceInfos, devicePath, &WiredDeviceInfo::path);
+  if (devIt == m_wiredDeviceInfos.end() || !devIt->canDisconnect()) {
+    return false;
+  }
   const std::weak_ptr<int> lifetimeToken = m_lifetimeToken;
   try {
-    m_nm->callMethodAsync("ActivateConnection")
-        .onInterface(kNmInterface)
-        .withArguments(sdbus::ObjectPath{connectionPath}, sdbus::ObjectPath{"/"}, sdbus::ObjectPath{"/"})
-        .uponReplyInvoke([this, lifetimeToken, candidates, index,
-                          connectionPath](std::optional<sdbus::Error> err, sdbus::ObjectPath activePath) {
+    auto device = std::shared_ptr<sdbus::IProxy>(
+        sdbus::createProxy(m_bus.connection(), kNmBusName, sdbus::ObjectPath{devicePath})
+    );
+    device->callMethodAsync("Disconnect")
+        .onInterface(kNmDeviceInterface)
+        .uponReplyInvoke([this, lifetimeToken, device, devicePath](
+                             std::optional<sdbus::Error> err // NOLINT(performance-unnecessary-value-param)
+                         ) {
           if (lifetimeToken.expired()) {
             return;
           }
           if (err.has_value()) {
-            // Typical error: "no suitable device" for a profile whose NIC is absent.
-            kLog.warn("ActivateConnection(wired) failed path={}: {}", connectionPath, err->what());
+            kLog.warn("Device.Disconnect(wired) failed path={}: {}", devicePath, err->what());
+          } else {
+            kLog.info("disconnected wired device path={}", devicePath);
+          }
+          m_emitOnNextRefresh = true;
+          requestRebind();
+        });
+    return true;
+  } catch (const sdbus::Error& e) {
+    kLog.warn("Device.Disconnect(wired) dispatch failed path={}: {}", devicePath, e.what());
+    return false;
+  }
+}
+
+void NetworkManagerService::tryActivateWiredConnection(
+    const std::shared_ptr<std::vector<WiredActivationCandidate>>& candidates, std::size_t index
+) {
+  if (index >= candidates->size()) {
+    kLog.warn("ActivateConnection(wired) failed for all {} eligible candidates", candidates->size());
+    m_emitOnNextRefresh = true;
+    refresh();
+    return;
+  }
+  const WiredActivationCandidate candidate = (*candidates)[index];
+  const std::weak_ptr<int> lifetimeToken = m_lifetimeToken;
+  try {
+    m_nm->callMethodAsync("ActivateConnection")
+        .onInterface(kNmInterface)
+        .withArguments(
+            sdbus::ObjectPath{candidate.connectionPath}, sdbus::ObjectPath{candidate.devicePath}, sdbus::ObjectPath{"/"}
+        )
+        .uponReplyInvoke([this, lifetimeToken, candidates, index, candidate](
+                             std::optional<sdbus::Error> err, // NOLINT(performance-unnecessary-value-param)
+                             sdbus::ObjectPath activePath
+                         ) {
+          if (lifetimeToken.expired()) {
+            return;
+          }
+          if (err.has_value()) {
+            kLog.warn(
+                "ActivateConnection(wired) failed path={} device={}: {}", candidate.connectionPath,
+                candidate.devicePath, err->what()
+            );
             tryActivateWiredConnection(candidates, index + 1);
             return;
           }
           kLog.info(
-              "activating wired connection path={} active={}", connectionPath, std::string(std::move(activePath))
+              "activating wired connection path={} device={} active={}", candidate.connectionPath, candidate.devicePath,
+              std::string(std::move(activePath))
           );
           m_emitOnNextRefresh = true;
           requestRebind();
         });
   } catch (const sdbus::Error& e) {
-    kLog.warn("ActivateConnection(wired) dispatch failed path={}: {}", connectionPath, e.what());
+    kLog.warn(
+        "ActivateConnection(wired) dispatch failed path={} device={}: {}", candidate.connectionPath,
+        candidate.devicePath, e.what()
+    );
     tryActivateWiredConnection(candidates, index + 1);
   }
 }
@@ -1524,7 +1768,7 @@ void NetworkManagerService::refreshSavedConnections(const std::function<void()>&
 
           if (connectionPaths.empty()) {
             m_savedWifi.clear();
-            m_savedWiredConnectionPaths.clear();
+            m_savedWiredConnections.clear();
             m_savedCellularConnectionPaths.clear();
             onComplete();
             return;
@@ -1536,7 +1780,7 @@ void NetworkManagerService::refreshSavedConnections(const std::function<void()>&
           auto finishOne = [this, savedState, onComplete] {
             if (--savedState->pending == 0) {
               finishSavedConnections(
-                  savedState->wifi, savedState->wiredConnectionPaths, savedState->cellularConnectionPaths, onComplete
+                  savedState->wifi, savedState->wiredConnections, savedState->cellularConnectionPaths, onComplete
               );
             }
           };
@@ -1573,16 +1817,18 @@ void NetworkManagerService::refreshSavedConnections(const std::function<void()>&
                             }
                           }
                         }
-                        if (metaErr.has_value()
-                            || ((flags & kNmSettingsConnectionFlagUnsaved) != 0U && filename.empty())) {
+                        const bool unsavedInMemory =
+                            (flags & kNmSettingsConnectionFlagUnsaved) != 0U && filename.empty();
+                        const bool isVolatile = (flags & kNmSettingsConnectionFlagVolatile) != 0U;
+                        if (metaErr.has_value() || isVolatile) {
                           finishOne();
                           return;
                         }
                         try {
                           connection->callMethodAsync("GetSettings")
                               .onInterface(kNmSettingsConnectionInterface)
-                              .uponReplyInvoke([this, lifetimeToken, connection, savedState, connectionPath,
-                                                onComplete](
+                              .uponReplyInvoke([this, lifetimeToken, connection, savedState, connectionPath, filename,
+                                                unsavedInMemory, onComplete](
                                                    std::optional<sdbus::Error>
                                                        settingsErr, // NOLINT(performance-unnecessary-value-param)
 
@@ -1599,8 +1845,36 @@ void NetworkManagerService::refreshSavedConnections(const std::function<void()>&
                                       try {
                                         const auto type = typeIt->second.get<std::string>();
                                         if (type == kNmWiredConnectionType) {
-                                          savedState->wiredConnectionPaths.emplace_back(connectionPath);
-                                        } else if (type == kNmCellularConnectionType) {
+                                          // Allow NM-generated in-memory Ethernet profiles (e.g. default
+                                          // "Wired connection 1"); only volatile profiles are filtered above.
+                                          SavedWired wired;
+                                          if (auto idIt = connIt->second.find("id"); idIt != connIt->second.end()) {
+                                            try {
+                                              wired.name = idIt->second.get<std::string>();
+                                            } catch (const sdbus::Error&) {
+                                            }
+                                          }
+                                          if (wired.name.empty()) {
+                                            wired.name = fallbackProfileName(filename, std::string(connectionPath));
+                                          }
+                                          if (auto prioIt = connIt->second.find("autoconnect-priority");
+                                              prioIt != connIt->second.end()) {
+                                            try {
+                                              wired.priority = prioIt->second.get<std::int32_t>();
+                                            } catch (const sdbus::Error&) {
+                                            }
+                                          }
+                                          if (auto tsIt = connIt->second.find("timestamp");
+                                              tsIt != connIt->second.end()) {
+                                            try {
+                                              wired.timestamp = tsIt->second.get<std::uint64_t>();
+                                            } catch (const sdbus::Error&) {
+                                            }
+                                          }
+                                          savedState->wiredConnections.emplace(
+                                              std::string(connectionPath), std::move(wired)
+                                          );
+                                        } else if (type == kNmCellularConnectionType && !unsavedInMemory) {
                                           savedState->cellularConnectionPaths.emplace_back(connectionPath);
                                         }
                                       } catch (const sdbus::Error&) {
@@ -1608,26 +1882,28 @@ void NetworkManagerService::refreshSavedConnections(const std::function<void()>&
                                     }
                                   }
 
-                                  if (std::string ssid; clientSsidFromSettings(cfg, ssid) && !ssid.empty()) {
-                                    std::int32_t priority = 0; // NM omits the default from GetSettings
-                                    if (connIt != cfg.end()) {
-                                      if (auto prioIt = connIt->second.find("autoconnect-priority");
-                                          prioIt != connIt->second.end()) {
-                                        try {
-                                          priority = prioIt->second.get<std::int32_t>();
-                                        } catch (const sdbus::Error&) {
+                                  if (!unsavedInMemory) {
+                                    if (std::string ssid; clientSsidFromSettings(cfg, ssid) && !ssid.empty()) {
+                                      std::int32_t priority = 0; // NM omits the default from GetSettings
+                                      if (connIt != cfg.end()) {
+                                        if (auto prioIt = connIt->second.find("autoconnect-priority");
+                                            prioIt != connIt->second.end()) {
+                                          try {
+                                            priority = prioIt->second.get<std::int32_t>();
+                                          } catch (const sdbus::Error&) {
+                                          }
                                         }
                                       }
+                                      const bool first = !savedState->wifi.contains(ssid);
+                                      auto& entry = savedState->wifi[ssid];
+                                      entry.priority = first ? priority : std::max(entry.priority, priority);
+                                      entry.paths.emplace_back(connectionPath);
                                     }
-                                    const bool first = !savedState->wifi.contains(ssid);
-                                    auto& entry = savedState->wifi[ssid];
-                                    entry.priority = first ? priority : std::max(entry.priority, priority);
-                                    entry.paths.emplace_back(connectionPath);
                                   }
                                 }
                                 if (--savedState->pending == 0) {
                                   finishSavedConnections(
-                                      savedState->wifi, savedState->wiredConnectionPaths,
+                                      savedState->wifi, savedState->wiredConnections,
                                       savedState->cellularConnectionPaths, onComplete
                                   );
                                 }
@@ -2248,8 +2524,415 @@ void NetworkManagerService::refreshAccessPoints(const std::function<void()>& onC
   }
 }
 
+void NetworkManagerService::refreshWiredDevices(const std::function<void()>& onComplete) {
+  const std::weak_ptr<int> lifetimeToken = m_lifetimeToken;
+  try {
+    m_nm->callMethodAsync("GetDevices")
+        .onInterface(kNmInterface)
+        .uponReplyInvoke([this, lifetimeToken, onComplete](
+                             std::optional<sdbus::Error> err, // NOLINT(performance-unnecessary-value-param)
+                             const std::vector<sdbus::ObjectPath>& devices
+                         ) {
+          if (lifetimeToken.expired()) {
+            return;
+          }
+          if (err.has_value()) {
+            kLog.debug("refreshWiredDevices GetDevices failed: {}", err->what());
+            onComplete();
+            return;
+          }
+          if (devices.empty()) {
+            m_scannedWiredDevices.clear();
+            reconcileWiredDeviceWatchers({});
+            onComplete();
+            return;
+          }
+
+          auto scan = std::make_shared<WiredDevicesScan>();
+          scan->pending = static_cast<int>(devices.size());
+
+          auto finishOne = [this, scan, onComplete] {
+            if (--scan->pending == 0) {
+              m_scannedWiredDevices = std::move(scan->devices);
+              reconcileWiredDeviceWatchers(scan->ethernetDevicePaths);
+              onComplete();
+            }
+          };
+
+          for (const auto& devicePath : devices) {
+            try {
+              auto device =
+                  std::shared_ptr<sdbus::IProxy>(sdbus::createProxy(m_bus.connection(), kNmBusName, devicePath));
+              const std::string& devicePathStr{devicePath};
+              device->callMethodAsync("GetAll")
+                  .onInterface(kPropertiesInterface)
+                  .withArguments(kNmDeviceInterface)
+                  .uponReplyInvoke([this, lifetimeToken, device, scan, devicePathStr, finishOne](
+                                       std::optional<sdbus::Error>
+                                           devErr, // NOLINT(performance-unnecessary-value-param)
+                                       const VariantMap& properties
+                                   ) {
+                    if (lifetimeToken.expired()) {
+                      return;
+                    }
+                    if (devErr.has_value()) {
+                      finishOne();
+                      return;
+                    }
+                    std::uint32_t deviceType = 0;
+                    if (auto it = properties.find("DeviceType"); it != properties.end()) {
+                      try {
+                        deviceType = it->second.get<std::uint32_t>();
+                      } catch (const sdbus::Error&) {
+                      }
+                    }
+                    if (deviceType != kNmDeviceTypeEthernet) {
+                      finishOne();
+                      return;
+                    }
+                    scan->ethernetDevicePaths.insert(devicePathStr);
+
+                    auto scanned = std::make_shared<ScannedWiredDevice>();
+                    scanned->devicePath = devicePathStr;
+
+                    std::uint32_t state = 0;
+                    if (auto it = properties.find("Managed"); it != properties.end()) {
+                      try {
+                        scanned->managed = it->second.get<bool>();
+                      } catch (const sdbus::Error&) {
+                      }
+                    }
+                    if (auto it = properties.find("State"); it != properties.end()) {
+                      try {
+                        state = it->second.get<std::uint32_t>();
+                      } catch (const sdbus::Error&) {
+                      }
+                    }
+                    scanned->status = wiredStatusFromNmState(scanned->managed, state);
+
+                    if (auto it = properties.find("Interface"); it != properties.end()) {
+                      try {
+                        scanned->interfaceName = it->second.get<std::string>();
+                      } catch (const sdbus::Error&) {
+                      }
+                    }
+                    if (auto it = properties.find("Driver"); it != properties.end()) {
+                      try {
+                        scanned->driver = it->second.get<std::string>();
+                      } catch (const sdbus::Error&) {
+                      }
+                    }
+                    if (auto it = properties.find("HwAddress"); it != properties.end()) {
+                      try {
+                        scanned->hardwareAddress = it->second.get<std::string>();
+                      } catch (const sdbus::Error&) {
+                      }
+                    }
+                    if (auto it = properties.find("ActiveConnection"); it != properties.end()) {
+                      try {
+                        std::string activePath = it->second.get<sdbus::ObjectPath>();
+                        if (!activePath.empty() && activePath != "/") {
+                          scanned->activeConnectionPath = std::move(activePath);
+                        }
+                      } catch (const sdbus::Error&) {
+                      }
+                    }
+                    std::string ip4ConfigPath;
+                    if (auto it = properties.find("Ip4Config"); it != properties.end()) {
+                      try {
+                        std::string path = it->second.get<sdbus::ObjectPath>();
+                        if (!path.empty() && path != "/") {
+                          ip4ConfigPath = std::move(path);
+                        }
+                      } catch (const sdbus::Error&) {
+                      }
+                    }
+                    if (auto it = properties.find("AvailableConnections"); it != properties.end()) {
+                      try {
+                        for (const auto& path : it->second.get<std::vector<sdbus::ObjectPath>>()) {
+                          if (!path.empty() && path != "/") {
+                            scanned->availableConnectionPaths.emplace_back(path);
+                          }
+                        }
+                      } catch (const sdbus::Error&) {
+                      }
+                    }
+
+                    const bool queryActive = !scanned->activeConnectionPath.empty();
+                    const bool queryIp4 = !ip4ConfigPath.empty()
+                        && (scanned->status == WiredDeviceStatus::Connected
+                            || scanned->status == WiredDeviceStatus::Connecting);
+                    auto subPending = std::make_shared<int>(1 + (queryActive ? 1 : 0) + (queryIp4 ? 1 : 0));
+
+                    auto finishSub = [scan, scanned, subPending, finishOne] {
+                      if (--(*subPending) == 0) {
+                        scan->devices.push_back(std::move(*scanned));
+                        finishOne();
+                      }
+                    };
+
+                    try {
+                      device->callMethodAsync("GetAll")
+                          .onInterface(kPropertiesInterface)
+                          .withArguments(kNmDeviceWiredInterface)
+                          .uponReplyInvoke(
+                              [lifetimeToken, device, scanned, finishSub](
+                                  std::optional<sdbus::Error> wiredErr, // NOLINT(performance-unnecessary-value-param)
+                                  const VariantMap& wiredProps
+                              ) {
+                                if (lifetimeToken.expired()) {
+                                  return;
+                                }
+                                if (!wiredErr.has_value()) {
+                                  if (auto it = wiredProps.find("Carrier"); it != wiredProps.end()) {
+                                    try {
+                                      scanned->carrier = it->second.get<bool>();
+                                    } catch (const sdbus::Error&) {
+                                    }
+                                  }
+                                  if (auto it = wiredProps.find("Speed"); it != wiredProps.end()) {
+                                    try {
+                                      scanned->speedMbps = it->second.get<std::uint32_t>();
+                                    } catch (const sdbus::Error&) {
+                                    }
+                                  }
+                                  if (scanned->hardwareAddress.empty()) {
+                                    if (auto it = wiredProps.find("HwAddress"); it != wiredProps.end()) {
+                                      try {
+                                        scanned->hardwareAddress = it->second.get<std::string>();
+                                      } catch (const sdbus::Error&) {
+                                      }
+                                    }
+                                  }
+                                }
+                                finishSub();
+                              }
+                          );
+                    } catch (const sdbus::Error&) {
+                      finishSub();
+                    }
+
+                    if (queryActive) {
+                      try {
+                        auto activeProxy = std::shared_ptr<sdbus::IProxy>(sdbus::createProxy(
+                            m_bus.connection(), kNmBusName, sdbus::ObjectPath{scanned->activeConnectionPath}
+                        ));
+                        activeProxy->callMethodAsync("GetAll")
+                            .onInterface(kPropertiesInterface)
+                            .withArguments(kNmActiveConnectionInterface)
+                            .uponReplyInvoke([lifetimeToken, activeProxy, scanned, finishSub](
+                                                 std::optional<sdbus::Error>
+                                                     activeErr, // NOLINT(performance-unnecessary-value-param)
+                                                 const VariantMap& activeProps
+                                             ) {
+                              if (lifetimeToken.expired()) {
+                                return;
+                              }
+                              if (!activeErr.has_value()) {
+                                if (auto it = activeProps.find("Connection"); it != activeProps.end()) {
+                                  try {
+                                    std::string connPath = it->second.get<sdbus::ObjectPath>();
+                                    if (!connPath.empty() && connPath != "/") {
+                                      scanned->activeProfilePath = std::move(connPath);
+                                    }
+                                  } catch (const sdbus::Error&) {
+                                  }
+                                }
+                                if (auto it = activeProps.find("Id"); it != activeProps.end()) {
+                                  try {
+                                    scanned->activeProfileName = it->second.get<std::string>();
+                                  } catch (const sdbus::Error&) {
+                                  }
+                                }
+                              }
+                              finishSub();
+                            });
+                      } catch (const sdbus::Error&) {
+                        finishSub();
+                      }
+                    }
+
+                    if (queryIp4) {
+                      try {
+                        auto ip4Proxy = std::shared_ptr<sdbus::IProxy>(
+                            sdbus::createProxy(m_bus.connection(), kNmBusName, sdbus::ObjectPath{ip4ConfigPath})
+                        );
+                        ip4Proxy->callMethodAsync("GetAll")
+                            .onInterface(kPropertiesInterface)
+                            .withArguments(k_nmIp4ConfigInterface)
+                            .uponReplyInvoke(
+                                [lifetimeToken, ip4Proxy, scanned, finishSub](
+                                    std::optional<sdbus::Error> ip4Err, // NOLINT(performance-unnecessary-value-param)
+                                    const VariantMap& ip4Props
+                                ) {
+                                  if (lifetimeToken.expired()) {
+                                    return;
+                                  }
+                                  if (!ip4Err.has_value()) {
+                                    scanned->ipv4 = firstIpv4FromProperties(ip4Props);
+                                  }
+                                  finishSub();
+                                }
+                            );
+                      } catch (const sdbus::Error&) {
+                        finishSub();
+                      }
+                    }
+                  });
+            } catch (const sdbus::Error&) {
+              finishOne();
+            }
+          }
+        });
+  } catch (const sdbus::Error& e) {
+    kLog.debug("refreshWiredDevices: {}", e.what());
+    onComplete();
+  }
+}
+
+void NetworkManagerService::reconcileWiredDeviceWatchers(const std::set<std::string>& devicePaths) {
+  // Watch Ethernet devices directly so cable plug/unplug, IP arrival, and manual
+  // connect/disconnect update wired state even while Wi-Fi remains primary.
+  // Called from async reply context only — never from a watcher's own signal handler.
+  std::erase_if(m_wiredDevices, [&devicePaths](const auto& entry) { return !devicePaths.contains(entry.first); });
+  for (const auto& devicePath : devicePaths) {
+    if (m_wiredDevices.contains(devicePath)) {
+      continue;
+    }
+    try {
+      auto proxy = sdbus::createProxy(m_bus.connection(), kNmBusName, sdbus::ObjectPath{devicePath});
+      proxy->uponSignal("PropertiesChanged")
+          .onInterface(kPropertiesInterface)
+          .call([this](
+                    const std::string& interfaceName, const std::map<std::string, sdbus::Variant>& changedProperties,
+                    const std::vector<std::string>& /*invalidatedProperties*/
+                ) {
+            if (interfaceName == kNmDeviceInterface
+                && (changedProperties.contains("State")
+                    || changedProperties.contains("Managed")
+                    || changedProperties.contains("AvailableConnections")
+                    || changedProperties.contains("ActiveConnection")
+                    || changedProperties.contains("Ip4Config")
+                    || changedProperties.contains("Interface"))) {
+              refresh();
+            } else if (
+                interfaceName == kNmDeviceWiredInterface
+                && (changedProperties.contains("Carrier")
+                    || changedProperties.contains("Speed")
+                    || changedProperties.contains("HwAddress"))
+            ) {
+              refresh();
+            }
+          });
+      m_wiredDevices.emplace(devicePath, std::move(proxy));
+    } catch (const sdbus::Error& e) {
+      kLog.debug("wired device watcher failed {}: {}", devicePath, e.what());
+    }
+  }
+}
+
+void NetworkManagerService::rebuildWiredCandidates() {
+  std::vector<WiredDeviceInfo> devices;
+  devices.reserve(m_scannedWiredDevices.size());
+
+  for (const auto& scanned : m_scannedWiredDevices) {
+    WiredDeviceInfo info;
+    info.path = scanned.devicePath;
+    info.interfaceName = scanned.interfaceName;
+    info.hardwareAddress = scanned.hardwareAddress;
+    info.driver = scanned.driver;
+    info.activeConnectionPath = scanned.activeConnectionPath;
+    info.activeProfilePath = scanned.activeProfilePath;
+    info.activeProfileName = scanned.activeProfileName;
+    if (info.activeProfileName.empty() && !info.activeProfilePath.empty()) {
+      if (const auto it = m_savedWiredConnections.find(info.activeProfilePath); it != m_savedWiredConnections.end()) {
+        info.activeProfileName = it->second.name;
+      }
+    }
+    info.ipv4 = scanned.ipv4;
+    info.speedMbps = scanned.speedMbps;
+    info.status = scanned.status;
+    info.managed = scanned.managed;
+    info.carrier = scanned.carrier;
+    info.primary = !m_activeDevicePath.empty()
+        && scanned.devicePath == m_activeDevicePath
+        && (scanned.status == WiredDeviceStatus::Connected || scanned.status == WiredDeviceStatus::Connecting);
+
+    for (const auto& connectionPath : scanned.availableConnectionPaths) {
+      const auto it = m_savedWiredConnections.find(connectionPath);
+      if (it == m_savedWiredConnections.end()) {
+        continue;
+      }
+      info.availableProfiles.push_back(
+          WiredProfileInfo{
+              .path = connectionPath,
+              .name = it->second.name,
+              .priority = it->second.priority,
+              .timestamp = it->second.timestamp,
+          }
+      );
+    }
+    std::ranges::sort(info.availableProfiles, [](const WiredProfileInfo& a, const WiredProfileInfo& b) {
+      if (a.priority != b.priority) {
+        return a.priority > b.priority;
+      }
+      if (a.timestamp != b.timestamp) {
+        return a.timestamp > b.timestamp;
+      }
+      if (a.name != b.name) {
+        return a.name < b.name;
+      }
+      return a.path < b.path;
+    });
+    info.availableProfiles.erase(
+        std::ranges::unique(info.availableProfiles, {}, &WiredProfileInfo::path).begin(), info.availableProfiles.end()
+    );
+
+    devices.push_back(std::move(info));
+  }
+
+  std::ranges::sort(devices, [](const WiredDeviceInfo& a, const WiredDeviceInfo& b) {
+    if (a.interfaceName != b.interfaceName) {
+      return a.interfaceName < b.interfaceName;
+    }
+    return a.path < b.path;
+  });
+  m_wiredDeviceInfos = std::move(devices);
+
+  std::vector<WiredActivationCandidate> candidates;
+  for (const auto& device : m_wiredDeviceInfos) {
+    if (!device.canConnect()) {
+      continue;
+    }
+    for (const auto& profile : device.availableProfiles) {
+      candidates.push_back(
+          WiredActivationCandidate{
+              .connectionPath = profile.path,
+              .devicePath = device.path,
+              .priority = profile.priority,
+              .timestamp = profile.timestamp,
+          }
+      );
+    }
+  }
+  std::ranges::sort(candidates, [](const WiredActivationCandidate& a, const WiredActivationCandidate& b) {
+    if (a.priority != b.priority) {
+      return a.priority > b.priority;
+    }
+    if (a.timestamp != b.timestamp) {
+      return a.timestamp > b.timestamp;
+    }
+    if (a.connectionPath != b.connectionPath) {
+      return a.connectionPath < b.connectionPath;
+    }
+    return a.devicePath < b.devicePath;
+  });
+  candidates.erase(std::ranges::unique(candidates).begin(), candidates.end());
+  m_wiredCandidates = std::move(candidates);
+}
+
 void NetworkManagerService::finishSavedConnections(
-    std::map<std::string, SavedWifi>& wifi, std::vector<std::string>& wiredConnectionPaths,
+    std::map<std::string, SavedWifi>& wifi, std::map<std::string, SavedWired>& wiredConnections,
     std::vector<std::string>& cellularConnectionPaths, const std::function<void()>& onComplete
 ) {
   // Reply order is random; sorted paths keep unchanged profiles comparing equal across refreshes.
@@ -2257,10 +2940,7 @@ void NetworkManagerService::finishSavedConnections(
     std::ranges::sort(entry.paths);
   }
   m_savedWifi = std::move(wifi);
-
-  std::ranges::sort(wiredConnectionPaths);
-  wiredConnectionPaths.erase(std::ranges::unique(wiredConnectionPaths).begin(), wiredConnectionPaths.end());
-  m_savedWiredConnectionPaths = std::move(wiredConnectionPaths);
+  m_savedWiredConnections = std::move(wiredConnections);
 
   std::ranges::sort(cellularConnectionPaths);
   cellularConnectionPaths.erase(std::ranges::unique(cellularConnectionPaths).begin(), cellularConnectionPaths.end());

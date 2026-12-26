@@ -1258,6 +1258,7 @@ if build_tests
     'network_display',
     'network_manager_security',
     'network_secret_keyring',
+    'network_tab_wired_reconnect',
     'night_light_temperature_override',
     'niri_workspace_backend',
     'notification_dnd',
@@ -1354,7 +1355,7 @@ if build_tests
         override_options: ['b_ndebug=false'],
       )
       test_args = []
-      if test_name in ['desktop_entry_localization', 'config_system_layer', 'config_wallpaper_precedence']
+      if test_name in ['desktop_entry_localization', 'config_system_layer', 'config_wallpaper_precedence', 'network_tab_wired_reconnect']
         test_args = [meson.project_source_root() / 'assets']
       elif test_name == 'i18n_supported_languages'
         test_args = [meson.project_source_root() / 'assets' / 'translations']
@@ -1514,6 +1515,23 @@ if build_tests
         'sh', fingerprint_integration_exe.full_path(),
       ],
       depends: fingerprint_integration_exe,
+    )
+  endif
+
+  network_manager_wired_integration_exe = executable('network_manager_wired_integration_test',
+    sources: files('tests/network_manager_wired_integration_test.cpp'),
+    dependencies: noctalia_core_dep,
+    override_options: ['b_ndebug=false'],
+  )
+  if dbus_run_session.found()
+    test('network_manager_wired_integration',
+      dbus_run_session,
+      args: [
+        '--', 'sh', '-c',
+        'export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"; exec "$1"',
+        'sh', network_manager_wired_integration_exe.full_path(),
+      ],
+      depends: network_manager_wired_integration_exe,
     )
   endif
 
