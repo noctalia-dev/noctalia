@@ -1708,7 +1708,9 @@ void LockSurface::layoutScene(std::uint32_t width, std::uint32_t height) {
 }
 
 void LockSurface::updateCopy() {
-  m_passwordField->setValue(m_password);
+  if (!m_passwordField->composing() && m_passwordField->value() != m_password) {
+    m_passwordField->setValue(m_password);
+  }
   m_passwordField->setEnabled(!m_authenticating);
   if (m_passwordRevealButton != nullptr) {
     m_passwordRevealButton->setEnabled(!m_authenticating);
