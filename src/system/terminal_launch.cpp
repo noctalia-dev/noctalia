@@ -81,6 +81,9 @@ namespace {
   }
 
   bool usesCommandSeparator(std::string_view terminal) {
+    if (const auto slash = terminal.find_last_of('/'); slash != std::string_view::npos) {
+      terminal.remove_prefix(slash + 1);
+    }
     return terminal == "xdg-terminal-exec" || terminal == "gnome-terminal" || terminal == "kgx" || terminal == "ptyxis";
   }
 
@@ -102,8 +105,7 @@ namespace terminal_launch {
       terminal.front() = FileUtils::expandUserPath(terminal.front()).string();
     }
 
-    const std::string termBin = terminal.front();
-    if (usesCommandSeparator(termBin)) {
+    if (usesCommandSeparator(terminal.front())) {
       terminal.emplace_back("--");
     } else {
       terminal.emplace_back("-e");
