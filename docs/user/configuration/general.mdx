@@ -87,8 +87,8 @@ Settings → Shell → General holds these toggles, including **Circular Avatar*
 
 **Terminal apps** (`Terminal=true` in a `.desktop` file) are wrapped in a terminal emulator automatically:
 
-- Noctalia uses `$TERMINAL` when set. Give only the executable name or path, without `-e`; Noctalia adds `-e` (or `--` for gnome-terminal, kgx and ptyxis).
-- If `$TERMINAL` is unset or not on `PATH`, it tries `x-terminal-emulator`, then common emulators such as Ghostty, Kitty, Alacritty, WezTerm, Foot and Konsole.
+- Set `$TERMINAL` to override automatic discovery. Use the executable name or path without `-e` or `--`. Noctalia adds `--` for `xdg-terminal-exec`, `gnome-terminal`, `kgx`, and `ptyxis`, and `-e` otherwise.
+- If `$TERMINAL` is unset or its executable cannot be found, Noctalia first looks for `xdg-terminal-exec` on `PATH` to use your preferred terminal. If it is not found, Noctalia tries `x-terminal-emulator`, then common emulators such as Ghostty, Kitty, Alacritty, WezTerm, Foot, and Konsole.
 - Plugins' `noctalia.runInTerminal()` uses the same discovery. `launch_apps_custom_command` and dmenu `exec` lines never open a terminal on their own.
 - For terminal apps, `launch_apps_custom_command` wraps the terminal: `niri msg action spawn -- $CMD` runs `niri msg action spawn -- ghostty -e sh -lc btop`. A quoted `$CMD`, as in `sh -c "$CMD"`, receives the whole command as one shell-quoted string.
 
