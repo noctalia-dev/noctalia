@@ -5,6 +5,7 @@
 // `icon` is an icon theme name or a file path, and may be empty. Writes size * size native-endian premultiplied ARGB
 // pixels to stdout for each request in turn, as soon as they are ready. An unknown application gets a generic icon.
 
+#include "app/shell_identity.h"
 #include "render/codecs/codecs.h"
 #include "render/codecs/svg_rasterizer.h"
 #include "render/core/image_decoder.h"
@@ -124,6 +125,7 @@ int main(int argc, char** argv) {
     return EXIT_FAILURE;
   }
 
+  setApplicationIdentity(shellApplicationIdentity());
   codecs::installImageDecoder();
   IconFinder finder;
   for (int i = 1; i < argc; i += kRequestArguments) {
