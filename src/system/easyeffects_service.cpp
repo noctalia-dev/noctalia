@@ -1,5 +1,6 @@
 #include "system/easyeffects_service.h"
 
+#include "compositors/unix_socket.h"
 #include "core/log.h"
 #include "ipc/ipc_service.h"
 #include "util/string_utils.h"
@@ -243,8 +244,13 @@ namespace {
   }
 
   bool easyeffectsRunning() {
-    std::error_code ec;
-    return std::filesystem::exists(easyEffectsServerPath(), ec) && !ec;
+    // The socket file can outlive the server, so only a connection shows that something is listening.
+    const int fd = compositors::connectUnixSocket(easyEffectsServerPath().string(), SOCK_NONBLOCK);
+    if (fd < 0) {
+      return errno == EAGAIN; // Listening, but with a full backlog.
+    }
+    ::close(fd);
+    return true;
   }
 
   std::vector<std::string> discoverEffectsProfiles(AudioEffectsProfileKind kind) {
