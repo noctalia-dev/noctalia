@@ -1120,6 +1120,11 @@ void Application::initAuxServicesAndHooks() {
     m_backdrop.onStateChange();
     m_lockScreen.onWallpaperChanged();
     m_themeService.onWallpaperChange();
+    m_settingsWindow.onWallpaperChanged();
+    if (m_panelManager.isOpenPanel("wallpaper")) {
+      m_wallpaperPanel->onWallpaperChanged();
+      m_panelManager.refresh();
+    }
     if (m_panelManager.isOpenPanel("control-center")) {
       m_panelManager.refresh();
     }
@@ -1358,6 +1363,7 @@ void Application::initSystemBusServices() {
     try {
       m_accountsService = std::make_unique<AccountsService>(*m_systemBus);
       m_accountsService->setChangeCallback([this] {
+        m_desktopWidgetsController.requestUpdate();
         m_panelManager.refresh();
         m_settingsWindow.onExternalOptionsChanged();
       });

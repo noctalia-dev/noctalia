@@ -29,7 +29,7 @@ flip_y   = false
 format = "{:%H:%M}"
 ```
 
-When enabled, Noctalia renders each desktop widget as its own tightly-sized layer-shell surface on the `Bottom` layer. The current implementation ships `button`, `calendar`, `clock`, `label`, `audio_visualizer`, `fancy_audio_visualizer`, `sticker`, `weather`, `media_player`, `volume`, and `sysmon` widget types plus an interactive edit mode.
+When enabled, Noctalia renders each desktop widget as its own tightly-sized layer-shell surface on the `Bottom` layer. The current implementation ships `button`, `calendar`, `clock`, `label`, `welcome`, `audio_visualizer`, `fancy_audio_visualizer`, `sticker`, `weather`, `media_player`, `volume`, and `sysmon` widget types plus an interactive edit mode.
 
 ---
 
@@ -150,7 +150,7 @@ background       = true
 background_color = "surface"
 ```
 
-The `clock`, `weather`, `media_player`, `label`, and `sysmon` widget types additionally support text styling:
+The `clock`, `weather`, `media_player`, `label`, `welcome`, and `sysmon` widget types additionally support text styling:
 
 | Setting       | Type   | Default          | Description                                                                                                     |
 | ------------- | ------ | ---------------- | --------------------------------------------------------------------------------------------------------------- |
@@ -467,6 +467,42 @@ background  = true
 | `color`       | string | `"on_surface"` | Text color role for both lines; fixed hex colors are also supported |
 | `opacity`     | float  | `1.0`          | Text opacity from `0.0` to `1.0`                                    |
 | `shadow`      | bool   | `true`         | Drop shadow on the text; only applies with `background = false`     |
+
+---
+
+### welcome
+
+Avatar beside a greeting and your username. The avatar comes from `[shell].avatar_path`, or from AccountsService when that is empty, and is hidden when neither provides a readable image.
+
+```toml
+[desktop_widgets.widget.welcome_main]
+type     = "welcome"
+output   = "DP-1"
+cx       = 400.0
+cy       = 300.0
+box_width  = 0.0
+box_height = 0.0
+rotation = 0.0
+
+[desktop_widgets.widget.welcome_main.settings]
+greeting_text      = ""
+show_avatar        = true
+avatar_size        = 96
+avatar_shape       = "circular"
+show_avatar_border = false
+show_name          = true
+name_text          = ""
+```
+
+| Setting              | Type   | Default      | Description                                                                             |
+| -------------------- | ------ | ------------ | --------------------------------------------------------------------------------------- |
+| `greeting_text`      | string | `""`         | Greeting line; empty shows the translated "Welcome Back"                                |
+| `show_avatar`        | bool   | `true`       | Show the avatar                                                                         |
+| `avatar_size`        | int    | `96`         | Avatar size in logical px, from `48` to `192`; a fixed-size box scales it with the text |
+| `avatar_shape`       | string | `"circular"` | `"circular"`, or `"square"` with corners that follow the shell's corner radius scale    |
+| `show_avatar_border` | bool   | `false`      | Draw a primary-colored outline around the avatar                                        |
+| `show_name`          | bool   | `true`       | Show the name under the greeting                                                        |
+| `name_text`          | string | `""`         | Name to show instead of your username                                                   |
 
 ---
 

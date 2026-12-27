@@ -11,11 +11,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <optional>
 #include <string>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 class Button;
@@ -54,6 +56,9 @@ public:
   void create() override;
   void onOpen(std::string_view context) override;
   void onClose() override;
+  void onConfigReload() { m_themeRefreshPending = true; }
+  void onWallpaperChanged();
+  void setFavoritesChangedCallback(std::function<void()> callback) { m_favoritesChanged = std::move(callback); }
   bool handleGlobalKey(std::uint32_t sym, std::uint32_t modifiers, bool pressed, bool preedit, bool repeat) override;
 
   float preferredWidth() const override { return scaled(980.0F); }
@@ -72,7 +77,7 @@ private:
     std::string label;
   };
 
-  void populateMonitorChoices();
+  void populateMonitorChoices(std::string_view favoritePath);
   void refreshVisibleEntries();
   void refreshScan();
   void onScanComplete();
@@ -84,9 +89,12 @@ private:
   void navigateUp();
   void applyWallpaperFromEntry(const WallpaperEntry& entry);
   void applyWallpaperPath(const std::string& path);
-  WallpaperFavorite activeThemeSettings() const;
+  const WallpaperFavorite* themeFavorite() const;
+  WallpaperFavorite themeSettingsFor(const WallpaperFavorite* favorite) const;
   void applyThemeMode(ThemeMode mode);
   void applyPaletteFromControls();
+  void setRememberTheme(bool remember);
+  void saveFavoriteTheme(const WallpaperFavorite& preset);
   void toggleFavoriteForPath(const std::string& path);
   void syncThemeControls();
   void syncFillModeControl();
@@ -94,7 +102,6 @@ private:
   void openPalettePicker();
   std::optional<PaletteSource> paletteSourceForSegment(std::size_t index) const;
   std::size_t segmentForPaletteSource(PaletteSource source) const;
-  std::string selectedWallpaperPath() const;
   void appendFilteredFavoriteEntries(
       std::vector<WallpaperEntry>& out, std::unordered_set<std::string>& favoritePaths,
       const std::filesystem::path& activeDir, const std::filesystem::path& rootDir
@@ -122,13 +129,13 @@ private:
   std::string currentWallpaperPathForSelection() const;
   std::vector<std::string> allMonitorConnectors() const;
   std::optional<Color> selectedFillColor() const;
-  static std::string displayNameForWallpaperPath(std::string_view path);
 
   WaylandConnection* m_wayland = nullptr;
   ConfigService* m_config = nullptr;
   ThumbnailService* m_thumbnails = nullptr;
   WallpaperScanner* m_scanner = nullptr;
   noctalia::theme::ThemeService* m_themeService = nullptr;
+  std::function<void()> m_favoritesChanged;
 
   // UI nodes (owned by the root flex tree).
   Flex* m_rootLayout = nullptr;
@@ -136,6 +143,9 @@ private:
   Flex* m_themeRow = nullptr;
   Label* m_title = nullptr;
   Button* m_backButton = nullptr;
+  Label* m_themeScope = nullptr;
+  Label* m_rememberThemeLabel = nullptr;
+  Toggle* m_rememberThemeToggle = nullptr;
   Segmented* m_themeModeSegmented = nullptr;
   Segmented* m_paletteSourceSegmented = nullptr;
   Button* m_paletteButton = nullptr;
@@ -176,6 +186,7 @@ private:
   std::uint64_t m_randomSeed = 0;
   std::size_t m_pinnedFavoriteCount = 0;
   bool m_syncingThemeControls = false;
+  bool m_themeRefreshPending = false;
   bool m_syncingGridSelectionVisual = false;
   bool m_gridKeyboardActive = false;
   // Options of the palette picker for the active palette source.

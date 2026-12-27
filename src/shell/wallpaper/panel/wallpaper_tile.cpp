@@ -5,6 +5,7 @@
 #include "render/animation/animation_manager.h"
 #include "render/codecs/thumbnail_service.h"
 #include "render/core/renderer.h"
+#include "shell/wallpaper/favorite_theme.h"
 #include "ui/builders.h"
 #include "ui/controls/box.h"
 #include "ui/controls/image.h"
@@ -169,21 +170,25 @@ WallpaperTile::WallpaperTile(float cellWidth, float cellHeight, float contentSca
 
   applyStarVisualState();
 
-  m_thumbHost->addChild(
-      ui::button({
-          .out = &m_modeBadge,
-          .glyph = "sun",
-          .glyphSize = Style::fontSizeCaption * m_contentScale,
-          .variant = ButtonVariant::Primary,
-          .minWidth = badgeSize,
-          .minHeight = badgeSize,
-          .padding = Style::spaceXs * m_contentScale * 0.5F,
-          .styleRadius = Style::radiusSm,
-          .styleRadiusScale = m_contentScale,
-          .visible = false,
-          .participatesInLayout = false,
-      })
-  );
+  const auto addBadge = [this, badgeSize](Button** out, const char* glyph) {
+    m_thumbHost->addChild(
+        ui::button({
+            .out = out,
+            .glyph = glyph,
+            .glyphSize = Style::fontSizeCaption * m_contentScale,
+            .variant = ButtonVariant::Primary,
+            .minWidth = badgeSize,
+            .minHeight = badgeSize,
+            .padding = Style::spaceXs * m_contentScale * 0.5F,
+            .styleRadius = Style::radiusSm,
+            .styleRadiusScale = m_contentScale,
+            .visible = false,
+            .participatesInLayout = false,
+        })
+    );
+  };
+  addBadge(&m_paletteBadge, "palette");
+  addBadge(&m_modeBadge, "sun");
 
   m_layout->addChild(
       ui::label({
@@ -236,13 +241,15 @@ void WallpaperTile::layoutThumbOverlays() {
     );
   }
 
-  if (m_modeBadge != nullptr) {
-    const float btnW = m_modeBadge->width() > 0.0F ? m_modeBadge->width() : modeBadgeSize(m_contentScale);
-    const float btnH = m_modeBadge->height() > 0.0F ? m_modeBadge->height() : btnW;
-    // Center the badge on the same corner offset as the star so both overlays mirror each other.
-    const float cornerBox = starButtonSize(m_contentScale);
-    m_modeBadge->setPosition(std::round((cornerBox - btnW) * 0.5F), std::round(h - btnH - (cornerBox - btnH) * 0.5F));
-    m_modeBadge->setSize(btnW, btnH);
+  const float size = modeBadgeSize(m_contentScale);
+  const float inset = std::round((starButtonSize(m_contentScale) - size) * 0.5F);
+  float x = inset;
+  for (auto* badge : {m_paletteBadge, m_modeBadge}) {
+    if (badge->visible()) {
+      badge->setPosition(x, std::round(h - size - inset));
+      badge->setSize(size, size);
+      x += size + Style::spaceXs * m_contentScale;
+    }
   }
 
   if (m_folderGlyph != nullptr) {
@@ -309,7 +316,10 @@ void WallpaperTile::doLayout(Renderer& renderer) {
     m_starGlyph->measure(renderer);
   }
   layoutThumbOverlays();
-  if (m_modeBadge != nullptr) {
+  if (m_paletteBadge->visible()) {
+    m_paletteBadge->layout(renderer);
+  }
+  if (m_modeBadge->visible()) {
     m_modeBadge->layout(renderer);
   }
 }
@@ -351,9 +361,6 @@ void WallpaperTile::setEntry(const WallpaperEntry& entry, Renderer& renderer) {
     }
     if (m_loadingGlyph != nullptr) {
       m_loadingGlyph->setVisible(false);
-    }
-    if (m_modeBadge != nullptr) {
-      m_modeBadge->setVisible(false);
     }
     applyVisualState();
     layoutThumbOverlays();
@@ -492,22 +499,17 @@ void WallpaperTile::setOnStarClick(std::function<void(const WallpaperEntry&)> ca
   m_onStarClick = std::move(callback);
 }
 
-void WallpaperTile::setFavoriteState(bool favorited, std::optional<ThemeMode> themeModeBadge) {
-  m_favorited = favorited;
-  m_themeModeBadge = themeModeBadge;
+void WallpaperTile::setFavoriteState(const WallpaperFavorite* favorite) {
+  m_favorited = favorite != nullptr;
   if (m_starGlyph != nullptr) {
     m_starGlyph->setVisible(m_hasEntry && !m_entry.isDir);
   }
-  if (m_modeBadge != nullptr) {
-    if (themeModeBadge == ThemeMode::Light) {
-      m_modeBadge->setGlyph("sun");
-      m_modeBadge->setVisible(true);
-    } else if (themeModeBadge == ThemeMode::Dark) {
-      m_modeBadge->setGlyph("moon");
-      m_modeBadge->setVisible(true);
-    } else {
-      m_modeBadge->setVisible(false);
-    }
+  m_paletteBadge->setVisible(wallpaper::hasSavedTheme(favorite));
+  const bool fixedMode =
+      favorite != nullptr && (favorite->themeMode == ThemeMode::Light || favorite->themeMode == ThemeMode::Dark);
+  m_modeBadge->setVisible(fixedMode);
+  if (fixedMode) {
+    m_modeBadge->setGlyph(favorite->themeMode == ThemeMode::Light ? "sun" : "moon");
   }
   applyStarVisualState();
   applyVisualState();
