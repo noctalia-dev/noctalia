@@ -1,9 +1,9 @@
-// umbriel-app-icon: prints an application icon for the Umbriel compositor, which runs it for windows that supply none.
+// umbriel-app-icon: prints application icons for the Umbriel compositor, which runs it for windows that supply none.
 //
-// Usage: umbriel-app-icon <size> <app-id> <icon>
+// Usage: umbriel-app-icon (<size> <app-id> <icon>)...
 //
 // `icon` is an icon theme name or a file path, and may be empty. Writes size * size native-endian premultiplied ARGB
-// pixels to stdout. An unknown application gets a generic icon.
+// pixels to stdout for each request in turn, as soon as they are ready. An unknown application gets a generic icon.
 
 #include "render/codecs/codecs.h"
 #include "render/codecs/svg_rasterizer.h"
@@ -12,7 +12,6 @@
 #include "system/desktop_entry.h"
 #include "system/icon_resolver.h"
 
-#include <algorithm>
 #include <charconv>
 #include <cstdint>
 #include <cstdio>
@@ -21,6 +20,8 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <system_error>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -53,27 +54,49 @@ namespace {
     return std::move(*image);
   }
 
-  // Reads the desktop entries only when the requested icon is not enough.
-  std::optional<LoadedImageFile> findIcon(const std::string& appId, const std::string& icon, int size) {
-    IconResolver resolver;
-    if (auto image = loadIcon(resolver, icon, size)) {
-      return image;
-    }
-    if (!appId.empty()) {
-      const DesktopEntry entry = app_identity::resolveRunningDesktopEntry(appId, scanDesktopEntries());
-      if (auto image = loadIcon(resolver, entry.icon, size)) {
+  // Shares one scan of the icon theme and the desktop entries between all requests.
+  class IconFinder {
+  public:
+    std::optional<LoadedImageFile> find(const std::string& appId, const std::string& icon, int size) {
+      if (auto image = loadIcon(m_resolver, icon, size)) {
         return image;
       }
-      if (auto image = loadIcon(resolver, appId, size)) {
+      if (!appId.empty()) {
+        const DesktopEntry entry = app_identity::resolveRunningDesktopEntry(appId, desktopEntries());
+        if (auto image = loadIcon(m_resolver, entry.icon, size)) {
+          return image;
+        }
+        if (auto image = loadIcon(m_resolver, appId, size)) {
+          return image;
+        }
+      }
+      if (auto image = loadIcon(m_resolver, kGenericIcon, size)) {
         return image;
       }
+      const std::span svg(reinterpret_cast<const std::uint8_t*>(kBuiltinIcon.data()), kBuiltinIcon.size());
+      auto image = codecs::rasterizeSvg(svg, size, {});
+      return image ? std::optional(std::move(*image)) : std::nullopt;
     }
-    if (auto image = loadIcon(resolver, kGenericIcon, size)) {
-      return image;
+
+  private:
+    const std::vector<DesktopEntry>& desktopEntries() {
+      if (!m_desktopEntries) {
+        m_desktopEntries = scanDesktopEntries();
+      }
+      return *m_desktopEntries;
     }
-    const std::span svg(reinterpret_cast<const std::uint8_t*>(kBuiltinIcon.data()), kBuiltinIcon.size());
-    auto image = codecs::rasterizeSvg(svg, size, {});
-    return image ? std::optional(std::move(*image)) : std::nullopt;
+
+    IconResolver m_resolver;
+    std::optional<std::vector<DesktopEntry>> m_desktopEntries;
+  };
+
+  std::optional<int> parseSize(std::string_view text) {
+    int size = 0;
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), size);
+    if (error != std::errc{} || end != text.data() + text.size() || size < 1 || size > kMaxSize) {
+      return std::nullopt;
+    }
+    return size;
   }
 
   std::vector<std::uint32_t> centeredPixels(const LoadedImageFile& image, int size) {
@@ -95,24 +118,29 @@ namespace {
 } // namespace
 
 int main(int argc, char** argv) {
-  if (argc != 4) {
-    std::fputs("usage: umbriel-app-icon <size> <app-id> <icon>\n", stderr);
-    return EXIT_FAILURE;
-  }
-  const std::string_view sizeText = argv[1];
-  int size = 0;
-  const auto [end, error] = std::from_chars(sizeText.data(), sizeText.data() + sizeText.size(), size);
-  if (error != std::errc{} || end != sizeText.data() + sizeText.size() || size < 1 || size > kMaxSize) {
-    std::fputs("umbriel-app-icon: invalid size\n", stderr);
+  constexpr int kRequestArguments = 3;
+  if (argc < 1 + kRequestArguments || (argc - 1) % kRequestArguments != 0) {
+    std::fputs("usage: umbriel-app-icon (<size> <app-id> <icon>)...\n", stderr);
     return EXIT_FAILURE;
   }
 
   codecs::installImageDecoder();
-  const auto image = findIcon(argv[2], argv[3], size);
-  if (!image) {
-    return EXIT_FAILURE;
+  IconFinder finder;
+  for (int i = 1; i < argc; i += kRequestArguments) {
+    const auto size = parseSize(argv[i]);
+    if (!size) {
+      std::fputs("umbriel-app-icon: invalid size\n", stderr);
+      return EXIT_FAILURE;
+    }
+    const auto image = finder.find(argv[i + 1], argv[i + 2], *size);
+    if (!image) {
+      return EXIT_FAILURE;
+    }
+    const auto pixels = centeredPixels(*image, *size);
+    if (std::fwrite(pixels.data(), sizeof(pixels[0]), pixels.size(), stdout) != pixels.size()
+        || std::fflush(stdout) != 0) {
+      return EXIT_FAILURE;
+    }
   }
-  const auto pixels = centeredPixels(*image, size);
-  return std::fwrite(pixels.data(), sizeof(pixels[0]), pixels.size(), stdout) == pixels.size() ? EXIT_SUCCESS
-                                                                                               : EXIT_FAILURE;
+  return EXIT_SUCCESS;
 }
