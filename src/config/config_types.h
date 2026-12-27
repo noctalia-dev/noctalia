@@ -1635,6 +1635,8 @@ struct BluetoothConfig {
   bool connectWhenEnabled = false;
   // Show a notification when a Bluetooth device connects or disconnects.
   bool connectionNotifications = false;
+  // Hide available devices that have no advertised name (MAC address only) in the Bluetooth tab.
+  bool hideUnnamedDevices = false;
 
   bool operator==(const BluetoothConfig&) const = default;
 };

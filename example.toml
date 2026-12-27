@@ -339,6 +339,7 @@ spectrum_frame_rate = 60            # audio visualizer updates per second (30 - 
 [bluetooth]
 connect_when_enabled = false        # connect paired, trusted devices when Bluetooth turns on, at startup, and after resume
 connection_notifications = false    # notify when a device connects or disconnects on its own, or a connect you start fails
+hide_unnamed_devices = false        # hide available devices with no advertised name (MAC address only) in the Bluetooth tab
 
 # ── Brightness ────────────────────────────────────────────────────────────────
 

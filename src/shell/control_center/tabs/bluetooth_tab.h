@@ -13,6 +13,7 @@
 
 class BluetoothDeviceRow;
 class Button;
+class ConfigService;
 class Flex;
 class Input;
 class Label;
@@ -22,7 +23,7 @@ class Toggle;
 
 class BluetoothTab : public Tab {
 public:
-  BluetoothTab(BluetoothService* service, BluetoothAgent* agent);
+  BluetoothTab(BluetoothService* service, BluetoothAgent* agent, ConfigService* config = nullptr);
   ~BluetoothTab() override;
 
   std::unique_ptr<Flex> create() override;
@@ -55,10 +56,12 @@ private:
   void rebuildDeviceList(Renderer& renderer);
   // Pushes live metric values into the existing rows. Returns true if any changed.
   bool syncDeviceRows();
+  bool hideUnnamedDevices() const;
   std::string structureKey(const std::vector<BluetoothDeviceInfo>& devices) const;
 
   BluetoothService* m_service = nullptr;
   BluetoothAgent* m_agent = nullptr;
+  ConfigService* m_config = nullptr;
 
   Flex* m_rootLayout = nullptr;
 

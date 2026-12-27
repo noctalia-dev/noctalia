@@ -273,6 +273,12 @@ namespace settings::registry {
         "bluetooth device connect disconnect notification"
     ));
     entries.push_back(makeEntry(
+        SettingsSection::Services, "bluetooth", tr("settings.schema.services.bluetooth-hide-unnamed-devices.label"),
+        tr("settings.schema.services.bluetooth-hide-unnamed-devices.description"),
+        {"bluetooth", "hide_unnamed_devices"}, ToggleSetting{cfg.bluetooth.hideUnnamedDevices},
+        "bluetooth hide unnamed noname mac address scan filter available devices"
+    ));
+    entries.push_back(makeEntry(
         SettingsSection::Services, "media", tr("settings.schema.services.mpris-blacklist.label"),
         tr("settings.schema.services.mpris-blacklist.description"), {"shell", "mpris", "blacklist"},
         ListSetting{.items = cfg.shell.mpris.blacklist}, "mpris media player dbus session blacklist"

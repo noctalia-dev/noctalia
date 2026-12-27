@@ -10,6 +10,7 @@
 #include "util/string_utils.h"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <map>
@@ -176,6 +177,10 @@ namespace {
   }
 
   void mergeDeviceProps(const InterfaceProps& props, BluetoothDeviceInfo& out) {
+    const bool sawAddress = props.contains("Address");
+    const bool sawAlias = props.contains("Alias");
+    const bool sawName = props.contains("Name");
+
     if (auto it = props.find("Address"); it != props.end()) {
       if (auto v = variantGet<std::string>(it->second)) {
         out.address = std::move(*v);
@@ -186,11 +191,20 @@ namespace {
         out.alias = std::move(*v);
       }
     }
-    if (out.alias.empty()) {
-      if (auto it = props.find("Name"); it != props.end()) {
-        if (auto v = variantGet<std::string>(it->second)) {
+    if (auto it = props.find("Name"); it != props.end()) {
+      if (auto v = variantGet<std::string>(it->second)) {
+        const std::string trimmed = StringUtils::trim(*v);
+        if (!trimmed.empty() && (out.alias.empty() || (!sawAlias && !out.hasName))) {
           out.alias = std::move(*v);
         }
+      }
+    }
+    if (sawAddress || sawAlias || sawName) {
+      if (out.alias.empty()) {
+        out.hasName = false;
+      } else if (sawAlias || sawName || out.hasName) {
+        const std::string trimmedAlias = StringUtils::trim(out.alias);
+        out.hasName = !trimmedAlias.empty() && !bluetoothAliasMatchesAddress(trimmedAlias, out.address);
       }
     }
     if (auto it = props.find("Paired"); it != props.end()) {
@@ -260,6 +274,26 @@ namespace {
   }
 
 } // namespace
+
+bool bluetoothAliasMatchesAddress(std::string_view alias, std::string_view address) {
+  if (alias.empty() || address.empty() || alias.size() != address.size()) {
+    return false;
+  }
+  for (std::size_t i = 0; i < alias.size(); ++i) {
+    const auto a = static_cast<unsigned char>(alias[i]);
+    const auto b = static_cast<unsigned char>(address[i]);
+    if (a == b) {
+      continue;
+    }
+    if ((a == '-' || a == ':') && (b == '-' || b == ':')) {
+      continue;
+    }
+    if (std::tolower(a) != std::tolower(b)) {
+      return false;
+    }
+  }
+  return true;
+}
 
 struct BluetoothService::Impl {
   BluetoothService& self;
