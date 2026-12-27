@@ -34,7 +34,7 @@ v5 is already packaged for:
 | Docs            | <https://docs.noctalia.dev>                                                                                    |
 | License         | MIT ([LICENSE](LICENSE)); also see vendored licenses under `third_party/` for SPDX completeness                |
 | Version         | [`VERSION`](VERSION), read by Meson `project(... version: files('VERSION'))`                                   |
-| Binary          | `noctalia`                                                                                                     |
+| Binaries        | `noctalia`; `umbriel-app-icon` (run by the Umbriel compositor)                                                 |
 | Desktop entries | `dev.noctalia.Noctalia.desktop`; `dev.noctalia.Noctalia.Annotator.desktop` (hidden, image "Open With" handler) |
 | Icon            | `noctalia` (`share/icons/hicolor/scalable/apps/noctalia.svg`)                                                  |
 
@@ -83,6 +83,7 @@ Prefix/datadir are baked into the binary via `NOCTALIA_INSTALL_PREFIX` / `NOCTAL
 
 ```text
 <prefix>/bin/noctalia
+<prefix>/bin/umbriel-app-icon
 <prefix>/libexec/noctalia/noctalia-pam-helper
 <prefix>/share/noctalia/assets/...
 <prefix>/share/applications/dev.noctalia.Noctalia.desktop

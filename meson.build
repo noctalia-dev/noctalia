@@ -1044,6 +1044,13 @@ noctalia_exe = executable('noctalia',
   install: true,
 )
 
+# Umbriel runs this from PATH to draw icons for windows that supply none.
+executable('umbriel-app-icon',
+  sources: files('src/system/umbriel_app_icon_main.cpp'),
+  dependencies: noctalia_core_dep,
+  install: true,
+)
+
 noctalia_session_config = configuration_data()
 noctalia_session_config.set(
   'NOCTALIA_EXECUTABLE',
