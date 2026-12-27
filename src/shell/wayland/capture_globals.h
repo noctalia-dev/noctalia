@@ -8,7 +8,8 @@ struct ext_image_copy_capture_manager_v1;
 struct ext_output_image_capture_source_manager_v1;
 struct zwlr_screencopy_manager_v1;
 
-// wlr-screencopy output capture. Separate from ImageCaptureGlobals so a sibling capture connection binds only this.
+// wlr-screencopy output capture fallback, kept separate from ImageCaptureGlobals so callers can bind only the protocols
+// they need.
 class ScreencopyGlobals final : public WaylandExtension {
 public:
   explicit ScreencopyGlobals(WaylandConnection& connection);

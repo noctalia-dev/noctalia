@@ -9,6 +9,7 @@ struct wl_output;
 class ScreencopyCapture;
 struct ScreencopyImage;
 class WaylandConnection;
+struct WaylandOutput;
 
 namespace screencopy {
 
@@ -27,6 +28,8 @@ namespace screencopy {
   );
 
   [[nodiscard]] bool orientCaptureNative(ScreencopyImage& image, const WaylandConnection& wayland, wl_output* output);
+
+  void orientCaptureForOutput(ScreencopyImage& image, const WaylandOutput& output);
 
   void orientCaptureForTransform(ScreencopyImage& image, std::int32_t transform);
 

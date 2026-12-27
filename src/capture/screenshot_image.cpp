@@ -104,15 +104,15 @@ namespace capture {
       cursor.hotspotX = width - x;
       break;
     case WL_OUTPUT_TRANSFORM_FLIPPED_90:
-      cursor.hotspotX = height - y;
-      cursor.hotspotY = width - x;
+      cursor.hotspotX = y;
+      cursor.hotspotY = x;
       break;
     case WL_OUTPUT_TRANSFORM_FLIPPED_180:
       cursor.hotspotY = height - y;
       break;
     case WL_OUTPUT_TRANSFORM_FLIPPED_270:
-      cursor.hotspotX = y;
-      cursor.hotspotY = x;
+      cursor.hotspotX = height - y;
+      cursor.hotspotY = width - x;
       break;
     default:
       break;

@@ -4,6 +4,7 @@
 #include "render/codecs/image_encoder.h"
 #include "render/core/image_orientation.h"
 #include "tests/test_check.h"
+#include "wayland/wayland_connection.h"
 
 #include <array>
 #include <cstdint>
@@ -78,6 +79,45 @@ namespace {
   }
 
   void checkScreencopyOrientation() {
+    struct WlTransformCase {
+      std::int32_t transform;
+      const char* name;
+      int width;
+      int height;
+      std::vector<std::uint8_t> reds;
+    };
+
+    const std::vector<WlTransformCase> cases{
+        {WL_OUTPUT_TRANSFORM_NORMAL, "wl-normal", 3, 2, {0, 1, 2, 10, 11, 12}},
+        {WL_OUTPUT_TRANSFORM_90, "wl-90", 2, 3, {10, 0, 11, 1, 12, 2}},
+        {WL_OUTPUT_TRANSFORM_180, "wl-180", 3, 2, {12, 11, 10, 2, 1, 0}},
+        {WL_OUTPUT_TRANSFORM_270, "wl-270", 2, 3, {2, 12, 1, 11, 0, 10}},
+        {WL_OUTPUT_TRANSFORM_FLIPPED, "wl-flipped", 3, 2, {2, 1, 0, 12, 11, 10}},
+        {WL_OUTPUT_TRANSFORM_FLIPPED_90, "wl-flipped-90", 2, 3, {0, 10, 1, 11, 2, 12}},
+        {WL_OUTPUT_TRANSFORM_FLIPPED_180, "wl-flipped-180", 3, 2, {10, 11, 12, 0, 1, 2}},
+        {WL_OUTPUT_TRANSFORM_FLIPPED_270, "wl-flipped-270", 2, 3, {12, 2, 11, 1, 10, 0}},
+    };
+
+    for (const WlTransformCase& testCase : cases) {
+      ScreencopyImage image{
+          .width = 3,
+          .height = 2,
+          .yInvert = false,
+          .rgba = sourceImage(),
+      };
+      screencopy::orientCaptureForTransform(image, testCase.transform);
+      const bool sizeMatches = image.width == testCase.width && image.height == testCase.height;
+      if (!sizeMatches) {
+        std::println(stderr, "{}: wrong size {}x{}", testCase.name, image.width, image.height);
+      }
+      TEST_CHECK(sizeMatches);
+      const bool pixelsMatch = redChannel(image.rgba) == testCase.reds;
+      if (!pixelsMatch) {
+        std::println(stderr, "{}: wrong pixel order", testCase.name);
+      }
+      TEST_CHECK(pixelsMatch);
+    }
+
     ScreencopyImage image{
         .width = 3,
         .height = 2,
@@ -91,6 +131,111 @@ namespace {
     TEST_CHECK(!image.yInvert);
     // y-invert must apply before the output transform.
     TEST_CHECK(redChannel(image.rgba) == std::vector<std::uint8_t>{0, 10, 1, 11, 2, 12});
+  }
+
+  void checkOutputOrientation() {
+    // Explicit ext-image-copy-capture-v1 transform overrides output geometry heuristics:
+    // a 180-degree output whose buffer is already upright (WL_OUTPUT_TRANSFORM_NORMAL) stays upright.
+    {
+      WaylandOutput output;
+      output.width = 3;
+      output.height = 2;
+      output.logicalWidth = 3;
+      output.logicalHeight = 2;
+      output.transform = WL_OUTPUT_TRANSFORM_180;
+
+      ScreencopyImage image{
+          .width = 3,
+          .height = 2,
+          .frameTransform = WL_OUTPUT_TRANSFORM_NORMAL,
+          .rgba = sourceImage(),
+      };
+      screencopy::orientCaptureForOutput(image, output);
+      TEST_CHECK(image.width == 3 && image.height == 2);
+      TEST_CHECK(!image.frameTransform.has_value());
+      TEST_CHECK(redChannel(image.rgba) == std::vector<std::uint8_t>{0, 1, 2, 10, 11, 12});
+    }
+
+    // Explicit ext-image-copy-capture-v1 transform rotates when the compositor reports a transformed buffer.
+    {
+      WaylandOutput output;
+      output.width = 3;
+      output.height = 2;
+      output.logicalWidth = 2;
+      output.logicalHeight = 3;
+      output.transform = WL_OUTPUT_TRANSFORM_90;
+
+      ScreencopyImage image{
+          .width = 3,
+          .height = 2,
+          .frameTransform = WL_OUTPUT_TRANSFORM_90,
+          .rgba = sourceImage(),
+      };
+      screencopy::orientCaptureForOutput(image, output);
+      TEST_CHECK(image.width == 2 && image.height == 3);
+      TEST_CHECK(!image.frameTransform.has_value());
+      TEST_CHECK(redChannel(image.rgba) == std::vector<std::uint8_t>{10, 0, 11, 1, 12, 2});
+    }
+
+    // wlr-screencopy fallback (no explicit frameTransform): a scaled 90-degree output whose buffer
+    // is already rotated to physical portrait dimensions (output.height x output.width) must not be
+    // rotated a second time.
+    {
+      WaylandOutput output;
+      output.width = 6;
+      output.height = 4;
+      output.logicalWidth = 2;
+      output.logicalHeight = 3;
+      output.transform = WL_OUTPUT_TRANSFORM_90;
+
+      ScreencopyImage image{
+          .width = 4,
+          .height = 6,
+          .rgba = std::vector<std::uint8_t>(4U * 6U * 4U, 0xFF),
+      };
+      image.rgba[0] = 42;
+      screencopy::orientCaptureForOutput(image, output);
+      TEST_CHECK(image.width == 4 && image.height == 6);
+      TEST_CHECK(image.rgba[0] == 42);
+    }
+
+    // wlr-screencopy fallback: a raw untransformed physical buffer on a scaled 90-degree output is rotated.
+    {
+      WaylandOutput output;
+      output.width = 3;
+      output.height = 2;
+      output.logicalWidth = 1;
+      output.logicalHeight = 2;
+      output.transform = WL_OUTPUT_TRANSFORM_90;
+
+      ScreencopyImage image{
+          .width = 3,
+          .height = 2,
+          .rgba = sourceImage(),
+      };
+      screencopy::orientCaptureForOutput(image, output);
+      TEST_CHECK(image.width == 2 && image.height == 3);
+      TEST_CHECK(redChannel(image.rgba) == std::vector<std::uint8_t>{10, 0, 11, 1, 12, 2});
+    }
+
+    // wlr-screencopy fallback: a raw untransformed physical buffer on a 180-degree output is rotated 180 degrees.
+    {
+      WaylandOutput output;
+      output.width = 3;
+      output.height = 2;
+      output.logicalWidth = 3;
+      output.logicalHeight = 2;
+      output.transform = WL_OUTPUT_TRANSFORM_180;
+
+      ScreencopyImage image{
+          .width = 3,
+          .height = 2,
+          .rgba = sourceImage(),
+      };
+      screencopy::orientCaptureForOutput(image, output);
+      TEST_CHECK(image.width == 3 && image.height == 2);
+      TEST_CHECK(redChannel(image.rgba) == std::vector<std::uint8_t>{12, 11, 10, 2, 1, 0});
+    }
   }
 
   std::uint32_t crc32(const std::uint8_t* data, std::size_t size) {
@@ -184,6 +329,7 @@ namespace {
 int main() {
   checkTransforms();
   checkScreencopyOrientation();
+  checkOutputOrientation();
   checkPngDecode();
   checkMalformed();
   return 0;

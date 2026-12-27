@@ -1009,9 +1009,7 @@ void LockScreen::syncInstances() {
 }
 
 bool LockScreen::shouldCaptureDesktop() const {
-  if (m_configService == nullptr
-      || m_wayland == nullptr
-      || m_wayland->extension<ScreencopyGlobals>().manager() == nullptr) {
+  if (m_configService == nullptr || m_wayland == nullptr || !ScreencopyCapture::supported(*m_wayland)) {
     return false;
   }
   const auto& lockscreen = m_configService->config().lockscreen;
@@ -1099,6 +1097,7 @@ bool LockScreen::captureDesktopSnapshots() {
   const auto firstCaptureDeadline = std::chrono::steady_clock::now() + screencopy::kBlockingCaptureTimeout;
   WaylandConnection captureWayland(WaylandConnection::Purpose::Sibling);
   captureWayland.extension<ScreencopyGlobals>();
+  captureWayland.extension<ImageCaptureGlobals>();
   std::string setupError;
   if (!captureWayland.connectUntil(firstCaptureDeadline, m_wayland, setupError)) {
     kLog.warn("lockscreen desktop capture setup failed: {}", setupError);
@@ -1188,9 +1187,7 @@ void LockScreen::chooseTransition() {
   if (m_transitionSuppressed) {
     return;
   }
-  if (m_configService == nullptr
-      || m_wayland == nullptr
-      || m_wayland->extension<ScreencopyGlobals>().manager() == nullptr) {
+  if (m_configService == nullptr || m_wayland == nullptr || !ScreencopyCapture::supported(*m_wayland)) {
     return;
   }
 

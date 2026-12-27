@@ -1,10 +1,15 @@
 #include "capture/screencopy_capture.h"
 
+#include "ext-image-capture-source-v1-client-protocol.h"
+#include "ext-image-copy-capture-v1-client-protocol.h"
 #include "shell/wayland/capture_globals.h"
 #include "wayland/wayland_connection.h"
 #include "wlr-screencopy-unstable-v1-client-protocol.h"
 
+#include <cerrno>
 #include <cstring>
+#include <format>
+#include <limits>
 #include <sys/mman.h>
 #include <unistd.h>
 #include <utility>
@@ -12,7 +17,13 @@
 
 struct ScreencopyCapturePending {
   ScreencopyCapture* owner = nullptr;
+  wl_output* output = nullptr;
+  std::optional<LogicalRect> region;
+  bool overlayCursor = false;
   zwlr_screencopy_frame_v1* frame = nullptr;
+  ext_image_capture_source_v1* extSource = nullptr;
+  ext_image_copy_capture_session_v1* extSession = nullptr;
+  ext_image_copy_capture_frame_v1* extFrame = nullptr;
   wl_shm_pool* pool = nullptr;
   wl_buffer* buffer = nullptr;
   void* mapped = MAP_FAILED;
@@ -24,6 +35,13 @@ struct ScreencopyCapturePending {
   int stride = 0;
   bool bufferDone = false;
   bool yInvert = false;
+  bool croppedToRegion = false;
+  bool receivingConstraints = false;
+  bool hasFormat = false;
+  std::uint32_t constraintWidth = 0;
+  std::uint32_t constraintHeight = 0;
+  std::uint32_t constraintFormat = 0;
+  std::optional<std::int32_t> extTransform;
 };
 
 namespace {
@@ -90,6 +108,21 @@ namespace {
       return true;
     default:
       return false;
+    }
+  }
+
+  int shmFormatPreference(std::uint32_t format) {
+    switch (format) {
+    case WL_SHM_FORMAT_ARGB8888:
+      return 5;
+    case WL_SHM_FORMAT_ABGR8888:
+      return 4;
+    case WL_SHM_FORMAT_XRGB8888:
+      return 3;
+    case WL_SHM_FORMAT_XBGR8888:
+      return 2;
+    default:
+      return isPacked2101010(format) ? 1 : 0;
     }
   }
 
@@ -211,6 +244,59 @@ namespace {
       },
   };
 
+  bool hasImageCopyCaptureSupport(const WaylandConnection& wayland, const ImageCaptureGlobals& imageCapture) noexcept {
+    return imageCapture.copyCaptureManager() != nullptr
+        && imageCapture.outputSourceManager() != nullptr
+        && wayland.shm() != nullptr
+        && wayland.display() != nullptr;
+  }
+
+  bool hasWlrScreencopySupport(const WaylandConnection& wayland, const ScreencopyGlobals& screencopy) noexcept {
+    return screencopy.manager() != nullptr && wayland.shm() != nullptr && wayland.display() != nullptr;
+  }
+
+  [[nodiscard]] bool allocateShmBuffer(ScreencopyCapturePending* pending, wl_shm* shm, std::string& error) {
+    if (pending == nullptr || shm == nullptr || pending->width <= 0 || pending->height <= 0 || pending->stride <= 0) {
+      error = "invalid SHM buffer parameters";
+      return false;
+    }
+
+    const auto maxPoolSize = static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max());
+    const auto strideSize = static_cast<std::size_t>(pending->stride);
+    const auto heightSize = static_cast<std::size_t>(pending->height);
+    if (strideSize > maxPoolSize / heightSize) {
+      error = "output capture buffer is too large";
+      return false;
+    }
+
+    const std::size_t bufferSize = strideSize * heightSize;
+    pending->fd = createAnonymousFile(bufferSize);
+    if (pending->fd < 0) {
+      error = "failed to allocate SHM buffer";
+      return false;
+    }
+    pending->mappedSize = bufferSize;
+    pending->mapped = mmap(nullptr, bufferSize, PROT_READ | PROT_WRITE, MAP_SHARED, pending->fd, 0);
+    if (pending->mapped == MAP_FAILED) {
+      error = "failed to map SHM buffer";
+      return false;
+    }
+
+    pending->pool = wl_shm_create_pool(shm, pending->fd, static_cast<std::int32_t>(bufferSize));
+    if (pending->pool == nullptr) {
+      error = "failed to create SHM pool";
+      return false;
+    }
+    pending->buffer = wl_shm_pool_create_buffer(
+        pending->pool, 0, pending->width, pending->height, pending->stride, pending->shmFormat
+    );
+    if (pending->buffer == nullptr) {
+      error = "failed to create SHM buffer";
+      return false;
+    }
+    return true;
+  }
+
   void tryIssueCopy(ScreencopyCapturePending* pending) {
     if (pending == nullptr || pending->owner == nullptr || pending->frame == nullptr) {
       return;
@@ -225,27 +311,16 @@ namespace {
       return;
     }
 
-    const std::size_t bufferSize =
-        static_cast<std::size_t>(pending->stride) * static_cast<std::size_t>(pending->height);
-    pending->fd = createAnonymousFile(bufferSize);
-    if (pending->fd < 0) {
-      pending->owner->fail("failed to allocate SHM buffer");
+    std::string error;
+    if (!allocateShmBuffer(pending, shm, error)) {
+      pending->owner->fail(std::move(error));
       return;
     }
-    pending->mappedSize = bufferSize;
-    pending->mapped = mmap(nullptr, bufferSize, PROT_READ | PROT_WRITE, MAP_SHARED, pending->fd, 0);
-    if (pending->mapped == MAP_FAILED) {
-      pending->owner->fail("failed to map SHM buffer");
-      return;
-    }
-
-    pending->pool = wl_shm_create_pool(shm, pending->fd, static_cast<int32_t>(bufferSize));
-    pending->buffer = wl_shm_pool_create_buffer(
-        pending->pool, 0, pending->width, pending->height, pending->stride, pending->shmFormat
-    );
     wl_buffer_add_listener(pending->buffer, &kBufferListener, pending);
     zwlr_screencopy_frame_v1_copy(pending->frame, pending->buffer);
-    wl_display_flush(pending->owner->wayland().display());
+    if (wl_display_flush(pending->owner->wayland().display()) < 0 && errno != EAGAIN) {
+      pending->owner->fail("failed to submit screencopy frame");
+    }
   }
 
   const zwlr_screencopy_frame_v1_listener kFrameListener = {
@@ -282,6 +357,7 @@ namespace {
             image.width = pending->width;
             image.height = pending->height;
             image.yInvert = pending->yInvert;
+            image.croppedToRegion = pending->croppedToRegion;
             if (!convertToRgba(
                     static_cast<const std::uint8_t*>(pending->mapped), pending->width, pending->height, pending->stride,
                     pending->shmFormat, image.rgba
@@ -290,13 +366,10 @@ namespace {
               pending->frame = nullptr;
               destroyShmBuffer(pending->pool, pending->buffer, pending->mapped, pending->mappedSize, pending->fd);
               pending->owner->fail(
-                  "unsupported screencopy buffer layout (format=0x"
-                  + std::to_string(pending->shmFormat)
-                  + " stride="
-                  + std::to_string(pending->stride)
-                  + " width="
-                  + std::to_string(pending->width)
-                  + ")"
+                  std::format(
+                      "unsupported screencopy buffer layout (format=0x{:x} stride={} width={})", pending->shmFormat,
+                      pending->stride, pending->width
+                  )
               );
               return;
             }
@@ -334,15 +407,243 @@ namespace {
           },
   };
 
+  void beginExtConstraints(ScreencopyCapturePending* pending) {
+    if (pending == nullptr || pending->receivingConstraints) {
+      return;
+    }
+    pending->receivingConstraints = true;
+    pending->constraintWidth = 0;
+    pending->constraintHeight = 0;
+    pending->constraintFormat = 0;
+    pending->hasFormat = false;
+  }
+
+  const ext_image_copy_capture_frame_v1_listener kExtFrameListener = {
+      .transform =
+          [](void* data, ext_image_copy_capture_frame_v1* /*frame*/, std::uint32_t transform) {
+            auto* pending = static_cast<ScreencopyCapturePending*>(data);
+            if (pending != nullptr) {
+              pending->extTransform = static_cast<std::int32_t>(transform);
+            }
+          },
+      .damage = [](void* /*data*/, ext_image_copy_capture_frame_v1* /*frame*/, std::int32_t /*x*/, std::int32_t /*y*/,
+                   std::int32_t /*width*/, std::int32_t /*height*/) {},
+      .presentation_time = [](void* /*data*/, ext_image_copy_capture_frame_v1* /*frame*/, std::uint32_t /*tvSecHi*/,
+                              std::uint32_t /*tvSecLo*/, std::uint32_t /*tvNsec*/) {},
+      .ready =
+          [](void* data, ext_image_copy_capture_frame_v1* /*frame*/) {
+            auto* pending = static_cast<ScreencopyCapturePending*>(data);
+            if (pending == nullptr || pending->owner == nullptr) {
+              return;
+            }
+
+            ScreencopyImage image;
+            image.width = pending->width;
+            image.height = pending->height;
+            image.frameTransform = pending->extTransform;
+            if (!convertToRgba(
+                    static_cast<const std::uint8_t*>(pending->mapped), pending->width, pending->height, pending->stride,
+                    pending->shmFormat, image.rgba
+                )) {
+              pending->owner->fail(
+                  std::format(
+                      "unsupported output capture buffer layout (format=0x{:x} stride={} width={})", pending->shmFormat,
+                      pending->stride, pending->width
+                  )
+              );
+              return;
+            }
+
+            pending->owner->finish(std::move(image));
+          },
+      .failed =
+          [](void* data, ext_image_copy_capture_frame_v1* /*frame*/, std::uint32_t reason) {
+            auto* pending = static_cast<ScreencopyCapturePending*>(data);
+            if (pending == nullptr || pending->owner == nullptr) {
+              return;
+            }
+            switch (reason) {
+            case EXT_IMAGE_COPY_CAPTURE_FRAME_V1_FAILURE_REASON_BUFFER_CONSTRAINTS:
+              pending->owner->fail("output capture buffer constraints changed");
+              return;
+            case EXT_IMAGE_COPY_CAPTURE_FRAME_V1_FAILURE_REASON_STOPPED:
+              pending->owner->fail("output capture session stopped");
+              return;
+            default:
+              pending->owner->fail("compositor failed to capture output image");
+              return;
+            }
+          },
+  };
+
+  void captureExtFrame(ScreencopyCapturePending* pending) {
+    if (pending == nullptr || pending->owner == nullptr || pending->extSession == nullptr) {
+      return;
+    }
+    if (pending->constraintWidth == 0 || pending->constraintHeight == 0) {
+      pending->owner->fail("output capture has empty buffer constraints");
+      return;
+    }
+    if (!pending->hasFormat) {
+      if (pending->owner->fallbackToWlrScreencopy()) {
+        return;
+      }
+      pending->owner->fail("output capture has no supported shared-memory format");
+      return;
+    }
+
+    const auto maxWidth = static_cast<std::uint32_t>(std::numeric_limits<int>::max()) / 4U;
+    if (pending->constraintWidth > maxWidth
+        || pending->constraintHeight > static_cast<std::uint32_t>(std::numeric_limits<int>::max())) {
+      pending->owner->fail("output capture buffer is too large");
+      return;
+    }
+
+    wl_shm* shm = pending->owner->wayland().shm();
+    if (shm == nullptr) {
+      pending->owner->fail("wl_shm unavailable");
+      return;
+    }
+
+    pending->width = static_cast<int>(pending->constraintWidth);
+    pending->height = static_cast<int>(pending->constraintHeight);
+    pending->stride = pending->width * 4;
+    pending->shmFormat = pending->constraintFormat;
+    pending->extTransform.reset();
+
+    std::string error;
+    if (!allocateShmBuffer(pending, shm, error)) {
+      pending->owner->fail(std::move(error));
+      return;
+    }
+
+    pending->extFrame = ext_image_copy_capture_session_v1_create_frame(pending->extSession);
+    if (pending->extFrame == nullptr
+        || ext_image_copy_capture_frame_v1_add_listener(pending->extFrame, &kExtFrameListener, pending) != 0) {
+      pending->owner->fail("failed to create output capture frame");
+      return;
+    }
+
+    ext_image_copy_capture_frame_v1_attach_buffer(pending->extFrame, pending->buffer);
+    ext_image_copy_capture_frame_v1_damage_buffer(pending->extFrame, 0, 0, pending->width, pending->height);
+    ext_image_copy_capture_frame_v1_capture(pending->extFrame);
+    if (wl_display_flush(pending->owner->wayland().display()) < 0 && errno != EAGAIN) {
+      pending->owner->fail("failed to submit output capture frame");
+    }
+  }
+
+  const ext_image_copy_capture_session_v1_listener kExtSessionListener = {
+      .buffer_size =
+          [](void* data, ext_image_copy_capture_session_v1* /*session*/, std::uint32_t width, std::uint32_t height) {
+            auto* pending = static_cast<ScreencopyCapturePending*>(data);
+            if (pending == nullptr) {
+              return;
+            }
+            beginExtConstraints(pending);
+            pending->constraintWidth = width;
+            pending->constraintHeight = height;
+          },
+      .shm_format =
+          [](void* data, ext_image_copy_capture_session_v1* /*session*/, std::uint32_t format) {
+            auto* pending = static_cast<ScreencopyCapturePending*>(data);
+            if (pending == nullptr) {
+              return;
+            }
+            beginExtConstraints(pending);
+            const int candidatePref = shmFormatPreference(format);
+            if (candidatePref > 0
+                && (!pending->hasFormat || candidatePref > shmFormatPreference(pending->constraintFormat))) {
+              pending->constraintFormat = format;
+              pending->hasFormat = true;
+            }
+          },
+      .dmabuf_device = [](void* data, ext_image_copy_capture_session_v1* /*session*/,
+                          wl_array* /*device*/) { beginExtConstraints(static_cast<ScreencopyCapturePending*>(data)); },
+      .dmabuf_format =
+          [](void* data, ext_image_copy_capture_session_v1* /*session*/, std::uint32_t /*format*/,
+             wl_array* /*modifiers*/) { beginExtConstraints(static_cast<ScreencopyCapturePending*>(data)); },
+      .done =
+          [](void* data, ext_image_copy_capture_session_v1* /*session*/) {
+            auto* pending = static_cast<ScreencopyCapturePending*>(data);
+            if (pending == nullptr) {
+              return;
+            }
+            pending->receivingConstraints = false;
+            if (pending->extFrame == nullptr) {
+              captureExtFrame(pending);
+            }
+          },
+      .stopped =
+          [](void* data, ext_image_copy_capture_session_v1* /*session*/) {
+            auto* pending = static_cast<ScreencopyCapturePending*>(data);
+            if (pending != nullptr && pending->owner != nullptr) {
+              pending->owner->fail("output capture session stopped");
+            }
+          },
+  };
+
 } // namespace
 
 ScreencopyCapture::ScreencopyCapture(WaylandConnection& wayland)
-    : m_wayland(wayland), m_screencopy(wayland.extension<ScreencopyGlobals>()) {}
+    : m_wayland(wayland), m_screencopy(wayland.extension<ScreencopyGlobals>()),
+      m_imageCapture(wayland.extension<ImageCaptureGlobals>()) {}
 
 ScreencopyCapture::~ScreencopyCapture() { destroyPending(); }
 
-bool ScreencopyCapture::available() const noexcept {
-  return m_screencopy.manager() != nullptr && m_wayland.shm() != nullptr;
+bool ScreencopyCapture::supported(WaylandConnection& wayland) {
+  return hasImageCopyCaptureSupport(wayland, wayland.extension<ImageCaptureGlobals>())
+      || hasWlrScreencopySupport(wayland, wayland.extension<ScreencopyGlobals>());
+}
+
+bool ScreencopyCapture::hasImageCopyCapture() const noexcept {
+  return hasImageCopyCaptureSupport(m_wayland, m_imageCapture);
+}
+
+bool ScreencopyCapture::hasWlrScreencopy() const noexcept { return hasWlrScreencopySupport(m_wayland, m_screencopy); }
+
+bool ScreencopyCapture::available() const noexcept { return hasImageCopyCapture() || hasWlrScreencopy(); }
+
+bool ScreencopyCapture::startWlrCapture(wl_output* output, std::optional<LogicalRect> region, bool overlayCursor) {
+  auto* manager = m_screencopy.manager();
+  if (manager == nullptr || output == nullptr) {
+    return false;
+  }
+
+  m_pending = std::make_unique<ScreencopyCapturePending>();
+  m_pending->owner = this;
+  m_pending->output = output;
+  m_pending->region = region;
+  m_pending->overlayCursor = overlayCursor;
+
+  if (region.has_value() && region->width > 0 && region->height > 0) {
+    m_pending->croppedToRegion = true;
+    m_pending->frame = zwlr_screencopy_manager_v1_capture_output_region(
+        manager, overlayCursor ? 1 : 0, output, region->x, region->y, region->width, region->height
+    );
+  } else {
+    m_pending->frame = zwlr_screencopy_manager_v1_capture_output(manager, overlayCursor ? 1 : 0, output);
+  }
+  if (m_pending->frame == nullptr) {
+    fail("failed to create screencopy frame");
+    return true;
+  }
+
+  zwlr_screencopy_frame_v1_add_listener(m_pending->frame, &kFrameListener, m_pending.get());
+  if (wl_display_flush(wayland().display()) < 0 && errno != EAGAIN) {
+    fail("failed to submit screencopy frame");
+  }
+  return true;
+}
+
+bool ScreencopyCapture::fallbackToWlrScreencopy() {
+  if (!m_busy || m_pending == nullptr || !hasWlrScreencopy()) {
+    return false;
+  }
+  wl_output* output = m_pending->output;
+  const std::optional<LogicalRect> region = m_pending->region;
+  const bool overlayCursor = m_pending->overlayCursor;
+  destroyPending();
+  return startWlrCapture(output, region, overlayCursor);
 }
 
 void ScreencopyCapture::capture(
@@ -363,33 +664,42 @@ void ScreencopyCapture::capture(
 
   destroyPending();
 
-  auto* manager = m_screencopy.manager();
-  if (manager == nullptr) {
-    if (onComplete) {
-      onComplete(std::nullopt, "screencopy manager missing");
+  m_busy = true;
+  m_onComplete = std::move(onComplete);
+
+  if (hasImageCopyCapture()) {
+    m_pending = std::make_unique<ScreencopyCapturePending>();
+    m_pending->owner = this;
+    m_pending->output = output;
+    m_pending->region = region;
+    m_pending->overlayCursor = overlayCursor;
+    m_pending->extSource =
+        ext_output_image_capture_source_manager_v1_create_source(m_imageCapture.outputSourceManager(), output);
+    if (m_pending->extSource == nullptr) {
+      fail("failed to create output capture source");
+      return;
+    }
+
+    const std::uint32_t options =
+        overlayCursor ? static_cast<std::uint32_t>(EXT_IMAGE_COPY_CAPTURE_MANAGER_V1_OPTIONS_PAINT_CURSORS) : 0U;
+    m_pending->extSession = ext_image_copy_capture_manager_v1_create_session(
+        m_imageCapture.copyCaptureManager(), m_pending->extSource, options
+    );
+    if (m_pending->extSession == nullptr
+        || ext_image_copy_capture_session_v1_add_listener(m_pending->extSession, &kExtSessionListener, m_pending.get())
+            != 0) {
+      fail("failed to create output capture session");
+      return;
+    }
+    if (wl_display_flush(wayland().display()) < 0 && errno != EAGAIN) {
+      fail("failed to submit output capture session");
     }
     return;
   }
 
-  m_busy = true;
-  m_onComplete = std::move(onComplete);
-  m_pending = std::make_unique<ScreencopyCapturePending>();
-  m_pending->owner = this;
-
-  if (region.has_value() && region->width > 0 && region->height > 0) {
-    m_pending->frame = zwlr_screencopy_manager_v1_capture_output_region(
-        manager, overlayCursor ? 1 : 0, output, region->x, region->y, region->width, region->height
-    );
-  } else {
-    m_pending->frame = zwlr_screencopy_manager_v1_capture_output(manager, overlayCursor ? 1 : 0, output);
+  if (!startWlrCapture(output, region, overlayCursor)) {
+    fail("screencopy manager missing");
   }
-  if (m_pending->frame == nullptr) {
-    fail("failed to create screencopy frame");
-    return;
-  }
-
-  zwlr_screencopy_frame_v1_add_listener(m_pending->frame, &kFrameListener, m_pending.get());
-  wl_display_flush(wayland().display());
 }
 
 void ScreencopyCapture::cancelInFlight() {
@@ -419,6 +729,18 @@ void ScreencopyCapture::finish(ScreencopyImage image) {
 void ScreencopyCapture::destroyPending() {
   if (m_pending == nullptr) {
     return;
+  }
+  if (m_pending->extFrame != nullptr) {
+    ext_image_copy_capture_frame_v1_destroy(m_pending->extFrame);
+    m_pending->extFrame = nullptr;
+  }
+  if (m_pending->extSession != nullptr) {
+    ext_image_copy_capture_session_v1_destroy(m_pending->extSession);
+    m_pending->extSession = nullptr;
+  }
+  if (m_pending->extSource != nullptr) {
+    ext_image_capture_source_v1_destroy(m_pending->extSource);
+    m_pending->extSource = nullptr;
   }
   if (m_pending->frame != nullptr) {
     zwlr_screencopy_frame_v1_destroy(m_pending->frame);
