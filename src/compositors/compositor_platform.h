@@ -234,6 +234,8 @@ public:
   compositors::CompositorEventSubscriptions& eventSubscriptions() noexcept { return *m_eventSubscriptions; }
 
 private:
+  friend class CompositorPlatformTestAccess;
+
   struct WorkspaceModelSnapshot {
     std::uint32_t outputName = 0;
     std::vector<Workspace> workspaces;
