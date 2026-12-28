@@ -51,7 +51,7 @@ namespace scripting {
     // luau_host.cpp).
     constexpr auto kLoadBudget = std::chrono::milliseconds(100);
     // Regular plugin calls share one CPU ceiling regardless of their event source.
-    constexpr auto kCallBudget = std::chrono::milliseconds(25);
+    std::atomic kCallBudget = std::chrono::milliseconds(25);
     // Error/crash budget: too many timeouts or hard errors in a window marks the
     // runtime unhealthy, which stops feeding it events until the next reload.
     constexpr auto kTimeoutWindow = std::chrono::seconds(60);
@@ -1380,6 +1380,8 @@ namespace scripting {
       m_state->stop(signal, exitReason);
     }
   }
+
+  void ScriptRuntime::setCallBudget(std::chrono::milliseconds budget) noexcept { kCallBudget = budget; }
 
   void ScriptRuntime::setShutdownSignal(int signal) noexcept {
     g_shutdownSignal.store(signal, std::memory_order_relaxed);

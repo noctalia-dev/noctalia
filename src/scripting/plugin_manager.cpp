@@ -477,6 +477,7 @@ namespace scripting {
 
   void PluginManager::refresh() {
     const PluginsConfig& pc = m_config.config().plugins;
+    ScriptRuntime::setCallBudget(std::chrono::milliseconds(pc.callbackBudgetMs));
     const bool configUnchanged = m_applied && pc == m_lastApplied;
     // Heal wiped source storage / restored config once at startup. Source storage
     // does not change on later config reloads, so don't re-touch the network then.

@@ -103,6 +103,7 @@ namespace {
     if (a.sources != b.sources
         || a.enabled != b.enabled
         || a.autoUpdate != b.autoUpdate
+        || a.callbackBudgetMs != b.callbackBudgetMs
         || a.pluginSettings.size() != b.pluginSettings.size()) {
       return false;
     }

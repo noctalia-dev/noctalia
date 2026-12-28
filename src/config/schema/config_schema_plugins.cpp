@@ -38,6 +38,7 @@ namespace noctalia::config::schema {
             [](const PluginSourceConfig& src) { return isValidPluginSourceName(src.name); }
         ),
         field(&PluginsConfig::enabled, "enabled"),
+        field(&PluginsConfig::callbackBudgetMs, "callback_budget_ms", Range<std::int64_t>{.min = 1}),
         // auto_update accepts only "all"|"official"|"none"
         custom<PluginsConfig>(
             "auto_update",
