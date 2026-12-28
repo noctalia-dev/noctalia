@@ -21,6 +21,7 @@
 #include <vector>
 
 struct wl_compositor;
+struct wl_data_device_manager;
 struct wl_display;
 struct wl_output;
 struct wl_registry;
@@ -144,6 +145,7 @@ public:
   void setOutputChangeCallback(ChangeCallback callback);
   void setOutputLifecycleCallbacks(std::function<void(wl_output*)> added, std::function<void(wl_output*)> removed);
   void setPointerEventCallback(WaylandSeat::PointerEventCallback callback);
+  void setDragEventCallback(WaylandSeat::DragEventCallback callback);
   void setKeyboardEventCallback(WaylandSeat::KeyboardEventCallback callback);
   // Application observer, independent of TextInputService registration. Seat queries and
   // serials are updated first, then text-input focus, then this callback.
@@ -272,6 +274,7 @@ private:
   zxdg_output_manager_v1* m_xdgOutputManager = nullptr;
   xdg_wm_base* m_xdgWmBase = nullptr;
   wp_cursor_shape_manager_v1* m_cursorShapeManager = nullptr;
+  wl_data_device_manager* m_dataDeviceManager = nullptr;
   xdg_activation_v1* m_xdgActivation = nullptr;
   wp_fractional_scale_manager_v1* m_fractionalScaleManager = nullptr;
   OutputMetadataSource m_outputMetadataSource;

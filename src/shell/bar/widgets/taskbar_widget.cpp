@@ -266,7 +266,10 @@ void TaskbarWidget::syncWorkspaceGroupingCapability() {
   }
 }
 
-TaskbarWidget::~TaskbarWidget() { m_aliveGuard.reset(); }
+TaskbarWidget::~TaskbarWidget() {
+  cancelDragHover();
+  m_aliveGuard.reset();
+}
 
 bool TaskbarWidget::taskInWorkspaceGroup(const TaskModel& task, const WorkspaceModel& ws) {
   if (task.workspaceKey.empty()) {
@@ -852,6 +855,7 @@ void TaskbarWidget::rebuild(Renderer& renderer) {
   }
   m_taskTiles.clear();
   m_taskTiles.reserve(m_tasks.size());
+  cancelDragHover();
   // The strip's children are about to be destroyed; drop the gesture and its visuals so nothing
   // outlives the nodes they point at.
   m_drag = {};
@@ -1106,6 +1110,8 @@ void TaskbarWidget::buildTaskButtons(Renderer& renderer) {
         }
       }
     }
+    std::vector<TaskRef> dragCycleCandidates = cycleCandidates;
+    std::string dragCycleKey = cycleKey;
     if (task.firstHandle != nullptr
         || !task.workspaceWindowId.empty()
         || (compositors::isKde() && (!task.title.empty() || !task.appId.empty()))
@@ -1384,10 +1390,13 @@ void TaskbarWidget::buildTaskButtons(Renderer& renderer) {
     });
     m_taskTiles.push_back({
         .taskIndex = taskRef.index,
+        .generation = taskRef.generation,
         .area = area.get(),
         .titleLabel = titleLabelPtr,
         .activeIndicator = indicatorPtr,
         .minimizeIndicator = minimizeIndicatorPtr,
+        .cycleCandidates = std::move(dragCycleCandidates),
+        .cycleKey = std::move(dragCycleKey),
     });
     attachHover(*area, tileWidthWithTitle, tileSize);
     return area;
@@ -3017,6 +3026,110 @@ bool TaskbarWidget::onPointerEvent(const PointerEvent& event) {
     return true;
   }
   return consumed;
+}
+
+void TaskbarWidget::cancelDragHover() {
+  m_dragHover.dwellTimer.stop();
+  m_dragHover.active = false;
+  m_dragHover.surface = nullptr;
+  m_dragHover.area = nullptr;
+  m_dragHover.taskRef = {};
+}
+
+const TaskbarWidget::TaskTile* TaskbarWidget::taskTileAt(double surfaceX, double surfaceY) const {
+  for (const TaskTile& tile : m_taskTiles) {
+    if (tile.area == nullptr || !tile.area->hitTestVisible()) {
+      continue;
+    }
+    float absX = 0.0F;
+    float absY = 0.0F;
+    Node::absolutePosition(tile.area, absX, absY);
+    const float w = tile.area->width();
+    const float h = tile.area->height();
+    if (w > 0.0F && h > 0.0F && surfaceX >= absX && surfaceX < absX + w && surfaceY >= absY && surfaceY < absY + h) {
+      return &tile;
+    }
+  }
+  return nullptr;
+}
+
+void TaskbarWidget::onDragEvent(const DragEvent& event) {
+  if (!m_configOptions.dragHoverFocus) {
+    cancelDragHover();
+    return;
+  }
+
+  switch (event.type) {
+  case DragEvent::Type::Leave:
+  case DragEvent::Type::Drop:
+    cancelDragHover();
+    return;
+  case DragEvent::Type::Enter:
+  case DragEvent::Type::Motion:
+    break;
+  }
+
+  const TaskTile* tile = taskTileAt(event.sx, event.sy);
+  if (tile == nullptr) {
+    m_dragHover.dwellTimer.stop();
+    m_dragHover.active = true;
+    m_dragHover.surface = event.surface;
+    m_dragHover.area = nullptr;
+    m_dragHover.taskRef = {};
+    return;
+  }
+
+  if (m_dragHover.active
+      && m_dragHover.surface == event.surface
+      && m_dragHover.area == tile->area
+      && m_dragHover.taskRef.generation == tile->generation
+      && m_dragHover.taskRef.index == tile->taskIndex) {
+    return;
+  }
+
+  m_dragHover.dwellTimer.stop();
+  m_dragHover.active = true;
+  m_dragHover.surface = event.surface;
+  m_dragHover.area = tile->area;
+  m_dragHover.taskRef = {.index = tile->taskIndex, .generation = tile->generation};
+
+  const std::int32_t delayMs = std::clamp(m_configOptions.dragHoverDelayMs, 100, 2000);
+  const TaskRef targetRef = m_dragHover.taskRef;
+  InputArea* const hoveredArea = tile->area;
+  const std::vector<TaskRef> cycleCandidates = tile->cycleCandidates;
+  const std::string cycleKey = tile->cycleKey;
+  std::weak_ptr<void> alive = m_aliveGuard;
+
+  m_dragHover.dwellTimer.start(
+      std::chrono::milliseconds(delayMs), [this, alive, targetRef, hoveredArea, cycleCandidates, cycleKey] {
+        if (alive.expired()) {
+          return;
+        }
+        if (!m_dragHover.active
+            || m_dragHover.area != hoveredArea
+            || m_dragHover.taskRef.generation != targetRef.generation
+            || m_dragHover.taskRef.index != targetRef.index) {
+          return;
+        }
+        const TaskModel* current = resolveTask(m_tasks, targetRef, m_taskGeneration);
+        if (current == nullptr || !current->running) {
+          return;
+        }
+        if (!cycleCandidates.empty()) {
+          std::size_t& cursor = m_groupedAppCycleCursor[cycleKey];
+          if (cursor >= cycleCandidates.size()) {
+            cursor = 0;
+          }
+          const TaskModel* target = resolveTask(m_tasks, cycleCandidates[cursor], m_taskGeneration);
+          cursor = (cursor + 1) % cycleCandidates.size();
+          if (target != nullptr) {
+            activateTaskModel(*target, false);
+          }
+          return;
+        }
+        activateTaskModel(*current, false);
+      }
+  );
 }
 
 void TaskbarWidget::openTaskContextMenu(const TaskModel& task, InputArea& area, const std::vector<TaskRef>& members) {

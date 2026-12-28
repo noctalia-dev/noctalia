@@ -233,6 +233,15 @@ int main() {
   pinnedOnlyTaskbar.type = "taskbar";
   pinnedOnlyTaskbar.settings["show_running"] = false;
   TEST_CHECK(!taskbarWidgetDefinition().resolve(&pinnedOnlyTaskbar, "taskbar").showRunning);
+  TEST_CHECK(resolvedTaskbar.dragHoverFocus);
+  TEST_CHECK(resolvedTaskbar.dragHoverDelayMs == 500);
+  WidgetConfig dragHoverTaskbar;
+  dragHoverTaskbar.type = "taskbar";
+  dragHoverTaskbar.settings["drag_hover_focus"] = false;
+  dragHoverTaskbar.settings["drag_hover_delay_ms"] = 300.0;
+  const auto resolvedDragHover = taskbarWidgetDefinition().resolve(&dragHoverTaskbar, "taskbar");
+  TEST_CHECK(!resolvedDragHover.dragHoverFocus);
+  TEST_CHECK(resolvedDragHover.dragHoverDelayMs == 300);
 
   Config taskbarConfig;
   WidgetConfig taskbar;

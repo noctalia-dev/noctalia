@@ -3826,6 +3826,65 @@ void Bar::prepareFrame(BarInstance& instance, bool needsUpdate, bool needsLayout
   }
 }
 
+void Bar::onDragEvent(const DragEvent& event) {
+  auto forwardToInstance = [&](BarInstance& instance, const DragEvent& ev) {
+    auto forwardGroup = [&](std::vector<std::unique_ptr<Widget>>& widgets) {
+      for (auto& widget : widgets) {
+        if (widget != nullptr) {
+          widget->onDragEvent(ev);
+        }
+      }
+    };
+    forwardGroup(instance.startWidgets);
+    forwardGroup(instance.centerWidgets);
+    forwardGroup(instance.endWidgets);
+  };
+
+  auto notifyLeave = [&](BarInstance& instance, wl_surface* surface) {
+    DragEvent leaveEvent{};
+    leaveEvent.type = DragEvent::Type::Leave;
+    leaveEvent.surface = surface;
+    forwardToInstance(instance, leaveEvent);
+  };
+
+  BarInstance* targetInstance = event.surface != nullptr ? instanceForSurface(event.surface) : nullptr;
+  BarInstance* prevInstance = m_dragHoveredSurface != nullptr ? instanceForSurface(m_dragHoveredSurface) : nullptr;
+
+  switch (event.type) {
+  case DragEvent::Type::Enter:
+    if (prevInstance != nullptr && prevInstance != targetInstance) {
+      notifyLeave(*prevInstance, m_dragHoveredSurface);
+    }
+    if (targetInstance != nullptr && instanceAcceptsPointerInput(*targetInstance)) {
+      m_dragHoveredSurface = event.surface;
+      forwardToInstance(*targetInstance, event);
+    } else {
+      m_dragHoveredSurface = nullptr;
+    }
+    break;
+  case DragEvent::Type::Motion: {
+    BarInstance* active = targetInstance != nullptr ? targetInstance : prevInstance;
+    if (active != nullptr && instanceAcceptsPointerInput(*active)) {
+      forwardToInstance(*active, event);
+    } else if (prevInstance != nullptr) {
+      notifyLeave(*prevInstance, m_dragHoveredSurface);
+      m_dragHoveredSurface = nullptr;
+    }
+    break;
+  }
+  case DragEvent::Type::Leave:
+  case DragEvent::Type::Drop:
+    if (targetInstance != nullptr) {
+      forwardToInstance(*targetInstance, event);
+    }
+    if (prevInstance != nullptr && prevInstance != targetInstance) {
+      forwardToInstance(*prevInstance, event);
+    }
+    m_dragHoveredSurface = nullptr;
+    break;
+  }
+}
+
 bool Bar::onPointerEvent(const PointerEvent& event) {
   bool consumed = false;
   BarInstance* targetInstance = nullptr;

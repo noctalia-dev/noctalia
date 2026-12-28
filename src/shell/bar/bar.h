@@ -93,6 +93,7 @@ public:
   // already been mutated in place and only a repaint is needed.
   void requestRedraw();
   bool onPointerEvent(const PointerEvent& event);
+  void onDragEvent(const DragEvent& event);
   bool isRunning() const noexcept;
   std::optional<LayerPopupParentContext> popupParentContextForSurface(wl_surface* surface) const noexcept;
   std::optional<LayerPopupParentContext> preferredPopupParentContext(wl_output* output) const noexcept;
@@ -226,6 +227,7 @@ private:
   // Surface → BarInstance mapping for pointer event routing
   std::unordered_map<wl_surface*, BarInstance*> m_surfaceMap;
   BarInstance* m_hoveredInstance = nullptr;
+  wl_surface* m_dragHoveredSurface = nullptr;
   std::function<bool(const BarInstance&)> m_autoHideSuppressionCallback;
   noctalia::bar::WidgetActionDispatcher m_actionDispatcher;
   Timer m_workspaceRevealDebounce;

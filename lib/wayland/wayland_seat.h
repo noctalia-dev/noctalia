@@ -11,6 +11,9 @@
 #include <vector>
 
 struct wl_array;
+struct wl_data_device;
+struct wl_data_device_manager;
+struct wl_data_offer;
 struct wl_keyboard;
 struct wl_pointer;
 struct wl_seat;
@@ -44,6 +47,15 @@ struct PointerEvent {
   bool touch = false;
 };
 
+struct DragEvent {
+  enum class Type : std::uint8_t { Enter, Motion, Leave, Drop };
+  Type type;
+  wl_surface* surface = nullptr;
+  double sx = 0.0;
+  double sy = 0.0;
+  std::uint32_t time = 0;
+};
+
 struct KeyboardEvent {
   std::uint32_t sym = 0;       // XKB keysym
   std::uint32_t utf32 = 0;     // Unicode codepoint (0 for non-printable keys)
@@ -72,6 +84,7 @@ public:
   };
 
   using PointerEventCallback = std::function<void(const PointerEvent&)>;
+  using DragEventCallback = std::function<void(const DragEvent&)>;
   using KeyboardEventCallback = std::function<void(const KeyboardEvent&)>;
   using KeyboardFocusCallback = std::function<void(wl_surface* surface, bool entered)>;
   using KeyboardModifiersCallback = std::function<void(std::uint32_t modifiers)>;
@@ -80,7 +93,9 @@ public:
 
   void bind(wl_seat* seat);
   void setCursorShapeManager(wp_cursor_shape_manager_v1* manager);
+  void setDataDeviceManager(wl_data_device_manager* manager);
   void setPointerEventCallback(PointerEventCallback callback);
+  void setDragEventCallback(DragEventCallback callback);
   void setKeyboardEventCallback(KeyboardEventCallback callback);
   void setKeyboardFocusCallback(KeyboardFocusCallback callback);
   void setKeyboardModifiersCallback(KeyboardModifiersCallback callback);
@@ -135,6 +150,18 @@ public:
   static void handleTouchFrame(void* data, wl_touch* touch);
   static void handleTouchCancel(void* data, wl_touch* touch);
 
+  // Data device listener entrypoints (drag-hover tracking; never accepts/steals drops)
+  static void handleDataDeviceDataOffer(void* data, wl_data_device* dataDevice, wl_data_offer* offer);
+  static void handleDataDeviceEnter(
+      void* data, wl_data_device* dataDevice, std::uint32_t serial, wl_surface* surface, std::int32_t sx,
+      std::int32_t sy, wl_data_offer* offer
+  );
+  static void handleDataDeviceLeave(void* data, wl_data_device* dataDevice);
+  static void
+  handleDataDeviceMotion(void* data, wl_data_device* dataDevice, std::uint32_t time, std::int32_t sx, std::int32_t sy);
+  static void handleDataDeviceDrop(void* data, wl_data_device* dataDevice);
+  static void handleDataDeviceSelection(void* data, wl_data_device* dataDevice, wl_data_offer* offer);
+
   void notifyLayoutIfChanged();
 
   // Keyboard listener entrypoints
@@ -169,6 +196,8 @@ public:
 
 private:
   void bumpUserActivity() noexcept;
+  void ensureDataDevice();
+  void clearActiveDrag(DragEvent::Type notifyType, bool notify);
 
   using SteadyClock = std::chrono::steady_clock;
 
@@ -205,6 +234,14 @@ private:
   double m_touchX = 0.0;
   double m_touchY = 0.0;
   std::vector<PointerEvent> m_pendingTouchEvents;
+
+  // Data device (drag-hover observation only; offers are always destroyed, never accepted)
+  wl_data_device_manager* m_dataDeviceManager = nullptr;
+  wl_data_device* m_dataDevice = nullptr;
+  wl_data_offer* m_pendingDataOffer = nullptr;
+  wl_data_offer* m_activeDragOffer = nullptr;
+  wl_surface* m_activeDragSurface = nullptr;
+  DragEventCallback m_dragEventCallback;
 
   wl_seat* m_seat = nullptr;
   std::uint32_t m_lastSerial = 0;

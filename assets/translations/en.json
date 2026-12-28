@@ -4776,6 +4776,14 @@
           "description": "Render the battery as a graphical shape, a Tabler icon, or label only",
           "label": "Display Mode"
         },
+        "drag-hover-delay-ms": {
+          "description": "Time in milliseconds to hover a dragged item over a taskbar icon before focusing its window",
+          "label": "Drag-Hover Delay (ms)"
+        },
+        "drag-hover-focus": {
+          "description": "Focus the hovered window when dragging a file or item over its taskbar icon",
+          "label": "Drag-Hover to Focus"
+        },
         "drawer": {
           "description": "Show a tray button in the bar and open items in a panel",
           "label": "Use Drawer Panel"

@@ -21,6 +21,7 @@ class AnimationManager;
 class Box;
 class InputArea;
 class Label;
+struct DragEvent;
 struct PointerEvent;
 
 namespace noctalia::bar {
@@ -67,6 +68,7 @@ public:
     (void)event;
     return false;
   }
+  virtual void onDragEvent(const DragEvent& event) { (void)event; }
 
   virtual bool noGapAroundMe() const noexcept { return false; }
   // Takes a share of its lane's free space (start and end lanes only; the center lane sizes to its content).
