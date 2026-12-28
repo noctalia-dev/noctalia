@@ -709,7 +709,8 @@ void Dock::reevaluateSmartAutoHide() {
       m_hoveredInstance = instance;
     }
 
-    const bool wantsPinned = shell::smart_auto_hide::smartWantsPinnedVisible(*m_platform, instance->output);
+    const bool wantsPinned =
+        shell::smart_auto_hide::smartWantsPinnedVisible(*m_platform, instance->output, cfg.smartAutoHideMaximizedOnly);
     const bool pinnedChanged = wantsPinned != instance->smartAutoHidePinnedVisible;
     instance->smartAutoHidePinnedVisible = wantsPinned;
 

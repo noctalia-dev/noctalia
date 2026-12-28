@@ -272,6 +272,15 @@ bool WaylandToplevels::anyFullscreen() const {
   });
 }
 
+bool WaylandToplevels::hasFocusedFullscreenToplevel(wl_output* outputFilter) const {
+  // Only the focused window counts: a fullscreen window on another workspace, or an empty workspace
+  // with no activated toplevel, must leave the surface visible.
+  return std::ranges::any_of(m_handles, [&](const auto& entry) {
+    const ToplevelState& state = entry.second;
+    return state.fullscreen && !state.minimized && state.activated && matchesOutputFilter(state, outputFilter);
+  });
+}
+
 wl_output* WaylandToplevels::currentOutput() const {
   if (m_currentHandle == nullptr) {
     return nullptr;

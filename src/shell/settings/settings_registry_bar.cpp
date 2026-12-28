@@ -73,6 +73,19 @@ namespace settings::registry {
         e.visibleWhen = autoHideOn;
         entries.push_back(std::move(e));
       }
+      {
+        auto e = makeEntry(
+            section, "general", tr("settings.schema.bar.smart-auto-hide-maximized-only.label"),
+            tr("settings.schema.bar.smart-auto-hide-maximized-only.description"),
+            path("smart_auto_hide_maximized_only"), ToggleSetting{bar.smartAutoHideMaximizedOnly},
+            "autohide smart maximize fullscreen"
+        );
+        e.visibleWhen = [barName = bar.name](const Config& c) {
+          const BarConfig* b = findBar(c, barName);
+          return b != nullptr && b->smartAutoHide;
+        };
+        entries.push_back(std::move(e));
+      }
       entries.push_back(makeEntry(
           section, "general", tr("settings.schema.shared.reserve-space.label"),
           tr("settings.schema.bar.reserve-space.description"), path("reserve_space"), ToggleSetting{bar.reserveSpace},

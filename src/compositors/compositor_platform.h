@@ -135,6 +135,9 @@ public:
   std::optional<WindowMinimizeState> windowMinimizeState(const ToplevelInfo& window) const;
   [[nodiscard]] bool minimizeToplevelInfo(const ToplevelInfo& window);
   std::optional<bool> hasUnminimizedToplevels(wl_output* outputFilter) const;
+  // True when the focused window on `outputFilter`'s active workspace is fullscreen, or maximized to the
+  // screen edges where the compositor reports that state. Empty workspaces answer false.
+  bool hasMaximizedOrFullscreenToplevel(wl_output* outputFilter = nullptr) const;
   void closeToplevel(zwlr_foreign_toplevel_handle_v1* handle);
   void closeToplevelInfo(const ToplevelInfo& window);
   void focusCompositorWindow(const std::string& windowId, bool warpPointer = false) const;

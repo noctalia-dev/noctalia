@@ -167,6 +167,12 @@ namespace compositors {
     // here; a Hyprland special workspace does not, so a backend that reports neither leaves its overlays
     // invisible to smart auto-hide.
     virtual bool hasOnScreenOverlay(const std::string& /*outputName*/ = {}) const { return false; }
+    // True when the focused window on `outputName`'s active workspace is maximized to the screen edges
+    // or fullscreen. std::nullopt when the compositor cannot distinguish maximize-to-edges from an
+    // ordinary maximize; callers then fall back to fullscreen-only toplevel state.
+    virtual std::optional<bool> hasMaximizedToEdgesOrFullscreenWindow(const std::string& /*outputName*/ = {}) const {
+      return std::nullopt;
+    }
     virtual std::unordered_map<std::string, std::vector<std::string>>
     appIdsByWorkspace(const std::string& /*outputName*/ = {}) const {
       return {};

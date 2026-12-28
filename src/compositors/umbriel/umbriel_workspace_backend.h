@@ -43,6 +43,7 @@ public:
   void apply(std::vector<Workspace>& workspaces, const std::string& outputName = {}) const override;
   std::vector<std::string> workspaceKeys(const std::string& outputName = {}) const override;
   bool hasOnScreenOverlay(const std::string& outputName = {}) const override;
+  std::optional<bool> hasMaximizedToEdgesOrFullscreenWindow(const std::string& outputName = {}) const override;
   std::unordered_map<std::string, std::vector<std::string>>
   appIdsByWorkspace(const std::string& outputName = {}) const override;
   std::vector<WorkspaceWindow> workspaceWindows(const std::string& outputName = {}) const override;
@@ -65,6 +66,8 @@ private:
     // On screen: pinned, on the active workspace, or presented by a visible scratchpad.
     bool visible = false;
     bool active = false;
+    bool fullscreen = false;
+    bool maximizedToEdges = false;
     std::int32_t x = 0;
     std::int32_t y = 0;
     std::optional<WindowMinimizeState> minimizeState;

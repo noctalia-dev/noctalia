@@ -77,6 +77,9 @@ namespace settings {
     if (key == "smart_auto_hide") {
       return override->smartAutoHide.has_value();
     }
+    if (key == "smart_auto_hide_maximized_only") {
+      return override->smartAutoHideMaximizedOnly.has_value();
+    }
     if (key == "auto_hide_reserve_space") {
       return override->autoHideReserveSpace.has_value();
     }

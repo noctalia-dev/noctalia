@@ -1163,6 +1163,21 @@ std::optional<bool> CompositorPlatform::hasUnminimizedToplevels(wl_output* outpu
   return sawWindow && !unknown ? std::optional(false) : std::nullopt;
 }
 
+bool CompositorPlatform::hasMaximizedOrFullscreenToplevel(wl_output* outputFilter) const {
+  if (m_workspaceMetadataBackend != nullptr) {
+    if (const auto fromMetadata =
+            m_workspaceMetadataBackend->hasMaximizedToEdgesOrFullscreenWindow(connectorNameForOutput(outputFilter));
+        fromMetadata.has_value()) {
+      return *fromMetadata;
+    }
+  }
+  if (compositors::isKde() && m_kwinActiveWindow != nullptr && m_kwinActiveWindow->isAvailable()) {
+    return m_kwinActiveWindow->focusedWindowFullscreen(connectorNameForOutput(outputFilter));
+  }
+  // Fall back to fullscreen only: wlr state cannot distinguish a normal maximize from maximize-to-edges.
+  return m_toplevels.hasFocusedFullscreenToplevel(outputFilter);
+}
+
 void CompositorPlatform::closeToplevel(zwlr_foreign_toplevel_handle_v1* handle) { m_toplevels.closeToplevel(handle); }
 
 void CompositorPlatform::closeToplevelInfo(const ToplevelInfo& window) {

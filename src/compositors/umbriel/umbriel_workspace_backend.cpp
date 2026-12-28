@@ -118,6 +118,23 @@ bool UmbrielWorkspaceBackend::hasOnScreenOverlay(const std::string& outputName) 
   });
 }
 
+std::optional<bool>
+UmbrielWorkspaceBackend::hasMaximizedToEdgesOrFullscreenWindow(const std::string& outputName) const {
+  // `visible` keeps this to the output's active workspace: a maximized window on another workspace or
+  // an empty workspace never hides the surface. `active` is the seat-focused window, so unfocused
+  // columns scrolled out of view cannot hide the bar.
+  return std::ranges::any_of(m_windows, [&outputName](const auto& entry) {
+    const Window& window = entry.second;
+    if (window.workspaceId.empty() || !window.visible || !window.active) {
+      return false;
+    }
+    if (!outputName.empty() && window.output != outputName) {
+      return false;
+    }
+    return window.fullscreen || window.maximizedToEdges;
+  });
+}
+
 std::vector<std::string> UmbrielWorkspaceBackend::workspaceKeys(const std::string& outputName) const {
   std::vector<std::string> result;
   if (!outputName.empty()) {
@@ -288,6 +305,8 @@ void UmbrielWorkspaceBackend::handleEvent(std::string_view event, const nlohmann
       window.output = jsonString(entry, "output");
       window.visible = entry.value("visible", false);
       window.active = entry.value("active", false);
+      window.fullscreen = entry.value("fullscreen", false);
+      window.maximizedToEdges = entry.value("maximized_to_edges", false);
       window.x = entry.value("x", 0);
       // Every tab of a group reports the group's box, so its place among the tabs breaks the tie.
       window.y = entry.value("y", 0) + std::max(entry.value("tab_index", -1), 0);

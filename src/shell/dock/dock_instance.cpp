@@ -273,8 +273,9 @@ namespace shell::dock {
       }
 
       if (dockUsesAnyAutoHide(cfg)) {
-        instance.smartAutoHidePinnedVisible =
-            cfg.smartAutoHide && shell::smart_auto_hide::smartWantsPinnedVisible(deps.platform, instance.output);
+        const bool maximizedOnly = cfg.smartAutoHideMaximizedOnly;
+        instance.smartAutoHidePinnedVisible = cfg.smartAutoHide
+            && shell::smart_auto_hide::smartWantsPinnedVisible(deps.platform, instance.output, maximizedOnly);
         instance.slideRoot->setOpacity(1.0F);
         const bool startHidden = cfg.smartAutoHide ? !instance.smartAutoHidePinnedVisible : cfg.autoHide;
         instance.hideOpacity = startHidden ? 0.0F : 1.0F;
