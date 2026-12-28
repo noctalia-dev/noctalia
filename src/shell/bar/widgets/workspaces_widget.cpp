@@ -80,7 +80,8 @@ WorkspacesWidget::WorkspacesWidget(
       m_monitors(std::move(options.monitors)), m_separator(std::move(options.separator)),
       m_pillScale(options.pillScale), m_activePillSize(std::clamp(options.activePillSize, 0.25F, 8.0F)),
       m_inactivePillSize(std::clamp(options.inactivePillSize, 0.25F, 8.0F)), m_style(options.style),
-      m_focusedOutputOnly(options.focusedOutputOnly), m_changeColorOnHover(options.changeColorOnHover),
+      m_focusedOutputOnly(options.focusedOutputOnly), m_activeWorkspaceScope(options.activeWorkspaceScope),
+      m_changeColorOnHover(options.changeColorOnHover),
       m_focusedColor(options.focusedColor), m_occupiedColor(options.occupiedColor), m_emptyColor(options.emptyColor),
       m_urgentColor(options.urgentColor), m_separatorColor(options.separatorColor) {
   buildDesktopIconIndex();
@@ -322,7 +323,7 @@ void WorkspacesWidget::doUpdate(Renderer& renderer) {
   }
 
   if (!structuralChange && !activeChange && !hideWhenEmptyTransition) {
-    if (m_focusedOutputOnly) {
+    if (m_focusedOutputOnly && m_activeWorkspaceScope == WorkspacesActiveWorkspaceScope::Global) {
       // Focus moving between two other outputs changes which workspace is styled as focused.
       wl_output* focusedOutput = m_platform.preferredInteractiveOutput();
       if (focusedOutput != m_lastFocusedOutput) {
@@ -1581,7 +1582,13 @@ std::optional<std::size_t> WorkspacesWidget::numericWorkspaceId(const Workspace&
 }
 
 bool WorkspacesWidget::workspaceUsesFocusedStyle(const Workspace& workspace, wl_output* output) const {
-  return workspace.active && (!m_focusedOutputOnly || m_platform.preferredInteractiveOutput() == output);
+  if (!workspace.active) {
+    return false;
+  }
+  if (m_activeWorkspaceScope == WorkspacesActiveWorkspaceScope::Local) {
+    return output == m_output;
+  }
+  return !m_focusedOutputOnly || m_platform.preferredInteractiveOutput() == output;
 }
 
 ColorSpec WorkspacesWidget::workspaceFillColor(const Workspace& workspace, wl_output* output) const {

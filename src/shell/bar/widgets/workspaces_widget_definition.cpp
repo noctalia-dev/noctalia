@@ -196,6 +196,14 @@ const noctalia::bar::WidgetDefinition<WorkspacesWidget::Options>& workspacesWidg
                           .group = "workspaces.colors",
                       },
               }),
+              field<&Options::activeWorkspaceScope>({
+                  .key = "active_workspace_scope",
+                  .choices =
+                      {
+                          {.value = WorkspacesActiveWorkspaceScope::Global, .configValue = "global"},
+                          {.value = WorkspacesActiveWorkspaceScope::Local, .configValue = "local"},
+                      },
+              }),
               field<&Options::changeColorOnHover>({
                   .key = "change_color_on_hover",
                   .presentation =

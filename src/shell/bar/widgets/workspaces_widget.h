@@ -32,6 +32,11 @@ enum class WorkspacesLabelSource : std::uint8_t {
   Name,
 };
 
+enum class WorkspacesActiveWorkspaceScope : std::uint8_t {
+  Global,
+  Local,
+};
+
 // The workspace name without a leading "<index>:" such as Sway's "1: web", or "<index>" if nothing follows.
 std::string_view workspaceDisplayName(const Workspace& workspace);
 
@@ -58,6 +63,7 @@ public:
     float activePillSize = 2.2F;
     float inactivePillSize = 1.0F;
     bool focusedOutputOnly = false;
+    WorkspacesActiveWorkspaceScope activeWorkspaceScope = WorkspacesActiveWorkspaceScope::Global;
   };
 
   WorkspacesWidget(CompositorPlatform& platform, ConfigService& config, wl_output* output, Options options);
@@ -187,6 +193,7 @@ private:
   float m_inactivePillSize = 1.0F;
   WorkspacesStyle m_style = WorkspacesStyle::Regular;
   bool m_focusedOutputOnly = false;
+  WorkspacesActiveWorkspaceScope m_activeWorkspaceScope = WorkspacesActiveWorkspaceScope::Global;
   bool m_changeColorOnHover = true;
   wl_output* m_lastFocusedOutput = nullptr;
   std::string m_cachedActiveWindowAppId;
