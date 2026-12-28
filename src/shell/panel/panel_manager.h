@@ -32,7 +32,6 @@ class RenderContext;
 class Surface;
 class WaylandConnection;
 enum class LayerShellLayer : std::uint32_t;
-enum class LayerShellKeyboard : std::uint32_t;
 struct KeyboardEvent;
 struct PointerEvent;
 struct wl_output;
@@ -197,9 +196,7 @@ private:
   // Called AFTER the panel surface is mapped so the panel wl_surface is
   // available for the whitelist. No-op when focus-grab is unavailable.
   void activateFocusGrab();
-  void applyKeyboardRelaxation(LayerShellKeyboard mode);
   void addFocusGrabWhitelistSurfaces(FocusGrab& grab, wl_surface* excludedSurface);
-  bool isFocusGrabWhitelistSurface(wl_surface* surface) const;
   void deactivateOutsideClickHandlers();
   void applyAttachedReveal(float progress);
   void applyDetachedReveal(float progress);
