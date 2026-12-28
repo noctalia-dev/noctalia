@@ -174,6 +174,7 @@ public:
     bool nodePassive = false;
     bool nodeVirtual = false;
     bool streamCaptureSink = false;
+    bool running = false;
     bool streamClassificationReady = false;
     bool hasReadablePropsParam = false;
     bool hasReadableRouteParam = false;
@@ -256,6 +257,7 @@ private:
   bool m_pendingDefaultAudioDevicePropsEnum = false;
   void enumDefaultAudioDeviceParams();
 
+  void drainEvents();
   void rebuildState();
   void groupApplicationVolumeSinks(AudioState& state) const;
   void requestCameraScan(std::chrono::steady_clock::time_point now);
@@ -303,6 +305,8 @@ private:
   std::string m_serverVersion;
   bool m_serverSupportsPassiveFollow = false;
   int m_initialSyncSequence = -1;
+  bool m_drainingEvents = false;
+  bool m_rebuildPending = false;
   bool m_connectionLossPending = false;
   bool m_connectionAnnouncementPending = false;
   bool m_reconnecting = false;
