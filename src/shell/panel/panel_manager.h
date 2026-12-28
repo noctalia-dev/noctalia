@@ -109,12 +109,10 @@ public:
   void closePanel(bool animateClose = true);
   // Call outside input dispatch to clear the displayed buffer before closing and running the action.
   void closePanelForCapture(std::function<void()> afterClose);
-  void togglePanel(const std::string& panelId, PanelOpenRequest request);
+  void togglePanel(const std::string& panelId, PanelOpenRequest request = {});
   // Opens the panel on the request's context, like togglePanel, but never closes
   // it: an open panel just switches context. For prompts that must reach the user.
   void showPanel(const std::string& panelId, PanelOpenRequest request);
-  // IPC-friendly overload: asks CompositorPlatform for preferred interactive output.
-  void togglePanel(const std::string& panelId);
 
   bool onPointerEvent(const PointerEvent& event);
   bool onKeyboardEvent(const KeyboardEvent& event);
@@ -183,6 +181,8 @@ public:
   void registerIpc(IpcService& ipc);
 
 private:
+  friend class PanelManagerTestAccess;
+
   static PanelManager* s_instance;
 
   void buildScene(std::uint32_t width, std::uint32_t height);
