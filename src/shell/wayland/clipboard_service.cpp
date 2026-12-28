@@ -47,6 +47,7 @@ namespace {
   constexpr std::size_t kMaxSelectionBackupBytes = 200U * 1024U * 1024U;
   constexpr std::size_t kMaxManifestBytes = 16U * 1024U * 1024U;
   constexpr std::size_t kPreviewBytes = 200;
+  constexpr auto kOrphanAdoptDelay = std::chrono::milliseconds{100};
   constexpr std::string_view kManifestPurpose = "clipboard-manifest-v1";
   constexpr std::string_view kPayloadPurpose = "clipboard-payload-v1";
   constexpr std::array kTextMimeTypes = {
@@ -504,7 +505,7 @@ void ClipboardService::setKeepFromClosedApps(bool enabled) {
   m_keepFromClosedApps = enabled;
   if (!enabled) {
     m_selectionBackup.reset();
-    m_pendingOrphanAdopt = false;
+    m_orphanAdoptTimer.stop();
   }
 }
 
@@ -564,7 +565,7 @@ bool ClipboardService::bind(void* manager, const DataControlOps* ops, wl_seat* s
 }
 
 void ClipboardService::cleanup() {
-  m_pendingOrphanAdopt = false;
+  m_orphanAdoptTimer.stop();
   cancelActiveRead();
   cancelActiveWrites();
   clearOffers();
@@ -731,8 +732,6 @@ std::size_t ClipboardService::addPollFds(std::vector<pollfd>& fds) const {
   }
   return fds.size() - start;
 }
-
-bool ClipboardService::hasPendingOrphanAdopt() const noexcept { return m_pendingOrphanAdopt; }
 
 bool ClipboardService::ensureEntryLoaded(std::size_t index) {
   if (index >= m_history.size()) {
@@ -1120,6 +1119,8 @@ bool ClipboardService::copyData(
       }
   );
   m_ops->deviceSetSelection(m_device, source);
+  // Do not wait for the compositor to announce it: the timer could fire first.
+  m_orphanAdoptTimer.stop();
   return true;
 }
 
@@ -1197,8 +1198,6 @@ void ClipboardService::dispatchPollEvents(const std::vector<pollfd>& fds, std::s
     }
     dispatchWriteEvents(fds[i].fd, fds[i].revents);
   }
-
-  flushPendingOrphanAdopt();
 }
 
 void ClipboardService::handleDataOffer(void* offer) {
@@ -1231,10 +1230,10 @@ void ClipboardService::handleSelection(void* offer) {
   m_selectionOffer = offer;
 
   if (offer == nullptr) {
-    // A null selection is normal during handoff between clients. Defer adoption
-    // until the next poll tick so a replacement offer in the same dispatch batch
-    // can arrive first; only adopt if the selection is still empty then.
-    m_pendingOrphanAdopt = true;
+    // A null selection is normal during handoff: GTK3 and Gecko drop their old
+    // source before they set the new one. Adopt only if no replacement offer
+    // arrives in time, or the shell would overwrite the new copy.
+    m_orphanAdoptTimer.start(kOrphanAdoptDelay, [this] { adoptOrphanedSelection(); });
     if (m_selectionText.has_value()) {
       setSelectionText(std::nullopt);
       notifyChanged();
@@ -1242,7 +1241,7 @@ void ClipboardService::handleSelection(void* offer) {
     return;
   }
 
-  m_pendingOrphanAdopt = false;
+  m_orphanAdoptTimer.stop();
   m_selectionBackup.reset();
   // Cleared without notifying: the read that follows reports the new content.
   const bool hadText = m_selectionText.has_value();
@@ -1282,19 +1281,6 @@ bool ClipboardService::payloadLooksComplete(std::string_view mimeType, std::span
   // Everything else carries no end marker worth trusting (ISOBMFF images such as
   // HEIC and AVIF have no trailer); text in particular is still useful when partial.
   return true;
-}
-
-void ClipboardService::flushPendingOrphanAdopt() {
-  if (!m_pendingOrphanAdopt) {
-    return;
-  }
-  // Cleared before the selection check so the pending state always lasts a
-  // single tick; the poll source keys its immediate timeout on it.
-  m_pendingOrphanAdopt = false;
-  if (m_selectionOffer != nullptr) {
-    return;
-  }
-  adoptOrphanedSelection();
 }
 
 void ClipboardService::adoptOrphanedSelection() {
