@@ -1026,32 +1026,8 @@ void TrayService::requestMenuSubtree(const std::string& itemId, std::int32_t par
   cache.loadingParents.insert(parentId);
   const auto generation = cache.generation;
 
-  // Root menus for some indicators never reply to AboutToShow but still serve GetLayout.
-  // Skip AboutToShow at root to avoid NoReply stalls and request storms.
   if (parentId == 0) {
     requestMenuLayoutAfterAboutToShow(itemId, parentId, generation);
-
-    // Run root AboutToShow only once per cache lifetime. Some providers emit
-    // repeated LayoutUpdated storms when this is called every open.
-    if (!cache.rootAboutToShowPrimed) {
-      cache.rootAboutToShowPrimed = true;
-      try {
-        cache.proxy->callMethodAsync("AboutToShow")
-            .onInterface(kMenuInterface)
-            .withTimeout(std::chrono::milliseconds(500))
-            .withArguments(parentId)
-            .uponReplyInvoke([this, itemId, parentId,
-                              generation](std::optional<sdbus::Error> error, bool /*needsUpdate*/) {
-              if (error.has_value()) {
-                kLog.debug("root AboutToShow failed id={} parent={} err={}", itemId, parentId, error->what());
-              } else {
-                requestMenuLayoutAfterAboutToShow(itemId, parentId, generation);
-              }
-            });
-      } catch (const sdbus::Error& e) {
-        kLog.debug("root AboutToShow async setup failed id={} parentId={} err={}", itemId, parentId, e.what());
-      }
-    }
     return;
   }
 
@@ -1103,6 +1079,13 @@ void TrayService::requestMenuLayoutAfterAboutToShow(
 
           const auto before = entriesForParent(replyCache.entriesById, replyCache.childrenByParent, parentId);
           replyCache.loadingParents.erase(parentId);
+          if (parentId == 0 && replyCache.rootRefreshPending) {
+            // Coalesce updates that raced the previous layout request.
+            replyCache.rootRefreshPending = false;
+            if (!error.has_value()) {
+              requestMenuSubtree(itemId, 0, true);
+            }
+          }
 
           if (error.has_value()) {
             std::uint8_t& streak = replyCache.failureStreak[parentId];
@@ -1295,8 +1278,6 @@ void TrayService::ensureMenuCache(const std::string& itemId, const std::string& 
               cache.nextRetryAt.erase(0);
               cache.failureStreak.erase(0);
               cache.rootLoaded = false;
-              // Allow a fresh root AboutToShow after provider-side resets.
-              cache.rootAboutToShowPrimed = false;
 
               if (hadVisibleRootEntries) {
                 return;
@@ -1400,24 +1381,54 @@ void TrayService::sendMenuEvent(const std::string& itemId, std::int32_t entryId,
 }
 
 void TrayService::notifyMenuOpened(const std::string& itemId, std::int32_t entryId) {
+  const auto itemIt = m_items.find(itemId);
+  if (itemIt == m_items.end()) {
+    return;
+  }
+  ensureMenuCache(itemId, itemIt->second.busName, itemIt->second.menuObjectPath);
   sendMenuEvent(itemId, entryId, "opened");
+  if (entryId != 0) {
+    requestMenuSubtree(itemId, entryId, true);
+    return;
+  }
 
-  // Some dbusmenu providers populate rows only after they observe "opened".
-  // Refresh conditionally so right-click on already-hydrated roots does not
-  // trigger repeated redraw loops.
-  if (const auto itemIt = m_items.find(itemId); itemIt != m_items.end()) {
-    ensureMenuCache(itemId, itemIt->second.busName, itemIt->second.menuObjectPath);
-    if (entryId == 0) {
-      const auto cacheIt = m_menuCache.find(itemId);
-      if (cacheIt == m_menuCache.end()
-          || cacheIt->second.proxy == nullptr
-          || !cacheIt->second.rootLoaded
-          || !cacheIt->second.loadedParents.contains(0)) {
-        requestMenuSubtree(itemId, 0, false);
-      }
-    } else {
-      requestMenuSubtree(itemId, entryId, true);
-    }
+  const auto it = m_menuCache.find(itemId);
+  if (it == m_menuCache.end() || !it->second.proxy) {
+    return;
+  }
+
+  // Some providers serve GetLayout but never answer AboutToShow. Fetch a missing
+  // root immediately and keep the open notification separate from cache reads.
+  requestMenuSubtree(itemId, 0);
+  try {
+    it->second.proxy->callMethodAsync("AboutToShow")
+        .onInterface(kMenuInterface)
+        .withTimeout(std::chrono::milliseconds(500))
+        .withArguments(entryId)
+        .uponReplyInvoke([this, itemId,
+                          generation = it->second.generation](std::optional<sdbus::Error> error, bool needsUpdate) {
+          if (error.has_value()) {
+            kLog.debug("root AboutToShow failed id={} err={}", itemId, error->what());
+            return;
+          }
+          const auto current = m_menuCache.find(itemId);
+          if (current == m_menuCache.end() || current->second.generation != generation) {
+            return;
+          }
+          auto& cache = current->second;
+          // Providers can send LayoutUpdated and return false. Property-only
+          // changes are already applied by ItemsPropertiesUpdated.
+          if (!needsUpdate && cache.rootLoaded) {
+            return;
+          }
+          if (cache.loadingParents.contains(0)) {
+            cache.rootRefreshPending = true;
+            return;
+          }
+          requestMenuSubtree(itemId, 0, true);
+        });
+  } catch (const sdbus::Error& e) {
+    kLog.debug("root AboutToShow async setup failed id={} err={}", itemId, e.what());
   }
 }
 

@@ -120,7 +120,7 @@ private:
     std::uint32_t revision = 0;
     std::uint64_t generation = 0;
     bool rootLoaded = false;
-    bool rootAboutToShowPrimed = false;
+    bool rootRefreshPending = false;
   };
 
   void onRegisterStatusNotifierItem(const std::string& serviceOrPath, const std::string& senderBusName);
