@@ -1235,6 +1235,8 @@ struct ShellConfig {
     bool trackUsage = true;
     bool sortByUsage = true;
     bool ignoreMouse = false;
+    // Wrap arrow-key result selection from the last item to the first and back.
+    bool wrapSelection = false;
     // Desktop entry IDs shown in manual order in the Pinned view.
     std::vector<std::string> pinned;
     /// When true, refresh currency exchange rates from libqalculate's online sources.

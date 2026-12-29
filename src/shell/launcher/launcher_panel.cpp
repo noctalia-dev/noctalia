@@ -4014,17 +4014,31 @@ bool LauncherPanel::handleKeyEvent(std::uint32_t sym, std::uint32_t modifiers) {
   const bool gridNav = !sectionNav && m_usingAppGrid && m_grid != nullptr;
   const int columns = gridNav ? static_cast<int>(std::max<std::size_t>(1, m_grid->layoutColumnCount())) : 1;
 
-  const auto moveSelection = [this](int delta) {
+  const auto moveSelection = [this, &gridNav, columns](int delta, bool wrap = false) {
     if (m_results.empty()) {
       return;
     }
-    const int last = static_cast<int>(m_results.size() - 1);
-    const int next = std::clamp(static_cast<int>(m_selectedIndex) + delta, 0, last);
-    if (next == static_cast<int>(m_selectedIndex)) {
+    const int count = static_cast<int>(m_results.size());
+    const int last = count - 1;
+    const int current = static_cast<int>(m_selectedIndex);
+    int next = std::clamp(current + delta, 0, last);
+    if (wrap && next == current && delta != 0) {
+      // Only wrap when the clamped move hit an edge; interior moves stay linear.
+      if (gridNav && columns > 1 && (delta == columns || delta == -columns)) {
+        // Grid rows: keep the column and jump to the opposite end row.
+        const int rows = (count + columns - 1) / columns;
+        const int targetRow = delta < 0 ? rows - 1 : 0;
+        next = std::min(targetRow * columns + current % columns, last);
+      } else {
+        next = (((current + delta) % count) + count) % count;
+      }
+    }
+    if (next == current) {
       return;
     }
     selectResult(static_cast<std::size_t>(next), true);
   };
+  const bool wrapSelection = m_config != nullptr && m_config->config().shell.launcher.wrapSelection;
 
   const auto moveSectionSelection = [this](bool vertical, int direction, std::size_t rows) {
     if (m_launcherSectionsAdapter == nullptr || m_results.empty()) {
@@ -4069,7 +4083,7 @@ bool LauncherPanel::handleKeyEvent(std::uint32_t sym, std::uint32_t modifiers) {
       moveSectionSelection(true, -1, 1);
       return true;
     }
-    moveSelection(gridNav ? -columns : -1);
+    moveSelection(gridNav ? -columns : -1, wrapSelection);
     return true;
   }
 
@@ -4078,7 +4092,7 @@ bool LauncherPanel::handleKeyEvent(std::uint32_t sym, std::uint32_t modifiers) {
       moveSectionSelection(true, 1, 1);
       return true;
     }
-    moveSelection(gridNav ? columns : 1);
+    moveSelection(gridNav ? columns : 1, wrapSelection);
     return true;
   }
 
@@ -4086,7 +4100,7 @@ bool LauncherPanel::handleKeyEvent(std::uint32_t sym, std::uint32_t modifiers) {
     if (sectionNav) {
       moveSectionSelection(false, -1, 1);
     } else {
-      moveSelection(-1);
+      moveSelection(-1, wrapSelection);
     }
     return true;
   }
@@ -4095,7 +4109,7 @@ bool LauncherPanel::handleKeyEvent(std::uint32_t sym, std::uint32_t modifiers) {
     if (sectionNav) {
       moveSectionSelection(false, 1, 1);
     } else {
-      moveSelection(1);
+      moveSelection(1, wrapSelection);
     }
     return true;
   }

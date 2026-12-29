@@ -225,6 +225,7 @@ show_app_actions = false
 track_usage = true
 sort_by_usage = true
 ignore_mouse = false
+wrap_selection = false
 pinned = []
 fetch_exchange_rates = true
 auto_paste = "auto"
@@ -260,6 +261,7 @@ Settings → Panels → Launcher (Display).
 | `track_usage`          | `true`   | Record local history for **Recent** and usage ordering. Off stops recording, hides Recent, and disables usage ordering; stored history is kept.                                   |
 | `sort_by_usage`        | `true`   | While tracking, boost frequent applications, emoji, panels, wallpapers, and dmenu entries. Same setting as the ordering button.                                                   |
 | `ignore_mouse`         | `false`  | Ignore hover, clicks, scrolling, and touch inside the launcher and its menus. Clicking outside still closes it.                                                                   |
+| `wrap_selection`       | `false`  | Wrap arrow-key result selection from the last item to the first and back.                                                                                                         |
 | `pinned`               | `[]`     | Ordered desktop entry IDs for the **Pinned** view. Independent of `dock.pinned` and taskbar `pinned` lists.                                                                       |
 | `fetch_exchange_rates` | `true`   | Refresh currency rates from libqalculate's third-party online sources. Off uses the last cached rates.                                                                            |
 | `auto_paste`           | `"auto"` | Paste after copy-style activations (calculator, emoji, copy-mode dmenu): `off`, `auto`, `ctrl_v`, `ctrl_shift_v`, or `shift_insert`. Same values as `shell.clipboard_auto_paste`. |

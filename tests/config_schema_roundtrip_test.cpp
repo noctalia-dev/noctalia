@@ -542,6 +542,7 @@ location = "https://example.invalid/bad"
     c.shell.launcher.compact = true;
     c.shell.launcher.trackUsage = false;
     c.shell.launcher.sortByUsage = false;
+    c.shell.launcher.wrapSelection = true;
     DmenuEntryConfig notifyDmenu;
     notifyDmenu.id = "notify";
     notifyDmenu.exec = std::string("notify-send \"{query}\"");

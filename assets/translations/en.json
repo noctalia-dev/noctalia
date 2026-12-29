@@ -3026,6 +3026,10 @@
           "description": "Set the launcher panel width",
           "label": "Launcher Width"
         },
+        "launcher-wrap-selection": {
+          "description": "Wrap arrow-key selection from the last result to the first and back",
+          "label": "Wrap Selection"
+        },
         "list-item-background": {
           "description": "Draw a rounded background behind each launcher and clipboard list item",
           "label": "List Item Background"
