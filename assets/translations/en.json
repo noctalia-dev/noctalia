@@ -4595,6 +4595,7 @@
         "focus-hint": "Focus Hint",
         "full": "Full",
         "gauge": "Gauge",
+        "global": "Global",
         "glyph": "Glyph",
         "gpu-temp": "GPU Temperature",
         "gpu-usage": "GPU Usage",
@@ -4610,6 +4611,7 @@
         "input": "Input",
         "instance": "Per Placement",
         "kilobytes": "kB/s",
+        "local": "Local",
         "megabytes": "MB/s",
         "minimal": "Minimal",
         "name": "Name",
@@ -4659,6 +4661,10 @@
           "description": "Minimum active workspace pill length along the bar, as a multiple of pill thickness",
           "label": "Active Pill Size",
           "workspaces-description": "Minimum active workspace pill length along the bar, as a multiple of pill thickness; labels may expand beyond this"
+        },
+        "active-workspace-scope": {
+          "description": "Global highlights active workspaces across selected monitors, subject to Highlight Focused Monitor Only. Local highlights only the active workspace on the monitor hosting this bar.",
+          "label": "Active Workspace Scope"
         },
         "album-art-only": {
           "description": "Show only the album artwork without the track title",

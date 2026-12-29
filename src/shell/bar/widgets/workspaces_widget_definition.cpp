@@ -30,6 +30,12 @@ namespace {
     return visibility;
   }
 
+  settings::WidgetSettingVisibility globalActiveWorkspaceScope() {
+    settings::WidgetSettingVisibility visibility;
+    visibility.all = {{"active_workspace_scope", {"global"}}};
+    return visibility;
+  }
+
 } // namespace
 
 const noctalia::bar::WidgetDefinition<WorkspacesWidget::Options>& workspacesWidgetDefinition() {
@@ -188,20 +194,36 @@ const noctalia::bar::WidgetDefinition<WorkspacesWidget::Options>& workspacesWidg
                           .visibleWhen = regularStyleOnly(),
                       },
               }),
+              field<&Options::activeWorkspaceScope>({
+                  .key = "active_workspace_scope",
+                  .choices =
+                      {
+                          {
+                              .value = WorkspacesActiveWorkspaceScope::Global,
+                              .configValue = "global",
+                              .labelKey = "settings.widgets.options.global",
+                          },
+                          {
+                              .value = WorkspacesActiveWorkspaceScope::Local,
+                              .configValue = "local",
+                              .labelKey = "settings.widgets.options.local",
+                          },
+                      },
+                  .presentation =
+                      settings::WidgetSettingPresentation{
+                          .labelKey = "settings.widgets.settings.active-workspace-scope.label",
+                          .descriptionKey = "settings.widgets.settings.active-workspace-scope.description",
+                          .group = "workspaces.colors",
+                          .segmented = true,
+                      },
+              }),
               field<&Options::focusedOutputOnly>({
                   .key = "focused_output_only",
                   .presentation =
                       settings::WidgetSettingPresentation{
                           .descriptionKey = "settings.widgets.settings.focused-output-only.workspaces-description",
                           .group = "workspaces.colors",
-                      },
-              }),
-              field<&Options::activeWorkspaceScope>({
-                  .key = "active_workspace_scope",
-                  .choices =
-                      {
-                          {.value = WorkspacesActiveWorkspaceScope::Global, .configValue = "global"},
-                          {.value = WorkspacesActiveWorkspaceScope::Local, .configValue = "local"},
+                          .visibleWhen = globalActiveWorkspaceScope(),
                       },
               }),
               field<&Options::changeColorOnHover>({
