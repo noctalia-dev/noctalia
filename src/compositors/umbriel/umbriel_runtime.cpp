@@ -101,7 +101,7 @@ namespace compositors::umbriel {
         }
         const auto focus = entry.find("focused");
         focused = focus != entry.end() && focus->is_boolean() && focus->get<bool>();
-        return nlohmann::json{{"workspace", *index}, {"output", *output}};
+        return std::make_optional(nlohmann::json{{"workspace", *index}, {"output", *output}});
       }
       return std::nullopt;
     };
