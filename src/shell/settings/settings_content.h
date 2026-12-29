@@ -107,6 +107,7 @@ namespace settings {
     std::function<void()> afterNotificationFilterApply;
     std::function<void()> closeHostedEditor;
     bool supportsTaskbarWorkspaceGrouping = true;
+    bool supportsWorkspacePull = false;
   };
 
   std::size_t

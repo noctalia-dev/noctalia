@@ -97,10 +97,12 @@ namespace settings {
 
   enum class WidgetSettingCapability : std::uint8_t {
     TaskbarWorkspaceGrouping,
+    WorkspacePull,
   };
 
   struct WidgetSettingCapabilities {
     bool taskbarWorkspaceGrouping = false;
+    bool workspacePull = false;
   };
 
   // UI-only overlay for a widget setting. It can be attached to a typed widget

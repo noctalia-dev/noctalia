@@ -3,6 +3,7 @@
 #include "compositors/workspace_backend.h"
 #include "config/config_service.h"
 #include "config/config_types.h"
+#include "core/log.h"
 #include "core/ui_phase.h"
 #include "render/animation/animation.h"
 #include "render/animation/animation_manager.h"
@@ -31,6 +32,8 @@
 #include <wayland-client-protocol.h>
 
 namespace {
+  constexpr Logger kLog("workspaces_widget");
+
   bool isEmptyWorkspace(const Workspace& workspace) {
     return !workspace.occupied && !workspace.active && !workspace.urgent;
   }
@@ -78,7 +81,8 @@ WorkspacesWidget::WorkspacesWidget(
       m_labelsOnlyWhenOccupied(options.labelsOnlyWhenOccupied), m_showIcons(options.showIcons),
       m_colorizeIcons(options.colorizeIcons), m_hideWhenEmpty(options.hideWhenEmpty),
       m_monitors(std::move(options.monitors)), m_separator(std::move(options.separator)),
-      m_pillScale(options.pillScale), m_activePillSize(std::clamp(options.activePillSize, 0.25F, 8.0F)),
+      m_crossOutputSwitch(options.crossOutputSwitch), m_pillScale(options.pillScale),
+      m_activePillSize(std::clamp(options.activePillSize, 0.25F, 8.0F)),
       m_inactivePillSize(std::clamp(options.inactivePillSize, 0.25F, 8.0F)), m_style(options.style),
       m_focusedOutputOnly(options.focusedOutputOnly), m_changeColorOnHover(options.changeColorOnHover),
       m_focusedColor(options.focusedColor), m_occupiedColor(options.occupiedColor), m_emptyColor(options.emptyColor),
@@ -151,7 +155,13 @@ void WorkspacesWidget::syncWidgetVisibility(bool showWidget) {
 void WorkspacesWidget::setWorkspaceClickHandler(InputArea& area, wl_output* output, const Workspace& workspace) {
   area.setOnClick([this, output, workspace](const InputArea::PointerData& data) {
     if (data.button == BTN_LEFT) {
-      m_platform.activateWorkspace(output, workspace);
+      if (m_crossOutputSwitch == WorkspacesCrossOutputSwitch::Pull && m_platform.supportsWorkspacePull()) {
+        if (!m_platform.activateWorkspaceOnOutput(m_output, workspace)) {
+          kLog.warn("failed to switch workspace on the bar output");
+        }
+      } else {
+        m_platform.activateWorkspace(output, workspace);
+      }
     }
   });
 }

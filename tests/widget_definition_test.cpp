@@ -35,6 +35,7 @@
 #include "shell/bar/widgets/volume_widget_definition.h"
 #include "shell/bar/widgets/wallpaper_widget_definition.h"
 #include "shell/bar/widgets/weather_widget_definition.h"
+#include "shell/bar/widgets/workspaces_widget_definition.h"
 #include "shell/desktop/desktop_widget_settings_registry.h"
 #include "shell/settings/widget_settings_registry.h"
 #include "system/battery_warning_monitor.h"
@@ -233,6 +234,35 @@ int main() {
   pinnedOnlyTaskbar.type = "taskbar";
   pinnedOnlyTaskbar.settings["show_running"] = false;
   TEST_CHECK(!taskbarWidgetDefinition().resolve(&pinnedOnlyTaskbar, "taskbar").showRunning);
+
+  Config workspacesConfig;
+  WidgetConfig workspaces;
+  workspaces.type = "workspaces";
+  TEST_CHECK(
+      workspacesWidgetDefinition().resolve(&workspaces, "workspaces").crossOutputSwitch
+      == WorkspacesCrossOutputSwitch::Focus
+  );
+  workspaces.settings["cross_output_switch"] = std::string("pull");
+  TEST_CHECK(
+      workspacesWidgetDefinition().resolve(&workspaces, "workspaces").crossOutputSwitch
+      == WorkspacesCrossOutputSwitch::Pull
+  );
+  workspacesConfig.widgets.emplace("workspaces-test", std::move(workspaces));
+  const auto workspaceSpecs =
+      settings::widgetSettingSpecs("workspaces", &workspacesConfig.widgets.at("workspaces-test"), "sans-serif");
+  const auto pullSpec = std::ranges::find(workspaceSpecs, "cross_output_switch", [](const auto& spec) {
+    return std::string_view(spec.schema.key);
+  });
+  TEST_CHECK(pullSpec != workspaceSpecs.end());
+  TEST_CHECK(!settings::widgetSettingIsVisible(
+      workspacesConfig, "workspaces-test", *pullSpec, workspaceSpecs, settings::WidgetSettingCapabilities{}
+  ));
+  TEST_CHECK(
+      settings::widgetSettingIsVisible(
+          workspacesConfig, "workspaces-test", *pullSpec, workspaceSpecs,
+          settings::WidgetSettingCapabilities{.workspacePull = true}
+      )
+  );
 
   Config taskbarConfig;
   WidgetConfig taskbar;

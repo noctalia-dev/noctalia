@@ -325,7 +325,15 @@ namespace {
       return schema == SnapshotSchema::NormalIdentity ? std::string(kNormalClientsJson) : "[]";
     }
     if (command.contains("j/status")) {
-      return R"({"configProvider": "lua"})";
+      return schema == SnapshotSchema::Legacy ? R"({"configProvider": "hyprlang"})" : R"({"configProvider": "lua"})";
+    }
+    if (command == "dispatch focusmonitor WAYLAND-1"
+        || command == "dispatch focusworkspaceoncurrentmonitor name:0"
+        || command == R"(dispatch hl.dsp.focus({ monitor = "WAYLAND-1" }))"
+        || command == R"(dispatch hl.dsp.focus({ monitor = "WAYLAND-2" }))"
+        || command == R"(dispatch hl.dsp.focus({ workspace = "10", on_current_monitor = true }))"
+        || command == R"(dispatch hl.dsp.focus({ workspace = "8", on_current_monitor = true }))") {
+      return "ok";
     }
     return "[]";
   }
@@ -604,14 +612,31 @@ int main() {
     backend.syncFromCompositor();
 
     checkLegacySnapshot(backend);
+    const auto workspaces = backend.all();
+    const auto* named = findWorkspace(workspaces, "-1337");
+    TEST_CHECK(named != nullptr);
+    TEST_CHECK(backend.activateOnOutput(reinterpret_cast<wl_output*>(0x1), *named));
+    TEST_CHECK(!backend.activateOnOutput(reinterpret_cast<wl_output*>(0x1), Workspace{.id = "unknown"}));
   }
 
   schema.store(SnapshotSchema::TypedIdentity);
   {
     compositors::hyprland::HyprlandRuntime runtime;
-    HyprlandWorkspaceBackend backend([](wl_output*) { return std::string("WAYLAND-1"); }, runtime);
+    HyprlandWorkspaceBackend backend(
+        [](wl_output* output) {
+          return output == reinterpret_cast<wl_output*>(0x2) ? std::string("WAYLAND-2") : std::string("WAYLAND-1");
+        },
+        runtime
+    );
     TEST_CHECK(backend.connectSocket());
     checkAddressIdentitySnapshot(backend, "typed identity");
+    const auto workspaces = backend.all();
+    const auto* remote = findWorkspace(workspaces, "10");
+    const auto* inactive = findWorkspace(workspaces, "8");
+    TEST_CHECK(remote != nullptr && remote->active);
+    TEST_CHECK(inactive != nullptr && !inactive->active);
+    TEST_CHECK(backend.activateOnOutput(reinterpret_cast<wl_output*>(0x1), *remote));
+    TEST_CHECK(backend.activateOnOutput(reinterpret_cast<wl_output*>(0x2), *inactive));
 
     const auto lastGood = backend.all();
     const auto lastGoodApps = backend.appIdsByWorkspace(nullptr);

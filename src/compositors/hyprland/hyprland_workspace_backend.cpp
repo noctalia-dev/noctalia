@@ -60,6 +60,42 @@ void HyprlandWorkspaceBackend::activate(const std::string& id) {
   }
 }
 
+bool HyprlandWorkspaceBackend::activateOnOutput(wl_output* output, const Workspace& workspace) {
+  const std::string connector = m_outputNameResolver != nullptr ? m_outputNameResolver(output) : std::string{};
+  const auto* state = findWorkspaceByKey(workspace.id);
+  if (connector.empty() || state == nullptr || state->identity.selector.empty() || !m_runtime.available()) {
+    return false;
+  }
+  const std::string& target = state->identity.selector;
+  // Quote Lua string arguments, including named workspaces containing quotes or backslashes.
+  const auto luaString = [](std::string_view value) {
+    std::string result(1, '"');
+    for (const char ch : value) {
+      if (ch == '\\' || ch == '"') {
+        result += '\\';
+      }
+      result += ch;
+    }
+    return result + '"';
+  };
+  if (connector.find_first_of("\r\n") != std::string::npos || target.find_first_of("\r\n") != std::string::npos) {
+    return false;
+  }
+  const bool lua = m_runtime.configIsLua();
+  const auto focus = m_runtime.request(
+      lua ? std::format("dispatch hl.dsp.focus({{ monitor = {} }})", luaString(connector))
+          : std::format("dispatch focusmonitor {}", connector)
+  );
+  if (!focus || StringUtils::trim(*focus) != "ok") {
+    return false;
+  }
+  const auto result = m_runtime.request(
+      lua ? std::format("dispatch hl.dsp.focus({{ workspace = {}, on_current_monitor = true }})", luaString(target))
+          : std::format("dispatch focusworkspaceoncurrentmonitor {}", target)
+  );
+  return result && StringUtils::trim(*result) == "ok";
+}
+
 void HyprlandWorkspaceBackend::activateForOutput(wl_output* /*output*/, const std::string& id) { activate(id); }
 
 void HyprlandWorkspaceBackend::activateForOutput(wl_output* /*output*/, const Workspace& workspace) {

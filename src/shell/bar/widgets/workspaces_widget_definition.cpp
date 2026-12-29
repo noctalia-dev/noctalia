@@ -59,6 +59,28 @@ const noctalia::bar::WidgetDefinition<WorkspacesWidget::Options>& workspacesWidg
                           .optionSource = settings::WidgetSettingOptionSource::Outputs,
                       },
               }),
+              field<&Options::crossOutputSwitch>({
+                  .key = "cross_output_switch",
+                  .choices =
+                      {
+                          {
+                              .value = WorkspacesCrossOutputSwitch::Focus,
+                              .configValue = "focus",
+                              .labelKey = "settings.widgets.options.workspace-focus",
+                          },
+                          {
+                              .value = WorkspacesCrossOutputSwitch::Pull,
+                              .configValue = "pull",
+                              .labelKey = "settings.widgets.options.workspace-pull",
+                          },
+                      },
+                  .presentation =
+                      settings::WidgetSettingPresentation{
+                          .group = "workspaces.list",
+                          .requiresCapability = settings::WidgetSettingCapability::WorkspacePull,
+                          .segmented = true,
+                      },
+              }),
               field<&Options::showLabels>({
                   .key = "show_labels",
                   .presentation =

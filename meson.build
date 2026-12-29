@@ -1273,6 +1273,7 @@ if build_tests
     'pipewire_error',
     'pipewire_route_cache',
     'umbriel_audio_provider',
+    'umbriel_workspace_switch',
     'privacy_capture_classification',
     'plugin_app_icon_path',
     'plugin_bindings',
