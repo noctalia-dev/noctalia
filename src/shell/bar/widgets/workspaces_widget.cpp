@@ -563,7 +563,7 @@ void WorkspacesWidget::rebuild(Renderer& renderer) {
     auto area = ui::inputArea({});
     area->setClipChildren(true);
     const float w = entry.exiting && entry.snapshot != nullptr ? entry.snapshot->width
-        : workspaceUsesFocusedStyle(ws, entry.output)           ? slot.activeWidth
+        : workspaceUsesFocusedStyle(ws, entry.output)          ? slot.activeWidth
                                                                : slot.inactiveWidth;
     area->setFrameSize(w, m_indicatorHeight);
 
@@ -945,8 +945,10 @@ void WorkspacesWidget::recalculateItemMetrics(
   }
 
   ensureItemLabel(renderer, item, workspace);
-  if (showsActiveIcon() && workspaceUsesFocusedStyle(workspace, item.output)
-      && item.icon == nullptr && item.area != nullptr) {
+  if (showsActiveIcon()
+      && workspaceUsesFocusedStyle(workspace, item.output)
+      && item.icon == nullptr
+      && item.area != nullptr) {
     item.showIcon = true;
     item.icon = static_cast<Image*>(item.area->addChild(
         ui::image({
@@ -1209,8 +1211,11 @@ void WorkspacesWidget::applyItemLayout(Item& it) {
       && !it.label.empty()
       && it.currentWidth + 0.5F >= it.inactiveWidth
       && (!isFocusHint() || workspaceUsesFocusedStyle(it.workspace, it.output));
-  const bool showIcon = showsActiveIcon() && workspaceUsesFocusedStyle(it.workspace, it.output) && it.showIcon
-      && it.icon != nullptr && it.icon->hasImage();
+  const bool showIcon = showsActiveIcon()
+      && workspaceUsesFocusedStyle(it.workspace, it.output)
+      && it.showIcon
+      && it.icon != nullptr
+      && it.icon->hasImage();
   if (it.text != nullptr) {
     it.text->setVisible(showText);
   }

@@ -101,9 +101,7 @@ private:
   ) const noexcept;
   void buildDesktopIconIndex();
   void syncActiveWindowIcon(Renderer& renderer, Item& item);
-  bool shouldShowWorkspaceLabel(
-      const Workspace& workspace, wl_output* output, std::string_view label
-  ) const noexcept;
+  bool shouldShowWorkspaceLabel(const Workspace& workspace, wl_output* output, std::string_view label) const noexcept;
   bool isMinimal() const noexcept { return m_style == WorkspacesStyle::Minimal; }
   bool isFocusHint() const noexcept { return m_style == WorkspacesStyle::FocusHint; }
   // FocusHint is the only style that draws the focused app icon.
