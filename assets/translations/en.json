@@ -4612,10 +4612,12 @@
         "kilobytes": "kB/s",
         "megabytes": "MB/s",
         "minimal": "Minimal",
+        "monitor": "Monitor",
         "name": "Name",
         "net-rx": "Network RX",
         "net-tx": "Network TX",
         "none": "None",
+        "number": "Number",
         "on-hover": "On Hover",
         "output": "Output",
         "percent": "Percent",
@@ -5241,6 +5243,10 @@
         "show-workspace-label": {
           "description": "Show the small workspace tag on grouped taskbar capsules; turn off for icon-only groups",
           "label": "Workspace Capsule Label"
+        },
+        "sort-order": {
+          "description": "Choose how selected workspaces are ordered. Monitor preserves the selected monitor order. Number sorts numeric workspace IDs in ascending order, followed by nonnumeric workspaces by name or ID.",
+          "label": "Workspace Order"
         },
         "stat": {
           "description": "System statistic to display",

@@ -80,9 +80,10 @@ WorkspacesWidget::WorkspacesWidget(
       m_monitors(std::move(options.monitors)), m_separator(std::move(options.separator)),
       m_pillScale(options.pillScale), m_activePillSize(std::clamp(options.activePillSize, 0.25F, 8.0F)),
       m_inactivePillSize(std::clamp(options.inactivePillSize, 0.25F, 8.0F)), m_style(options.style),
-      m_focusedOutputOnly(options.focusedOutputOnly), m_changeColorOnHover(options.changeColorOnHover),
-      m_focusedColor(options.focusedColor), m_occupiedColor(options.occupiedColor), m_emptyColor(options.emptyColor),
-      m_urgentColor(options.urgentColor), m_separatorColor(options.separatorColor) {
+      m_focusedOutputOnly(options.focusedOutputOnly), m_sortOrder(options.sortOrder),
+      m_changeColorOnHover(options.changeColorOnHover), m_focusedColor(options.focusedColor),
+      m_occupiedColor(options.occupiedColor), m_emptyColor(options.emptyColor), m_urgentColor(options.urgentColor),
+      m_separatorColor(options.separatorColor) {
   buildDesktopIconIndex();
 }
 
@@ -231,6 +232,22 @@ void WorkspacesWidget::doUpdate(Renderer& renderer) {
     for (auto* output : selected) {
       appendWorkspaces(output);
     }
+  }
+
+  if (m_sortOrder == WorkspacesSortOrder::Number) {
+    std::ranges::stable_sort(current, [](const WorkspaceState& lhs, const WorkspaceState& rhs) {
+      const auto lhsId = numericWorkspaceId(lhs.workspace);
+      const auto rhsId = numericWorkspaceId(rhs.workspace);
+      if (lhsId.has_value() != rhsId.has_value()) {
+        return lhsId.has_value();
+      }
+      if (lhsId.has_value()) {
+        return *lhsId < *rhsId;
+      }
+      const std::string_view lhsName = lhs.workspace.name.empty() ? lhs.workspace.id : lhs.workspace.name;
+      const std::string_view rhsName = rhs.workspace.name.empty() ? rhs.workspace.id : rhs.workspace.name;
+      return lhsName < rhsName;
+    });
   }
 
   if (!m_cachedState.empty() && !current.empty() && !std::ranges::any_of(current, [](const WorkspaceState& state) {
