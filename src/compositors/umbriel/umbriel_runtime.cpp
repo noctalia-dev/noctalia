@@ -79,7 +79,7 @@ namespace compositors::umbriel {
     // A workspace's stable ID survives a move; its one-based position and output do not.
     // Use the native positional selector so anonymous workspaces and numeric names both work.
     bool focused = false;
-    const auto selector = [&]() -> std::optional<nlohmann::json> {
+    const auto selector = [&] -> std::optional<nlohmann::json> {
       const auto response = requestCommand("workspaces");
       if (!response || !response->at("ok").is_array()) {
         return std::nullopt;
