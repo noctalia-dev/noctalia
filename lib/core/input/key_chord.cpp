@@ -11,9 +11,19 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+#include <xkbcommon/xkbcommon-keysyms.h>
 #include <xkbcommon/xkbcommon.h>
 
 namespace {
+  // NumLock-on numpad digits share the number-row glyphs in the settings UI.
+  // NumLock-off keypad keys use different keysyms (KP_End, KP_Left, ...) and stay distinct.
+  std::uint32_t canonicalChordKeysym(std::uint32_t sym) noexcept {
+    if (sym >= XKB_KEY_KP_0 && sym <= XKB_KEY_KP_9) {
+      return XKB_KEY_0 + (sym - XKB_KEY_KP_0);
+    }
+    return sym;
+  }
+
   std::string canonicalKeyName(std::string raw) {
     const std::string lower = StringUtils::toLower(raw);
     if (lower == "esc") {
@@ -197,7 +207,7 @@ std::string keyChordDisplayLabel(const KeyChord& chord) {
 }
 
 bool keyChordMatches(const KeyChord& chord, std::uint32_t sym, std::uint32_t modifiers) noexcept {
-  return chord.sym == sym && chord.modifiers == modifiers;
+  return canonicalChordKeysym(chord.sym) == canonicalChordKeysym(sym) && chord.modifiers == modifiers;
 }
 
 bool isPrintableKey(std::uint32_t sym) { return isPlainPrintableKey(xkb_keysym_to_utf32(sym), 0, false); }
