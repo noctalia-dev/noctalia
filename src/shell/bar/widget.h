@@ -69,6 +69,8 @@ public:
     return false;
   }
   virtual void onDragEvent(const DragEvent& event) { (void)event; }
+  // Whether the widget reacts to dragged items; an auto-hidden bar reveals itself for a drag only when one does.
+  virtual bool wantsDragHover() const noexcept { return false; }
 
   virtual bool noGapAroundMe() const noexcept { return false; }
   // Takes a share of its lane's free space (start and end lanes only; the center lane sizes to its content).

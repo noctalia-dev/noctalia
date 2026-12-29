@@ -83,6 +83,10 @@ struct BarInstance {
   bool pointerInside = false;
   float lastPointerSx = 0.0F;
   float lastPointerSy = 0.0F;
+  // A drag-and-drop from another client is over the bar. The compositor sends no pointer events meanwhile.
+  bool dragInside = false;
+  double lastDragSx = 0.0;
+  double lastDragSy = 0.0;
   std::size_t attachedPopupCount = 0;
   // An Auto-layer bar is promoted to Overlay for the lifetime of its attached panel.
   bool attachedPanelOpen = false;
@@ -117,6 +121,8 @@ struct BarInstance {
   std::vector<BarCapsuleRun> startCapsuleRuns;
   std::vector<BarCapsuleRun> centerCapsuleRuns;
   std::vector<BarCapsuleRun> endCapsuleRuns;
+
+  [[nodiscard]] bool pointerOrDragInside() const noexcept { return pointerInside || dragInside; }
 
   // Maps each widget's root node to its Widget so hover-change events resolve to the owning widget.
   std::unordered_map<const Node*, Widget*> widgetByRoot;

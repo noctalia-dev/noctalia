@@ -2,6 +2,7 @@
 
 #include "compositors/compositor_platform.h"
 #include "core/timer_manager.h"
+#include "shell/bar/drag_hover_dwell.h"
 #include "shell/bar/widget.h"
 #include "system/desktop_entry.h"
 #include "system/icon_resolver.h"
@@ -26,7 +27,6 @@ class InputArea;
 class Label;
 class TaskbarWidgetTestAccess;
 struct wl_output;
-struct wl_surface;
 struct zwlr_foreign_toplevel_handle_v1;
 
 enum class TaskbarLabelSource {
@@ -102,6 +102,7 @@ public:
   void create() override;
   bool onPointerEvent(const PointerEvent& event) override;
   void onDragEvent(const DragEvent& event) override;
+  bool wantsDragHover() const noexcept override { return m_configOptions.dragHoverFocus; }
   bool wantsBarHoverHighlight() const noexcept override { return false; }
   // Steps through whatever this taskbar shows: workspace groups when grouping, else tasks.
   void cycleAdjacent(int direction);
@@ -178,13 +179,15 @@ private:
     Box* minimizeIndicator = nullptr;
     std::vector<TaskRef> cycleCandidates;
     std::string cycleKey;
+    // Identifies the tile's window or app group across rebuilds.
+    std::string dragHoverKey;
   };
 
   struct DragHoverState {
-    bool active = false;
-    wl_surface* surface = nullptr;
-    InputArea* area = nullptr;
-    TaskRef taskRef{};
+    DragHoverDwell dwell;
+    // The bar repeats the resting position after every layout: an unchanged one means the tiles moved, not the drag.
+    double lastSx = 0.0;
+    double lastSy = 0.0;
     Timer dwellTimer;
   };
 
@@ -259,6 +262,7 @@ private:
   static std::string taskTooltip(const TaskModel& task, std::size_t minimizedCount, std::size_t windowCount);
   void activateTaskModel(const TaskModel& task, bool primaryClick = false);
   void cancelDragHover();
+  void activateDragHoverTarget();
   const TaskTile* taskTileAt(double surfaceX, double surfaceY) const;
   void closeTaskModel(const TaskModel& task);
   void applyPinnedMerge(std::vector<TaskModel>& tasks);

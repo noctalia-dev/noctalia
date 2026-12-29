@@ -1799,7 +1799,7 @@ void Bar::reevaluateSmartAutoHide() {
         needsRedraw = true;
       }
     } else if (
-        !instance->pointerInside
+        !instance->pointerOrDragInside()
         && instance->attachedPopupCount == 0
         && !suppressAutoHide
         && (instance->hideOpacity > 0.0F || pinnedChanged)
@@ -1842,7 +1842,7 @@ void Bar::applyPendingWorkspaceReveal() {
       }
 
       revealAutoHideBar(*instance);
-      if (instance->pointerInside) {
+      if (instance->pointerOrDragInside()) {
         continue;
       }
       const bool suppressAutoHide =
@@ -1863,7 +1863,7 @@ void Bar::applyPendingWorkspaceReveal() {
       const bool alive = std::ranges::any_of(m_instances, [instance](const std::unique_ptr<BarInstance>& up) {
         return up.get() == instance;
       });
-      if (!alive || !instance->barConfig.isAutoHideEnabled() || instance->pointerInside) {
+      if (!alive || !instance->barConfig.isAutoHideEnabled() || instance->pointerOrDragInside()) {
         continue;
       }
       if (instance->barConfig.smartAutoHide && instance->smartAutoHidePinnedVisible) {
@@ -1913,7 +1913,7 @@ void Bar::reevaluateAutoHide() {
   for (const auto& instance : m_instances) {
     if (instance == nullptr
         || !barPointerHideAllowed(*instance)
-        || instance->pointerInside
+        || instance->pointerOrDragInside()
         || instance->attachedPopupCount > 0) {
       continue;
     }
@@ -2264,7 +2264,7 @@ void Bar::setAttachedPanelOpen(wl_output* output, std::string_view barName, bool
       const bool suppressAutoHide =
           m_autoHideSuppressionCallback != nullptr && m_autoHideSuppressionCallback(*instance);
       const bool shouldHide = barPointerHideAllowed(*instance)
-          && !instance->pointerInside
+          && !instance->pointerOrDragInside()
           && instance->attachedPopupCount == 0
           && !suppressAutoHide;
       if (shouldHide || instance->hideOpacity < 1.0F) {
@@ -2366,7 +2366,7 @@ void Bar::endAttachedPopup(wl_surface* surface) {
   } else if (instance->pointerInside) {
     m_hoveredInstance = instance;
   }
-  if (!barPointerHideAllowed(*instance) || instance->pointerInside) {
+  if (!barPointerHideAllowed(*instance) || instance->pointerOrDragInside()) {
     return;
   }
   const bool suppressAutoHide =
@@ -3289,7 +3289,7 @@ void Bar::rebuildInstanceContents(BarInstance& instance, const BarConfig& newCon
     instance.surface->requestLayout();
   }
   if (restartHideDelay
-      && !instance.pointerInside
+      && !instance.pointerOrDragInside()
       && instance.attachedPopupCount == 0
       && barPointerHideAllowed(instance)) {
     startHideFadeOut(instance);
@@ -3347,7 +3347,7 @@ void Bar::syncBarAutoHideInputRegion(BarInstance& instance) const {
     return;
   }
   if (barConfigUsesSlideSurface(instance.barConfig)) {
-    const bool fullSurface = instance.pointerInside
+    const bool fullSurface = instance.pointerOrDragInside()
         || instance.attachedPopupCount > 0
         || instance.hideOpacity > 0.5F
         || (instance.barConfig.smartAutoHide && instance.smartAutoHidePinnedVisible);
@@ -3384,6 +3384,8 @@ void Bar::revealAutoHideBar(BarInstance& instance) {
   wl_output* output = instance.output;
   const std::string barName = instance.barConfig.name;
   const auto notifyAttachedPanel = [this, inst = &instance, output, barName] {
+    // The slide moved the tiles under a resting drag.
+    syncRestingDrag(*inst);
     finishAutoLayerTransition(*inst);
     PanelManager::instance().onAttachedBarRevealSettled(output, barName);
   };
@@ -3481,7 +3483,7 @@ void Bar::startHideFadeOut(BarInstance& instance, bool immediate) {
     if (!instance.autoHideDelayTimer.active()) {
       instance.autoHideDelayTimer.start(
           std::chrono::milliseconds(instance.barConfig.autoHideDelayMs), [this, inst = &instance] {
-            if (inst->pointerInside || inst->attachedPopupCount > 0 || !barPointerHideAllowed(*inst)) {
+            if (inst->pointerOrDragInside() || inst->attachedPopupCount > 0 || !barPointerHideAllowed(*inst)) {
               return;
             }
             const bool suppressed =
@@ -3769,6 +3771,7 @@ void Bar::updateWidgets(BarInstance& instance) {
   if (instance.pointerInside) {
     instance.inputDispatcher.syncPointerHover();
   }
+  syncRestingDrag(instance);
   if (instance.barConfig.deadZone.clickThrough) {
     syncBarAutoHideInputRegion(instance);
   }
@@ -3820,69 +3823,97 @@ void Bar::prepareFrame(BarInstance& instance, bool needsUpdate, bool needsLayout
   if (instance.pointerInside) {
     instance.inputDispatcher.syncPointerHover();
   }
+  syncRestingDrag(instance);
   // Click-through input follows the widgets, which move whenever a widget resizes.
   if (instance.barConfig.deadZone.clickThrough) {
     syncBarAutoHideInputRegion(instance);
   }
 }
 
-void Bar::onDragEvent(const DragEvent& event) {
-  auto forwardToInstance = [&](BarInstance& instance, const DragEvent& ev) {
-    auto forwardGroup = [&](std::vector<std::unique_ptr<Widget>>& widgets) {
-      for (auto& widget : widgets) {
+namespace {
+
+  template <typename Fn> void forEachWidget(const BarInstance& instance, Fn&& fn) {
+    for (const auto* widgets : {&instance.startWidgets, &instance.centerWidgets, &instance.endWidgets}) {
+      for (const auto& widget : *widgets) {
         if (widget != nullptr) {
-          widget->onDragEvent(ev);
+          fn(*widget);
         }
       }
-    };
-    forwardGroup(instance.startWidgets);
-    forwardGroup(instance.centerWidgets);
-    forwardGroup(instance.endWidgets);
-  };
-
-  auto notifyLeave = [&](BarInstance& instance, wl_surface* surface) {
-    DragEvent leaveEvent{};
-    leaveEvent.type = DragEvent::Type::Leave;
-    leaveEvent.surface = surface;
-    forwardToInstance(instance, leaveEvent);
-  };
-
-  BarInstance* targetInstance = event.surface != nullptr ? instanceForSurface(event.surface) : nullptr;
-  BarInstance* prevInstance = m_dragHoveredSurface != nullptr ? instanceForSurface(m_dragHoveredSurface) : nullptr;
-
-  switch (event.type) {
-  case DragEvent::Type::Enter:
-    if (prevInstance != nullptr && prevInstance != targetInstance) {
-      notifyLeave(*prevInstance, m_dragHoveredSurface);
     }
-    if (targetInstance != nullptr && instanceAcceptsPointerInput(*targetInstance)) {
-      m_dragHoveredSurface = event.surface;
-      forwardToInstance(*targetInstance, event);
-    } else {
-      m_dragHoveredSurface = nullptr;
-    }
-    break;
-  case DragEvent::Type::Motion: {
-    BarInstance* active = targetInstance != nullptr ? targetInstance : prevInstance;
-    if (active != nullptr && instanceAcceptsPointerInput(*active)) {
-      forwardToInstance(*active, event);
-    } else if (prevInstance != nullptr) {
-      notifyLeave(*prevInstance, m_dragHoveredSurface);
-      m_dragHoveredSurface = nullptr;
-    }
-    break;
   }
-  case DragEvent::Type::Leave:
-  case DragEvent::Type::Drop:
-    if (targetInstance != nullptr) {
-      forwardToInstance(*targetInstance, event);
-    }
-    if (prevInstance != nullptr && prevInstance != targetInstance) {
-      forwardToInstance(*prevInstance, event);
+
+  bool instanceWantsDragHover(const BarInstance& instance) {
+    bool wants = false;
+    forEachWidget(instance, [&wants](const Widget& widget) { wants = wants || widget.wantsDragHover(); });
+    return wants;
+  }
+
+} // namespace
+
+void Bar::syncRestingDrag(BarInstance& instance) {
+  if (!instance.dragInside) {
+    return;
+  }
+  const DragEvent resting{
+      .type = DragEvent::Type::Motion,
+      .surface = instance.surface != nullptr ? instance.surface->wlSurface() : nullptr,
+      .sx = instance.lastDragSx,
+      .sy = instance.lastDragSy,
+  };
+  forEachWidget(instance, [&resting](Widget& widget) { widget.onDragEvent(resting); });
+}
+
+void Bar::setInstanceDragInside(BarInstance& instance, bool inside) {
+  if (instance.dragInside == inside) {
+    return;
+  }
+  instance.dragInside = inside;
+  if (inside) {
+    revealAutoHideBar(instance);
+    return;
+  }
+  const bool suppressAutoHide = m_autoHideSuppressionCallback != nullptr && m_autoHideSuppressionCallback(instance);
+  if (barPointerHideAllowed(instance)
+      && !instance.pointerInside
+      && instance.attachedPopupCount == 0
+      && !suppressAutoHide) {
+    startHideFadeOut(instance);
+  }
+}
+
+void Bar::onDragEvent(const DragEvent& event) {
+  const auto leave = [this](BarInstance& instance, DragEvent::Type type) {
+    const DragEvent left{.type = type, .surface = m_dragHoveredSurface};
+    forEachWidget(instance, [&left](Widget& widget) { widget.onDragEvent(left); });
+    setInstanceDragInside(instance, false);
+  };
+
+  BarInstance* const previous = instanceForSurface(m_dragHoveredSurface);
+  if (event.type == DragEvent::Type::Leave || event.type == DragEvent::Type::Drop) {
+    if (previous != nullptr) {
+      leave(*previous, event.type);
     }
     m_dragHoveredSurface = nullptr;
-    break;
+    return;
   }
+
+  BarInstance* target = instanceForSurface(event.surface);
+  if (target != nullptr && (!instanceAcceptsPointerInput(*target) || !instanceWantsDragHover(*target))) {
+    target = nullptr;
+  }
+  if (previous != nullptr && previous != target) {
+    leave(*previous, DragEvent::Type::Leave);
+  }
+  if (target == nullptr) {
+    m_dragHoveredSurface = nullptr;
+    return;
+  }
+
+  m_dragHoveredSurface = event.surface;
+  target->lastDragSx = event.sx;
+  target->lastDragSy = event.sy;
+  setInstanceDragInside(*target, true);
+  forEachWidget(*target, [&event](Widget& widget) { widget.onDragEvent(event); });
 }
 
 bool Bar::onPointerEvent(const PointerEvent& event) {
@@ -3981,7 +4012,7 @@ bool Bar::onPointerEvent(const PointerEvent& event) {
       updateWidgetPeek(*m_hoveredInstance, nullptr);
       const bool suppressAutoHide =
           (m_autoHideSuppressionCallback != nullptr) ? m_autoHideSuppressionCallback(*m_hoveredInstance) : false;
-      if (barPointerHideAllowed(*m_hoveredInstance) && !suppressAutoHide) {
+      if (barPointerHideAllowed(*m_hoveredInstance) && !m_hoveredInstance->dragInside && !suppressAutoHide) {
         startHideFadeOut(*m_hoveredInstance);
       }
       m_hoveredInstance = nullptr;
@@ -4378,7 +4409,7 @@ std::string Bar::setBarAutoHideIpc(std::string_view args) {
       }
       const bool suppressAutoHide =
           (m_autoHideSuppressionCallback != nullptr) ? m_autoHideSuppressionCallback(instance) : false;
-      if (instance.pointerInside || instance.attachedPopupCount > 0 || suppressAutoHide) {
+      if (instance.pointerOrDragInside() || instance.attachedPopupCount > 0 || suppressAutoHide) {
         revealAutoHideBar(instance);
       } else {
         startHideFadeOut(instance, true);

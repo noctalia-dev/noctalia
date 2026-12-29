@@ -55,6 +55,8 @@ namespace scripting {
 struct PointerEvent;
 struct wl_surface;
 
+class BarDragHoverTestAccess;
+
 class Bar {
 public:
   Bar();
@@ -125,6 +127,8 @@ public:
   void registerIpc(IpcService& ipc);
 
 private:
+  friend class BarDragHoverTestAccess;
+
   void applyIpcVisibility(bool visible);
   void syncIdleInhibitorAnchors();
   void setInstanceIpcVisible(BarInstance& instance, bool visible);
@@ -156,6 +160,8 @@ private:
   void syncBarExclusiveZone(BarInstance& instance);
   void syncBarSurfaceChrome(BarInstance& instance);
   void clearInstancePointerState(BarInstance& instance);
+  void setInstanceDragInside(BarInstance& instance, bool inside);
+  static void syncRestingDrag(BarInstance& instance);
   bool instanceAcceptsPointerInput(const BarInstance& instance) const noexcept;
   bool shouldReserveExclusiveZone(const BarInstance& instance) const noexcept;
   bool barContentVisuallyShown(const BarInstance& instance) const noexcept;
