@@ -1082,7 +1082,6 @@
         },
         "picker": {
           "empty": "לא נמצאו וידג׳טים",
-          "instance-description": "וידג'ט בעל שם מסוג \"{type}\"",
           "instance-toggle": "וידג'ט בעל שם",
           "placeholder": "חיפוש וידג'טים…"
         },

@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -37,6 +38,13 @@ struct ActiveToplevel {
   zwlr_foreign_toplevel_handle_v1* handle = nullptr;
 };
 
+struct ToplevelIconPixels {
+  std::vector<std::uint8_t> rgba;
+  int width = 0;
+  int height = 0;
+  std::uint64_t serial = 0;
+};
+
 struct ToplevelInfo {
   std::string title;
   std::string appId;
@@ -49,6 +57,8 @@ struct ToplevelInfo {
   // True when `identifier` is an exact compositor-assigned window ID suitable
   // for direct focus/close actions and stable taskbar identity.
   bool exactIdentity = false;
+  std::string iconName;
+  std::shared_ptr<const ToplevelIconPixels> iconPixels;
   std::optional<WindowMinimizeState> minimizeState;
 };
 

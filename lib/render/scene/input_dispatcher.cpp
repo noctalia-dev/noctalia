@@ -1,5 +1,6 @@
 #include "render/scene/input_dispatcher.h"
 
+#include "core/input/key_symbols.h"
 #include "core/input/keybind_matcher.h"
 #include "render/scene/input_area.h"
 #include "render/scene/node.h"
@@ -69,7 +70,12 @@ namespace {
 
 } // namespace
 
-InputDispatcher::~InputDispatcher() { m_lifetime.reset(); }
+InputDispatcher::InputDispatcher() { s_instances.push_back(this); }
+
+InputDispatcher::~InputDispatcher() {
+  std::erase(s_instances, this);
+  m_lifetime.reset();
+}
 
 void InputDispatcher::setSceneRoot(Node* root) {
   if (root != m_sceneRoot) {
@@ -442,11 +448,38 @@ bool InputDispatcher::cycleTabFocusInSubtree(Node* subtree, bool reverse) {
   return true;
 }
 
+void InputDispatcher::noteKeyPress(std::uint32_t sym) {
+  if (!KeySymbol::isModifier(sym)) {
+    setKeyboardModality(true);
+  }
+}
+
+void InputDispatcher::notePointerPress() { setKeyboardModality(false); }
+
+void InputDispatcher::setKeyboardModality(bool keyboard) {
+  if (s_keyboardModality == keyboard) {
+    return;
+  }
+  s_keyboardModality = keyboard;
+  // Snapshot: a refresh callback may create or destroy dispatchers; skip any destroyed mid-loop.
+  const auto snapshot = s_instances;
+  for (InputDispatcher* dispatcher : snapshot) {
+    if (std::ranges::find(s_instances, dispatcher) == s_instances.end()) {
+      continue;
+    }
+    dispatcher->pruneDetachedAreas();
+    if (dispatcher->m_focusedArea != nullptr) {
+      dispatcher->m_focusedArea->dispatchKeyboardModalityChange();
+    }
+  }
+}
+
 void InputDispatcher::keyEvent(
     std::uint32_t sym, std::uint32_t utf32, std::uint32_t modifiers, bool pressed, bool preedit
 ) {
   pruneDetachedAreas();
-  if (pressed && !preedit) {
+  const bool enabled = m_focusedArea != nullptr && m_focusedArea->enabled();
+  if (pressed && !preedit && !(enabled && m_focusedArea->capturesAllKeys())) {
     if (KeybindMatcher::matches(KeybindAction::TabPrevious, sym, modifiers) && cycleTabFocus(true)) {
       return;
     }
@@ -455,7 +488,7 @@ void InputDispatcher::keyEvent(
       return;
     }
   }
-  if (m_focusedArea != nullptr) {
+  if (enabled) {
     m_focusedArea->dispatchKey(sym, utf32, modifiers, pressed, preedit);
   }
 }

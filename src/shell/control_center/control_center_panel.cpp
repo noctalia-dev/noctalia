@@ -129,7 +129,7 @@ void ControlCenterPanel::create() {
         .fillHeight = true,
         .configure = [this, scale](Flex& column) {
           column.setFill(colorSpecFromRole(ColorRole::SurfaceContainer, panelCardOpacity()));
-          column.setRadius(Style::scaledRadiusXl(scale));
+          column.setStyleRadius(Style::radiusXl, scale);
           if (Style::cardBordersEnabled()) {
             column.setBorder(colorSpecFromRole(ColorRole::OutlineVariant), Style::borderWidth);
           }
@@ -200,7 +200,8 @@ void ControlCenterPanel::create() {
               .paddingV = Style::spaceXs * scale,
               .paddingH = (m_compact ? Style::spaceXs : Style::spaceSm) * scale,
               .gap = Style::spaceSm * scale,
-              .radius = Style::scaledRadiusLg(scale),
+              .styleRadius = Style::radiusLg,
+              .styleRadiusScale = scale,
               .onClick = onClick,
               .configure = [this, scale](Button& button) {
                 if (button.label() != nullptr) {
@@ -349,6 +350,7 @@ void ControlCenterPanel::doLayout(Renderer& renderer, float width, float height)
       std::max(0.0F, m_content->width() - (m_content->paddingLeft() + m_content->paddingRight()));
   const float bodyWidth = m_tabBodies->width();
   const float bodyHeight = m_tabBodies->height();
+  const float tabContentWidth = std::max(0.0F, bodyWidth - Style::borderWidth * contentScale());
   const float bodyContentHeight = tabContentHeight(bodyHeight);
 
   if (m_sidebarScrollArea != nullptr && m_sidebar != nullptr) {
@@ -374,18 +376,18 @@ void ControlCenterPanel::doLayout(Renderer& renderer, float width, float height)
 
   for (auto* container : m_tabContainers) {
     if (container != nullptr && container->visible()) {
-      container->setSize(bodyWidth, bodyContentHeight);
+      container->setSize(tabContentWidth, bodyContentHeight);
     }
   }
 
-  layoutTabContainers(bodyWidth, bodyHeight);
+  layoutTabContainers(tabContentWidth, bodyHeight);
 
-  const auto layoutTab = [this, bodyWidth, bodyContentHeight, &renderer](TabId tabId) {
+  const auto layoutTab = [this, tabContentWidth, bodyContentHeight, &renderer](TabId tabId) {
     const std::size_t idx = tabIndex(tabId);
     if (m_tabs[idx] == nullptr || m_tabContainers[idx] == nullptr || !m_tabContainers[idx]->visible()) {
       return;
     }
-    m_tabs[idx]->layout(renderer, bodyWidth, bodyContentHeight);
+    m_tabs[idx]->layout(renderer, tabContentWidth, bodyContentHeight);
   };
 
   if (m_tabTransitionActive) {
@@ -426,7 +428,9 @@ bool ControlCenterPanel::isContextActive(std::string_view context) const {
   return m_activeTab == tabFromContext(context);
 }
 
-bool ControlCenterPanel::handleGlobalKey(std::uint32_t sym, std::uint32_t modifiers, bool pressed, bool preedit) {
+bool ControlCenterPanel::handleGlobalKey(
+    std::uint32_t sym, std::uint32_t modifiers, bool pressed, bool preedit, bool /*repeat*/
+) {
   if (pressed && !preedit) {
     if (KeybindMatcher::matches(KeybindAction::CategoryPrevious, sym, modifiers)) {
       cycleVisibleTabs(-1);
@@ -610,7 +614,7 @@ void ControlCenterPanel::updateTabChrome(TabId tab) {
     }
     if (m_tabButtons[idx] != nullptr) {
       m_tabButtons[idx]->setVisible(tabEnabled);
-      m_tabButtons[idx]->setVariant(meta.id == tab ? ButtonVariant::TabActive : ButtonVariant::Tab);
+      m_tabButtons[idx]->setSelected(meta.id == tab);
     }
     if (meta.id == tab && m_contentTitle != nullptr) {
       m_contentTitle->setText(i18n::tr(meta.titleKey));
@@ -705,7 +709,8 @@ void ControlCenterPanel::applyTabTransitionLayout() {
   if (m_tabBodies == nullptr) {
     return;
   }
-  layoutTabContainers(m_tabBodies->width(), m_tabBodies->height());
+  const float tabContentWidth = std::max(0.0F, m_tabBodies->width() - Style::borderWidth * contentScale());
+  layoutTabContainers(tabContentWidth, m_tabBodies->height());
 }
 
 void ControlCenterPanel::startTabTransition(TabId from, TabId to) {

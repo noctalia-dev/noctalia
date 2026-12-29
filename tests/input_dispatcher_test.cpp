@@ -5,6 +5,7 @@
 
 #include <linux/input-event-codes.h>
 #include <memory>
+#include <xkbcommon/xkbcommon-keysyms.h>
 
 namespace {
 
@@ -517,6 +518,75 @@ int main() {
     // Mouse press is not handed to the touch-scroll viewport.
     TEST_CHECK(viewportPresses == 0);
     dispatcher.pointerButton(10.0F, 10.0F, BTN_LEFT, false, 2, 20, false);
+  }
+
+  {
+    // The seat reports presses straight to InputDispatcher, so modality also follows keys an
+    // application handles itself (for example its own Tab handling) without calling keyEvent().
+    Node root;
+    root.setSize(100.0F, 100.0F);
+    auto* area = addArea(root);
+    area->setFocusable(true);
+    int modalityChanges = 0;
+    area->setOnKeyboardModalityChange([&modalityChanges] { ++modalityChanges; });
+    Node otherRoot;
+    otherRoot.setSize(100.0F, 100.0F);
+    auto* otherArea = addArea(otherRoot);
+    otherArea->setFocusable(true);
+    int otherModalityChanges = 0;
+    otherArea->setOnKeyboardModalityChange([&otherModalityChanges] { ++otherModalityChanges; });
+    InputDispatcher dispatcher;
+    dispatcher.setSceneRoot(&root);
+    InputDispatcher otherDispatcher;
+    otherDispatcher.setSceneRoot(&otherRoot);
+    otherDispatcher.setFocus(otherArea);
+
+    InputDispatcher::notePointerPress();
+    // A pointer press leaves keyboard modality.
+    TEST_CHECK(!InputDispatcher::keyboardModality());
+    InputDispatcher::noteKeyPress(XKB_KEY_Control_L);
+    // A modifier alone, as held for a click, does not enter keyboard modality.
+    TEST_CHECK(!InputDispatcher::keyboardModality());
+    dispatcher.setFocus(area);
+    InputDispatcher::noteKeyPress(XKB_KEY_Tab);
+    // A navigation key enters keyboard modality and tells the focused area of every dispatcher.
+    TEST_CHECK(InputDispatcher::keyboardModality());
+    TEST_CHECK(modalityChanges == 1);
+    TEST_CHECK(otherModalityChanges == 1);
+    InputDispatcher::noteKeyPress(XKB_KEY_Left);
+    // Staying in keyboard modality does not notify again.
+    TEST_CHECK(modalityChanges == 1);
+    InputDispatcher::notePointerPress();
+    // The next pointer press leaves it again and notifies the focused area.
+    TEST_CHECK(!InputDispatcher::keyboardModality());
+    TEST_CHECK(modalityChanges == 2);
+  }
+
+  {
+    // A modality callback that destroys its own dispatcher must not skip the next one.
+    Node root;
+    root.setSize(100.0F, 100.0F);
+    auto* area = addArea(root);
+    area->setFocusable(true);
+    Node otherRoot;
+    otherRoot.setSize(100.0F, 100.0F);
+    auto* otherArea = addArea(otherRoot);
+    otherArea->setFocusable(true);
+    int otherModalityChanges = 0;
+    otherArea->setOnKeyboardModalityChange([&otherModalityChanges] { ++otherModalityChanges; });
+    auto dispatcher = std::make_unique<InputDispatcher>();
+    dispatcher->setSceneRoot(&root);
+    dispatcher->setFocus(area);
+    area->setOnKeyboardModalityChange([&dispatcher] { dispatcher.reset(); });
+    InputDispatcher otherDispatcher;
+    otherDispatcher.setSceneRoot(&otherRoot);
+    otherDispatcher.setFocus(otherArea);
+
+    InputDispatcher::notePointerPress();
+    otherModalityChanges = 0;
+    InputDispatcher::noteKeyPress(XKB_KEY_Tab);
+    TEST_CHECK(dispatcher == nullptr);
+    TEST_CHECK(otherModalityChanges == 1);
   }
 
   return 0;

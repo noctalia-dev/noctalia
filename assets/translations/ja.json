@@ -507,10 +507,10 @@
       "nightlight-states": {
         "forced": "常時オン",
         "off": "夜間照明",
-        "scheduled-day": "スケジュール中",
+        "scheduled-day": "予定済み",
         "scheduled-night": "動作中"
       },
-      "notification": "おやすみモード",
+      "notification": "おやすみ",
       "power-profile": "電源",
       "screen-time": "スクリーンタイム",
       "session": "セッション",
@@ -843,7 +843,8 @@
         "objects": "物",
         "people": "人",
         "symbols": "記号",
-        "travel": "旅行"
+        "travel": "旅行",
+        "unicode": "ユニコード"
       },
       "recently-used": "最近使用した項目"
     },
@@ -934,7 +935,8 @@
   "notifications": {
     "actions": {
       "fallback": "操作",
-      "open": "開く"
+      "open": "開く",
+      "show-in-folder": "フォルダに表示"
     },
     "inline-reply": {
       "button": "返信",
@@ -968,7 +970,6 @@
       "calendar-google-connect-timeout": "Googleの認証がタイムアウトしました。サインインする準備ができたら、もう一度接続を開始してください。",
       "calendar-reminder-catchup-body": "まもなく開始する予定が他に{count}件あります。",
       "calendar-reminder-catchup-title": "今後の予定をさらに表示",
-      "calendar-reminder-in": "{minutes}分後に開始・{time}",
       "calendar-reminder-now": "開始時刻です・{time}",
       "calendar-reminder-open": "開く",
       "calendar-reminder-untitled": "無題の予定",
@@ -1097,7 +1098,7 @@
     },
     "profiles": {
       "balanced": "バランス",
-      "performance": "パフォーマンス",
+      "performance": "性能重視",
       "power-saver": "省電力"
     }
   },
@@ -1181,7 +1182,9 @@
         "unset-placeholder": "クリックしてキーを割り当て…"
       },
       "list": {
-        "add-entry-placeholder": "項目を追加…"
+        "add-entry": "エントリを追加",
+        "add-entry-placeholder": "項目を追加…",
+        "drag": "並べ替え"
       },
       "path-browse": {
         "file-title": "ファイルを選択",
@@ -1318,7 +1321,6 @@
         },
         "picker": {
           "empty": "ウィジェットが見つかりません",
-          "instance-description": "「{type}」の名前付きウィジェット",
           "instance-toggle": "名前付きウィジェット",
           "placeholder": "ウィジェットを検索…"
         },
@@ -1638,12 +1640,14 @@
         "window-switcher": "ウィンドウスイッチャー"
       },
       "layer": {
+        "auto": "自動",
         "follow": "追従",
         "overlay": "オーバーレイ",
         "top": "トップ"
       },
       "lockscreen": {
         "transition": {
+          "crt": "CRT",
           "diamond": "ダイヤモンド",
           "disc": "ディスク",
           "fade": "フェード",
@@ -1699,6 +1703,7 @@
           "ctrl": "Ctrl",
           "none": "なし",
           "shift": "Shift",
+          "space": "スペース",
           "super": "Super"
         }
       },
@@ -1744,6 +1749,7 @@
         "window-switcher-style": {
           "carousel": "カルーセル",
           "compact": "コンパクト",
+          "grid": "グリッド",
           "icons": "アイコンのみ"
         }
       },
@@ -1784,6 +1790,7 @@
           "random": "ランダム"
         },
         "transition": {
+          "crt": "CRT",
           "diamond": "ダイヤモンド",
           "disc": "ディスク",
           "fade": "フェード",
@@ -3674,21 +3681,9 @@
           "description": "保存するファイル名の末尾に、撮影モードに応じた-region、-annotated、-window、-desktopなどの接尾辞を追加",
           "label": "撮影モードの接尾辞を追加"
         },
-        "screenshot-close-on-copy": {
-          "description": "エディターからのコピーに成功したら閉じる。エディターを直接開いた場合も対象",
-          "label": "コピー後にエディターを閉じる"
-        },
-        "screenshot-close-on-save": {
-          "description": "エディターからの保存に成功したら閉じる。エディターを直接開いた場合も対象",
-          "label": "保存後にエディターを閉じる"
-        },
         "screenshot-confirm-region": {
           "description": "範囲を描画した後、EnterまたはSpaceで確定するまでオーバーレイを開いたままにする",
           "label": "範囲を確認する"
-        },
-        "screenshot-copy-on-close": {
-          "description": "キャンセルキーまたは閉じるボタンでエディターを閉じたときに、注釈付き画像をクリップボードにコピー",
-          "label": "閉じるときにコピー"
         },
         "screenshot-copy-to-clipboard": {
           "description": "撮影したPNGをクリップボードにコピー",
@@ -4319,7 +4314,7 @@
             "label": "電源プロファイルを切り替える"
           },
           "power-set": {
-            "description": "UPowerの電源プロファイルを設定します（例：パフォーマンス、バランス、省電力）",
+            "description": "UPowerの電源プロファイルを設定します（例：性能重視、バランス、省電力）",
             "label": "電源プロファイルを設定"
           },
           "screenshot-annotate": {

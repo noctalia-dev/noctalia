@@ -34,6 +34,10 @@ namespace desktop_entry_launch {
   std::optional<PreparedCommand>
   prepareCommand(std::string_view exec, bool terminal, const PrepareOptions& options = {});
 
+  // Wraps prepared argv in launch_apps_custom_command: a bare `$CMD` splices the argv, a quoted
+  // `$CMD` (e.g. `sh -c "$CMD"`) becomes one shell-quoted string.
+  std::optional<PreparedCommand> wrapCommand(std::string_view customCommand, const std::vector<std::string>& args);
+
   // Launches the configured MIME handler without passing a file or URI.
   [[nodiscard]] bool launchDefaultForMimeType(std::string_view mimeType);
 

@@ -92,6 +92,31 @@ int main() {
     TEST_CHECK(panelTouchesSurfaceEdge(panel, surface, edge));
   }
 
+  // A reserved dock accepts input in the zoom headroom only after the pointer enters the panel.
+  for (const DockEdge edge : kEdges) {
+    DockConfig cfg = flushDock(edge);
+    cfg.iconSize = 24;
+    cfg.crossAxisPadding = 0;
+    cfg.magnification = true;
+    cfg.magnificationScale = 2.0F;
+    cfg.reserveSpace = true;
+    const ShadowStyle shadow;
+    const auto surface = geometryFor(cfg, false);
+    const auto panel = shell::dock::computePanelGeometry(cfg, shadow, surface.surfaceW, surface.surfaceH, kItemCount);
+    const auto idle = shell::dock::computeInputRegion(cfg, panel, surface.surfaceW, surface.surfaceH, false, false);
+    const auto hover = shell::dock::computeInputRegion(
+        cfg, panel, surface.surfaceW, surface.surfaceH, false, false, /*pointerInside=*/true
+    );
+    TEST_CHECK(idle.size() == 1);
+    TEST_CHECK(hover.size() == 1);
+    TEST_CHECK(idle[0].x == std::lround(panel.panelX));
+    TEST_CHECK(idle[0].y == std::lround(panel.panelY));
+    TEST_CHECK(idle[0].width == std::lround(panel.panelW));
+    TEST_CHECK(idle[0].height == std::lround(panel.panelH));
+    TEST_CHECK(hover[0].width > idle[0].width);
+    TEST_CHECK(hover[0].height > idle[0].height);
+  }
+
   {
     DockConfig top = flushDock(DockEdge::Top);
     top.magnification = true;
@@ -280,8 +305,9 @@ int main() {
                 const auto before = shell::dock::computeSurfaceGeometry(cfg, shadow, false, 1920, 1080);
                 const auto beforePanel =
                     shell::dock::computePanelGeometry(cfg, shadow, before.surfaceW, before.surfaceH, 1);
-                const auto beforeInput =
-                    shell::dock::computeInputRegion(cfg, beforePanel, before.surfaceW, before.surfaceH, false, false);
+                const auto beforeInput = shell::dock::computeInputRegion(
+                    cfg, beforePanel, before.surfaceW, before.surfaceH, false, false, /*pointerInside=*/true
+                );
                 cfg.iconShadow = true;
                 const auto surface = shell::dock::computeSurfaceGeometry(cfg, shadow, false, 1920, 1080);
                 const auto panel =
@@ -334,8 +360,9 @@ int main() {
                   TEST_CHECK(top + dy >= surface.surfaceH);
                 }
                 // Icon shadow bleed never widens the input region along the dock or away from the screen edge.
-                const auto input =
-                    shell::dock::computeInputRegion(cfg, panel, surface.surfaceW, surface.surfaceH, false, false);
+                const auto input = shell::dock::computeInputRegion(
+                    cfg, panel, surface.surfaceW, surface.surfaceH, false, false, /*pointerInside=*/true
+                );
                 TEST_CHECK(input.size() == 1);
                 TEST_CHECK(beforeInput.size() == 1);
                 if (vertical) {

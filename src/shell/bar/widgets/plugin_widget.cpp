@@ -9,6 +9,7 @@
 #include "pipewire/pipewire_spectrum.h"
 #include "render/scene/input_area.h"
 #include "render/scene/node.h"
+#include "scripting/script_api_context.h"
 #include "ui/builders.h"
 #include "ui/controls/image.h"
 #include "ui/palette.h"
@@ -228,6 +229,16 @@ void PluginWidget::create() {
           .visible = false,
       })
   );
+  m_image->setAsyncReadyCallback([this] {
+    // A watched file can still be mid-write when the watcher fires; retry the reload a few times before giving up.
+    if (m_image->loadState() == ImageLoadState::Failed && m_imageReloadRetries > 0) {
+      scheduleImageReloadRetry();
+    } else {
+      m_imageReloadRetries = 0;
+      m_imageReloadRetryTimer.stop();
+    }
+    requestUpdate();
+  });
 
   flex->addChild(
       ui::label({
@@ -783,11 +794,13 @@ void PluginWidget::applyUiTreePatch(const ui::UiTreeNode& patchTree) {
 }
 
 scripting::ScriptSnapshot PluginWidget::makeScriptSnapshot() const {
+  std::string focused = focusedOutputName();
+  m_scriptApi.setFocusedOutputName(focused);
   return scripting::ScriptSnapshot{
       .isVertical = m_isVertical,
       .outputName = m_outputName,
       .barName = m_barName,
-      .focusedOutputName = focusedOutputName(),
+      .focusedOutputName = std::move(focused),
   };
 }
 
@@ -821,25 +834,14 @@ void PluginWidget::syncImage(Renderer& renderer) {
   const float imageHeight = logicalHeight * m_contentScale;
   m_image->setSize(imageWidth, imageHeight);
 
-  const int imageTargetSize = std::max(1, static_cast<int>(std::round(std::max(imageWidth, imageHeight) * 3.0F)));
+  const int imageTargetSize = std::max(1, static_cast<int>(std::round(std::max(imageWidth, imageHeight))));
+  m_image->setSourceFile(renderer, m_resolvedImagePath.string(), {.targetSize = imageTargetSize, .mipmap = true});
   if (m_imageDirty) {
-    const bool loaded = m_imageForceReload
-        ? m_image->reloadSourceFile(renderer, m_resolvedImagePath.string(), imageTargetSize, true)
-        : m_image->setSourceFile(renderer, m_resolvedImagePath.string(), imageTargetSize, true);
-    if (loaded) {
-      m_imageDirty = false;
+    m_imageDirty = false;
+    if (m_imageForceReload) {
       m_imageForceReload = false;
-      m_imageReloadRetries = 0;
-      m_imageReloadRetryTimer.stop();
-    } else if (m_imageForceReload && m_image->hasImage() && m_imageReloadRetries > 0) {
-      scheduleImageReloadRetry();
-    } else {
-      m_imageDirty = false;
-      m_imageForceReload = false;
-      m_imageReloadRetries = 0;
+      m_image->reloadSourceFile(renderer);
     }
-  } else {
-    m_image->setSourceFile(renderer, m_resolvedImagePath.string(), imageTargetSize, true);
   }
 
   m_image->setVisible(m_image->hasImage());
@@ -875,9 +877,9 @@ void PluginWidget::scheduleImageReloadRetry() {
   }
   --m_imageReloadRetries;
   m_imageReloadRetryTimer.start(kImageReloadRetry, [this] {
-    if (m_imageForceReload) {
-      requestUpdate();
-    }
+    m_imageDirty = true;
+    m_imageForceReload = true;
+    requestUpdate();
   });
 }
 

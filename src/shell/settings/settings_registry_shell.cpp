@@ -244,24 +244,6 @@ namespace settings::registry {
         ToggleSetting{cfg.shell.screenshot.skipAnnotateOnCopySave},
         "screenshot annotate annotation skip copy save region quick"
     ));
-    entries.push_back(makeEntry(
-        SettingsSection::Screenshot, "screenshot-annotation",
-        tr("settings.schema.shell.screenshot-close-on-copy.label"),
-        tr("settings.schema.shell.screenshot-close-on-copy.description"), {"shell", "screenshot", "close_on_copy"},
-        ToggleSetting{cfg.shell.screenshot.closeOnCopy}, "screenshot annotation close copy clipboard exit"
-    ));
-    entries.push_back(makeEntry(
-        SettingsSection::Screenshot, "screenshot-annotation",
-        tr("settings.schema.shell.screenshot-close-on-save.label"),
-        tr("settings.schema.shell.screenshot-close-on-save.description"), {"shell", "screenshot", "close_on_save"},
-        ToggleSetting{cfg.shell.screenshot.closeOnSave}, "screenshot annotation close save exit"
-    ));
-    entries.push_back(makeEntry(
-        SettingsSection::Screenshot, "screenshot-annotation",
-        tr("settings.schema.shell.screenshot-copy-on-close.label"),
-        tr("settings.schema.shell.screenshot-copy-on-close.description"), {"shell", "screenshot", "copy_on_close"},
-        ToggleSetting{cfg.shell.screenshot.copyOnClose}, "screenshot annotation cancel copy clipboard close exit"
-    ));
 
     entries.push_back(makeEntry(
         SettingsSection::Screenshot, "screenshot-output",
@@ -269,6 +251,13 @@ namespace settings::registry {
         tr("settings.schema.shell.screenshot-copy-to-clipboard.description"),
         {"shell", "screenshot", "copy_to_clipboard"}, ToggleSetting{cfg.shell.screenshot.copyToClipboard},
         "screenshot capture clipboard copy"
+    ));
+    entries.push_back(makeEntry(
+        SettingsSection::Screenshot, "screenshot-output",
+        tr("settings.schema.shell.screenshot-delete-clears-clipboard.label"),
+        tr("settings.schema.shell.screenshot-delete-clears-clipboard.description"),
+        {"shell", "screenshot", "delete_clears_clipboard"}, ToggleSetting{cfg.shell.screenshot.deleteClearsClipboard},
+        "screenshot notification delete trash clipboard"
     ));
     entries.push_back(makeEntry(
         SettingsSection::Screenshot, "screenshot-output", tr("settings.schema.shell.screenshot-save-to-file.label"),

@@ -71,7 +71,18 @@ namespace {
     const double idScore = FuzzyMatch::score(pattern, entry.idLower) * 1.5;
     const double execScore = FuzzyMatch::score(pattern, entry.execLower);
 
-    return std::max({nameScore, genericScore, keywordScore, catScore, idScore, execScore});
+    // Unlike localizedNamesLower above, these are translations unrelated to the
+    // active language (see noctalia-dev/noctalia#5428) - still searchable (a
+    // multilingual user may know an app's name in another language), but
+    // deliberately unweighted and without a priority bonus, so a coincidental
+    // subsequence match in one of a few dozen irrelevant translations can't
+    // outrank a real match here or in another provider.
+    double otherLocalizedNameScore = FuzzyMatch::noMatchScore;
+    for (const std::string& name : entry.otherLocalizedNamesLower) {
+      otherLocalizedNameScore = std::max(otherLocalizedNameScore, FuzzyMatch::score(pattern, name));
+    }
+
+    return std::max({nameScore, genericScore, keywordScore, catScore, idScore, execScore, otherLocalizedNameScore});
   }
 
   double scoreAction(std::string_view pattern, const DesktopAction& action) {
@@ -217,7 +228,7 @@ std::vector<LauncherCategory> AppProvider::categories() const {
   refreshEntriesIfNeeded();
 
   std::array<bool, kAppCategories.size()> populated{};
-  for (const auto& entry : m_entries) {
+  for (const auto& entry : *m_entries) {
     if (const auto index = primaryCategoryIndex(entry.categories)) {
       populated[*index] = true;
     }
@@ -239,7 +250,7 @@ void AppProvider::refreshEntriesIfNeeded() const {
     return;
   }
 
-  m_entries = desktopEntries();
+  m_entries = desktopEntriesSnapshot();
   m_entriesVersion = version;
 }
 
@@ -279,14 +290,14 @@ std::vector<LauncherResult> AppProvider::query(std::string_view text) const {
   // Empty query: return all entries in alphabetical order (as stored)
   if (pattern.empty()) {
     std::vector<LauncherResult> results;
-    results.reserve(m_entries.size());
-    for (const auto& entry : m_entries) {
+    results.reserve(m_entries->size());
+    for (const auto& entry : *m_entries) {
       results.push_back(buildResult(entry, 0));
     }
     return results;
   }
 
-  for (const auto& entry : m_entries) {
+  for (const auto& entry : *m_entries) {
     const double s = scoreEntry(pattern, entry);
     if (FuzzyMatch::isMatch(s)) {
       scored.emplace_back(s, std::make_pair(&entry, nullptr));
@@ -321,7 +332,7 @@ std::vector<LauncherResult> AppProvider::query(std::string_view text) const {
 bool AppProvider::activate(const LauncherResult& result) {
   refreshEntriesIfNeeded();
 
-  for (const auto& entry : m_entries) {
+  for (const auto& entry : *m_entries) {
     if (entry.path != result.desktopEntryPath) {
       continue;
     }

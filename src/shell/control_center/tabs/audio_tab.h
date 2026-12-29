@@ -30,6 +30,7 @@ class Slider;
 class WaylandConnection;
 struct AudioNode;
 struct AudioState;
+struct DesktopEntry;
 
 class AudioTab : public Tab {
 public:
@@ -43,6 +44,9 @@ public:
   void onClose() override;
   bool dismissTransientUi() override;
   bool dragging() const noexcept;
+
+  [[nodiscard]] static const DesktopEntry*
+  matchDesktopEntryByTerm(std::string_view term, std::span<const DesktopEntry> entries);
 
 private:
   struct DeviceVolumeCardState {
@@ -77,7 +81,6 @@ private:
   void doLayout(Renderer& renderer, float contentWidth, float bodyHeight) override;
   void doUpdate(Renderer& renderer) override;
   std::unique_ptr<Flex> createDeviceVolumeCard(DeviceVolumeCardSpec card);
-  void rebuildLists(Renderer& renderer);
   void rebuildProgramVolumes(Renderer& renderer);
   void syncValueLabelWidths(Renderer& renderer);
   void syncProgramVolumeRows();

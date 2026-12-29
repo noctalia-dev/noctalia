@@ -1,11 +1,3 @@
-# Noctalia
-
-Noctalia is a native Wayland desktop shell for people who want a polished, configurable Linux desktop without stitching together a separate bar, launcher, notification daemon, lock screen, wallpaper tool, and settings UI.
-
-It provides the shell layer around your compositor: bars, widgets, dock, launcher, control center, notifications, wallpaper, lock screen, session actions, clipboard history, OSDs, tray integration, and desktop widgets. The project is built directly on Wayland and OpenGL ES with no Qt or GTK dependency, so the UI, rendering, configuration, and IPC model are designed as one cohesive shell instead of a collection of unrelated panels and scripts.
-
-<p><br/></p>
-
 <p align="center">
   <img src="https://assets.noctalia.dev/noctalia-logo.svg?v=2" alt="Noctalia Logo" style="width: 192px" />
 </p>
@@ -36,6 +28,12 @@ It provides the shell layer around your compositor: bars, widgets, dock, launche
     <img src="https://img.shields.io/badge/discord-FFF59B?style=for-the-badge&labelColor=FFF59B&logo=discord&logoColor=070722" alt="Discord" />
   </a>
 </p>
+
+# Noctalia
+
+Noctalia is a native Wayland desktop shell for people who want a polished, configurable Linux desktop without stitching together a separate bar, launcher, notification daemon, lock screen, wallpaper tool, and settings UI.
+
+It provides the shell layer around your compositor: bars, widgets, dock, launcher, control center, notifications, wallpaper, lock screen, session actions, clipboard history, OSDs, tray integration, and desktop widgets. The project is built directly on Wayland and OpenGL ES with no Qt or GTK dependency, so the UI, rendering, configuration, and IPC model are designed as one cohesive shell instead of a collection of unrelated panels and scripts.
 
 ## Why Noctalia?
 
@@ -74,7 +72,9 @@ A ready-to-use starting config with all defaults is at [example.toml](example.to
 
 Developer notes, code style, contribution rules, testing, project layout, and debugging commands live in [CONTRIBUTING.md](CONTRIBUTING.md). The architecture and its invariants are described in [ARCHITECTURE.md](ARCHITECTURE.md).
 
-Bug reports, fixes, documentation updates, themes, and configuration examples are welcome. For general help and design discussion, join the community on [Discord](https://discord.noctalia.dev).
+See [MAINTAINERS.md](MAINTAINERS.md) for trusted release signers and the signature policy.
+
+Bug reports, fixes, documentation updates, themes, and configuration examples are welcome. Questions and help requests go to the [issue tracker](https://github.com/noctalia-dev/noctalia-shell/issues) too; [Discord](https://discord.noctalia.dev) is for community chat, not support.
 
 ## Credits
 
@@ -104,7 +104,7 @@ Distro packaging notes (description, deps, install layout, Meson options) live i
 ## Star History
 
 <p align="center">
-  <a href="https://github.com/noctalia-dev/noctalia/stargazers">
+  <a href="https://noctalia.dev/shell">
     <img src="https://api.noctalia.dev/stars-animated/noctalia" alt="Star History" />
   </a>
 </p>

@@ -249,7 +249,7 @@ namespace {
     display.physicalHeight = output.height;
     display.logicalWidth = output.logicalWidth;
     display.logicalHeight = output.logicalHeight;
-    display.scale = std::max(1, output.scale);
+    display.scaleNumerator = output.configuredScaleNumerator;
   }
 
   BrightnessDisplay disabledDisplayForOutput(const WaylandOutput& output) {

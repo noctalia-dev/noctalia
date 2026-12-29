@@ -104,8 +104,11 @@ public:
   bool onPointerEvent(const PointerEvent& event);
   void onKeyboardEvent(const KeyboardEvent& event);
   void onThemeChanged();
+  void onWallpaperChanged(bool themeChanged = false);
   void setResolvedPalette(const noctalia::theme::GeneratedPalette& generated, std::string_view mode);
   void onFontChanged();
+  // Text size multiplier for the settings window and the popups it opens (its own, not the shell's).
+  void setTextScale(float scale);
   void requestRedraw();
   void onExternalOptionsChanged();
   void onPluginsChanged();
@@ -115,7 +118,9 @@ public:
   void setOpenLockscreenWidgetEditor(std::function<void()> callback) {
     m_openLockscreenWidgetEditor = std::move(callback);
   }
-  void setOpenWallpaperPanel(std::function<void()> callback) { m_openWallpaperPanel = std::move(callback); }
+  void setOpenWallpaperPanel(std::function<void(std::string_view)> callback) {
+    m_openWallpaperPanel = std::move(callback);
+  }
   void setPluginRecommendations(scripting::PluginRecommendations* recommendations) {
     m_pluginRecommendations = recommendations;
   }
@@ -272,6 +277,8 @@ private:
   // The plugin store sheet is the sheet currently on screen, so plugin events may rebuild
   // the sheet body; any other editor sheet must be left alone.
   bool m_pluginStoreSheetOpen = false;
+  // Catalog discovery for the store runs in the background; the browse button shows a spinner meanwhile.
+  bool m_pluginStoreLoading = false;
   // Plugin catalog scroll state outlives both the store sheet and its async file callbacks.
   ScrollViewState m_pluginStoreScrollState;
   scripting::PluginFileCache m_pluginFileCache;
@@ -296,6 +303,7 @@ private:
   // m_sceneRoot must be destroyed before m_animations — ~Node() calls cancelForOwner().
   AnimationManager m_animations;
   std::unique_ptr<ToplevelSurface> m_surface;
+  float m_textScale = 1.0F;
   std::unique_ptr<Node> m_sceneRoot;
   Flex* m_mainContainer = nullptr; // Outer Flex inside m_sceneRoot, sized to the window
   Box* m_panelBackground = nullptr;
@@ -394,7 +402,8 @@ private:
   bool m_pendingEncryptedStorageReset = false;
   std::function<void()> m_openDesktopWidgetEditor;
   std::function<void()> m_openLockscreenWidgetEditor;
-  std::function<void()> m_openWallpaperPanel;
+  std::function<void(std::string_view)> m_openWallpaperPanel;
+  std::optional<WallpaperFavorite> m_activeWallpaperTheme;
   std::function<void()> m_syncGreeterAppearance;
   std::function<void()> m_resetLauncherUsage;
   std::function<void()> m_resetScreenTime;

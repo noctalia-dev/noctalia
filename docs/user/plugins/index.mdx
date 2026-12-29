@@ -77,6 +77,8 @@ location = "~/dev/my-plugins"
 enabled  = true
 ```
 
+`path` source locations support `~/` for your home directory. Missing preview files are omitted; filesystem lookup errors are logged without closing Noctalia.
+
 `auto_update` accepts one of:
 
 - `"all"` (default) - update every enabled git source on startup and every 6 hours
@@ -91,13 +93,25 @@ Git source operations are non-interactive. Private repos must be reachable throu
 
 A source `name` is its identity, so duplicate names in `[[plugins.source]]` are rejected with a config error. Replacing a git source with the same name but a different `location` deletes Noctalia's app-managed repo cache and exported runtime files for that source, then re-fetches from the new location when needed.
 
+### Plugin settings
+
+Configure individual plugins under `[plugin_settings."<author>/<plugin>"]` in `config.toml`:
+
+```toml
+[plugin_settings."noctalia/screen_recorder"]
+frame_rate = 30
+show_cursor = false
+```
+
+Available keys, types, and defaults come from the plugin's `[[setting]]` entries in `plugin.toml`. Changes made in Settings are saved to `settings.toml` and take precedence over `config.toml` until removed. For pinned sources and declarative settings with Home Manager, see [Nix-managed plugins](/noctalia/getting-started/nixos/#plugins).
+
 ## Recommendations and discovery
 
 In **Settings → Plugins → Plugin Store**, open an installed plugin and click the **thumbs-up** button to recommend it. The number inside is its recommendation count. A filled thumb shows your recommendation, and the store tile highlights it too. Click again to withdraw it.
 
 You can recommend installed plugins from the built-in **official** and **community** sources. Custom-source and deprecated plugins cannot receive new recommendations. Disabling or uninstalling a plugin keeps your recommendation. If a plugin leaves the catalog, it stays visible as **Not listed** until you withdraw your recommendation.
 
-Use **Most recommended** to browse by total count or **Trending** to find plugins receiving recent recommendations. You can still sort by newest added. Counts help with discovery; they aren't a quality rating. If a recommendation fails, your previous state stays unchanged and you can retry. If counts are unavailable, you can keep browsing and installing.
+The store opens sorted by **Most recommended**; use **Trending** to find plugins receiving recent recommendations. You can still sort by name or newest added. Counts help with discovery; they aren't a quality rating. If a recommendation fails, your previous state stays unchanged and you can retry. If counts are unavailable, the store falls back to name order and you can keep browsing and installing.
 
 ### Privacy
 

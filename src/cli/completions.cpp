@@ -2,6 +2,7 @@
 
 #include "cli/parse.h"
 #include "cli/schema_root.h"
+#include "util/string_utils.h"
 
 #include <algorithm>
 #include <print>
@@ -45,19 +46,6 @@ namespace noctalia::cli {
         }
       }
       return id;
-    }
-
-    std::string shellSingleQuote(std::string_view value) {
-      std::string quoted{"'"};
-      for (const char c : value) {
-        if (c == '\'') {
-          quoted.append("'\\''");
-        } else {
-          quoted.push_back(c);
-        }
-      }
-      quoted.push_back('\'');
-      return quoted;
     }
 
     std::string bashAnsiQuote(std::string_view value) {
@@ -152,7 +140,7 @@ namespace noctalia::cli {
         if (result.size() > 1) {
           result.push_back(' ');
         }
-        result.append(shellSingleQuote(choice));
+        result.append(StringUtils::shellQuote(choice));
       }
       result.push_back(')');
       return result;
@@ -206,7 +194,7 @@ namespace noctalia::cli {
           }
           spec.append(action);
           output.append("    ");
-          output.append(shellSingleQuote(spec));
+          output.append(StringUtils::shellQuote(spec));
           output.append(" \\\n");
         };
         append(flag.shortName, flag.longName);
@@ -431,7 +419,7 @@ namespace noctalia::cli {
             continue;
           }
           output.append("    ");
-          output.append(shellSingleQuote(std::string(child.name) + ":" + std::string(child.summary)));
+          output.append(StringUtils::shellQuote(std::string(child.name) + ":" + std::string(child.summary)));
           output.push_back('\n');
         }
         output.append("  )\n  _arguments -C \\\n");
@@ -477,7 +465,7 @@ namespace noctalia::cli {
           }
 
           output.append("    ");
-          output.append(shellSingleQuote(spec));
+          output.append(StringUtils::shellQuote(spec));
           output.append(i + 1 == command.positionals.size() ? "\n" : " \\\n");
         }
         if (command.positionals.empty()) {
@@ -567,19 +555,19 @@ namespace noctalia::cli {
           continue;
         }
         output.append("complete -c noctalia -n ");
-        output.append(shellSingleQuote(exactCondition));
+        output.append(StringUtils::shellQuote(exactCondition));
         output.append(" -f -a ");
-        output.append(shellSingleQuote(child.name));
+        output.append(StringUtils::shellQuote(child.name));
         if (!child.summary.empty()) {
           output.append(" -d ");
-          output.append(shellSingleQuote(child.summary));
+          output.append(StringUtils::shellQuote(child.summary));
         }
         output.push_back('\n');
       }
 
       for (const Flag& flag : command.flags) {
         output.append("complete -c noctalia -n ");
-        output.append(shellSingleQuote(prefixCondition));
+        output.append(StringUtils::shellQuote(prefixCondition));
         if (!flag.shortName.empty()) {
           output.append(" -s ");
           output.append(flag.shortName.substr(1));
@@ -594,17 +582,17 @@ namespace noctalia::cli {
             output.append(" -F");
           } else {
             output.append(" -a ");
-            output.append(shellSingleQuote(fishChoiceList(flag.choices)));
+            output.append(StringUtils::shellQuote(fishChoiceList(flag.choices)));
           }
         }
         if (!flag.description.empty()) {
           output.append(" -d ");
-          output.append(shellSingleQuote(flag.description));
+          output.append(StringUtils::shellQuote(flag.description));
         }
         output.push_back('\n');
       }
       output.append("complete -c noctalia -n ");
-      output.append(shellSingleQuote(prefixCondition));
+      output.append(StringUtils::shellQuote(prefixCondition));
       output.append(" -s h -l help -d 'Show this help message'\n");
 
       for (std::size_t i = 0; i < command.positionals.size(); ++i) {
@@ -619,19 +607,19 @@ namespace noctalia::cli {
           condition.append(path);
         }
         output.append("complete -c noctalia -n ");
-        output.append(shellSingleQuote(condition));
+        output.append(StringUtils::shellQuote(condition));
         output.append(" -f -a ");
 
         if (!positional.runtimeProvider.empty()) {
           std::string call = "(__noctalia_" + std::string(positional.runtimeProvider) + ")";
-          output.append(shellSingleQuote(call));
+          output.append(StringUtils::shellQuote(call));
         } else {
-          output.append(shellSingleQuote(fishChoiceList(positional.choices)));
+          output.append(StringUtils::shellQuote(fishChoiceList(positional.choices)));
         }
 
         if (!positional.description.empty()) {
           output.append(" -d ");
-          output.append(shellSingleQuote(positional.description));
+          output.append(StringUtils::shellQuote(positional.description));
         }
         output.push_back('\n');
       }

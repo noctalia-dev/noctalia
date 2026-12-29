@@ -1,12 +1,16 @@
 #pragma once
 
+#include "render/core/mat3.h"
+
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
 
+class AsyncTextureCache;
 class TextureManager;
 
 enum class TextAlign : std::uint8_t { Start, Center, End };
@@ -79,6 +83,20 @@ struct TextMetrics {
   float alignOffsetX = 0.0F;
 };
 
+struct TextSelectionRect {
+  float x, y, width, height;
+  bool operator==(const TextSelectionRect&) const = default;
+};
+
+// A shaped layout with geometry relative to the drawn text's first baseline.
+class TextSelectionLayout {
+public:
+  virtual ~TextSelectionLayout() = default;
+  virtual std::string_view text() const = 0;
+  virtual std::size_t indexAt(Vec2 point) const = 0;
+  virtual std::vector<TextSelectionRect> rects(std::size_t begin, std::size_t end) const = 0;
+};
+
 class Renderer {
 public:
   virtual ~Renderer() = default;
@@ -94,7 +112,7 @@ public:
   // extent of the given font. Bar capsule heights and content widgets that must
   // align with text (e.g. the audio visualizer) size their cross-axis to this
   // instead of re-deriving font metrics by hand. Backed by measureFont(), which
-  // is memoized — safe to call from every layout pass.
+  // is memoized, so it is safe to call from every layout pass.
   virtual float fontRowExtent(float fontSize, const TextFont& font = {}) {
     const TextMetrics m = measureFont(fontSize, font);
     return std::round(m.bottom - m.top);
@@ -104,12 +122,18 @@ public:
       const TextFont& font = {}
   ) = 0;
   // Like measureTextCursorStops, but lays the text out wrapped at maxWidth
-  // (word-char wrap, '\n' honored — the same layout the draw path uses for a
+  // (word-char wrap, '\n' honored; the same layout the draw path uses for a
   // maxLines=0 text node) and reports full caret rects instead of x only.
   virtual void measureTextCursorStopsWrapped(
       std::string_view text, float fontSize, const std::vector<std::size_t>& byteOffsets, float maxWidth,
       std::vector<TextCursorStop>& outStops, const TextFont& font = {}
   ) = 0;
+  virtual std::unique_ptr<TextSelectionLayout> makeTextSelectionLayout(
+      std::string_view /*text*/, float /*fontSize*/, const TextFont& /*font*/, float /*maxWidth*/, int /*maxLines*/,
+      TextAlign /*align*/, TextEllipsize /*ellipsize*/, bool /*markup*/
+  ) {
+    return nullptr;
+  }
   // Horizontal extent of each character on screen: span i covers the bytes from byteOffsets[i] to
   // byteOffsets[i + 1], laid out on one line like measureTextCursorStops. Right-to-left runs put the
   // spans out of byte order. Leaves outSpans empty when the renderer cannot shape text.
@@ -121,7 +145,14 @@ public:
   }
   virtual TextMetrics measureGlyph(char32_t codepoint, float fontSize) = 0;
   virtual TextureManager& textureManager() = 0;
+  // Shared off-thread image decoder; every file-backed Image loads through it. Null only in measurement stubs.
+  virtual AsyncTextureCache* asyncTextureCache() noexcept { return nullptr; }
   virtual float renderScale() const noexcept = 0;
+  // Framebuffer pixels per logical pixel; measurement-only renderers use renderScale().
+  virtual Vec2 bufferScale() const noexcept {
+    const auto scale = renderScale();
+    return {scale, scale};
+  }
   virtual std::uint64_t textMetricsGeneration() const noexcept { return 0; }
   virtual void notifyFontConfigChanged() {}
 };

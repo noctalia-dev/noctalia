@@ -1,11 +1,17 @@
 #include "dbus/mpris/mpris_art.h"
 
+#include "app/xdg_paths.h"
 #include "dbus/mpris/mpris_service.h"
 #include "net/http_client.h"
 #include "net/uri.h"
 
+#include <algorithm>
+#include <filesystem>
 #include <format>
 #include <string_view>
+#include <system_error>
+#include <utility>
+#include <vector>
 
 namespace {
 
@@ -114,6 +120,33 @@ namespace {
 
   bool isYouTubeMusicSourceUrl(std::string_view sourceUrl) { return sourceUrl.contains("music.youtube.com"); }
 
+  // /tmp is usually tmpfs, so cached art costs RAM; MPRIS only exposes current tracks, so keep the newest few.
+  constexpr std::size_t kMaxCachedArtFiles = 32;
+
+  void pruneArtCache(const std::filesystem::path& dir) {
+    std::vector<std::pair<std::filesystem::file_time_type, std::filesystem::path>> files;
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+      // In-flight downloads write `.part` files; only finished `.img` entries are candidates.
+      std::error_code entryEc;
+      if (it->path().extension() != ".img" || !it->is_regular_file(entryEc)) {
+        continue;
+      }
+      const auto modified = it->last_write_time(entryEc);
+      if (!entryEc) {
+        files.emplace_back(modified, it->path());
+      }
+    }
+    if (files.size() <= kMaxCachedArtFiles) {
+      return;
+    }
+    const auto newestFirst = [](const auto& a, const auto& b) { return a.first > b.first; };
+    std::ranges::sort(files, newestFirst);
+    for (std::size_t i = kMaxCachedArtFiles; i < files.size(); ++i) {
+      std::filesystem::remove(files[i].second, ec);
+    }
+  }
+
 } // namespace
 
 namespace mpris {
@@ -171,7 +204,12 @@ namespace mpris {
     if (!isRemoteArtUrl(artUrl)) {
       return {};
     }
-    const auto cached = artCachePath(artUrl);
+    const auto ocached = artCachePath(artUrl);
+    if (!ocached) {
+      return {};
+    }
+
+    const auto& cached = *ocached;
     std::error_code ec;
     if (std::filesystem::exists(cached, ec) && std::filesystem::file_size(cached, ec) > 0) {
       return cached.string();
@@ -187,21 +225,31 @@ namespace mpris {
     if (!path.empty() || !isRemoteArtUrl(artUrl) || httpClient == nullptr) {
       return path;
     }
+    const auto ocached = artCachePath(artUrl);
+    if (!ocached) {
+      return {};
+    }
     const std::string key(artUrl);
     if (!pending.insert(key).second) {
       return {};
     }
-    const auto cached = artCachePath(artUrl);
+
+    const auto& cached = *ocached;
     std::error_code ec;
     std::filesystem::create_directories(cached.parent_path(), ec);
     httpClient->download(
         artFetchCandidates(artUrl), cached,
-        [&pending, key, onReady = std::move(onReady), lifetime = std::move(lifetime)](bool success) {
+        [&pending, key, dir = cached.parent_path(), onReady = std::move(onReady),
+         lifetime = std::move(lifetime)](bool success) {
           if (lifetime.expired()) {
             return;
           }
           pending.erase(key);
-          if (success && onReady) {
+          if (!success) {
+            return;
+          }
+          pruneArtCache(dir);
+          if (onReady) {
             onReady();
           }
         }
@@ -211,10 +259,11 @@ namespace mpris {
 
   std::string normalizeArtPath(std::string_view artUrl) { return uri::normalizeFileUrl(artUrl); }
 
-  std::filesystem::path artCachePath(std::string_view artUrl) {
-    const std::filesystem::path cacheDir = std::filesystem::path("/tmp") / "noctalia-media-art";
-    const std::size_t hash = std::hash<std::string_view>{}(artUrl);
-    return cacheDir / (std::to_string(hash) + ".img");
+  std::optional<std::filesystem::path> artCachePath(std::string_view artUrl) {
+    return xdg_paths::cacheDir().transform([&](const auto& cacheDir) {
+      const std::size_t hash = std::hash<std::string_view>{}(artUrl);
+      return cacheDir / "media-art" / (std::to_string(hash) + ".img");
+    });
   }
 
   std::string joinArtists(const std::vector<std::string>& artists) {

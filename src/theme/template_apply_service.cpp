@@ -19,8 +19,9 @@
 #include <condition_variable>
 #include <filesystem>
 #include <format>
-#include <iterator>
+#include <map>
 #include <mutex>
+#include <ranges>
 #include <set>
 #include <string>
 #include <thread>
@@ -116,6 +117,9 @@ namespace noctalia::theme {
         insertStringOrArray(templateTable, "output_path", userTemplate.outputPaths);
         if (!userTemplate.outputPathDynamic.empty()) {
           templateTable.insert_or_assign("output_path_dynamic", userTemplate.outputPathDynamic);
+        }
+        if (!userTemplate.requiresPath.empty()) {
+          templateTable.insert_or_assign("requires_path", userTemplate.requiresPath);
         }
         if (!userTemplate.compareTo.empty()) {
           templateTable.insert_or_assign("compare_to", userTemplate.compareTo);
@@ -233,10 +237,24 @@ namespace noctalia::theme {
     m_warningCallback = std::move(callback);
   }
 
+  void TemplateApplyService::setHeld(bool held) const {
+    {
+      std::scoped_lock lock(m_mutex);
+      if (m_held == held) {
+        return;
+      }
+      m_held = held;
+    }
+    if (!held) {
+      m_cv.notify_one();
+    }
+  }
+
   void TemplateApplyService::apply(
       const GeneratedPalette& palette, std::string_view defaultMode, bool force, bool paletteChanged
   ) const {
     ApplyRequest request = makeRequest(palette, defaultMode);
+    request.force = force;
     bool queued = false;
     std::function<void()> undeliverable;
     {
@@ -259,9 +277,16 @@ namespace noctalia::theme {
           }
         }
       } else {
-        request.undoBuiltinIds = syncAppliedIds(m_builtinIds, enabledBuiltinIds(request.templates));
-        request.undoCommunityIds = syncAppliedIds(m_communityIds, enabledCommunityIds(request.templates));
+        bool newlyEnabled = false;
         request.generation = ++m_nextGeneration;
+        request.undoBuiltinIds =
+            syncAppliedIds(m_builtinIds, enabledBuiltinIds(request.templates), request.generation, newlyEnabled);
+        request.undoCommunityIds =
+            syncAppliedIds(m_communityIds, enabledCommunityIds(request.templates), request.generation, newlyEnabled);
+        // Hooks may not have run for unchanged outputs when an undo hook kept the output of a
+        // re-enabled template, or when this request supersedes or coalesces another one.
+        request.force =
+            request.force || newlyEnabled || m_inFlight || (m_pendingRequest.has_value() && m_pendingRequest->force);
         m_warningGeneration->store(request.generation);
         m_lastAppliedRequest = request;
         m_pendingRequest = std::move(request);
@@ -299,7 +324,8 @@ namespace noctalia::theme {
         && a.templates == b.templates
         && a.defaultMode == b.defaultMode
         && a.imagePath == b.imagePath
-        && a.schemeType == b.schemeType;
+        && a.schemeType == b.schemeType
+        && a.communityCacheStates == b.communityCacheStates;
   }
 
   void TemplateApplyService::registerIpc(IpcService& ipc) {
@@ -317,7 +343,13 @@ namespace noctalia::theme {
   TemplateApplyService::ApplyRequest
   TemplateApplyService::makeRequest(const GeneratedPalette& palette, std::string_view defaultMode) const {
     const Config& config = m_config.config();
-    const ThemeConfig& theme = config.theme;
+    const ThemeConfig& theme = m_config.activeTheme();
+    std::vector<std::string> communityCacheStates;
+    if (theme.templates.enableCommunityTemplates) {
+      for (const auto& id : theme.templates.communityIds) {
+        communityCacheStates.push_back(isSafeCommunityTemplateId(id) ? communityTemplateCacheState(id) : std::string{});
+      }
+    }
     return ApplyRequest{
         .palette = palette,
         .templates = theme.templates,
@@ -325,6 +357,7 @@ namespace noctalia::theme {
         .defaultMode = std::string(defaultMode),
         .imagePath = m_config.getPaletteWallpaperPath(),
         .schemeType = schemeTypeFromConfig(theme),
+        .communityCacheStates = std::move(communityCacheStates),
     };
   }
 
@@ -348,6 +381,7 @@ namespace noctalia::theme {
     options.hookRunner = &hookRunner;
     options.generation = request.generation;
     options.hookCancel = m_hookCancel;
+    options.skipHooksWhenUnchanged = !request.force;
     options.hookWarningCallback = [this, generation = request.generation](std::string warning) {
       recordHookWarning(generation, std::move(warning));
     };
@@ -359,10 +393,10 @@ namespace noctalia::theme {
     std::vector<std::string> undoneBuiltin = undoBuiltinTemplates(request);
     std::vector<std::string> undoneCommunity = undoCommunityTemplates(request);
     if (!undoneBuiltin.empty() || !undoneCommunity.empty()) {
-      DeferredCall::callLater([this, undoneBuiltin = std::move(undoneBuiltin),
+      DeferredCall::callLater([this, generation = request.generation, undoneBuiltin = std::move(undoneBuiltin),
                                undoneCommunity = std::move(undoneCommunity)] {
-        forgetAppliedIds(m_builtinIds, undoneBuiltin);
-        forgetAppliedIds(m_communityIds, undoneCommunity);
+        forgetAppliedIds(m_builtinIds, undoneBuiltin, generation);
+        forgetAppliedIds(m_communityIds, undoneCommunity, generation);
       });
     }
 
@@ -453,8 +487,9 @@ namespace noctalia::theme {
     }
   }
 
-  std::vector<std::string>
-  TemplateApplyService::syncAppliedIds(AppliedTemplateIds& ids, const std::set<std::string>& enabled) const {
+  std::vector<std::string> TemplateApplyService::syncAppliedIds(
+      AppliedTemplateIds& ids, const std::set<std::string>& enabled, std::uint64_t generation, bool& newlyEnabled
+  ) const {
     if (!ids.loaded) {
       if (const auto encoded = m_config.stateString(kStateOwner, ids.stateKey)) {
         for (std::string& id : StringUtils::splitWhitespace(*encoded)) {
@@ -464,27 +499,51 @@ namespace noctalia::theme {
       ids.loaded = true;
     }
 
+    // An id still owed an undo counts as new: its undo hook may already have run.
+    newlyEnabled = newlyEnabled || std::ranges::any_of(enabled, [&ids](const std::string& id) {
+                     return !ids.applied.contains(id) || ids.owed.contains(id);
+                   });
+
     // Everything applied or still owing an undo, minus what is enabled again now. Owed ids
     // survive a request that never ran (coalesced away, superseded) and a restart.
-    std::set<std::string> owed;
-    ids.owed.insert(ids.applied.begin(), ids.applied.end());
-    std::ranges::set_difference(ids.owed, enabled, std::inserter(owed, owed.end()));
+    std::map<std::string, std::uint64_t> owed;
+    for (const auto& [id, since] : ids.owed) {
+      if (!enabled.contains(id)) {
+        owed.emplace(id, since);
+      }
+    }
+    for (const auto& id : ids.applied) {
+      if (!enabled.contains(id)) {
+        owed.try_emplace(id, generation);
+      }
+    }
     ids.owed = std::move(owed);
 
     ids.applied = enabled;
-    ids.applied.insert(ids.owed.begin(), ids.owed.end());
+    std::vector<std::string> owedIds;
+    owedIds.reserve(ids.owed.size());
+    for (const auto& id : ids.owed | std::views::keys) {
+      ids.applied.insert(id);
+      owedIds.push_back(id);
+    }
     persistAppliedIds(ids);
 
-    return {ids.owed.begin(), ids.owed.end()};
+    return owedIds;
   }
 
-  void TemplateApplyService::forgetAppliedIds(AppliedTemplateIds& ids, const std::vector<std::string>& resolved) const {
+  void TemplateApplyService::forgetAppliedIds(
+      AppliedTemplateIds& ids, const std::vector<std::string>& resolved, std::uint64_t generation
+  ) const {
     if (resolved.empty()) {
       return;
     }
     for (const auto& id : resolved) {
-      ids.owed.erase(id);
-      ids.applied.erase(id);
+      // An id re-enabled since this undo is no longer owed; one disabled again later owes a new undo.
+      const auto it = ids.owed.find(id);
+      if (it != ids.owed.end() && it->second <= generation) {
+        ids.owed.erase(it);
+        ids.applied.erase(id);
+      }
     }
     persistAppliedIds(ids);
   }
@@ -649,6 +708,9 @@ namespace noctalia::theme {
             quietUntil = std::chrono::steady_clock::now() + kRequestQuietWindow;
           }
         }
+
+        // A held service applies nothing until released; the newest request is kept.
+        m_cv.wait(lock, [this] { return m_shutdown || !m_held; });
 
         if (m_shutdown) {
           return;

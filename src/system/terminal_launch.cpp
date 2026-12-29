@@ -2,6 +2,7 @@
 
 #include "system/process.h"
 #include "util/file_utils.h"
+#include "util/string_utils.h"
 
 #include <array>
 #include <cstdlib>
@@ -11,49 +12,12 @@
 
 namespace {
 
-  std::vector<std::string> tokenize(std::string_view cmd) {
-    std::vector<std::string> args;
-    std::string current;
-    bool inSingle = false;
-    bool inDouble = false;
-
-    for (const char c : cmd) {
-      if (c == '\'' && !inDouble) {
-        inSingle = !inSingle;
-        continue;
-      }
-      if (c == '"' && !inSingle) {
-        inDouble = !inDouble;
-        continue;
-      }
-      if (c == ' ' && !inSingle && !inDouble) {
-        if (!current.empty()) {
-          args.push_back(std::move(current));
-          current.clear();
-        }
-        continue;
-      }
-      current += c;
-    }
-    if (!current.empty()) {
-      args.push_back(std::move(current));
-    }
-    return args;
-  }
-
-  std::string expandExecutablePath(std::string_view binary) {
-    if (binary.empty() || binary.front() != '~') {
-      return std::string(binary);
-    }
-    return FileUtils::expandUserPath(std::string(binary)).string();
-  }
-
   bool isExecutableOnPath(std::string_view binary) {
     if (binary.empty()) {
       return false;
     }
     if (binary.contains('/')) {
-      const std::string expanded = expandExecutablePath(binary);
+      const std::string expanded = FileUtils::expandUserPath(std::string(binary)).string();
       return access(expanded.c_str(), X_OK) == 0;
     }
 
@@ -86,7 +50,7 @@ namespace {
   std::vector<std::string> discoverTerminal(const terminal_launch::Options& options) {
     if (!options.terminalCandidates.empty()) {
       for (const auto& candidate : options.terminalCandidates) {
-        std::vector<std::string> terminal = tokenize(candidate);
+        std::vector<std::string> terminal = StringUtils::splitExecWords(candidate, /*doubleQuoteEscapes=*/false);
         if (!terminal.empty() && isExecutableOnPath(terminal.front())) {
           return terminal;
         }
@@ -98,7 +62,7 @@ namespace {
     }
 
     if (const char* envTerminal = std::getenv("TERMINAL"); envTerminal != nullptr && envTerminal[0] != '\0') {
-      std::vector<std::string> terminal = tokenize(envTerminal);
+      std::vector<std::string> terminal = StringUtils::splitExecWords(envTerminal, /*doubleQuoteEscapes=*/false);
       if (!terminal.empty() && isExecutableOnPath(terminal.front())) {
         return terminal;
       }
@@ -135,7 +99,7 @@ namespace terminal_launch {
     }
 
     if (terminal.front().contains('/')) {
-      terminal.front() = expandExecutablePath(terminal.front());
+      terminal.front() = FileUtils::expandUserPath(terminal.front()).string();
     }
 
     const std::string termBin = terminal.front();

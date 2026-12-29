@@ -8,6 +8,8 @@
 #include "shell/settings/bar_widget_editor.h"
 #include "shell/settings/settings_content_common.h"
 #include "shell/settings/settings_control_factory.h"
+#include "shell/settings/template_tile.h"
+#include "shell/wallpaper/favorite_theme.h"
 #include "ui/builders.h"
 #include "ui/controls/box.h"
 #include "ui/controls/button.h"
@@ -42,6 +44,75 @@ namespace settings {
 
     bool isDockLauncherIconPath(const std::vector<std::string>& path) {
       return path.size() == 2 && path[0] == "dock" && path[1] == "launcher_icon";
+    }
+
+    void addWallpaperThemeNotice(Flex& group, const SettingsContentContext& ctx, float scale) {
+      auto* config = ctx.configService;
+      if (config == nullptr) {
+        return;
+      }
+      const auto* favorite = config->wallpaperFavorite(config->getPaletteWallpaperPath());
+      if (!wallpaper::hasSavedTheme(favorite)) {
+        return;
+      }
+      const std::string path = favorite->path;
+      auto actions =
+          ui::row({.align = FlexAlign::Center, .wrap = true, .gap = Style::spaceSm * scale, .fillWidth = true});
+      if (ctx.openWallpaperPanel) {
+        actions->addChild(
+            ui::button({
+                .text = i18n::tr("settings.window.wallpaper-theme.edit"),
+                .glyph = "palette",
+                .fontSize = Style::fontSizeBody * scale,
+                .controlHeight = Style::controlHeightSm * scale,
+                .onClick = [open = ctx.openWallpaperPanel, path] { open(path); },
+            })
+        );
+      }
+      actions->addChild(
+          ui::button({
+              .text = i18n::tr("settings.window.wallpaper-theme.clear"),
+              .fontSize = Style::fontSizeBody * scale,
+              .controlHeight = Style::controlHeightSm * scale,
+              .variant = ButtonVariant::Primary,
+              .tooltip = i18n::tr("settings.window.wallpaper-theme.clear-hint"),
+              .onClick = [config, path, refresh = ctx.requestContentRebuild] {
+                const auto* active = config->wallpaperFavorite(config->getPaletteWallpaperPath());
+                if (wallpaper::hasSavedTheme(active) && active->path == path) {
+                  config->setWallpaperFavorite(path);
+                }
+                refresh();
+              },
+          })
+      );
+      group.addChild(
+          ui::column(
+              {
+                  .align = FlexAlign::Stretch,
+                  .gap = Style::spaceXs * scale,
+                  .padding = Style::spaceSm * scale,
+                  .fill = colorSpecFromRole(ColorRole::SurfaceContainerHigh),
+                  .styleRadius = Style::radiusMd,
+                  .styleRadiusScale = scale,
+                  .fillWidth = true,
+              },
+              ui::label({
+                  .text = i18n::tr("settings.window.wallpaper-theme.title", "name", wallpaper::displayName(path)),
+                  .fontSize = Style::fontSizeBody * scale,
+                  .fontWeight = FontWeight::Bold,
+                  .color = colorSpecFromRole(ColorRole::Primary),
+                  .maxLines = 1,
+                  .ellipsize = TextEllipsize::Middle,
+              }),
+              makeSettingSubtitleLabel(
+                  i18n::tr(
+                      "settings.window.wallpaper-theme.description", "theme", wallpaper::savedThemeSummary(*favorite)
+                  ),
+                  scale
+              ),
+              std::move(actions)
+          )
+      );
     }
 
     void addIdleLiveStatusPanel(Flex& section, SettingsContentContext& ctx, float scale) {
@@ -219,11 +290,11 @@ namespace settings {
             bool integerValue = false, std::string valueSuffix = {},
             const std::function<std::vector<std::pair<std::vector<std::string>, ConfigOverrideValue>>(double)>&
                 linkedCommit = {},
-            SliderSetting::InvertSlot invertSlot = SliderSetting::InvertSlot::None,
-            bool invertEnabled = true) -> std::unique_ptr<Node> {
+            SliderSetting::InvertSlot invertSlot = SliderSetting::InvertSlot::None, bool invertEnabled = true,
+            const std::function<void(double)>& preview = {}) -> std::unique_ptr<Node> {
       return factory.makeSlider(
           value, minValue, maxValue, step, path, integerValue, linkedCommit, std::move(valueSuffix), invertSlot,
-          invertEnabled
+          invertEnabled, preview
       );
     };
 
@@ -253,7 +324,8 @@ namespace settings {
           .minHeight = Style::controlHeight * scale,
           .paddingV = Style::spaceXs * scale,
           .paddingH = Style::spaceSm * scale,
-          .radius = Style::scaledRadiusMd(scale),
+          .styleRadius = Style::radiusMd,
+          .styleRadiusScale = scale,
           .onClick = [setOverride = ctx.setOverride, path, currentValue = setting.value] {
             GlyphPickerDialogOptions options;
             if (!currentValue.empty()) {
@@ -383,7 +455,7 @@ namespace settings {
         return;
       }
 
-      constexpr std::size_t kTemplateCardsPerRow = 5;
+      constexpr std::size_t kTemplateCardsPerRow = 4;
       auto selected = std::make_shared<std::vector<std::string>>(setting.selectedValues);
       const auto options = std::make_shared<std::vector<noctalia::theme::AvailableTemplate>>(setting.options);
       const auto path = entry.path;
@@ -424,186 +496,24 @@ namespace settings {
           row = ui::row({.align = FlexAlign::Stretch, .gap = Style::spaceSm * scale, .fillWidth = true});
         }
 
-        const bool checked = std::ranges::contains(*selected, option.id);
-        const std::string value = option.id;
-        Button* card = nullptr;
-        Label* titleLabel = nullptr;
-        Label* categoryLabel = nullptr;
-        Checkbox* checkbox = nullptr;
-        Button* documentationButton = nullptr;
-        auto checkedState = std::make_shared<bool>(checked);
-        const auto cardPaletteFor = [scale](bool active) {
-          return Button::ButtonPalette{
-              .borderWidth = 1.0F * scale,
-              .normal =
-                  Button::ButtonStateColors{
-                      .bg = colorSpecFromRole(active ? ColorRole::Primary : ColorRole::SurfaceContainerLow),
-                      .border = active ? colorSpecFromRole(ColorRole::Primary, 0.9F)
-                                       : colorSpecFromRole(ColorRole::OutlineVariant, Style::disabledOutlineAlpha),
-                      .label = colorSpecFromRole(active ? ColorRole::OnPrimary : ColorRole::OnSurface),
-                  },
-              .hover =
-                  Button::ButtonStateColors{
-                      .bg = colorSpecFromRole(active ? ColorRole::Primary : ColorRole::Hover),
-                      .border = colorSpecFromRole(active ? ColorRole::Primary : ColorRole::Hover),
-                      .label = colorSpecFromRole(active ? ColorRole::OnPrimary : ColorRole::OnHover),
-                  },
-              .pressed =
-                  Button::ButtonStateColors{
-                      .bg = colorSpecFromRole(ColorRole::Primary),
-                      .border = colorSpecFromRole(ColorRole::Primary),
-                      .label = colorSpecFromRole(ColorRole::OnPrimary),
-                  },
-              .disabled =
-                  Button::ButtonStateColors{
-                      .bg = colorSpecFromRole(ColorRole::SurfaceContainer, 0.35F),
-                      .border = colorSpecFromRole(ColorRole::OutlineVariant, Style::disabledOutlineAlpha),
-                      .label = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-                  },
-              .selected = std::nullopt,
-          };
-        };
-        auto cardNode = ui::button({
-            .out = &card,
-            .contentAlign = ButtonContentAlign::Start,
-            .customPalette = cardPaletteFor(checked),
-            .minHeight = Style::controlHeightSm * scale,
-            .paddingV = Style::spaceXs * scale,
-            .paddingH = Style::spaceSm * scale,
-            .gap = Style::spaceXs * scale,
-            .radius = Style::scaledRadiusMd(scale),
-            .flexGrow = 1.0F,
-        });
-        card->addChild(
-            ui::checkbox({
-                .out = &checkbox,
-                .checked = checked,
-                .scale = scale,
-                .checkedFill = colorSpecFromRole(ColorRole::Surface),
-                .checkedBorder = colorSpecFromRole(ColorRole::OnPrimary),
-                .checkedGlyph = colorSpecFromRole(ColorRole::Primary),
-            })
-        );
-
-        auto text = ui::column({.align = FlexAlign::Start, .flexGrow = 1.0F});
-        text->addChild(
-            ui::label({
-                .out = &titleLabel,
-                .text = option.displayName,
-                .fontSize = Style::fontSizeBody * scale,
-                .fontWeight = FontWeight::Medium,
-                .color = colorSpecFromRole(checked ? ColorRole::OnPrimary : ColorRole::OnSurface),
-                .maxLines = 1,
-                .ellipsize = TextEllipsize::End,
-            })
-        );
-        if (!option.category.empty()) {
-          text->addChild(
-              ui::label({
-                  .out = &categoryLabel,
-                  .text = option.category,
-                  .fontSize = Style::fontSizeCaption * scale,
-                  .color = colorSpecFromRole(
-                      checked ? ColorRole::OnPrimary : ColorRole::OnSurfaceVariant, checked ? 0.75F : 1.0F
-                  ),
-                  .maxLines = 1,
-                  .ellipsize = TextEllipsize::End,
-              })
-          );
-        }
-        card->addChild(std::move(text));
-        if (!option.documentationUrl.empty()) {
-          card->addChild(
-              ui::button({
-                  .out = &documentationButton,
-                  .glyph = "external-link",
-                  .glyphSize = Style::fontSizeBody * scale,
-                  .controlHeight = Style::controlHeightSm * scale,
-                  .variant = ButtonVariant::Ghost,
-                  .tooltip = i18n::tr("settings.templates.documentation"),
-                  .width = Style::controlHeightSm * scale,
-                  .height = Style::controlHeightSm * scale,
-                  .onClick =
-                      [openBrowserUrl = ctx.openBrowserUrl, url = option.documentationUrl] {
-                        if (openBrowserUrl) {
-                          openBrowserUrl(url);
-                        }
-                      },
-                  .configure = [](Button& button) { button.setZIndex(2); },
-              })
-          );
-        }
-        const auto syncDocumentationColor = [documentationButton](ColorRole role) {
-          if (documentationButton == nullptr) {
-            return;
-          }
-          auto palette = Button::defaultPalette(ButtonVariant::Ghost);
-          palette.normal.label = colorSpecFromRole(role);
-          palette.hover.bg = colorSpecFromRole(ColorRole::Surface);
-          palette.hover.label = colorSpecFromRole(ColorRole::OnSurface);
-          documentationButton->setCustomPalette(palette);
-        };
-        const auto syncTileState = [checkedState, card, documentationButton, titleLabel, categoryLabel,
-                                    syncDocumentationColor] {
-          const bool linkHovered = documentationButton != nullptr && documentationButton->hovered();
-          card->setHoveredVisual(linkHovered);
-          const bool hovered = card->hovered() || linkHovered;
-          ColorRole foreground = ColorRole::OnSurface;
-          ColorRole detail = ColorRole::OnSurfaceVariant;
-          float detailOpacity = 1.0F;
-          if (*checkedState || card->pressed()) {
-            foreground = ColorRole::OnPrimary;
-            detail = ColorRole::OnPrimary;
-            detailOpacity = 0.75F;
-          } else if (hovered) {
-            foreground = ColorRole::OnHover;
-            detail = ColorRole::OnHover;
-            detailOpacity = 0.75F;
-          }
-          if (titleLabel != nullptr) {
-            titleLabel->setColor(colorSpecFromRole(foreground));
-          }
-          if (categoryLabel != nullptr) {
-            categoryLabel->setColor(colorSpecFromRole(detail, detailOpacity));
-          }
-          syncDocumentationColor(foreground);
-        };
-        auto setTileActive = [selected, value, commit, checkedState, card, checkbox, cardPaletteFor,
-                              syncTileState](bool nextChecked) mutable {
-          auto it = std::find(selected->begin(), selected->end(), value);
-          if (nextChecked) {
-            if (it == selected->end()) {
-              selected->push_back(value);
+        auto card = TemplateTile::card(
+            scale, option, std::ranges::contains(*selected, option.id), i18n::tr("settings.templates.documentation"),
+            [selected, commit, value = option.id](bool enabled) {
+              if (enabled) {
+                selected->push_back(value);
+              } else {
+                std::erase(*selected, value);
+              }
+              commit();
+            },
+            [openBrowserUrl = ctx.openBrowserUrl, url = option.documentationUrl] {
+              if (openBrowserUrl) {
+                openBrowserUrl(url);
+              }
             }
-          } else if (it != selected->end()) {
-            selected->erase(it);
-          }
-          *checkedState = nextChecked;
-          if (card != nullptr) {
-            card->setCustomPalette(cardPaletteFor(nextChecked));
-          }
-          if (checkbox != nullptr) {
-            checkbox->setChecked(nextChecked);
-          }
-          syncTileState();
-          commit();
-        };
-        checkbox->setOnChange(setTileActive);
-        syncTileState();
-        card->setOnEnter(syncTileState);
-        card->setOnLeave(syncTileState);
-        card->setOnPress([syncTileState](float /*localX*/, float /*localY*/, bool /*pressed*/) { syncTileState(); });
-        if (documentationButton != nullptr) {
-          documentationButton->setOnEnter(syncTileState);
-          documentationButton->setOnLeave(syncTileState);
-        }
-        card->setOnClick([checkedState, setTileActive] mutable { setTileActive(!*checkedState); });
-        const std::string tooltip = noctalia::theme::formatTemplateTooltip(option);
-        if (!tooltip.empty()) {
-          card->setTooltip(tooltip);
-        }
-
-        row->addChild(std::move(cardNode));
+        );
+        card->setFlexGrow(1.0F);
+        row->addChild(std::move(card));
         ++countInRow;
       }
       flushRow();
@@ -698,7 +608,8 @@ namespace settings {
             .maxWidth = Style::controlHeightSm * scale,
             .maxHeight = Style::controlHeightSm * scale,
             .padding = Style::spaceXs * scale,
-            .radius = Style::scaledRadiusSm(scale),
+            .styleRadius = Style::radiusSm,
+            .styleRadiusScale = scale,
             .onClick = [commitItems, items = keybinds.items, i] mutable {
               if (i >= items.size()) {
                 return;
@@ -823,7 +734,8 @@ namespace settings {
             .minWidth = Style::controlHeightSm * scale,
             .minHeight = Style::controlHeightSm * scale,
             .padding = Style::spaceXs * scale,
-            .radius = Style::scaledRadiusSm(scale),
+            .styleRadius = Style::radiusSm,
+            .styleRadiusScale = scale,
             .onClick = [openEntry = ctx.openSessionActionEntryEditor, rowIndex = idx] {
               if (openEntry) {
                 openEntry(rowIndex);
@@ -861,7 +773,8 @@ namespace settings {
           .minHeight = Style::controlHeight * scale,
           .paddingV = Style::spaceSm * scale,
           .paddingH = Style::spaceMd * scale,
-          .radius = Style::scaledRadiusMd(scale),
+          .styleRadius = Style::radiusMd,
+          .styleRadiusScale = scale,
           .onClick = [state, commit] {
             state->push_back(
                 SessionPanelActionConfig{
@@ -938,7 +851,8 @@ namespace settings {
             .minWidth = Style::controlHeightSm * scale,
             .minHeight = Style::controlHeightSm * scale,
             .padding = Style::spaceXs * scale,
-            .radius = Style::scaledRadiusSm(scale),
+            .styleRadius = Style::radiusSm,
+            .styleRadiusScale = scale,
             .onClick = [openEntry = ctx.openIdleBehaviorEntryEditor, rowIndex = idx] {
               if (openEntry) {
                 openEntry(rowIndex);
@@ -976,7 +890,8 @@ namespace settings {
           .minHeight = Style::controlHeight * scale,
           .paddingV = Style::spaceSm * scale,
           .paddingH = Style::spaceMd * scale,
-          .radius = Style::scaledRadiusMd(scale),
+          .styleRadius = Style::radiusMd,
+          .styleRadiusScale = scale,
           .onClick = [openCreate = ctx.openIdleBehaviorCreateEditor] {
             if (openCreate) {
               openCreate();
@@ -1025,7 +940,8 @@ namespace settings {
             .minWidth = Style::controlHeightSm * scale,
             .minHeight = Style::controlHeightSm * scale,
             .padding = Style::spaceXs * scale,
-            .radius = Style::scaledRadiusSm(scale),
+            .styleRadius = Style::radiusSm,
+            .styleRadiusScale = scale,
             .onClick = [openEntry = ctx.openNotificationFilterEntryEditor, rowIndex = idx] {
               if (openEntry) {
                 openEntry(rowIndex);
@@ -1061,7 +977,8 @@ namespace settings {
           .minHeight = Style::controlHeight * scale,
           .paddingV = Style::spaceSm * scale,
           .paddingH = Style::spaceMd * scale,
-          .radius = Style::scaledRadiusMd(scale),
+          .styleRadius = Style::radiusMd,
+          .styleRadiusScale = scale,
           .onClick = [openCreate = ctx.openNotificationFilterCreateEditor] {
             if (openCreate) {
               openCreate();
@@ -1084,7 +1001,7 @@ namespace settings {
             } else if constexpr (std::is_same_v<T, SliderSetting>) {
               return makeSlider(
                   control.value, control.minValue, control.maxValue, control.step, entry.path, control.integerValue,
-                  control.valueSuffix, control.linkedCommit, control.invertSlot, control.invertEnabled
+                  control.valueSuffix, control.linkedCommit, control.invertSlot, control.invertEnabled, control.preview
               );
             } else if constexpr (std::is_same_v<T, RangeSliderSetting>) {
               return makeRangeSlider(control, entry.path);
@@ -1133,7 +1050,8 @@ namespace settings {
                     .minHeight = Style::controlHeight * scale,
                     .paddingV = Style::spaceSm * scale,
                     .paddingH = Style::spaceMd * scale,
-                    .radius = Style::scaledRadiusMd(scale),
+                    .styleRadius = Style::radiusMd,
+                    .styleRadiusScale = scale,
                     .onClick = control.action,
                 });
               }
@@ -1146,7 +1064,8 @@ namespace settings {
                   .minHeight = Style::controlHeight * scale,
                   .paddingV = Style::spaceSm * scale,
                   .paddingH = Style::spaceMd * scale,
-                  .radius = Style::scaledRadiusMd(scale),
+                  .styleRadius = Style::radiusMd,
+                  .styleRadiusScale = scale,
                   .onClick = control.action,
               });
             } else if constexpr (std::is_same_v<T, ColorSpecPickerSetting>) {
@@ -1264,7 +1183,8 @@ namespace settings {
                 .text = groupLabel(group),
                 .fontSize = Style::fontSizeCaption * scale,
                 .variant = expandedGroups->contains(group) ? ButtonVariant::Primary : ButtonVariant::Default,
-                .radius = Style::scaledRadiusMd(scale),
+                .styleRadius = Style::radiusMd,
+                .styleRadiusScale = scale,
             })
         );
         pillByGroup.emplace(group, pill);
@@ -1332,6 +1252,9 @@ namespace settings {
           } else {
             addGroupLabel(*activeSection, groupLabel(entry.group), isFirstGroup);
             activeGroupBody = activeSection;
+          }
+          if (entry.section == SettingsSection::Appearance && entry.group == "theme") {
+            addWallpaperThemeNotice(*activeGroupBody, ctx, scale);
           }
           if (entry.section == SettingsSection::Power && entry.group == "idle") {
             addIdleLiveStatusPanel(*activeGroupBody, ctx, scale);
@@ -1408,7 +1331,8 @@ namespace settings {
            .gap = Style::spaceSm * scale,
            .padding = (Style::spaceLg * 2.0F) * scale,
            .fill = colorSpecFromRole(ColorRole::SurfaceContainerLow),
-           .radius = Style::scaledRadiusMd(scale),
+           .styleRadius = Style::radiusMd,
+           .styleRadiusScale = scale,
            .border = colorSpecFromRole(ColorRole::OutlineVariant),
            .minWidth = 360.0F * scale,
            .minHeight = 160.0F * scale,

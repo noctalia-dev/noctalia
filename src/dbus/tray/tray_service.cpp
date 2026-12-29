@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string_view>
@@ -29,6 +30,8 @@ namespace {
   constexpr auto kDbusInterface = "org.freedesktop.DBus";
   constexpr auto kItemInterface = "org.kde.StatusNotifierItem";
   constexpr auto kMenuInterface = "com.canonical.dbusmenu";
+  const sdbus::ServiceName kWarpBusName{"com.cloudflare.WarpTaskbar"};
+  const sdbus::ObjectPath kWarpAppPath{"/com/cloudflare/WarpTaskbar"};
   constexpr auto kDefaultItemPath = "/StatusNotifierItem";
   constexpr auto kAyatanaItemPath = "/org/ayatana/NotificationItem";
   // SNI GetAll often carries IconPixmap; 200 ms drops slow-but-valid clients.
@@ -853,9 +856,13 @@ void TrayService::setChangeCallback(ChangeCallback callback) { m_changeCallback 
 
 void TrayService::setMenuToggleCallback(MenuToggleCallback callback) { m_menuToggleCallback = std::move(callback); }
 
-void TrayService::requestMenuToggle(const std::string& itemId, float contentScale) const {
+void TrayService::setActivationTokenProvider(ActivationTokenProvider provider) {
+  m_activationTokenProvider = std::move(provider);
+}
+
+void TrayService::requestMenuToggle(const std::string& itemId) const {
   if (m_menuToggleCallback) {
-    m_menuToggleCallback(itemId, contentScale);
+    m_menuToggleCallback(itemId);
   }
 }
 
@@ -1019,32 +1026,8 @@ void TrayService::requestMenuSubtree(const std::string& itemId, std::int32_t par
   cache.loadingParents.insert(parentId);
   const auto generation = cache.generation;
 
-  // Root menus for some indicators never reply to AboutToShow but still serve GetLayout.
-  // Skip AboutToShow at root to avoid NoReply stalls and request storms.
   if (parentId == 0) {
     requestMenuLayoutAfterAboutToShow(itemId, parentId, generation);
-
-    // Run root AboutToShow only once per cache lifetime. Some providers emit
-    // repeated LayoutUpdated storms when this is called every open.
-    if (!cache.rootAboutToShowPrimed) {
-      cache.rootAboutToShowPrimed = true;
-      try {
-        cache.proxy->callMethodAsync("AboutToShow")
-            .onInterface(kMenuInterface)
-            .withTimeout(std::chrono::milliseconds(500))
-            .withArguments(parentId)
-            .uponReplyInvoke([this, itemId, parentId,
-                              generation](std::optional<sdbus::Error> error, bool /*needsUpdate*/) {
-              if (error.has_value()) {
-                kLog.debug("root AboutToShow failed id={} parent={} err={}", itemId, parentId, error->what());
-              } else {
-                requestMenuLayoutAfterAboutToShow(itemId, parentId, generation);
-              }
-            });
-      } catch (const sdbus::Error& e) {
-        kLog.debug("root AboutToShow async setup failed id={} parentId={} err={}", itemId, parentId, e.what());
-      }
-    }
     return;
   }
 
@@ -1096,6 +1079,13 @@ void TrayService::requestMenuLayoutAfterAboutToShow(
 
           const auto before = entriesForParent(replyCache.entriesById, replyCache.childrenByParent, parentId);
           replyCache.loadingParents.erase(parentId);
+          if (parentId == 0 && replyCache.rootRefreshPending) {
+            // Coalesce updates that raced the previous layout request.
+            replyCache.rootRefreshPending = false;
+            if (!error.has_value()) {
+              requestMenuSubtree(itemId, 0, true);
+            }
+          }
 
           if (error.has_value()) {
             std::uint8_t& streak = replyCache.failureStreak[parentId];
@@ -1288,8 +1278,6 @@ void TrayService::ensureMenuCache(const std::string& itemId, const std::string& 
               cache.nextRetryAt.erase(0);
               cache.failureStreak.erase(0);
               cache.rootLoaded = false;
-              // Allow a fresh root AboutToShow after provider-side resets.
-              cache.rootAboutToShowPrimed = false;
 
               if (hadVisibleRootEntries) {
                 return;
@@ -1393,24 +1381,54 @@ void TrayService::sendMenuEvent(const std::string& itemId, std::int32_t entryId,
 }
 
 void TrayService::notifyMenuOpened(const std::string& itemId, std::int32_t entryId) {
+  const auto itemIt = m_items.find(itemId);
+  if (itemIt == m_items.end()) {
+    return;
+  }
+  ensureMenuCache(itemId, itemIt->second.busName, itemIt->second.menuObjectPath);
   sendMenuEvent(itemId, entryId, "opened");
+  if (entryId != 0) {
+    requestMenuSubtree(itemId, entryId, true);
+    return;
+  }
 
-  // Some dbusmenu providers populate rows only after they observe "opened".
-  // Refresh conditionally so right-click on already-hydrated roots does not
-  // trigger repeated redraw loops.
-  if (const auto itemIt = m_items.find(itemId); itemIt != m_items.end()) {
-    ensureMenuCache(itemId, itemIt->second.busName, itemIt->second.menuObjectPath);
-    if (entryId == 0) {
-      const auto cacheIt = m_menuCache.find(itemId);
-      if (cacheIt == m_menuCache.end()
-          || cacheIt->second.proxy == nullptr
-          || !cacheIt->second.rootLoaded
-          || !cacheIt->second.loadedParents.contains(0)) {
-        requestMenuSubtree(itemId, 0, false);
-      }
-    } else {
-      requestMenuSubtree(itemId, entryId, true);
-    }
+  const auto it = m_menuCache.find(itemId);
+  if (it == m_menuCache.end() || !it->second.proxy) {
+    return;
+  }
+
+  // Some providers serve GetLayout but never answer AboutToShow. Fetch a missing
+  // root immediately and keep the open notification separate from cache reads.
+  requestMenuSubtree(itemId, 0);
+  try {
+    it->second.proxy->callMethodAsync("AboutToShow")
+        .onInterface(kMenuInterface)
+        .withTimeout(std::chrono::milliseconds(500))
+        .withArguments(entryId)
+        .uponReplyInvoke([this, itemId,
+                          generation = it->second.generation](std::optional<sdbus::Error> error, bool needsUpdate) {
+          if (error.has_value()) {
+            kLog.debug("root AboutToShow failed id={} err={}", itemId, error->what());
+            return;
+          }
+          const auto current = m_menuCache.find(itemId);
+          if (current == m_menuCache.end() || current->second.generation != generation) {
+            return;
+          }
+          auto& cache = current->second;
+          // Providers can send LayoutUpdated and return false. Property-only
+          // changes are already applied by ItemsPropertiesUpdated.
+          if (!needsUpdate && cache.rootLoaded) {
+            return;
+          }
+          if (cache.loadingParents.contains(0)) {
+            cache.rootRefreshPending = true;
+            return;
+          }
+          requestMenuSubtree(itemId, 0, true);
+        });
+  } catch (const sdbus::Error& e) {
+    kLog.debug("root AboutToShow async setup failed id={} err={}", itemId, e.what());
   }
 }
 
@@ -1418,8 +1436,44 @@ void TrayService::notifyMenuClosed(const std::string& itemId, std::int32_t entry
   sendMenuEvent(itemId, entryId, "closed");
 }
 
-bool TrayService::activateMenuEntry(const std::string& itemId, std::int32_t entryId) {
-  auto it = m_menuCache.find(itemId);
+void TrayService::provideActivationToken(const std::string& itemId, std::uint32_t activationSerial) {
+  if (activationSerial == 0 || !m_activationTokenProvider || !ensureItemProxy(itemId)) {
+    return;
+  }
+  const std::string token = m_activationTokenProvider(activationSerial);
+  if (token.empty()) {
+    return;
+  }
+  const auto it = m_itemProxies.find(itemId);
+  if (it == m_itemProxies.end() || it->second == nullptr) {
+    return;
+  }
+  try {
+    it->second->callMethodAsync("ProvideXdgActivationToken")
+        .onInterface(kItemInterface)
+        .withTimeout(std::chrono::milliseconds(1000))
+        .withArguments(token)
+        .uponReplyInvoke([itemId](std::optional<sdbus::Error> error) {
+          if (error.has_value()) {
+            kLog.debug("provide activation token failed id={} err={}", itemId, error->what());
+          }
+        });
+  } catch (const sdbus::Error& e) {
+    kLog.debug("provide activation token dispatch failed id={} err={}", itemId, e.what());
+  }
+}
+
+bool TrayService::activateMenuEntry(const std::string& itemId, std::int32_t entryId, std::uint32_t activationSerial) {
+  if (const auto it = m_menuCache.find(itemId); it == m_menuCache.end() || it->second.proxy == nullptr) {
+    return false;
+  }
+
+  // Forward a fresh activation token on org.kde.StatusNotifierItem before
+  // dispatching com.canonical.dbusmenu.Event("clicked") on the same D-Bus
+  // connection so strict compositors honour focus requests from menu actions.
+  provideActivationToken(itemId, activationSerial);
+
+  const auto it = m_menuCache.find(itemId);
   if (it == m_menuCache.end() || it->second.proxy == nullptr) {
     return false;
   }
@@ -1454,28 +1508,80 @@ std::vector<std::string> TrayService::registeredItems() const {
   return items;
 }
 
-bool TrayService::activateItem(const std::string& itemId, std::int32_t x, std::int32_t y) {
+bool TrayService::activateItem(
+    const std::string& itemId, std::int32_t x, std::int32_t y, std::uint32_t activationSerial,
+    ActivateReplyCallback onReply
+) {
   if (!ensureItemProxy(itemId)) {
     return false;
   }
-  const auto it = m_itemProxies.find(itemId);
-  if (it == m_itemProxies.end()) {
+  if (!m_itemProxies.contains(itemId)) {
     return false;
   }
 
+  // Minting the activation token round-trips the Wayland display, which must not
+  // happen inside the pointer-frame dispatch that called us. Defer the whole
+  // activation so the token can be bound to the click serial safely.
+  DeferredCall::callLater([this, itemId, x, y, activationSerial, onReply = std::move(onReply)] mutable {
+    provideActivationToken(itemId, activationSerial);
+
+    const auto it = m_itemProxies.find(itemId);
+    if (it == m_itemProxies.end() || it->second == nullptr) {
+      return;
+    }
+
+    try {
+      it->second->callMethodAsync("Activate")
+          .onInterface(kItemInterface)
+          .withTimeout(std::chrono::milliseconds(1000))
+          .withArguments(x, y)
+          .uponReplyInvoke([this, itemId, onReply = std::move(onReply)](std::optional<sdbus::Error> error) {
+            const bool unknownMethod =
+                error.has_value() && error->getName() == sdbus::Error::Name{"org.freedesktop.DBus.Error.UnknownMethod"};
+            if (unknownMethod && activateWarpWindow(itemId, onReply)) {
+              return;
+            }
+            if (error.has_value()) {
+              kLog.debug("activate failed id={} err={}", itemId, error->what());
+            }
+            if (onReply) {
+              onReply(unknownMethod);
+            }
+          });
+    } catch (const sdbus::Error& e) {
+      kLog.debug("activate dispatch failed id={} err={}", itemId, e.what());
+    }
+  });
+
+  return true;
+}
+
+bool TrayService::activateWarpWindow(const std::string& itemId, const ActivateReplyCallback& onReply) {
+  const auto item = m_items.find(itemId);
+  if (item == m_items.end() || item->second.processName != "warp-taskbar") {
+    return false;
+  }
+
+  // WARP exports its window action on the GTK application object.
   try {
-    it->second->callMethodAsync("Activate")
-        .onInterface(kItemInterface)
+    if (m_warpApplicationProxy == nullptr) {
+      m_warpApplicationProxy = sdbus::createProxy(m_bus.connection(), kWarpBusName, kWarpAppPath);
+    }
+    m_warpApplicationProxy->callMethodAsync("Activate")
+        .onInterface("org.freedesktop.Application")
         .withTimeout(std::chrono::milliseconds(1000))
-        .withArguments(x, y)
-        .uponReplyInvoke([itemId](std::optional<sdbus::Error> error) {
+        .withArguments(std::map<std::string, sdbus::Variant>{})
+        .uponReplyInvoke([itemId, onReply](std::optional<sdbus::Error> error) {
           if (error.has_value()) {
-            kLog.debug("activate failed id={} err={}", itemId, error->what());
+            kLog.debug("WARP application activation failed id={} err={}", itemId, error->what());
+          }
+          if (onReply) {
+            onReply(error.has_value());
           }
         });
     return true;
   } catch (const sdbus::Error& e) {
-    kLog.debug("activate dispatch failed id={} err={}", itemId, e.what());
+    kLog.debug("WARP application activation dispatch failed id={} err={}", itemId, e.what());
     return false;
   }
 }

@@ -52,6 +52,14 @@ int main() {
   TEST_CHECK(!provider.query("2 + 2").empty());
   TEST_CHECK(!commandRuns(provider, marker));
 
+  // Closing a result tears down the calculator. Both global and prefixed searches must work on later opens.
+  provider.reset();
+  provider.onLauncherOpened();
+  TEST_CHECK(firstTitle(provider, "6 * 7") == "= 42");
+  provider.reset();
+  provider.onLauncherOpened();
+  TEST_CHECK(!provider.query("2 + 2").empty());
+
   // A definitions directory created after startup is picked up on the next open.
   TEST_CHECK(firstTitle(provider, "noctaliaprobe*2") != "= 480");
   fs::create_directories(definitions);

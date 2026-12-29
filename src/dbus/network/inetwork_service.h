@@ -3,7 +3,9 @@
 #include "dbus/network/enterprise_credentials.h"
 #include "dbus/network/network_types.h"
 
+#include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -57,5 +59,9 @@ public:
   virtual void disconnect() = 0;
   virtual void forgetSsid(const std::string& ssid) = 0;
   virtual bool hasSavedConnection(const std::string& ssid) const = 0;
+  // Autoconnect priority of the saved profile(s) for an SSID; nullopt when the SSID has no saved
+  // profile or the backend has no per-network priority (only NetworkManager has one).
+  virtual std::optional<std::int32_t> connectionPriority(const std::string& /*ssid*/) const { return std::nullopt; }
+  virtual void setConnectionPriority(const std::string& /*ssid*/, std::int32_t /*priority*/) {}
   void registerIpc(IpcService& ipc, const WirelessFeedbackCallback& wirelessFeedback = {});
 };

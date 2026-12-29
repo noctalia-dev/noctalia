@@ -908,7 +908,6 @@
       "calendar-google-connect-timeout": "Autorizarea Google a expirat. Pornește din nou conexiunea când ești gata să te autentifici.",
       "calendar-reminder-catchup-body": "Încă {count} evenimente încep în curând.",
       "calendar-reminder-catchup-title": "Mai multe evenimente viitoare",
-      "calendar-reminder-in": "Începe în {minutes} min · {time}",
       "calendar-reminder-now": "Începe acum · {time}",
       "calendar-reminder-open": "Deschide",
       "calendar-reminder-untitled": "Eveniment fără titlu",
@@ -1258,7 +1257,6 @@
         },
         "picker": {
           "empty": "Niciun widget găsit",
-          "instance-description": "Widget numit pentru tipul „{type}”",
           "instance-toggle": "Widget numit",
           "placeholder": "Caută widgeturi…"
         },
@@ -3502,21 +3500,9 @@
           "description": "Deschide editorul de adnotări la fiecare captură de ecran; Gata aplică setările de salvare, clipboard și pipe",
           "label": "Adnotează înainte de livrare"
         },
-        "screenshot-close-on-copy": {
-          "description": "Închide după o copiere reușită din editor, inclusiv când acesta este deschis direct",
-          "label": "Închide editorul după copiere"
-        },
-        "screenshot-close-on-save": {
-          "description": "Închide după o salvare reușită din editor, inclusiv când acesta este deschis direct",
-          "label": "Închide editorul după salvare"
-        },
         "screenshot-confirm-region": {
           "description": "După desenarea unei regiuni, menține suprapunerea deschisă până când confirmi cu Enter sau Space",
           "label": "Confirmă regiunea"
-        },
-        "screenshot-copy-on-close": {
-          "description": "Copiază imaginea adnotată în clipboard la închiderea editorului cu tasta de anulare sau butonul de închidere",
-          "label": "Copiază la închidere"
         },
         "screenshot-copy-to-clipboard": {
           "description": "Plasează PNG-ul capturat în selecția clipboardului",

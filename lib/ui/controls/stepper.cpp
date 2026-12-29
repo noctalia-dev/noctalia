@@ -12,6 +12,7 @@
 #include "ui/controls/separator.h"
 #include "ui/palette.h"
 #include "ui/style.h"
+#include "util/string_utils.h"
 
 #include <algorithm>
 #include <cctype>
@@ -41,18 +42,6 @@ namespace {
     return sep;
   }
 
-  std::string trimAscii(std::string_view s) {
-    std::size_t a = 0;
-    std::size_t b = s.size();
-    while (a < b && std::isspace(static_cast<unsigned char>(s[a])) != 0) {
-      ++a;
-    }
-    while (b > a && std::isspace(static_cast<unsigned char>(s[b - 1])) != 0) {
-      --b;
-    }
-    return std::string(s.substr(a, b - a));
-  }
-
 } // namespace
 
 Stepper::Stepper() {
@@ -64,7 +53,7 @@ Stepper::Stepper() {
   setMinWidth(kDefaultMinWidth);
   setFill(colorSpecFromRole(ColorRole::SurfaceContainer, m_surfaceOpacity));
   clearBorder();
-  setRadius(Style::scaledRadiusMd());
+  setStyleRadius(Style::radiusMd);
 
   auto makeStepButton = [this](bool increment) -> std::unique_ptr<Button> {
     auto btn = std::make_unique<Button>();
@@ -350,14 +339,14 @@ void Stepper::commitValueField() {
     return;
   }
   const int previous = m_value;
-  std::string t = trimAscii(m_valueInput->value());
+  std::string t = StringUtils::trim(m_valueInput->value());
   if (t.empty()) {
     syncValueField();
     return;
   }
   while (!m_valueSuffix.empty() && t.size() >= m_valueSuffix.size() && t.ends_with(m_valueSuffix)) {
     t.resize(t.size() - m_valueSuffix.size());
-    t = trimAscii(t);
+    t = StringUtils::trim(t);
   }
   if (t.empty()) {
     syncValueField();
@@ -422,17 +411,16 @@ void Stepper::refreshButtons() {
 }
 
 void Stepper::refreshSegmentStyle() {
-  const float r = Style::scaledRadiusMd(m_scale);
   setFill(colorSpecFromRole(ColorRole::SurfaceContainer, m_surfaceOpacity));
   clearBorder();
-  setRadius(r);
+  setStyleRadius(Style::radiusMd, m_scale);
   if (m_decrement != nullptr) {
     m_decrement->setVariant(ButtonVariant::Tab);
-    m_decrement->setRadii({r, 0.0F, 0.0F, r});
+    m_decrement->setStyleRadii({Style::radiusMd, 0.0F, 0.0F, Style::radiusMd}, m_scale);
   }
   if (m_increment != nullptr) {
     m_increment->setVariant(ButtonVariant::Tab);
-    m_increment->setRadii({0.0F, r, r, 0.0F});
+    m_increment->setStyleRadii({0.0F, Style::radiusMd, Style::radiusMd, 0.0F}, m_scale);
   }
   if (m_valueTrack != nullptr) {
     m_valueTrack->setRadii(Radii{});

@@ -5,11 +5,13 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <functional>
 #include <future>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <pipewire/pipewire.h>
@@ -192,7 +194,6 @@ namespace {
     NodeProxy input;
     DeviceProxy card;
 
-  private:
     void addNode(std::uint32_t id, std::string name, std::string mediaClass, std::int32_t profile, pw_node* proxy) {
       auto node = std::make_unique<PipeWireService::NodeData>();
       node->service = &service;
@@ -281,6 +282,117 @@ namespace {
     TEST_CHECK(!fixture.inputMuted());
   }
 
+  void verifyApplicationVolumeTargetCollision() {
+    Fixture fixture;
+    auto& service = fixture.service;
+    const auto& outputs = service.state().programOutputs;
+    auto& sink = *service.m_nodes.at(kOutputId);
+    sink.nodeVirtual = true;
+    sink.serial = 52;
+    service.setApplicationVolumeSinks({sink.name});
+    fixture.addNode(52, "other-output", "Audio/Sink", 0, nullptr);
+    auto& other = *service.m_nodes.at(52);
+    other.nodeVirtual = true;
+    fixture.addNode(50, "player", "Stream/Output/Audio", 0, nullptr);
+    service.m_links[60] = {60, 50, 52};
+
+    auto setTarget = [&](const char* key) {
+      const spa_dict_item props[] = {{PW_KEY_CLIENT_ID, "10"}, {PW_KEY_APP_NAME, "Player"}, {key, "52"}};
+      spa_dict dict = SPA_DICT_INIT_ARRAY(props);
+      pw_node_info info{.change_mask = PW_NODE_CHANGE_MASK_PROPS, .props = &dict};
+      service.onNodeInfo(50, &info);
+    };
+    // The same number identifies different sinks depending on which property supplied it.
+    setTarget("node.target");
+    TEST_CHECK(outputs.size() == 1 && outputs.front().id == 50);
+    service.onRegistryGlobalRemove(60);
+    TEST_CHECK(outputs.size() == 1 && outputs.front().id == 50);
+    service.setApplicationVolumeSinks({sink.name, other.name});
+    TEST_CHECK(outputs.size() == 1 && outputs.front().id == other.id);
+    setTarget(PW_KEY_TARGET_OBJECT);
+    TEST_CHECK(outputs.size() == 1 && outputs.front().id == kOutputId);
+  }
+
+  void verifyApplicationVolumeSink() {
+    Fixture fixture;
+    auto& service = fixture.service;
+    const auto& outputs = service.state().programOutputs;
+    auto& sink = *service.m_nodes.at(kOutputId);
+    sink.serial = 1234;
+    for (const auto id : {50U, 51U}) {
+      auto stream = std::make_unique<PipeWireService::NodeData>();
+      stream->id = id;
+      stream->clientId = 10;
+      stream->applicationName = "Player";
+      stream->mediaClass = "Stream/Output/Audio";
+      stream->streamClassificationReady = true;
+      stream->targetObject = sink.name;
+      service.m_nodes.emplace(id, std::move(stream));
+    }
+    // Stereo playback plus a suspended sibling with only a requested target.
+    service.m_links[60] = {60, 50, kOutputId};
+    service.m_links[61] = {61, 50, kOutputId};
+    service.rebuildState();
+    TEST_CHECK(outputs.size() == 2);
+    service.setApplicationVolumeSinks({sink.name});
+    TEST_CHECK(outputs.size() == 2); // Physical sinks are never grouped.
+
+    auto updateProperty = [&](std::uint32_t id, const char* key, const char* value) {
+      const spa_dict_item props[] = {{key, value}};
+      spa_dict dict = SPA_DICT_INIT_ARRAY(props);
+      pw_node_info info{.change_mask = PW_NODE_CHANGE_MASK_PROPS, .props = &dict};
+      service.onNodeInfo(id, &info);
+    };
+    updateProperty(kOutputId, PW_KEY_FACTORY_NAME, "support.null-audio-sink");
+    TEST_CHECK(outputs.size() == 1 && outputs.front().id == kOutputId);
+    updateProperty(kOutputId, PW_KEY_NODE_VIRTUAL, "false");
+    TEST_CHECK(outputs.size() == 2);
+    updateProperty(kOutputId, PW_KEY_NODE_VIRTUAL, "true");
+    TEST_CHECK(outputs.size() == 1 && outputs.front().id == kOutputId);
+    service.onMixerVolumeChanged(kOutputId, 0.4F, true);
+    TEST_CHECK(outputs.front() == *service.defaultSink());
+    TEST_CHECK(
+        outputs.front().muted && std::abs(outputs.front().volume - 0.4F) <= std::numeric_limits<float>::epsilon()
+    );
+
+    service.onTargetObjectMetadata(51, "other-sink");
+    TEST_CHECK(outputs.size() == 2 && outputs.back().id == 51);
+    service.onTargetObjectMetadata(51, "1234");
+    TEST_CHECK(outputs.size() == 1);
+    service.onTargetObjectMetadata(51, "-1");
+    TEST_CHECK(outputs.size() == 2);
+    service.onTargetObjectMetadata(PW_ID_ANY, {});
+    TEST_CHECK(outputs.size() == 1 && outputs.front().id == kOutputId);
+    service.m_links[62] = {62, 50, 99};
+    service.rebuildState();
+    TEST_CHECK(outputs.size() == 2 && outputs.front().id == 50);
+    service.onRegistryGlobalRemove(62);
+    TEST_CHECK(outputs.size() == 1 && outputs.front().id == kOutputId);
+    updateProperty(51, PW_KEY_CLIENT_ID, "11");
+    TEST_CHECK(outputs.size() == 2 && outputs.front().id == 50);
+
+    // A drag can still send the old row's pending value after a second client joins.
+    NodeProxy sinkProxy;
+    sink.proxy = sinkProxy.handle();
+    service.setProgramOutputVolume(kOutputId, 0.8F);
+    service.setProgramOutputMuted(kOutputId, false);
+    sink.proxy = nullptr;
+    TEST_CHECK(
+        std::abs(sink.volume - 0.4F) <= std::numeric_limits<float>::epsilon()
+        && sink.muted
+        && sinkProxy.muteWrites.empty()
+    );
+
+    service.onRegistryGlobalRemove(51);
+    TEST_CHECK(outputs.size() == 1 && outputs.front().id == kOutputId);
+    updateProperty(kOutputId, PW_KEY_NODE_NAME, "unrelated-sink");
+    TEST_CHECK(outputs.size() == 1 && outputs.front().id == 50);
+    service.setApplicationVolumeSinks({sink.name});
+    TEST_CHECK(outputs.size() == 1 && outputs.front().id == kOutputId);
+    service.setApplicationVolumeSinks({});
+    TEST_CHECK(outputs.size() == 1 && outputs.front().id == 50);
+  }
+
 } // namespace
 
 int main() {
@@ -293,6 +405,8 @@ int main() {
     const EnvironmentVariable remote("PIPEWIRE_REMOTE", std::string(directory.data()) + "/absent");
     verifyDeviceRoutes();
     verifyNodeRoutes();
+    verifyApplicationVolumeTargetCollision();
+    verifyApplicationVolumeSink();
   }
   TEST_CHECK(std::filesystem::remove(directory.data()));
 }

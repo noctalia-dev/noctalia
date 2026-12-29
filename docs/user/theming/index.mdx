@@ -21,7 +21,11 @@ terminal_colors   = "palette"     # palette | standard, ANSI colors when source 
 sync_color_scheme = true          # sync the GNOME color-scheme preference with mode
 ```
 
-Palette changes apply live when the resolved config changes, whether through Settings or edits to `~/.config/noctalia/*.toml`. Wallpaper-derived themes re-resolve automatically when the default wallpaper changes. See [Palette](/noctalia/theming/palette/) for color roles, custom palette files, and terminal colors.
+Settings and edits to `~/.config/noctalia/*.toml` change the global theme. A [wallpaper favorite](/noctalia/desktop/wallpaper/#favorites) can override the mode, palette, or both while it is active.
+
+If a change doesn't appear on screen, check **Settings → Appearance → Theme**. **Wallpaper theme active** shows which wallpaper is overriding your defaults and what it has saved. Choose **Edit wallpaper theme** to change that favorite, or **Use global theme** to clear its saved theme and keep the wallpaper in favorites.
+
+Wallpaper-derived themes use the most recently applied wallpaper. See [Palette](/noctalia/theming/palette/) for color roles, custom palette files, and terminal colors.
 
 ---
 
@@ -29,7 +33,7 @@ Palette changes apply live when the resolved config changes, whether through Set
 
 `dark` or `light` selects the palette variant directly. `auto` switches between them using the shared sunrise/sunset schedule in [`[location]`](/noctalia/services/location/) (same rules as [Night Light](/noctalia/services/night-light/)): sunrise and sunset computed from your coordinates, or your own `sunset` / `sunrise` times when [`custom_schedule = true`](/noctalia/services/location/#custom-schedule). Night light does not need to be enabled for theme auto to follow the schedule. When the schedule cannot be resolved, `auto` uses the light (day) palette until a valid schedule is available.
 
-This is the mode your apps run in: it selects the palette variant written by [templates](/noctalia/theming/templates/), the GNOME `color-scheme` preference (when [`sync_color_scheme`](#sync_color_scheme) is on), and the mode reported to [`theme_mode_changed`](/noctalia/automation/hooks/) hooks. `theme-mode-toggle`, `theme-mode-set`, the control center shortcut, and the theme mode bar widget all act on this key.
+The active mode selects the palette variant written by [templates](/noctalia/theming/templates/), the GNOME `color-scheme` preference (when [`sync_color_scheme`](#sync_color_scheme) is on), and the mode reported to [`theme_mode_changed`](/noctalia/automation/hooks/) hooks. `theme-mode-set` changes the global mode. The control center shortcut, theme mode bar widget, and `theme-mode-toggle` update the active favorite's mode if it has one. Otherwise, they update the global mode.
 
 ## `shell_mode`
 

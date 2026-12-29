@@ -63,6 +63,7 @@ namespace settings {
     std::function<void(std::string id)> onConfigure;
     std::function<void(std::string id)> onRemove;
     std::function<void()> openStore;
+    bool storeLoading = false;
 
     // Plugin id awaiting delete confirmation; its row shows an inline confirm panel.
     std::string pendingDeletePluginId;

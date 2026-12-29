@@ -25,7 +25,7 @@ struct LoadedImageFile;
 
 enum class SharedTextureKind : std::uint8_t {
   Color,
-  // Single-channel texture built from the image's first channel (desktop widget wallpaper masks).
+  // Single-channel texture built from the image's first channel.
   AlphaMask,
 };
 
@@ -63,7 +63,8 @@ struct PreparedTextureRequest {
 // decode on a background thread; prepared requests reuse their provider's result. Uploads run from dispatch().
 //
 // With a shared EGL context every consumer shares one upload. Without one, each entry is uploaded into
-// its consumer's RenderBackend; decoded/prepared CPU data can still be shared.
+// its consumer's RenderBackend; decoded/prepared CPU data can still be shared. Path entries of one file whose
+// coverages reduce to the same size share a single texture.
 class SharedTextureCache : public PollSource {
 public:
   // A consumer's hold on one texture. Releases its reference when destroyed or reset. texture() stays invalid while
@@ -174,7 +175,9 @@ private:
     std::uint64_t serial = 0;
     std::size_t residentBytes = 0;
     bool invalidated = false;
+    bool mipmapped = false;
     bool queued = false;
+    bool evictionQueued = false;
   };
 
   struct LeaseRecord {
@@ -185,13 +188,15 @@ private:
   };
 
   struct DecodedImage {
-    SharedTextureRequest request;
+    // Every request of the batch that reduces to this size; they share one upload.
+    std::vector<SharedTextureRequest> requests;
     std::vector<std::uint8_t> pixels;
     int width = 0;
     int height = 0;
     int sourceWidth = 0;
     int sourceHeight = 0;
     bool opaque = false;
+    bool mipmap = false;
     bool failed = false;
   };
 
@@ -202,6 +207,7 @@ private:
 
   void retainEntry(const EntryKey& key, std::shared_ptr<const LoadedImageFile> image = {});
   void releaseEntry(const EntryKey& key);
+  void evictEntry(std::unordered_map<EntryKey, Entry, EntryKeyHash>::iterator it);
   void releaseLease(std::uint64_t id);
   const Entry* findLeaseEntry(std::uint64_t id) const;
   void setLeaseCoverage(std::uint64_t id, TextureCoverage coverage);
@@ -220,7 +226,7 @@ private:
   void requestDecode(const SharedTextureRequest& request);
   void cancelDecodeIfUnused(const SharedTextureRequest& request);
   bool hasLoadingEntry(const SharedTextureRequest& request) const;
-  void upload(const EntryKey& key, Entry& entry, const DecodedImage& image);
+  void upload(const EntryKey& key, Entry& entry, const DecodedImage& image, std::vector<EntryKey>& changed);
   void uploadPixels(
       const EntryKey& key, Entry& entry, const std::uint8_t* pixels, int width, int height, int sourceWidth,
       int sourceHeight, bool opaque, bool mipmap
@@ -255,6 +261,9 @@ private:
   std::unordered_map<std::uint64_t, LeaseRecord> m_leases;
   // Leases whose pending coverage was already resident when set; dispatch() switches them.
   std::vector<std::uint64_t> m_deferredSwitches;
+  // Resident shared-context entries whose refCount hit zero; swept at the end of dispatch() so
+  // release-then-reacquire within one layout pass reuses the GPU texture without flickering.
+  std::vector<EntryKey> m_deferredEvictions;
   std::vector<PreparedWork> m_preparedWork;
   std::uint64_t m_nextPreparedSerial = 0;
   std::uint64_t m_nextLeaseId = 0;

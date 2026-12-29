@@ -5,6 +5,7 @@
 #include "render/core/color.h"
 #include "render/core/render_styles.h"
 #include "render/scene/input_area.h"
+#include "render/scene/input_dispatcher.h"
 #include "render/scene/rect_node.h"
 #include "ui/palette.h"
 #include "ui/style.h"
@@ -34,6 +35,7 @@ Toggle::Toggle() {
   area->setFocusable(true);
   area->setOnFocusGain([this] { applyState(); });
   area->setOnFocusLoss([this] { applyState(); });
+  area->setOnKeyboardModalityChange([this] { applyState(); });
   area->setOnKeyDown([this](const InputArea::KeyData& key) {
     if (!key.pressed || !m_enabled) {
       return;
@@ -175,23 +177,34 @@ void Toggle::applyState() { applyAnimatedState(m_checked ? 1.0F : 0.0F); }
 
 void Toggle::applyAnimatedState(float t) {
   m_animationProgress = t;
-  const Color trackColor = lerpColor(colorForRole(ColorRole::OutlineVariant), colorForRole(ColorRole::Primary), t);
-  const Color thumbColor = lerpColor(colorForRole(ColorRole::OnPrimary), colorForRole(ColorRole::OnPrimary), t);
+  // Focus on a checked toggle recolors its filled track; on an unchecked one it draws a ring.
+  const bool focused =
+      m_enabled && m_inputArea != nullptr && m_inputArea->focused() && InputDispatcher::keyboardModality();
+  const Color trackColor = lerpColor(
+      colorForRole(ColorRole::OutlineVariant), colorForRole(focused ? ColorRole::Secondary : ColorRole::Primary), t
+  );
+  const Color thumbColor = lerpColor(
+      colorForRole(ColorRole::OnPrimary), colorForRole(focused ? ColorRole::OnSecondary : ColorRole::OnPrimary), t
+  );
   const float thumbX = m_inset + m_travel * (Style::rtl() ? 1.0F - t : t);
   ColorSpec borderColor = colorSpecFromRole(ColorRole::OutlineVariant);
+  float borderWidth = Style::borderWidth;
 
   if (m_enabled) {
-    if (m_inputArea != nullptr && m_inputArea->focused()) {
+    if (focused && m_checked) {
+      borderColor = colorSpecFromRole(ColorRole::Secondary);
+    } else if (focused) {
       borderColor = focusRingColorSpec();
-    } else if (hovered()) {
-      borderColor = colorSpecFromRole(ColorRole::Hover);
+      borderWidth = Style::focusRingWidth;
     } else if (m_checked) {
       borderColor = colorSpecFromRole(ColorRole::Primary);
+    } else if (hovered()) {
+      borderColor = colorSpecFromRole(ColorRole::Hover);
     }
   }
 
   setFill(trackColor);
-  setBorder(borderColor, m_inputArea != nullptr && m_inputArea->focused() ? Style::focusRingWidth : Style::borderWidth);
+  setBorder(borderColor, borderWidth);
   m_thumb->setPosition(thumbX, m_inset);
 
   auto thumbStyle = m_thumb->style();

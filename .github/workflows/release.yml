@@ -6,36 +6,60 @@ on:
       - 'v*'
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  release:
+  verify:
+    name: Verify release signature
     runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.signature.outputs.commit }}
+      tag_object: ${{ steps.signature.outputs.tag_object }}
 
     steps:
-      - name: Check out release tag
+      - name: Check out trusted release policy
         uses: actions/checkout@v6
         with:
-          fetch-depth: 0 # release notes need full history and tags
+          ref: ${{ github.event.repository.default_branch }}
+          path: policy
+          persist-credentials: false
 
-      - name: Validate release tag
+      - name: Check out triggering commit and tags
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          path: source
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify approved OpenPGP signature and release version
+        id: signature
         env:
           RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_COMMIT: ${{ github.sha }}
         run: |
-          set -euo pipefail
-          version=$(<VERSION)
-          if [[ -z "$version" || "$version" == *$'\n'* ]]; then
-            printf 'VERSION must contain one non-empty line.\n' >&2
-            exit 1
-          fi
-          if [[ "$RELEASE_TAG" != "v$version" ]]; then
-            printf 'Tag %q does not match VERSION %q.\n' "$RELEASE_TAG" "$version" >&2
-            exit 1
-          fi
+          python3 policy/.github/workflows/scripts/verify_release_tag.py verify \
+            --policy policy --repository source \
+            --tag "$RELEASE_TAG" --expected-commit "$RELEASE_COMMIT" \
+            --github-output "$GITHUB_OUTPUT"
+
+  release:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Check out verified release commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.verify.outputs.commit }}
+          fetch-depth: 0 # release notes need full history and tags
+          persist-credentials: false
 
       - name: Create release archive
         env:
@@ -82,8 +106,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
+          VERIFIED_TAG_OBJECT: ${{ needs.verify.outputs.tag_object }}
         run: |
           set -euo pipefail
+          remote_tag=$(git ls-remote --exit-code --refs origin "refs/tags/$RELEASE_TAG")
+          if [[ "$remote_tag" != "$VERIFIED_TAG_OBJECT"$'\t'"refs/tags/$RELEASE_TAG" ]]; then
+            printf 'Release tag changed after signature verification.\n' >&2
+            exit 1
+          fi
           assets=("noctalia-${RELEASE_TAG}.tar.gz" noctalia-latest.tar.gz)
           if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
             printf 'GitHub release %s already exists; refreshing assets only.\n' "$RELEASE_TAG"

@@ -11,7 +11,7 @@ default:
 configure m=mode install_prefix=prefix:
     #!/usr/bin/env bash
     set -euo pipefail
-    args=(--buildtype={{ if m == "release" { "release" } else { "debug" } }} -Dcpp_std={{cpp-std}} -Dtests=auto)
+    args=(--buildtype={{ if m == "release" { "release" } else { "debug" } }} -Dcpp_std={{cpp-std}} -Dtests=auto -Dwerror=true)
     [[ "{{m}}" == "release" ]] && args+=(-Db_lto=true)
     [[ "{{m}}" == "asan"    ]] && args+=(-Db_sanitize=address,undefined)
     if [[ -d "build-{{m}}" ]]; then
@@ -34,9 +34,11 @@ _ensure-configured m=mode:
     configure_output="$(meson configure "build-{{m}}")"
     current_cpp_std="$(awk '$1 == "cpp_std" { print $2; found=1 } END { if (!found) exit 1 }' <<<"$configure_output")"
     current_tests="$(awk '$1 == "tests" { print $2; found=1 } END { if (!found) exit 1 }' <<<"$configure_output")"
+    current_werror="$(awk '$1 == "werror" { print $2; found=1 } END { if (!found) exit 1 }' <<<"$configure_output")"
     args=()
     [[ "$current_cpp_std" != "{{cpp-std}}" ]] && args+=(-Dcpp_std={{cpp-std}})
     [[ "$current_tests" != "auto" ]] && args+=(-Dtests=auto)
+    [[ "$current_werror" != "true" ]] && args+=(-Dwerror=true)
     if (( ${#args[@]} > 0 )); then
         meson configure "build-{{m}}" "${args[@]}"
     fi
@@ -52,6 +54,17 @@ test m=mode *args: (_ensure-configured m)
         meson setup "build-{{m}}" -Dtests=enabled --reconfigure >/dev/null
     fi
     meson test -C build-{{m}} {{args}}
+
+# Optimized build of everything, tests included, with warnings as errors: GCC's flow-based warnings
+# (-Wmaybe-uninitialized, -Wstringop-*, -Warray-bounds) only fire when optimizing, and release builds skip the tests,
+# so this is the only build that sees optimized test code. Uses its own build-warnings directory, without LTO, and
+# leaves compile_commands.json alone.
+warnings:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    args=(--buildtype=release -Dcpp_std={{cpp-std}} -Dtests=enabled -Dwerror=true)
+    if [[ -f build-warnings/build.ninja ]]; then meson setup build-warnings "${args[@]}" --reconfigure; else meson setup build-warnings "${args[@]}"; fi
+    ninja -C build-warnings
 
 # Regressions for the GitHub workflow scripts. Pure Python, builds nothing.
 test-workflows:
@@ -109,22 +122,25 @@ format-docs: _docs_formatter
 format-docs-check: _docs_formatter
     git ls-files -z '*.md' '*.mdx' ':!third_party' | xargs -0 -r node tools/remark/format.mjs --check
 
-_clang_tidy m=mode *args:
+_clang_tidy m *args:
     #!/usr/bin/env bash
     set -euo pipefail
+    shift
     meson compile -C "build-{{m}}" generated-headers
-    repo_root="$(realpath .)"
-    # compile_commands.json stores build-relative paths, so clang-tidy emits header
-    # diagnostics as ../src/... and ../lib/...; the header-filter must match that form
-    # (an absolute ^${repo_root} anchor never matches, silently dropping every header
-    # diagnostic). ../src/, ../lib/ and ../tests/ also exclude vendored third_party/*/src/* headers.
-    run-clang-tidy -quiet -use-color -p "build-{{m}}" -j "$(nproc)" -header-filter='\.\./(src|lib|tests)/.*' {{args}} "^${repo_root}/(src|lib|tests)/.*"
+    run-clang-tidy -quiet -use-color -p "build-{{m}}" -j "$(nproc)" "$@"
 
-lint m=mode: (_ensure-configured m)
-    just _clang_tidy {{m}} '-warnings-as-errors=*'
+# clang-tidy over src, lib, and tests, or only the given files: `just lint`, `just lint src/main.cpp`. Another build
+# directory is `mode=`, as in `just mode=release lint`. Files go through run-clang-tidy, one process each: a single
+# clang-tidy process over several files applies the last file's .clang-tidy to all of them.
+lint *files: (_ensure-configured mode)
+    #!/usr/bin/env bash
+    set -euo pipefail
+    pattern="$(realpath .)/(src|lib|tests)/.*"
+    if (($# > 0)); then pattern="$(realpath -e -- "$@" | sed 's/[.]/\\./g' | paste -sd'|')"; fi
+    just _clang_tidy {{mode}} '-warnings-as-errors=*' "^($pattern)$"
 
 fix m=mode: (_ensure-configured m)
-    just _clang_tidy {{m}} -fix
+    just _clang_tidy {{m}} -fix "^$(realpath .)/(src|lib|tests)/.*"
     just format-code
 
 role-alpha-check:

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "config/toml.h"
+#include "scripting/plugin_manifest_table.h"
 
 #include <cstdint>
 #include <optional>
@@ -87,6 +87,6 @@ namespace scripting {
 
   // Parses the surface keys of a [[layer]] table into `config` (keys absent keep their value).
   // Returns false and sets `error` on an invalid value.
-  bool parsePluginLayerTable(const toml::table& table, PluginLayerConfig& config, std::string& error);
+  bool parsePluginLayerTable(const ManifestTable& table, PluginLayerConfig& config, std::string& error);
 
 } // namespace scripting

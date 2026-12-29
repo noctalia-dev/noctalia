@@ -1,22 +1,31 @@
 #pragma once
 
 #include "capture/annotation_overlay.h"
+#include "capture/color_picker_overlay.h"
 #include "capture/screenshot_backdrop.h"
 #include "capture/screenshot_capture.h"
 #include "capture/screenshot_region_overlay.h"
 #include "capture/toplevel_thumbnail_capture.h"
+#include "capture/umbriel_screenshots.h"
 #include "config/config_types.h"
 
+#include <condition_variable>
 #include <cstdint>
+#include <deque>
 #include <expected>
 #include <filesystem>
+#include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 class ClipboardService;
+struct ClipboardFingerprint;
 class CompositorPlatform;
 class ConfigService;
 class IpcService;
@@ -44,9 +53,6 @@ public:
     bool showCursor = false;
     bool annotate = false;
     bool skipAnnotateOnCopySave = false;
-    bool closeOnCopy = true;
-    bool closeOnSave = true;
-    bool copyOnClose = false;
     std::string pipeCommand;
     std::string directory;
     std::string filenamePattern;
@@ -74,6 +80,8 @@ public:
   // freezeFirst selects the frozen annotator (screenshot-annotate); otherwise the overlay
   // starts transparent over the running desktop (annotate).
   void beginAnnotation(RenderContext& renderContext, const OutputOptions& options, bool freezeFirst);
+  // Freezes every output and opens the color picker; the pick lands on the clipboard as #RRGGBB.
+  void beginColorPick(RenderContext& renderContext);
   // Opens the annotator on an image decoded from disk, with no screencopy involved.
   // Returns the reason when the file cannot be decoded or no output can host the editor.
   [[nodiscard]] std::expected<void, std::string>
@@ -98,50 +106,23 @@ private:
     wl_output* output = nullptr;
     std::optional<LogicalRect> region;
     OutputOptions outputOptions{};
-    std::optional<std::filesystem::path> destPath;
+    // The file name is chosen when the capture starts, so it cannot repeat one an earlier capture took.
+    std::string labelBase;
+    int pathSuffix = 0;
   };
 
-  struct AllOutputCaptureTarget {
-    wl_output* output = nullptr;
-    std::string label;
-  };
+  struct CaptureBatch;
 
-  struct AllOutputsBatch {
-    OutputOptions options{};
-    std::vector<AllOutputCaptureTarget> targets;
-    std::vector<capture::FrozenScreenshot> frames;
-    std::size_t next = 0;
-  };
-
-  struct GlobalRegionCaptureTarget {
-    wl_output* output = nullptr;
-    LogicalRect localRegion{};
-  };
-
-  struct GlobalRegionBatch {
-    OutputOptions options{};
-    LogicalRect globalRegion{};
-    std::vector<GlobalRegionCaptureTarget> targets;
-    struct Piece {
-      wl_output* output = nullptr;
-      LogicalRect localRegion{};
-      capture::ScreenshotImage image;
-    };
-    std::vector<Piece> pieces;
-    std::size_t next = 0;
-  };
-
-  enum class FreezeTarget : std::uint8_t { Region, Annotation };
-
-  struct FreezeRequest {
-    wl_output* output = nullptr;
-  };
+  enum class FreezeTarget : std::uint8_t { Region, Annotation, ColorPicker };
 
   // Delivery policy captured before the annotator opened, applied when the user hits Done.
   struct PendingDelivery {
     OutputOptions options{};
     std::optional<std::filesystem::path> destPath;
   };
+
+  // One capture on its way out, defined in the source file.
+  struct DeliveryProgress;
 
   void captureOutput(
       wl_output* output, std::optional<LogicalRect> region, const std::string& labelBase, const OutputOptions& options,
@@ -151,14 +132,27 @@ private:
   void ensureRegionOverlay();
   void startRegionOverlay(RenderContext& renderContext);
   void startFullscreenOverlay(RenderContext& renderContext);
+  bool captureBusy() const noexcept;
+  bool requestNativeCapture(
+      UmbrielScreenshots::Kind kind, const OutputOptions& options, const std::string& connector = {},
+      ext_foreign_toplevel_handle_v1* window = nullptr
+  );
+  void finishNativeCapture(
+      UmbrielScreenshots::Result result, UmbrielScreenshots::Kind kind, UmbrielScreenshots::Frame frame
+  );
+  void scheduleFreezeCapture();
   void beginFreezeCapture();
-  void startNextFreezeCapture();
-  void
-  onFreezeFrameCaptured(FreezeRequest request, std::optional<capture::ScreenshotImage> image, const std::string& error);
+  void startCaptureBatch(CaptureBatch batch);
+  void finishCaptureBatch();
   void finishFreezeCapture();
   void abortFreezeCapture(const std::string& message);
   void cancelRegionCapture();
   void ensureAnnotationOverlay();
+  // Detaches a running export from the editor it was started in.
+  void endAnnotationSession();
+  void releaseScreenshotPath(const std::optional<std::filesystem::path>& path);
+  void ensureColorPickerOverlay();
+  void deliverPickedColor(const capture::PickedColor& color);
   void beginImageAnnotation(
       capture::ScreenshotImage image, const OutputOptions& options, std::optional<std::filesystem::path> destPath
   );
@@ -168,27 +162,26 @@ private:
   void deliverFrozenGlobalRegion(LogicalRect globalRegion, const OutputOptions& options);
   void captureGlobalRegion(LogicalRect globalRegion, const OutputOptions& options);
   void completeFullscreenSelection(wl_output* output, const OutputOptions& options);
-  void startNextGlobalRegionCapture();
-  void onGlobalRegionFrameCaptured(
-      wl_output* output, LogicalRect localRegion, std::optional<capture::ScreenshotImage> image,
-      const std::string& error
-  );
-  void finishGlobalRegionBatch();
-  void cancelGlobalRegionBatch();
   void startNextQueuedCapture();
+  void startCapture(const PendingCapture& pending);
   void captureAllOutputs(const OutputOptions& options);
-  void startNextAllOutputsCapture();
-  void onAllOutputsFrameCaptured(
-      wl_output* output, const std::string& label, std::optional<capture::ScreenshotImage> image,
-      const std::string& error
-  );
-  void finishAllOutputsBatch();
-  void cancelAllOutputsBatch();
   void deliverCaptureResult(
       capture::ScreenshotImage image, const OutputOptions& options, std::optional<std::filesystem::path> destPath
   );
-  bool
-  finishDelivery(ScreencopyImage image, const OutputOptions& options, std::optional<std::filesystem::path> destPath);
+  // Encodes on the delivery worker. The clipboard gets the PNG on the main thread as soon as it is encoded; the
+  // file is encoded and saved afterwards, then the notification and the pipe follow on the main thread.
+  // onDone runs on the main thread with whether any output was delivered.
+  void finishDelivery(
+      ScreencopyImage image, const OutputOptions& options, std::optional<std::filesystem::path> destPath,
+      std::function<void(bool)> onDone = {}
+  );
+  void copyDeliveryToClipboard(DeliveryProgress& progress);
+  bool completeDelivery(
+      DeliveryProgress& progress, const OutputOptions& options, const std::optional<std::filesystem::path>& destPath,
+      const std::optional<std::filesystem::path>& savedPath, const std::string& saveError
+  );
+  void runOnDeliveryWorker(std::function<void()> job);
+  void deliveryWorkerLoop();
   void applyEditorBackdrop(OutputOptions& options) const;
   void persistScreenshotBackdrop(const capture::ScreenshotBackdropSettings& backdrop);
   capture::ScreenshotBackdropSettings loadScreenshotBackdrop() const;
@@ -207,7 +200,13 @@ private:
   std::filesystem::path outputDirectory(const OutputOptions& options) const;
   std::filesystem::path
   makeScreenshotPath(const OutputOptions& options, const std::string& labelBase, int suffix = 0) const;
-  void notifySaved(const std::filesystem::path& path);
+  // clipboardCopy: the PNG put on the clipboard with this capture, forgotten again by Delete.
+  void notifySaved(
+      const std::filesystem::path& path, int width, int height, std::optional<ClipboardFingerprint> clipboardCopy
+  );
+  void annotateSavedScreenshot(const std::filesystem::path& path);
+  void
+  deleteSavedScreenshot(const std::filesystem::path& path, const std::optional<ClipboardFingerprint>& clipboardCopy);
   void notifyError(const std::string& message);
   void rememberRegion(const LogicalRect& region);
   std::optional<LogicalRect> loadRememberedRegion() const;
@@ -222,20 +221,34 @@ private:
   ToplevelThumbnailCapture m_toplevelCapture;
   std::unique_ptr<capture::ScreenshotRegionOverlay> m_regionOverlay;
   std::vector<PendingCapture> m_captureQueue;
-  std::unique_ptr<AllOutputsBatch> m_allOutputsBatch;
-  std::unique_ptr<GlobalRegionBatch> m_globalRegionBatch;
+  std::shared_ptr<CaptureBatch> m_captureBatch;
+  std::optional<OutputOptions> m_nativeCapture;
   OutputOptions m_regionOutputOptions{};
   RenderContext* m_regionRenderContext = nullptr;
   bool m_regionFullscreenPick = false;
   std::vector<capture::FrozenScreenshot> m_frozenScreenshots;
   std::unique_ptr<capture::AnnotationOverlay> m_annotationOverlay;
+  std::unique_ptr<capture::ColorPickerOverlay> m_colorPickerOverlay;
   ext_foreign_toplevel_handle_v1* m_annotationCaptureTarget = nullptr;
   std::string m_annotationCaptureError;
-  std::vector<FreezeRequest> m_pendingFreezeCaptures;
   std::optional<PendingDelivery> m_pendingDelivery;
   FreezeTarget m_freezeTarget = FreezeTarget::Region;
   bool m_freezeCaptureActive = false;
   SoundPlayer* m_soundPlayer = nullptr;
+  // A Copy or Save from the annotator is being encoded; further exports are ignored so one edit is not delivered twice.
+  bool m_annotationExportInFlight = false;
+  std::uint64_t m_annotationSession = 0;
+  // Destinations handed to the delivery worker and not yet reported back.
+  std::multiset<std::filesystem::path> m_pathsInFlight;
+
+  // Encoding a large screenshot takes from a fraction of a second (PNG) to seconds (lossless WebP), so it runs
+  // on one worker in capture order instead of blocking the main loop. Callbacks check m_lifetime.
+  std::shared_ptr<int> m_lifetime = std::make_shared<int>(0);
+  std::mutex m_deliveryMutex;
+  std::condition_variable m_deliveryCv;
+  std::deque<std::function<void()>> m_deliveryJobs;
+  bool m_deliveryShutdown = false;
+  std::thread m_deliveryWorker;
 };
 
 struct ScreenshotIpcRequest {

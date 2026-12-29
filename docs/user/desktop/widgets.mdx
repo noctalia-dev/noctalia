@@ -29,7 +29,7 @@ flip_y   = false
 format = "{:%H:%M}"
 ```
 
-When enabled, Noctalia renders each desktop widget as its own tightly-sized layer-shell surface on the `Bottom` layer. The current implementation ships `button`, `calendar`, `clock`, `label`, `audio_visualizer`, `fancy_audio_visualizer`, `sticker`, `weather`, `media_player`, `volume`, and `sysmon` widget types plus an interactive edit mode.
+When enabled, Noctalia renders each desktop widget as its own tightly-sized layer-shell surface on the `Bottom` layer. The current implementation ships `button`, `calendar`, `clock`, `label`, `welcome`, `audio_visualizer`, `fancy_audio_visualizer`, `sticker`, `weather`, `media_player`, `volume`, and `sysmon` widget types plus an interactive edit mode.
 
 ---
 
@@ -64,6 +64,8 @@ Widget previews are non-interactive in edit mode. Clicking anywhere within a wid
 | `Ctrl`+`C` / `Ctrl`+`V`                    | Copy / paste selection                                            |
 | Settings inspector → **Reset to Defaults** | Restore all settings for the selected widget to built-in defaults |
 | `Escape` / click `Done`                    | Exit edit mode                                                    |
+
+Modifier keys follow their current state when you switch between the editor, dialogs, and other applications: keys still held remain active, and keys released elsewhere stop affecting selection or dragging.
 
 When the snap grid is active, moving a widget snaps the nearest outer edge or center line to the grid, screen edges, and nearby widgets. Resizing keeps the opposite edge anchored and snaps the dragged edge to the same guides, with a horizontal bias for corner drags so matching widget widths is easier.
 
@@ -148,13 +150,13 @@ background       = true
 background_color = "surface"
 ```
 
-The `clock`, `weather`, `media_player`, `label`, and `sysmon` widget types additionally support text styling:
+The `clock`, `weather`, `media_player`, `label`, `welcome`, and `sysmon` widget types additionally support text styling:
 
-| Setting       | Type   | Default          | Description                                                             |
-| ------------- | ------ | ---------------- | ----------------------------------------------------------------------- |
-| `color`       | string | *(type default)* | Text/glyph color role; fixed hex colors are also supported              |
-| `font_family` | string | `""`             | Typeface for this widget; empty inherits the global shell font          |
-| `shadow`      | bool   | `true`           | Draw a drop shadow behind text and glyphs for readability on wallpapers |
+| Setting       | Type   | Default          | Description                                                                                                     |
+| ------------- | ------ | ---------------- | --------------------------------------------------------------------------------------------------------------- |
+| `color`       | string | *(type default)* | Text/glyph color role; fixed hex colors are also supported                                                      |
+| `font_family` | string | `""`             | Typeface for this widget; empty inherits the global shell font                                                  |
+| `shadow`      | bool   | `true`           | Draw a drop shadow behind text and glyphs for readability on wallpapers; only applies with `background = false` |
 
 The `button` and `volume` types also accept `font_family`; their remaining visual settings are listed in their type-specific sections below.
 
@@ -411,6 +413,8 @@ background       = true
 
 Displays an image file on the desktop. PNG, JPEG, WebP, SVG, and GIF are supported; animated GIFs play at their encoded per-frame durations and loop forever.
 
+Stickers preserve the image's aspect ratio and fit inside their configured box on both the desktop and lock screen, including after an image finishes loading.
+
 ```toml
 [desktop_widgets.widget.sticker_main]
 type     = "sticker"
@@ -462,7 +466,43 @@ background  = true
 | `description` | string | `""`           | Body text under the title (omitted from layout when empty)          |
 | `color`       | string | `"on_surface"` | Text color role for both lines; fixed hex colors are also supported |
 | `opacity`     | float  | `1.0`          | Text opacity from `0.0` to `1.0`                                    |
-| `shadow`      | bool   | `true`         | Drop shadow on the text                                             |
+| `shadow`      | bool   | `true`         | Drop shadow on the text; only applies with `background = false`     |
+
+---
+
+### welcome
+
+Avatar beside a greeting and your username. The avatar comes from `[shell].avatar_path`, or from AccountsService when that is empty, and is hidden when neither provides a readable image.
+
+```toml
+[desktop_widgets.widget.welcome_main]
+type     = "welcome"
+output   = "DP-1"
+cx       = 400.0
+cy       = 300.0
+box_width  = 0.0
+box_height = 0.0
+rotation = 0.0
+
+[desktop_widgets.widget.welcome_main.settings]
+greeting_text      = ""
+show_avatar        = true
+avatar_size        = 96
+avatar_shape       = "circular"
+show_avatar_border = false
+show_name          = true
+name_text          = ""
+```
+
+| Setting              | Type   | Default      | Description                                                                             |
+| -------------------- | ------ | ------------ | --------------------------------------------------------------------------------------- |
+| `greeting_text`      | string | `""`         | Greeting line; empty shows the translated "Welcome Back"                                |
+| `show_avatar`        | bool   | `true`       | Show the avatar                                                                         |
+| `avatar_size`        | int    | `96`         | Avatar size in logical px, from `48` to `192`; a fixed-size box scales it with the text |
+| `avatar_shape`       | string | `"circular"` | `"circular"`, or `"square"` with corners that follow the shell's corner radius scale    |
+| `show_avatar_border` | bool   | `false`      | Draw a primary-colored outline around the avatar                                        |
+| `show_name`          | bool   | `true`       | Show the name under the greeting                                                        |
+| `name_text`          | string | `""`         | Name to show instead of your username                                                   |
 
 ---
 
@@ -499,7 +539,7 @@ background   = true
 | `track_color` | string | `"on_surface_variant"` | Dim base glyph color (shown at reduced opacity)                                                             |
 | `show_device` | bool   | `true`                 | Show the default sink/source name under the status line                                                     |
 | `scroll_step` | int    | `5`                    | Percent change per scroll step                                                                              |
-| `shadow`      | bool   | `true`                 | Drop shadow on text and the track glyph                                                                     |
+| `shadow`      | bool   | `true`                 | Drop shadow on text and the track glyph; only applies with `background = false`                             |
 
 ---
 

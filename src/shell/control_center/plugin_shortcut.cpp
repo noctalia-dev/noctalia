@@ -5,6 +5,7 @@
 #include "i18n/i18n.h"
 #include "notification/notifications.h"
 #include "scripting/plugin_runtime_context.h"
+#include "scripting/script_api_context.h"
 #include "shell/panel/panel_manager.h"
 
 #include <algorithm>
@@ -250,6 +251,7 @@ void PluginShortcut::onRightClick() {
 scripting::ScriptSnapshot PluginShortcut::makeScriptSnapshot() const {
   scripting::ScriptSnapshot snapshot;
   snapshot.focusedOutputName = focusedOutputName();
+  m_scriptApi.setFocusedOutputName(snapshot.focusedOutputName);
   return snapshot;
 }
 

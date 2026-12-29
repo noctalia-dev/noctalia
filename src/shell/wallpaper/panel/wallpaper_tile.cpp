@@ -5,6 +5,7 @@
 #include "render/animation/animation_manager.h"
 #include "render/codecs/thumbnail_service.h"
 #include "render/core/renderer.h"
+#include "shell/wallpaper/favorite_theme.h"
 #include "ui/builders.h"
 #include "ui/controls/box.h"
 #include "ui/controls/image.h"
@@ -110,7 +111,6 @@ WallpaperTile::WallpaperTile(float cellWidth, float cellHeight, float contentSca
     }
   });
 
-  const float frameRadius = Style::scaledRadiusLg(m_contentScale);
   const float badgeSize = modeBadgeSize(m_contentScale);
 
   auto layout = ui::column({
@@ -122,11 +122,9 @@ WallpaperTile::WallpaperTile(float cellWidth, float cellHeight, float contentSca
   m_layout->addChild(
       ui::box({
           .out = &m_thumbHost,
-          .radius = frameRadius,
-          .configure = [frameRadius](Box& box) {
-            box.setRadius(frameRadius);
-            box.setClipChildren(true);
-          },
+          .styleRadius = Style::radiusLg,
+          .styleRadiusScale = m_contentScale,
+          .configure = [](Box& box) { box.setClipChildren(true); },
       })
   );
 
@@ -134,7 +132,8 @@ WallpaperTile::WallpaperTile(float cellWidth, float cellHeight, float contentSca
       ui::image({
           .out = &m_thumb,
           .fit = ImageFit::Cover,
-          .radius = frameRadius,
+          .styleRadius = Style::radiusLg,
+          .styleRadiusScale = m_contentScale,
           .participatesInLayout = false,
       })
   );
@@ -171,20 +170,25 @@ WallpaperTile::WallpaperTile(float cellWidth, float cellHeight, float contentSca
 
   applyStarVisualState();
 
-  m_thumbHost->addChild(
-      ui::button({
-          .out = &m_modeBadge,
-          .glyph = "sun",
-          .glyphSize = Style::fontSizeCaption * m_contentScale,
-          .variant = ButtonVariant::Primary,
-          .minWidth = badgeSize,
-          .minHeight = badgeSize,
-          .padding = Style::spaceXs * m_contentScale * 0.5F,
-          .radius = Style::scaledRadiusSm(m_contentScale),
-          .visible = false,
-          .participatesInLayout = false,
-      })
-  );
+  const auto addBadge = [this, badgeSize](Button** out, const char* glyph) {
+    m_thumbHost->addChild(
+        ui::button({
+            .out = out,
+            .glyph = glyph,
+            .glyphSize = Style::fontSizeCaption * m_contentScale,
+            .variant = ButtonVariant::Primary,
+            .minWidth = badgeSize,
+            .minHeight = badgeSize,
+            .padding = Style::spaceXs * m_contentScale * 0.5F,
+            .styleRadius = Style::radiusSm,
+            .styleRadiusScale = m_contentScale,
+            .visible = false,
+            .participatesInLayout = false,
+        })
+    );
+  };
+  addBadge(&m_paletteBadge, "palette");
+  addBadge(&m_modeBadge, "sun");
 
   m_layout->addChild(
       ui::label({
@@ -237,13 +241,15 @@ void WallpaperTile::layoutThumbOverlays() {
     );
   }
 
-  if (m_modeBadge != nullptr) {
-    const float btnW = m_modeBadge->width() > 0.0F ? m_modeBadge->width() : modeBadgeSize(m_contentScale);
-    const float btnH = m_modeBadge->height() > 0.0F ? m_modeBadge->height() : btnW;
-    // Center the badge on the same corner offset as the star so both overlays mirror each other.
-    const float cornerBox = starButtonSize(m_contentScale);
-    m_modeBadge->setPosition(std::round((cornerBox - btnW) * 0.5F), std::round(h - btnH - (cornerBox - btnH) * 0.5F));
-    m_modeBadge->setSize(btnW, btnH);
+  const float size = modeBadgeSize(m_contentScale);
+  const float inset = std::round((starButtonSize(m_contentScale) - size) * 0.5F);
+  float x = inset;
+  for (auto* badge : {m_paletteBadge, m_modeBadge}) {
+    if (badge->visible()) {
+      badge->setPosition(x, std::round(h - size - inset));
+      badge->setSize(size, size);
+      x += size + Style::spaceXs * m_contentScale;
+    }
   }
 
   if (m_folderGlyph != nullptr) {
@@ -310,7 +316,10 @@ void WallpaperTile::doLayout(Renderer& renderer) {
     m_starGlyph->measure(renderer);
   }
   layoutThumbOverlays();
-  if (m_modeBadge != nullptr) {
+  if (m_paletteBadge->visible()) {
+    m_paletteBadge->layout(renderer);
+  }
+  if (m_modeBadge->visible()) {
     m_modeBadge->layout(renderer);
   }
 }
@@ -352,9 +361,6 @@ void WallpaperTile::setEntry(const WallpaperEntry& entry, Renderer& renderer) {
     }
     if (m_loadingGlyph != nullptr) {
       m_loadingGlyph->setVisible(false);
-    }
-    if (m_modeBadge != nullptr) {
-      m_modeBadge->setVisible(false);
     }
     applyVisualState();
     layoutThumbOverlays();
@@ -412,29 +418,6 @@ void WallpaperTile::setEntry(const WallpaperEntry& entry, Renderer& renderer) {
   refreshThumbnail(renderer);
   applyVisualState();
   layoutThumbOverlays();
-}
-
-void WallpaperTile::clearEntry(Renderer& renderer) {
-  if (!m_hasEntry && !visible()) {
-    return;
-  }
-  releaseThumbnail();
-  if (m_thumb != nullptr) {
-    m_thumb->clear(renderer);
-  }
-  if (m_folderGlyph != nullptr) {
-    m_folderGlyph->setVisible(false);
-  }
-  if (m_loadingGlyph != nullptr) {
-    m_loadingGlyph->setVisible(false);
-  }
-  m_hasEntry = false;
-  m_selected = false;
-  m_current = false;
-  m_hoveredVisual = false;
-  m_loadingThumbnail = false;
-  applyVisualState();
-  setVisible(false);
 }
 
 void WallpaperTile::refreshThumbnail(Renderer& renderer) {
@@ -512,36 +495,26 @@ void WallpaperTile::setCurrent(bool current) {
   applyVisualState();
 }
 
-void WallpaperTile::setOnTileClick(ClickCallback callback) { m_onClick = std::move(callback); }
 void WallpaperTile::setOnStarClick(std::function<void(const WallpaperEntry&)> callback) {
   m_onStarClick = std::move(callback);
 }
 
-void WallpaperTile::setFavoriteState(bool favorited, std::optional<ThemeMode> themeModeBadge) {
-  m_favorited = favorited;
-  m_themeModeBadge = themeModeBadge;
+void WallpaperTile::setFavoriteState(const WallpaperFavorite* favorite) {
+  m_favorited = favorite != nullptr;
   if (m_starGlyph != nullptr) {
     m_starGlyph->setVisible(m_hasEntry && !m_entry.isDir);
   }
-  if (m_modeBadge != nullptr) {
-    if (themeModeBadge == ThemeMode::Light) {
-      m_modeBadge->setGlyph("sun");
-      m_modeBadge->setVisible(true);
-    } else if (themeModeBadge == ThemeMode::Dark) {
-      m_modeBadge->setGlyph("moon");
-      m_modeBadge->setVisible(true);
-    } else {
-      m_modeBadge->setVisible(false);
-    }
+  m_paletteBadge->setVisible(wallpaper::hasSavedTheme(favorite));
+  const bool fixedMode =
+      favorite != nullptr && (favorite->themeMode == ThemeMode::Light || favorite->themeMode == ThemeMode::Dark);
+  m_modeBadge->setVisible(fixedMode);
+  if (fixedMode) {
+    m_modeBadge->setGlyph(favorite->themeMode == ThemeMode::Light ? "sun" : "moon");
   }
   applyStarVisualState();
   applyVisualState();
   layoutThumbOverlays();
 }
-void WallpaperTile::setOnTileMotion(HoverCallback callback) { m_onMotion = std::move(callback); }
-void WallpaperTile::setOnTileEnter(HoverCallback callback) { m_onEnter = std::move(callback); }
-void WallpaperTile::setOnTileLeave(HoverCallback callback) { m_onLeave = std::move(callback); }
-
 void WallpaperTile::setHoveredVisual(bool hovered) {
   if (m_hoveredVisual == hovered) {
     return;
@@ -633,12 +606,11 @@ void WallpaperTile::applyVisualState() {
     outlineWidth = Style::emphasizedBorderWidth;
   }
 
-  ColorSpec borderColor = m_selected ? colorSpecFromRole(ColorRole::Primary)
-      : m_current                    ? colorSpecFromRole(ColorRole::Secondary)
-      : m_hoveredVisual              ? colorSpecFromRole(ColorRole::Hover)
-                                     : colorSpecFromRole(ColorRole::OutlineVariant);
+  // `m_selected` is the keyboard cursor, `m_current` the applied wallpaper. The border stays
+  // emphasized so it reads over a busy thumbnail.
+  const ColorSpec borderColor = itemStateBorder(m_current, m_selected, m_hoveredVisual);
   ColorSpec labelColor =
-      m_current ? colorSpecFromRole(ColorRole::Secondary) : colorSpecFromRole(ColorRole::OnSurfaceVariant);
+      m_current ? colorSpecFromRole(ColorRole::Primary) : colorSpecFromRole(ColorRole::OnSurfaceVariant);
   ColorSpec frameBg = colorSpecFromRole(ColorRole::SurfaceContainer);
   m_label->setColor(labelColor);
 

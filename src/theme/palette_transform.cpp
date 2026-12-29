@@ -1,6 +1,6 @@
 #include "theme/palette_transform.h"
 
-#include "cpp/cam/hct.h"
+#include "theme/material/hct.h"
 
 #include <algorithm>
 #include <array>
@@ -11,8 +11,6 @@
 namespace noctalia::theme {
 
   namespace {
-
-    namespace mcu = material_color_utilities;
 
     // The dark elevation ladder, plus the two terminal tokens that are the background
     // itself. terminal_selection_bg and terminal_normal_black are deliberately absent:
@@ -33,9 +31,9 @@ namespace noctalia::theme {
     }};
 
     std::uint32_t lowerTone(std::uint32_t argb, double shift) {
-      mcu::Hct hct(argb);
-      hct.set_tone(std::max(0.0, hct.get_tone() - shift));
-      return hct.ToInt();
+      material::Hct hct(argb);
+      hct.setTone(std::max(0.0, hct.tone() - shift));
+      return hct.argb();
     }
 
   } // namespace
@@ -47,7 +45,7 @@ namespace noctalia::theme {
     }
     // Shifting by the base tone puts `surface` on tone 0 and drops everything above it
     // by the same amount; tokens already below the base clamp to black.
-    const double shift = mcu::Hct(base->second).get_tone();
+    const double shift = material::Hct(base->second).tone();
     if (shift <= 0.0) {
       return;
     }
@@ -66,8 +64,8 @@ namespace noctalia::theme {
 
   void applyHighContrast(TokenMap& tokens, bool isDark) {
     for (auto& [key, value] : tokens) {
-      mcu::Hct hct(value);
-      double tone = hct.get_tone();
+      material::Hct hct(value);
+      double tone = hct.tone();
 
       if (key == "outline" || key == "outline_variant") {
         // Force borders to be highly visible: extremely light in dark mode, extremely dark in light mode
@@ -82,8 +80,8 @@ namespace noctalia::theme {
         }
       }
 
-      hct.set_tone(tone);
-      value = hct.ToInt();
+      hct.setTone(tone);
+      value = hct.argb();
     }
   }
 

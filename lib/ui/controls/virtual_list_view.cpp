@@ -133,9 +133,9 @@ void VirtualListView::notifyItemChanged(std::size_t index) {
   for (auto& boundIndex : m_slotBoundIndex) {
     if (boundIndex.has_value() && *boundIndex == index) {
       boundIndex.reset();
-      markLayoutDirty();
     }
   }
+  markLayoutDirty();
 }
 
 void VirtualListView::setItemGap(float gap) {
@@ -182,12 +182,13 @@ void VirtualListView::doLayout(Renderer& renderer) {
   const float scrollbarGutter = m_scroll->scrollbarGutter();
 
   // Match ScrollView's configured gutter behavior.
-  recomputeMetrics(renderer, innerW);
-  float viewportW = innerW;
-  if (m_scroll->reservesScrollbarGutter() || m_virtualHeight > viewportH + 0.5F) {
-    viewportW = std::max(0.0F, innerW - scrollbarGutter);
-    recomputeMetrics(renderer, viewportW);
+  if (!m_scroll->reservesScrollbarGutter()) {
+    recomputeMetrics(renderer, innerW, false);
   }
+  if (m_scroll->reservesScrollbarGutter() || m_virtualHeight > viewportH + 0.5F) {
+    recomputeMetrics(renderer, std::max(0.0F, innerW - scrollbarGutter), true);
+  }
+  const float viewportW = m_virtualWidth;
   m_canvas->setVirtualSize(m_virtualWidth, m_virtualHeight);
 
   if (m_pendingScrollToIndex) {
@@ -197,6 +198,8 @@ void VirtualListView::doLayout(Renderer& renderer) {
     }
   }
 
+  // Resolve pending jumps and clamp the offset before choosing rows.
+  Flex::doLayout(renderer);
   const float scrollY = m_scroll->scrollOffset();
   const float scrollBottom = scrollY + viewportH;
   std::size_t first = firstVisibleIndex(scrollY);
@@ -225,8 +228,8 @@ void VirtualListView::doLayout(Renderer& renderer) {
         setHoveredIndex(std::nullopt);
       }
     });
-    slot->setOnPress([this, slotPtr](const InputArea::PointerData& data) {
-      if (!data.pressed && data.button == BTN_LEFT) {
+    slot->setOnClick([this, slotPtr](const InputArea::PointerData& data) {
+      if (data.button == BTN_LEFT) {
         activateSlot(*slotPtr);
       }
     });
@@ -261,8 +264,12 @@ void VirtualListView::doLayout(Renderer& renderer) {
           || m_slotBoundHovered[slotIndex] != hovered;
 
       slotActive[slotIndex] = true;
+      const bool interactive = m_adapter->itemInteractive(index);
+      if (slot->pressed() && (!interactive || slot->boundIndex() != index || m_slotBoundKey[slotIndex] != key)) {
+        slot->dispatchCancel();
+      }
       slot->setBoundIndex(index);
-      slot->setEnabled(m_adapter->itemInteractive(index));
+      slot->setEnabled(interactive);
       slot->setPosition(0.0F, itemY);
       slot->setItemGeometry(viewportW, itemH);
 
@@ -284,13 +291,14 @@ void VirtualListView::doLayout(Renderer& renderer) {
     if (slotActive[slotIndex] || m_pool[slotIndex] == nullptr) {
       continue;
     }
+    if (m_pool[slotIndex]->pressed()) {
+      m_pool[slotIndex]->dispatchCancel();
+    }
     m_pool[slotIndex]->setVisible(false);
     m_pool[slotIndex]->setBoundIndex(std::nullopt);
     m_pool[slotIndex]->setEnabled(false);
     m_slotBoundIndex[slotIndex].reset();
   }
-
-  Flex::doLayout(renderer);
 }
 
 LayoutSize VirtualListView::doMeasure(Renderer& /*renderer*/, const LayoutConstraints& constraints) {
@@ -322,7 +330,7 @@ void VirtualListView::activateSlot(const Slot& slot) {
   m_adapter->onActivate(*slot.boundIndex());
 }
 
-void VirtualListView::recomputeMetrics(Renderer& renderer, float width) {
+void VirtualListView::recomputeMetrics(Renderer& renderer, float width, bool withGutter) {
   m_itemCount = m_adapter != nullptr ? m_adapter->itemCount() : 0;
   m_virtualWidth = std::max(0.0F, width);
   m_heightCache.resize(m_itemCount);
@@ -335,17 +343,19 @@ void VirtualListView::recomputeMetrics(Renderer& renderer, float width) {
     const std::uint64_t key = m_adapter->itemKey(index);
     const std::uint64_t revision = m_adapter->itemRevision(index);
     HeightCache& cache = m_heightCache[index];
-    if (!cache.valid || cache.key != key || cache.revision != revision || cache.widthKey != widthKey) {
-      cache.key = key;
-      cache.revision = revision;
-      cache.widthKey = widthKey;
-      cache.height = saneHeight(m_adapter->measureItem(renderer, index, width));
-      cache.valid = true;
+    if (cache.key != key || cache.revision != revision) {
+      cache = HeightCache{.key = key, .revision = revision};
+    }
+    int& cachedWidth = withGutter ? cache.gutterWidthKey : cache.fullWidthKey;
+    float& height = withGutter ? cache.gutterHeight : cache.fullHeight;
+    if (cachedWidth != widthKey) {
+      height = saneHeight(m_adapter->measureItem(renderer, index, width));
+      cachedWidth = widthKey;
     }
 
     m_itemOffsets[index] = cursor;
-    m_itemHeights[index] = cache.height;
-    cursor += cache.height;
+    m_itemHeights[index] = height;
+    cursor += height;
     if (index + 1 < m_itemCount) {
       cursor += m_itemGap;
     }
@@ -356,6 +366,11 @@ void VirtualListView::recomputeMetrics(Renderer& renderer, float width) {
 }
 
 void VirtualListView::clearSlotBindings() {
+  for (Slot* slot : m_pool) {
+    if (slot->pressed()) {
+      slot->dispatchCancel();
+    }
+  }
   for (auto& index : m_slotBoundIndex) {
     index.reset();
   }
@@ -363,7 +378,7 @@ void VirtualListView::clearSlotBindings() {
 
 void VirtualListView::clearHeightCache(std::size_t index) {
   if (index < m_heightCache.size()) {
-    m_heightCache[index].valid = false;
+    m_heightCache[index] = {};
   }
 }
 

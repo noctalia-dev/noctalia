@@ -25,6 +25,7 @@ public:
   std::vector<LauncherResult> query(std::string_view text) const override;
 
   bool activate(const LauncherResult& result) override;
+  void reset() override;
 
 private:
   struct EmojiEntry {
@@ -37,7 +38,7 @@ private:
     std::uint32_t codepoint = 0;
   };
 
-  // Assets are parsed on the first query, not at startup, and stay resident afterwards.
+  // Assets are parsed on the first query and released when the launcher closes.
   void ensureLoaded() const;
   void loadEntries(std::string_view assetName, bool unicode) const;
 

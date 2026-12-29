@@ -1100,7 +1100,6 @@
         },
         "picker": {
           "empty": "لم يتم العثور على ودجت",
-          "instance-description": "ودجت مسمّاة من النوع \"{type}\"",
           "instance-toggle": "ودجت مسمّى",
           "placeholder": "البحث في ودجت..."
         },

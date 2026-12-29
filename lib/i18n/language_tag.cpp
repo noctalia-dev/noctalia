@@ -1,5 +1,7 @@
 #include "i18n/language_tag.h"
 
+#include "util/string_utils.h"
+
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -21,14 +23,6 @@ namespace i18n::detail {
       return std::ranges::all_of(value, [](unsigned char c) { return std::isdigit(c) != 0; });
     }
 
-    std::string lower(std::string_view value) {
-      std::string out(value);
-      for (char& c : out) {
-        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-      }
-      return out;
-    }
-
     std::string upper(std::string_view value) {
       std::string out(value);
       for (char& c : out) {
@@ -38,7 +32,7 @@ namespace i18n::detail {
     }
 
     std::string title(std::string_view value) {
-      std::string out = lower(value);
+      std::string out = StringUtils::toLower(value);
       if (!out.empty()) {
         out[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(out[0])));
       }
@@ -49,32 +43,6 @@ namespace i18n::detail {
 
     bool isRegionSubtag(std::string_view subtag) {
       return (subtag.size() == 2 && isAlpha(subtag)) || (subtag.size() == 3 && isDigit(subtag));
-    }
-
-    std::vector<std::string_view> split(std::string_view tag) {
-      std::vector<std::string_view> parts;
-      std::size_t start = 0;
-      while (start <= tag.size()) {
-        const std::size_t end = tag.find('-', start);
-        const std::size_t length = end == std::string_view::npos ? tag.size() - start : end - start;
-        parts.push_back(tag.substr(start, length));
-        if (end == std::string_view::npos) {
-          break;
-        }
-        start = end + 1;
-      }
-      return parts;
-    }
-
-    std::string join(const std::vector<std::string>& parts) {
-      std::string out;
-      for (const std::string& part : parts) {
-        if (!out.empty()) {
-          out += '-';
-        }
-        out += part;
-      }
-      return out;
     }
 
     void appendUnique(std::vector<std::string>& out, std::string value) {
@@ -96,7 +64,7 @@ namespace i18n::detail {
 
     ParsedTag parseTag(std::string_view tag) {
       ParsedTag parsed;
-      for (std::string_view part : split(tag)) {
+      for (std::string_view part : StringUtils::split(tag, '-')) {
         parsed.parts.emplace_back(part);
       }
       if (parsed.parts.empty()) {
@@ -138,7 +106,7 @@ namespace i18n::detail {
       }
       std::vector<std::string> parts = parsed.parts;
       parts.insert(parts.begin() + 1, std::string(script));
-      return join(parts);
+      return StringUtils::join(parts, "-");
     }
 
     std::string withoutScript(const ParsedTag& parsed) {
@@ -147,7 +115,7 @@ namespace i18n::detail {
       }
       std::vector<std::string> parts = parsed.parts;
       parts.erase(parts.begin() + static_cast<std::ptrdiff_t>(parsed.scriptIndex));
-      return join(parts);
+      return StringUtils::join(parts, "-");
     }
 
     std::string scriptOnly(const ParsedTag& parsed, std::string_view script) {
@@ -177,14 +145,14 @@ namespace i18n::detail {
       return {};
     }
 
-    std::vector<std::string_view> rawParts = split(stripped);
+    std::vector<std::string_view> rawParts = StringUtils::split(stripped, '-');
     if (rawParts.empty() || rawParts.front().empty()) {
       return {};
     }
 
     std::vector<std::string> parts;
     parts.reserve(rawParts.size());
-    parts.push_back(lower(rawParts.front()));
+    parts.push_back(StringUtils::toLower(rawParts.front()));
     for (std::size_t i = 1; i < rawParts.size(); ++i) {
       const std::string_view part = rawParts[i];
       if (part.empty()) {
@@ -195,16 +163,16 @@ namespace i18n::detail {
       } else if (isRegionSubtag(part)) {
         parts.push_back(upper(part));
       } else {
-        parts.push_back(lower(part));
+        parts.push_back(StringUtils::toLower(part));
       }
     }
 
-    return join(parts);
+    return StringUtils::join(parts, "-");
   }
 
   bool isRtlLanguage(std::string_view tag) {
     const std::size_t separator = tag.find('-');
-    const std::string language = lower(tag.substr(0, separator));
+    const std::string language = StringUtils::toLower(tag.substr(0, separator));
     constexpr std::array<std::string_view, 11> rtlLanguages = {
         "ar", "ckb", "dv", "fa", "he", "ps", "sd", "ug", "ur", "yi",
     };

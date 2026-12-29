@@ -2,6 +2,8 @@
 
 #include "ui/signal.h"
 
+struct Radii;
+
 namespace Style {
 
   inline constexpr int barThicknessDefault = 34;
@@ -20,6 +22,7 @@ namespace Style {
   inline constexpr float focusRingWidth = 2.0F;
   inline constexpr float progressMarkerWidth = 2.0F;
   inline constexpr float disabledOutlineAlpha = 0.5F;
+  inline constexpr float disabledAlpha = 0.55F;
 
   inline constexpr float spaceXs = 4.0F;
   inline constexpr float spaceSm = 8.0F;
@@ -29,10 +32,12 @@ namespace Style {
   inline constexpr float cardPadding = 14.0F;
   inline constexpr float panelPadding = 14.0F;
 
-  // Default inner inset for bar widget capsules (logical px, before bar content scale).
+  // Default inner inset for capsules (logical px, before content scaling).
   inline constexpr float barCapsulePadding = 6.0F;
   inline constexpr float baseGlyphSize = 16.0F;
 
+  // Reference text sizes at a 14 px body. The renderer multiplies all text by the surface's text scale
+  // (RenderTarget::setTextScale, else RenderContext::setTextScale; 1 unless the app sets one).
   inline constexpr float fontSizeMini = 11.0F;
   inline constexpr float fontSizeCaption = 13.0F;
   inline constexpr float fontSizeBody = 14.0F;
@@ -46,16 +51,21 @@ namespace Style {
   // Pointer distance in logical px before an armed drag becomes active.
   inline constexpr float dragStartThreshold = 6.0F;
 
-  // Base scrollbar thickness at rest, and while the pointer is over it. The bar overlays the
-  // content as it expands, so hovering never reflows the scroll view.
-  inline constexpr float scrollbarWidth = 6.0F;
-  inline constexpr float scrollbarHoverWidth = 12.0F;
+  // Base scrollbar thickness at rest, and while the pointer is over it (libadwaita's overlay
+  // indicator: 3px slider at rest, 8px on hover). The bar overlays the content as it expands, so
+  // hovering never reflows the scroll view.
+  inline constexpr float scrollbarWidth = 3.0F;
+  inline constexpr float scrollbarHoverWidth = 8.0F;
   inline constexpr float scrollbarGap = spaceSm;
   // Shortest the thumb gets on a long document; it must stay a usable drag target and read as a
   // bar rather than a lozenge next to the hovered thickness.
   inline constexpr float scrollbarMinThumbHeight = 32.0F;
   // Pointer margin on the content side of the bar, so a thin bar stays an easy grab target.
   inline constexpr float scrollbarHitSlop = 6.0F;
+
+  // Text drop shadow offset (logical px, not content-scaled).
+  inline constexpr float textShadowOffsetX = 1.0F;
+  inline constexpr float textShadowOffsetY = 2.0F;
 
   // Growth cap (logical px, before content scale) for menus/dropdowns that size to their content.
   inline constexpr float menuAutoMaxWidth = 420.0F;
@@ -98,7 +108,10 @@ namespace Style {
   inline constexpr float sliderHorizontalPadding = 2.0F;
 
   float cornerRadiusScale() noexcept;
-  void setCornerRadiusScale(float scale) noexcept;
+  // Emits only when the effective scale actually changes, so widgets can rescale
+  // their live corner radii without rebuilding.
+  void setCornerRadiusScale(float scale);
+  Signal<>& cornerRadiusChanged();
 
   bool buttonBordersEnabled() noexcept;
   void setButtonBordersEnabled(bool enabled);
@@ -121,9 +134,13 @@ namespace Style {
   void setPopupShadowsEnabled(bool enabled);
 
   bool closeButtonsEnabled() noexcept;
+  // Emits only when the setting actually changes, so close buttons already in the scene can
+  // appear or disappear without a rebuild.
   void setCloseButtonsEnabled(bool enabled);
+  Signal<>& closeButtonsChanged();
 
   float scaledRadius(float radius, float localScale = 1.0F) noexcept;
+  Radii scaledRadii(const Radii& radii, float localScale = 1.0F) noexcept;
   float scaledRadiusSm(float localScale = 1.0F) noexcept;
   float scaledRadiusMd(float localScale = 1.0F) noexcept;
   float scaledRadiusLg(float localScale = 1.0F) noexcept;

@@ -578,7 +578,7 @@ void DesktopWidgetsHost::prepareFrame(DesktopWidgetInstance& instance, bool need
     );
     instance.surface->setBlurRegion(blurStrips);
   } else {
-    instance.surface->clearBlurRegion();
+    instance.surface->setBlurRegion({});
   }
 }
 

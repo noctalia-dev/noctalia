@@ -241,6 +241,7 @@ LockSurface::LockSurface(WaylandConnection& connection, ConfigService* config) :
           .width = kMediaArtSize,
           .height = kMediaArtSize,
           .visible = false,
+          .configure = [this](Image& image) { image.setAsyncReadyCallback([this] { requestUpdate(); }); },
       })
   );
   m_mediaBlock->addChild(
@@ -313,7 +314,8 @@ LockSurface::LockSurface(WaylandConnection& connection, ConfigService* config) :
           .minWidth = 24.0F,
           .minHeight = 24.0F,
           .padding = 4.0F,
-          .radius = Style::scaledRadiusSm(),
+          .styleRadius = Style::radiusSm,
+          .styleRadiusScale = 1.0F,
           .onClick =
               [this] {
                 if (m_mpris != nullptr) {
@@ -333,7 +335,8 @@ LockSurface::LockSurface(WaylandConnection& connection, ConfigService* config) :
           .minWidth = 24.0F,
           .minHeight = 24.0F,
           .padding = 4.0F,
-          .radius = Style::scaledRadiusSm(),
+          .styleRadius = Style::radiusSm,
+          .styleRadiusScale = 1.0F,
           .onClick =
               [this] {
                 if (m_mpris != nullptr) {
@@ -353,7 +356,8 @@ LockSurface::LockSurface(WaylandConnection& connection, ConfigService* config) :
           .minWidth = 24.0F,
           .minHeight = 24.0F,
           .padding = 4.0F,
-          .radius = Style::scaledRadiusSm(),
+          .styleRadius = Style::radiusSm,
+          .styleRadiusScale = 1.0F,
           .onClick =
               [this] {
                 if (m_mpris != nullptr) {
@@ -659,6 +663,9 @@ LockSurface::LockSurface(WaylandConnection& connection, ConfigService* config) :
 }
 
 LockSurface::~LockSurface() {
+  if (m_widgetsHost != nullptr) {
+    m_widgetsHost->detachSurface(*this);
+  }
   invalidateSleepFrame();
   m_aliveGuard.reset();
   releaseCaptureTextures();
@@ -735,6 +742,8 @@ bool LockSurface::initialize(ext_session_lock_v1* lock, wl_output* output, std::
     return false;
   }
 
+  // The session must lock at once; images on the lock screen fill in as they decode.
+  setHoldFirstFrameForPendingContent(false);
   setRunning(true);
   return true;
 }
@@ -1029,22 +1038,6 @@ void LockSurface::setOnCycleLayout(std::function<void()> onCycleLayout) { m_onCy
 
 void LockSurface::setOnPasswordChanged(std::function<void(const std::string&)> onPasswordChanged) {
   m_onPasswordChanged = std::move(onPasswordChanged);
-}
-
-void LockSurface::selectAllPassword() {
-  if (m_passwordField == nullptr) {
-    return;
-  }
-  m_passwordField->selectAll();
-  requestLayout();
-}
-
-void LockSurface::clearPasswordSelection() {
-  if (m_passwordField == nullptr) {
-    return;
-  }
-  m_passwordField->clearSelection();
-  requestLayout();
 }
 
 void LockSurface::onPointerEvent(const PointerEvent& event) {
@@ -1442,7 +1435,7 @@ void LockSurface::layoutScene(std::uint32_t width, std::uint32_t height) {
 
   m_loginPanel->setFill(loginStyle.panelFill);
   m_loginPanel->setBorder(colorForRole(ColorRole::OutlineVariant, loginStyle.panelOpacity), Style::borderWidth);
-  m_loginPanel->setRadius(Style::scaledRadius(loginStyle.panelRadius));
+  m_loginPanel->setStyleRadius(loginStyle.panelRadius);
   m_loginPanel->setSoftness(1.0F);
   m_loginPanel->setClipChildren(true);
 
@@ -1502,7 +1495,6 @@ void LockSurface::layoutScene(std::uint32_t width, std::uint32_t height) {
   const float mediaButtonSize = 24.0F * contentScale;
   const float mediaGlyphSize = 14.0F * contentScale;
   const float mediaButtonPadding = 4.0F * contentScale;
-  const float mediaButtonRadius = Style::scaledRadiusSm(contentScale);
   const float mediaControlsGap = 2.0F * contentScale;
 
   if (m_mediaControls != nullptr) {
@@ -1516,7 +1508,7 @@ void LockSurface::layoutScene(std::uint32_t width, std::uint32_t height) {
     button->setMinHeight(mediaButtonSize);
     button->setGlyphSize(mediaGlyphSize);
     button->setPadding(mediaButtonPadding);
-    button->setRadius(mediaButtonRadius);
+    button->setStyleRadius(Style::radiusSm, contentScale);
   }
 
   if (m_mediaBlock != nullptr) {
@@ -1636,13 +1628,13 @@ void LockSurface::layoutScene(std::uint32_t width, std::uint32_t height) {
         button->setFillHeight(true);
         button->setGlyphSize(sessionGlyphSize);
         button->setFontSize(captionSize);
-        button->setRadius(Style::scaledRadius(loginStyle.inputRadius));
+        button->setStyleRadius(loginStyle.inputRadius);
       }
     }
   }
 
   if (showLayoutChip) {
-    m_layoutChip->setRadius(Style::scaledRadius(loginStyle.inputRadius));
+    m_layoutChip->setStyleRadius(loginStyle.inputRadius);
     m_layoutChip->setMaxWidth(kLayoutChipMaxWidth);
     m_layoutChip->setFontSize(captionSize);
     m_layoutChip->setGlyphSize(captionSize);
@@ -1659,13 +1651,13 @@ void LockSurface::layoutScene(std::uint32_t width, std::uint32_t height) {
   const bool showLoginButton = loginVisible && loginStyle.showLoginButton;
   m_loginButton->setVisible(showLoginButton);
   if (showLoginButton) {
-    m_loginButton->setRadius(Style::scaledRadius(loginStyle.inputRadius));
+    m_loginButton->setStyleRadius(loginStyle.inputRadius);
     m_loginButton->setSize(controlHeight, controlHeight);
     m_loginButton->setGlyphSize(sessionGlyphSize);
   }
 
   if (m_passwordRevealButton != nullptr) {
-    m_passwordRevealButton->setRadius(Style::scaledRadius(loginStyle.inputRadius));
+    m_passwordRevealButton->setStyleRadius(loginStyle.inputRadius);
     m_passwordRevealButton->setSize(controlHeight, controlHeight);
     m_passwordRevealButton->setGlyphSize(sessionGlyphSize);
   }
@@ -1695,7 +1687,7 @@ void LockSurface::layoutScene(std::uint32_t width, std::uint32_t height) {
       m_authPanel->setPadding(authPadV, authPadH);
       m_authPanel->setFill(loginStyle.panelFill);
       m_authPanel->setBorder(colorForRole(ColorRole::OutlineVariant, loginStyle.panelOpacity), Style::borderWidth);
-      m_authPanel->setRadius(Style::scaledRadius(loginStyle.panelRadius));
+      m_authPanel->setStyleRadius(loginStyle.panelRadius);
       m_authPanel->setSoftness(1.0F);
       m_authPanel->setMinWidth(authW);
       m_authPanel->setMaxWidth(authW);
@@ -1854,7 +1846,8 @@ void LockSurface::rebuildSessionButtons() {
         .paddingV = Style::spaceXs,
         .paddingH = Style::spaceSm,
         .gap = Style::spaceXs,
-        .radius = Style::scaledRadiusMd(),
+        .styleRadius = Style::radiusMd,
+        .styleRadiusScale = 1.0F,
         .flexGrow = 1.0F,
         .onClick =
             [this, cfg] {
@@ -1917,26 +1910,29 @@ void LockSurface::syncRegularExtras(Renderer& renderer) {
       m_mediaArtist->setText(artist);
       m_mediaArtist->setVisible(!artist.empty());
     }
-    if (artChanged || (m_mediaArt != nullptr && !artUrl.empty() && !m_mediaArt->hasImage())) {
-      m_lastArtUrl = artUrl;
+    if (artChanged && m_mediaArt != nullptr) {
       const int targetPx = static_cast<int>(std::round(kMediaArtSize * std::max(1.0F, m_regularContentScale)));
-      bool hasArt = false;
-      if (m_mediaArt != nullptr) {
-        if (!artUrl.empty()) {
-          const std::string artPath = mpris::resolveArtworkSource(
-              m_httpClient, m_pendingArtDownloads, artUrl, [this] { requestUpdate(); }, m_aliveGuard
-          );
-          if (!artPath.empty()) {
-            hasArt = m_mediaArt->setSourceFile(renderer, artPath, targetPx, true, true);
-          }
-          if (!hasArt) {
-            m_mediaArt->clear(renderer);
-          }
-        } else {
-          m_mediaArt->clear(renderer);
-        }
-        m_mediaArt->setVisible(hasArt);
+      std::string artPath;
+      if (!artUrl.empty()) {
+        artPath = mpris::resolveArtworkSource(
+            m_httpClient, m_pendingArtDownloads, artUrl, [this] { requestUpdate(); }, m_aliveGuard
+        );
       }
+      if (!artPath.empty()) {
+        m_mediaArt->setSourceFile(
+            renderer, artPath, {.targetSize = targetPx, .mipmap = true, .centerSquareCrop = true}
+        );
+      } else {
+        m_mediaArt->clear(renderer);
+      }
+      // An unresolved remote URL stays unlatched so the next update retries once its download lands.
+      m_lastArtUrl = artUrl.empty() || !artPath.empty() ? artUrl : std::string{};
+    }
+    if (m_mediaArt != nullptr) {
+      // The disc fallback stands in only when there is no art or its decode failed, not while it loads.
+      const ImageLoadState artState = m_mediaArt->loadState();
+      const bool hasArt = artState == ImageLoadState::Loading || artState == ImageLoadState::Ready;
+      m_mediaArt->setVisible(hasArt);
       if (m_mediaFallbackGlyph != nullptr) {
         m_mediaFallbackGlyph->setVisible(!hasArt);
       }
@@ -2197,7 +2193,6 @@ void LockSurface::applyWallpaperTexture() {
 void LockSurface::releaseCaptureTextures() {
   if (renderContext() == nullptr) {
     m_blurredWallpaperTexture = {};
-    m_captureSourceTexture = {};
     m_blurredDesktopTexture = {};
     m_transitionCaptureTexture = {};
     m_blurCache.destroy();
@@ -2210,10 +2205,6 @@ void LockSurface::releaseCaptureTextures() {
   if (m_blurredWallpaperTexture.id != 0) {
     tm.unload(m_blurredWallpaperTexture);
     m_blurredWallpaperTexture = {};
-  }
-  if (m_captureSourceTexture.id != 0) {
-    tm.unload(m_captureSourceTexture);
-    m_captureSourceTexture = {};
   }
   if (m_blurredDesktopTexture.id != 0) {
     tm.unload(m_blurredDesktopTexture);
@@ -2246,17 +2237,13 @@ void LockSurface::applyBlurredDesktopTexture() {
 
   renderer->makeCurrent(renderTarget());
   auto& tm = renderer->textureManager();
-  if (m_captureSourceTexture.id != 0) {
-    tm.unload(m_captureSourceTexture);
-    m_captureSourceTexture = {};
-  }
   if (m_blurredDesktopTexture.id != 0) {
     tm.unload(m_blurredDesktopTexture);
     m_blurredDesktopTexture = {};
   }
 
-  m_captureSourceTexture = tm.loadFromRgba(capture.rgba.data(), texW, texH, false);
-  if (m_captureSourceTexture.id == 0) {
+  TextureHandle source = tm.loadFromRgba(capture.rgba.data(), texW, texH, false);
+  if (source.id == 0) {
     return;
   }
 
@@ -2264,8 +2251,12 @@ void LockSurface::applyBlurredDesktopTexture() {
   const float blurRadius = m_blurIntensity * 40.0F;
   const std::uint32_t blurWidth = renderTarget().bufferWidth();
   const std::uint32_t blurHeight = renderTarget().bufferHeight();
+  // Only reached for a new capture; GL reuses freed texture names, so the id-keyed cache must not skip the rebuild.
+  m_blurCache.invalidate();
   m_blurredDesktopTexture =
-      m_blurCache.get(renderer->backend(), m_captureSourceTexture, blurWidth, blurHeight, blurRadius, kBlurRounds);
+      m_blurCache.get(renderer->backend(), source, blurWidth, blurHeight, blurRadius, kBlurRounds);
+  // The blurred copy is all that is drawn; drop the full-resolution source.
+  tm.unload(source);
   if (m_blurredDesktopTexture.id == 0) {
     return;
   }
@@ -2312,7 +2303,6 @@ void LockSurface::prepareForGraphicsReset() noexcept {
   m_blurCache.abandon();
   m_wallpaperBlurCache.abandon();
   m_blurredWallpaperTexture = {};
-  m_captureSourceTexture = {};
   m_blurredDesktopTexture = {};
   m_transitionCaptureTexture = {};
   m_captureDirty = true;

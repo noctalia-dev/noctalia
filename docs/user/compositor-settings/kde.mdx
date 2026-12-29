@@ -30,6 +30,12 @@ Wire launcher / control center / settings the same way as on other compositors, 
 - **Notifications** via Plasma’s notification watcher (Noctalia does not own `org.freedesktop.Notifications` on Plasma)
 - **Theming** of KDE apps via KColorScheme; see [GTK / Qt / KDE theming](/noctalia/templates/official/gtk-qt/)
 
+## Wallpaper
+
+Noctalia draws its wallpapers above Plasma’s desktop and below application windows. This keeps Plasma’s desktop from covering wallpaper transitions on individual monitors, including mixed portrait and landscape setups. Image selections also update Plasma’s wallpaper.
+
+While Noctalia’s wallpaper is enabled, it covers Plasma’s desktop icons and widgets too. Set `[wallpaper].enabled = false` to keep Plasma’s desktop visible. See [Wallpaper](/noctalia/desktop/wallpaper/) for transition and per-monitor settings.
+
 ## Limitations
 
 ### Clipboard history
@@ -46,7 +52,7 @@ The screenshot bar widget and `screenshot-region` / `screenshot-fullscreen` IPC 
 
 ### Lock screen desktop capture
 
-`[lockscreen]` desktop capture (blurred live desktop behind the lock) also needs screencopy. Without it, the lock screen uses the wallpaper / configured image only. See [Shell → Lock screen](/noctalia/configuration/shell/#lock-screen).
+`[lockscreen]` desktop capture (blurred live desktop behind the lock) also needs screencopy. Without it, the lock screen uses the wallpaper / configured image only. See [Lock screen](/noctalia/lockscreen/#background-and-transitions).
 
 ### Night light
 

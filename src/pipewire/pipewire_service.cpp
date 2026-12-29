@@ -249,10 +249,12 @@ namespace {
   constexpr auto kMetadataTargetNodeKey = "target.node";
 
   int onMetadataProperty(void* data, std::uint32_t subject, const char* key, const char*, const char* value) {
+    auto* md = static_cast<MetadataData*>(data);
     if (key == nullptr) {
+      // PipeWire cleared every key for this subject, including target.object.
+      md->service->onTargetObjectMetadata(subject, {});
       return 0;
     }
-    auto* md = static_cast<MetadataData*>(data);
 
     if (std::strcmp(key, "default.audio.sink") == 0 || std::strcmp(key, "default.audio.source") == 0) {
       if (value == nullptr) {
@@ -313,32 +315,27 @@ namespace {
     };
 
     updateStringField(nd.linkGroup, PW_KEY_NODE_LINK_GROUP);
+    updateStringField(nd.targetObject, PW_KEY_TARGET_OBJECT);
+    updateStringField(nd.nodeTarget, "node.target");
 
-    const bool hasTargetObject = dictHas(props, PW_KEY_TARGET_OBJECT);
-    const bool hasNodeTarget = dictHas(props, "node.target");
-    if (!mergeOnly || hasTargetObject || hasNodeTarget) {
-      std::string target = dictGet(props, PW_KEY_TARGET_OBJECT);
-      if (target.empty()) {
-        target = dictGet(props, "node.target");
+    auto updateBoolField = [&](bool& field, const char* key) {
+      if (mergeOnly && !dictHas(props, key)) {
+        return;
       }
-      if (nd.targetObject != target) {
-        nd.targetObject = std::move(target);
+      const bool value = isTruthyPipeWireProp(dictGet(props, key));
+      if (field != value) {
+        field = value;
         changed = true;
       }
-    }
-
-    if (!mergeOnly || dictHas(props, PW_KEY_NODE_PASSIVE)) {
-      const bool passive = isTruthyPipeWireProp(dictGet(props, PW_KEY_NODE_PASSIVE));
-      if (nd.nodePassive != passive) {
-        nd.nodePassive = passive;
-        changed = true;
-      }
-    }
-
-    if (!mergeOnly || dictHas(props, "stream.capture.sink")) {
-      const bool captureSink = isTruthyPipeWireProp(dictGet(props, "stream.capture.sink"));
-      if (nd.streamCaptureSink != captureSink) {
-        nd.streamCaptureSink = captureSink;
+    };
+    updateBoolField(nd.nodePassive, PW_KEY_NODE_PASSIVE);
+    updateBoolField(nd.streamCaptureSink, "stream.capture.sink");
+    if (nd.mediaClass == "Audio/Sink") {
+      // Native null adapters can omit node.virtual. Honor an explicit value either way.
+      if (dictHas(props, PW_KEY_NODE_VIRTUAL)) {
+        updateBoolField(nd.nodeVirtual, PW_KEY_NODE_VIRTUAL);
+      } else if (!nd.nodeVirtual && dictGet(props, PW_KEY_FACTORY_NAME) == "support.null-audio-sink") {
+        nd.nodeVirtual = true;
         changed = true;
       }
     }
@@ -653,18 +650,12 @@ namespace {
         || (mediaClass.contains("Video") && !mediaClass.contains("Audio"));
   }
 
-  std::string lowercaseAscii(std::string_view value) {
-    std::string out(value);
-    std::ranges::transform(out, out.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
-    return out;
-  }
-
   bool matchesScreenShareName(std::string_view mediaName, bool includeWeakPrefixes) {
     if (mediaName.empty()) {
       return false;
     }
 
-    const std::string lower = lowercaseAscii(mediaName);
+    const std::string lower = StringUtils::toLower(mediaName);
     return std::ranges::any_of(
                kScreenShareNamePrefixes, [&lower](std::string_view prefix) { return lower.starts_with(prefix); }
            )
@@ -688,6 +679,7 @@ namespace {
         .linkGroup = nd.linkGroup,
         .nodePassive = nd.nodePassive,
         .streamCaptureSink = nd.streamCaptureSink,
+        .running = nd.running,
     });
   }
 
@@ -768,7 +760,7 @@ namespace {
     if (!nd.linkGroup.empty() || nd.nodePassive) {
       return false;
     }
-    if (!nd.targetObject.empty() && !hasProgramStreamIdentity(nd)) {
+    if (!nd.requestedTarget().empty() && !hasProgramStreamIdentity(nd)) {
       return false;
     }
     return true;
@@ -859,8 +851,7 @@ bool PipeWireService::connectRemote() {
   m_reconnectAt = {};
   m_reconnectDelay = kReconnectInitialDelay;
 
-  while (pw_loop_iterate(m_loop, 0) > 0) {
-  }
+  drainEvents();
   if (m_connectionLossPending) {
     disconnectRemote(true);
     return false;
@@ -1116,6 +1107,23 @@ void PipeWireService::dispatch() {
     return;
   }
 
+  drainEvents();
+  if (!m_connectionLossPending && m_pendingDefaultAudioDevicePropsEnum) {
+    m_pendingDefaultAudioDevicePropsEnum = false;
+    enumDefaultAudioDeviceParams();
+    drainEvents();
+  }
+  if (m_connectionLossPending) {
+    handleConnectionLoss();
+  } else if (m_rebuildPending) {
+    rebuildState();
+  }
+}
+
+void PipeWireService::drainEvents() {
+  // A paused format probe can briefly report RUNNING before the next event in the same batch.
+  // Publish the settled graph once, without delaying short recordings with a timer.
+  m_drainingEvents = true;
   int result = 0;
   do {
     result = pw_loop_iterate(m_loop, 0);
@@ -1124,25 +1132,7 @@ void PipeWireService::dispatch() {
     kLog.warn("PipeWire dispatch failed: {}", spa_strerror(result));
     m_connectionLossPending = true;
   }
-  if (m_connectionLossPending) {
-    handleConnectionLoss();
-    return;
-  }
-
-  if (m_pendingDefaultAudioDevicePropsEnum) {
-    m_pendingDefaultAudioDevicePropsEnum = false;
-    enumDefaultAudioDeviceParams();
-    do {
-      result = pw_loop_iterate(m_loop, 0);
-    } while (result > 0 && !m_connectionLossPending);
-    if (result < 0 && result != -EINTR) {
-      kLog.warn("PipeWire parameter dispatch failed: {}", spa_strerror(result));
-      m_connectionLossPending = true;
-    }
-    if (m_connectionLossPending) {
-      handleConnectionLoss();
-    }
-  }
+  m_drainingEvents = false;
 }
 
 void PipeWireService::scheduleReconnect() {
@@ -1449,11 +1439,15 @@ void PipeWireService::onNodeInfo(std::uint32_t id, const pw_node_info* info) {
     return;
   }
 
-  // Update name/description from props if available
   auto& nd = *it->second;
+  if ((info->change_mask & PW_NODE_CHANGE_MASK_STATE) != 0) {
+    nd.running = info->state == PW_NODE_STATE_RUNNING;
+  }
+
   const bool wasProgramStream = isProgramStreamClass(nd.mediaClass);
   const bool wasPrivacyCandidate = isPrivacyCandidateClass(nd.mediaClass);
   bool filterPropsChanged = false;
+  bool groupingKeyChanged = false;
   bool profileDeviceChanged = false;
 
   if (info->props != nullptr) {
@@ -1468,6 +1462,7 @@ void PipeWireService::onNodeInfo(std::uint32_t id, const pw_node_info* info) {
     }
     std::string name = dictGet(info->props, PW_KEY_NODE_NAME);
     if (!name.empty()) {
+      groupingKeyChanged = nd.mediaClass == "Audio/Sink" && nd.name != name;
       nd.name = name;
     }
     std::string appName = dictGet(info->props, "application.name");
@@ -1485,7 +1480,8 @@ void PipeWireService::onNodeInfo(std::uint32_t id, const pw_node_info* info) {
       nd.applicationId = appId;
     }
     const std::uint32_t clientId = parseUint32Or(dictGet(info->props, "client.id"), nd.clientId);
-    if (clientId != 0) {
+    if (clientId != 0 && clientId != nd.clientId) {
+      groupingKeyChanged = groupingKeyChanged || wasProgramStream;
       nd.clientId = clientId;
     }
     const std::uint32_t deviceId = parseUint32Or(dictGet(info->props, "device.id"), nd.deviceId);
@@ -1540,6 +1536,8 @@ void PipeWireService::onNodeInfo(std::uint32_t id, const pw_node_info* info) {
   }
   if (profileDeviceChanged
       || (isStream && (!wasStreamReady || filterPropsChanged))
+      || (!m_applicationVolumeSinks.empty()
+          && (groupingKeyChanged || (nd.mediaClass == "Audio/Sink" && filterPropsChanged)))
       || wasProgramStream != isStream
       || wasPrivacyCandidate
       || isPrivacyCandidate) {
@@ -1850,7 +1848,12 @@ void PipeWireService::onMixerVolumeChanged(std::uint32_t id, float volume, bool 
 }
 
 void PipeWireService::onTargetObjectMetadata(std::uint32_t subject, const std::string& target) {
-  if (target.empty()) {
+  if (target.empty() && subject == PW_ID_ANY) {
+    if (m_metadataTargetObjects.empty()) {
+      return;
+    }
+    m_metadataTargetObjects.clear();
+  } else if (target.empty()) {
     if (m_metadataTargetObjects.erase(subject) == 0) {
       return;
     }
@@ -1892,7 +1895,8 @@ void PipeWireService::refreshNodeIdentity(NodeData& nd) {
   // target.object is populated and would otherwise pin applicationName to "QEMU" for the stream's
   // lifetime; onNodeInfo fills target.object in later.
   if (isQemuStreamNode(nd)) {
-    const std::string renameTo = nd.targetObject.empty() ? std::string{"QEMU"} : nd.targetObject;
+    const auto& target = nd.requestedTarget();
+    const std::string renameTo = target.empty() ? std::string{"QEMU"} : target;
     nd.applicationName = renameTo;
     // Slugify the free-form VM name into a lowercase-hyphenated reverse-DNS suffix.
     std::string idSuffix;
@@ -1919,7 +1923,20 @@ void PipeWireService::refreshNodeIdentity(NodeData& nd) {
   }
 }
 
+void PipeWireService::setApplicationVolumeSinks(const std::vector<std::string>& names) {
+  if (names != m_applicationVolumeSinks) {
+    m_applicationVolumeSinks = names;
+    rebuildState();
+  }
+}
+
 void PipeWireService::rebuildState() {
+  if (m_drainingEvents) {
+    m_rebuildPending = true;
+    return;
+  }
+  m_rebuildPending = false;
+
   AudioState next;
   PrivacyState nextPrivacy;
 
@@ -2015,7 +2032,11 @@ void PipeWireService::rebuildState() {
       continue;
     }
     stream.routePinned = true;
-    stream.routeSinkId = resolveTargetObjectSink(targetIt->second);
+    stream.routeSinkId = resolveTargetSink(targetIt->second, NumericTarget::ObjectSerial);
+  }
+
+  if (!m_applicationVolumeSinks.empty()) {
+    groupApplicationVolumeSinks(next);
   }
 
   for (const LinkData& link : std::views::values(m_links)) {
@@ -2072,14 +2093,75 @@ void PipeWireService::rebuildState() {
   emitChanged();
 }
 
-std::uint32_t PipeWireService::resolveTargetObjectSink(const std::string& target) const {
-  // Numeric values are object.serial, anything else is a node.name.
-  const std::uint64_t serial = parseUint64Or(target);
+void PipeWireService::groupApplicationVolumeSinks(AudioState& state) const {
+  // Links describe the actual route. Multiple channels to one node are fine, multiple destinations
+  // are ambiguous. Only fall back to a requested target for streams without links (e.g. suspended).
+  std::unordered_map<std::uint32_t, std::uint32_t> targets;
+  for (const LinkData& link : std::views::values(m_links)) {
+    auto [it, inserted] = targets.emplace(link.outputNodeId, link.inputNodeId);
+    if (!inserted && it->second != link.inputNodeId) {
+      it->second = 0;
+    }
+  }
+  for (const AudioNode& stream : state.programOutputs) {
+    if (targets.contains(stream.id)) {
+      continue;
+    }
+    if (m_metadataTargetObjects.contains(stream.id)) {
+      targets.emplace(stream.id, stream.routeSinkId);
+    } else if (const auto& node = *m_nodes.at(stream.id); !node.targetObject.empty()) {
+      targets.emplace(stream.id, resolveTargetSink(node.targetObject, NumericTarget::ObjectSerial));
+    } else if (!node.nodeTarget.empty()) {
+      targets.emplace(stream.id, resolveTargetSink(node.nodeTarget, NumericTarget::NodeId));
+    }
+  }
+
+  for (const AudioNode& sink : state.sinks) {
+    if (sink.name.empty()
+        || !std::ranges::contains(m_applicationVolumeSinks, sink.name)
+        || !m_nodes.at(sink.id)->nodeVirtual
+        || !sink.available
+        || std::ranges::count(state.sinks, sink.name, &AudioNode::name) != 1) {
+      continue;
+    }
+
+    // A shared sink would change other clients' volume. Require all inputs to be visible streams
+    // from one known client, including every channel linked to the sink.
+    std::vector<std::uint32_t> members;
+    std::uint32_t clientId = 0;
+    for (const AudioNode& stream : state.programOutputs) {
+      const auto target = targets.find(stream.id);
+      if (!isProgramStreamClass(stream.mediaClass) || target == targets.end() || target->second != sink.id) {
+        continue;
+      }
+      const auto client = m_nodes.at(stream.id)->clientId;
+      if (client == 0 || (clientId != 0 && clientId != client)) {
+        members.clear();
+        break;
+      }
+      clientId = client;
+      members.push_back(stream.id);
+    }
+    if (members.empty() || std::ranges::any_of(std::views::values(m_links), [&](const LinkData& link) {
+          return link.inputNodeId == sink.id && !std::ranges::contains(members, link.outputNodeId);
+        })) {
+      continue;
+    }
+
+    std::erase_if(state.programOutputs, [&](const AudioNode& node) { return std::ranges::contains(members, node.id); });
+    state.programOutputs.push_back(sink);
+  }
+}
+
+std::uint32_t PipeWireService::resolveTargetSink(const std::string& target, NumericTarget numericTarget) const {
+  // Both properties accept names, but numeric node.target and target.object use different identifiers.
+  const std::uint64_t number = parseUint64Or(target);
   for (const auto& [id, nd] : m_nodes) {
     if (nd->mediaClass != "Audio/Sink") {
       continue;
     }
-    if (serial != 0 ? nd->serial == serial : nd->name == target) {
+    const auto identifier = numericTarget == NumericTarget::NodeId ? id : nd->serial;
+    if (number != 0 ? identifier == number : nd->name == target) {
       return id;
     }
   }
@@ -2381,8 +2463,18 @@ void PipeWireService::setSourceVolume(std::uint32_t id, float volume) {
 void PipeWireService::setSourceMuted(std::uint32_t id, bool muted) { setNodeMuted(id, muted); }
 void PipeWireService::setDefaultSource(std::uint32_t id) { setDefaultNode(id, "default.audio.source"); }
 
-void PipeWireService::setProgramOutputVolume(std::uint32_t id, float volume) { setNodeVolume(id, volume); }
-void PipeWireService::setProgramOutputMuted(std::uint32_t id, bool muted) { setNodeMuted(id, muted); }
+// A pending slider write can outlive a grouped row when its sink becomes shared.
+void PipeWireService::setProgramOutputVolume(std::uint32_t id, float volume) {
+  if (std::ranges::contains(m_state.programOutputs, id, &AudioNode::id)) {
+    setNodeVolume(id, volume);
+  }
+}
+
+void PipeWireService::setProgramOutputMuted(std::uint32_t id, bool muted) {
+  if (std::ranges::contains(m_state.programOutputs, id, &AudioNode::id)) {
+    setNodeMuted(id, muted);
+  }
+}
 
 void PipeWireService::setDefaultNode(std::uint32_t id, const char* key) {
   const auto it = m_nodes.find(id);
@@ -2475,7 +2567,8 @@ void PipeWireService::moveProgramOutput(std::uint32_t programStreamId, std::uint
     return;
   }
 
-  if (!m_nodes.contains(programStreamId)) {
+  const auto stream = std::ranges::find(m_state.programOutputs, programStreamId, &AudioNode::id);
+  if (stream == m_state.programOutputs.end() || !isProgramStreamClass(stream->mediaClass)) {
     kLog.warn("moveProgramOutput: unknown program stream id {}", programStreamId);
     return;
   }

@@ -1,7 +1,6 @@
 #pragma once
 
 #include "shell/backdrop/wallpaper_renderer.h"
-#include "shell/render/cached_layer.h"
 #include "shell/wayland/layer_surface.h"
 
 #include <cstdint>
@@ -11,7 +10,6 @@ class GlSharedContext;
 class BackdropSurface : public LayerSurface {
 public:
   using LayerSurface::LayerSurface;
-  ~BackdropSurface() override;
 
   void setSharedGl(GlSharedContext* shared) noexcept { m_shared = shared; }
   void setBlurIntensity(float v) noexcept;
@@ -33,7 +31,7 @@ protected:
 
 private:
   WallpaperRenderer m_wallpaperRenderer;
-  CachedLayer m_layer;
+  bool m_contentDirty = true;
 
   std::uint32_t m_bufW = 0;
   std::uint32_t m_bufH = 0;

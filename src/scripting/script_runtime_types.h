@@ -56,6 +56,15 @@ namespace scripting {
     ScriptPointerContext pointer;
   };
 
+  // Buttons requested through noctalia.notify/notifyError's options table. Empty `actions` means a
+  // plain notification.
+  struct ScriptNotifyActions {
+    std::vector<std::string> actions; // pairs: id, label
+    // Global function called as onAction(id, context) in the entry that posted the notification.
+    std::string onAction;
+    std::optional<ScriptArg> context;
+  };
+
   struct ScriptColorPatch {
     std::string role;
     std::string mode;
@@ -89,6 +98,7 @@ namespace scripting {
     int targetTemperature = -1;
     int dayTemperature = 6500;
     int nightTemperature = 4000;
+    int temperatureOverride = -1;
 
     bool operator==(const ScriptNightLightState&) const = default;
   };
@@ -213,6 +223,9 @@ namespace scripting {
     NightLightUnwatch,
     CompositorSubscribe,
     CompositorUnsubscribe,
+    OpenPath,
+    RevealPath,
+    NightLightTemperature,
   };
 
   // One deferred action requested by a script, applied on the main thread. Fields are shared between kinds; each
@@ -224,15 +237,17 @@ namespace scripting {
     // ShowOsd: the glyph name. SetWallpaper/SetWallpaperEnabled/SetWallpaperMask: the output connector
     // (empty = all outputs for SetWallpaper). TogglePanel: the panel id ("author/plugin:panel").
     // OpenPluginSettings: the plugin id ("author/plugin"). LayerCommand: the layer entry id ("author/plugin:entry").
-    // LoadSound/PlaySound: the sound's logical name.
+    // LoadSound/PlaySound: the sound's logical name. OpenPath/RevealPath: the resolved absolute path.
     std::string title;
     // NotifyInfo/NotifyError: the body. CopyToClipboard: the MIME type. ShowOsd: the value text.
     // SetWallpaper: the image path. SetWallpaperMask: the mask path. LoadSound: the resolved sound path.
     std::string body;
-    // SetWallpaperMask: the wallpaper path.
+    // SetWallpaperMask: the wallpaper path. NotifyInfo/NotifyError: the onAction function name.
+    // OpenPath/RevealPath: the activation token of the notification click that triggered it, if any.
     std::string extra;
 
-    // The plugin script host that owns the request: sound bank, wallpaper mask owner, or watch/subscription owner.
+    // The plugin script host that owns the request: sound bank, wallpaper mask owner, watch/subscription owner, or
+    // night-light temperature owner.
     std::uint64_t hostId = 0;
     // LoadSound: the completion callback. IdleWatch/IdleUnwatch, NightLightWatch/NightLightUnwatch,
     // CompositorSubscribe/CompositorUnsubscribe: the callback, which also serves as the watch or subscription id.
@@ -242,7 +257,8 @@ namespace scripting {
     // IdleWatch: ignore idle inhibitors. SetWallpaperEnabled: enabled. ShowOsd: inactive.
     // NightLightCommand: the requested on/off state.
     bool flag = false;
-    // ShowOsd: progress from 0 to 1, nullopt for no bar.
+    // ShowOsd: progress from 0 to 1, nullopt for no bar. NightLightTemperature: the Kelvin, nullopt to clear the
+    // override.
     std::optional<double> number;
 
     // LayerCommand: the action, and the patch applied by Configure.
@@ -253,6 +269,10 @@ namespace scripting {
     // CompositorSubscribe: the plugin's options.events, sent in the handshake by compositors that filter events
     // (currently Umbriel only).
     std::vector<std::string> compositorEvents;
+    // NotifyInfo/NotifyError: action pairs [id, label, ...]; empty for a plain notification.
+    std::vector<std::string> notificationActions;
+    // NotifyInfo/NotifyError: the second argument passed to the onAction callback.
+    std::optional<ScriptArg> notificationContext;
   };
 
   struct ScriptSnapshot {
@@ -261,6 +281,9 @@ namespace scripting {
     std::string barName;
     std::string focusedOutputName;
     std::optional<ScriptPointerContext> pointerContext;
+    // Set for notification action callbacks: the click's XDG activation token, forwarded by
+    // noctalia.openPath/revealPath.
+    std::string activationToken;
   };
 
   enum class ScriptEventKind : std::uint8_t {
@@ -328,6 +351,9 @@ namespace scripting {
     // When true, this event may be dropped to make room once the queue is full
     // (state-echo callbacks such as onHover, where a missed edge is harmless).
     bool droppable = false;
+    // Set by the runtime for global calls it starts itself (notification actions): the
+    // call keeps the owner's snapshot context and takes only activationToken from `snapshot`.
+    bool hostOriginated = false;
     int callbackRef = 0;
     process::RunResult commandResult;
     // AsyncFileResult payload.

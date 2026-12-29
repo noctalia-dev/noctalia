@@ -338,7 +338,6 @@ void TextInputService::disableActive() {
   if (activeSurfaceAcceptsTextInput()) {
     zwp_text_input_v3_disable(m_textInput);
     commitProtocolState();
-    wl_surface_commit(m_activeSurface);
   }
   m_enabled = false;
 }
@@ -387,8 +386,9 @@ void TextInputService::commitActiveState(TextInputChangeCause cause) {
       m_textInput, signature.rectX, signature.rectY, signature.rectWidth, signature.rectHeight
   );
   m_lastCommittedState = std::move(signature);
+  // No wl_surface commit: text-input-v3 state applies on its own commit, and a bufferless surface commit here can
+  // land between a pending viewport source and the swap that attaches its buffer (NVIDIA dispatches during swap).
   commitProtocolState();
-  wl_surface_commit(m_activeSurface);
 }
 
 void TextInputService::commitProtocolState() {

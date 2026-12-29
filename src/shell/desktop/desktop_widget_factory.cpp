@@ -16,6 +16,7 @@
 #include "shell/desktop/widgets/desktop_sysmon_widget.h"
 #include "shell/desktop/widgets/desktop_volume_widget.h"
 #include "shell/desktop/widgets/desktop_weather_widget.h"
+#include "shell/desktop/widgets/desktop_welcome_widget.h"
 #include "shell/desktop/widgets/plugin_desktop_widget.h"
 #include "system/format_units.h"
 #include "ui/controls/button.h"
@@ -170,6 +171,11 @@ namespace {
     return ButtonVariant::Default;
   }
 
+  // Matches the editor, which only offers the shadow toggle when the background card is off.
+  bool getTextShadowSetting(const std::unordered_map<std::string, WidgetSettingValue>& settings) {
+    return getBoolSetting(settings, "shadow", true) && !getBoolSetting(settings, "background", true);
+  }
+
   void applyCommonSettings(
       DesktopWidget& widget, const std::unordered_map<std::string, WidgetSettingValue>& settings,
       bool defaultBackground = true
@@ -191,7 +197,8 @@ namespace {
 DesktopWidgetFactory::DesktopWidgetFactory(DesktopWidgetRuntimeServices services)
     : m_calendar(services.calendar), m_platform(services.platform), m_pipewire(services.pipewire),
       m_pipewireSpectrum(services.pipewireSpectrum), m_weather(services.weather), m_mpris(services.mpris),
-      m_httpClient(services.httpClient), m_sysmon(services.sysmon), m_scriptDeps(services.scriptDeps) {}
+      m_httpClient(services.httpClient), m_sysmon(services.sysmon), m_accounts(services.accounts),
+      m_scriptDeps(services.scriptDeps) {}
 
 std::unique_ptr<DesktopWidget> DesktopWidgetFactory::create(
     const std::string& type, const std::unordered_map<std::string, WidgetSettingValue>& settings, float contentScale
@@ -218,7 +225,7 @@ std::unique_ptr<DesktopWidget> DesktopWidgetFactory::create(
         .style = style,
         .format = getStringSetting(settings, "format", "{:%H:%M}"),
         .color = getColorSpecSetting(settings, "color", colorSpecFromRole(ColorRole::OnSurface)),
-        .shadow = getBoolSetting(settings, "shadow", true),
+        .shadow = getTextShadowSetting(settings),
         .showCircle = getBoolSetting(settings, "circle", true),
         .showSeconds = getBoolSetting(settings, "show_seconds", true),
         .centerText = getBoolSetting(settings, "center_text", true),
@@ -300,7 +307,7 @@ std::unique_ptr<DesktopWidget> DesktopWidgetFactory::create(
         m_weather,
         DesktopWeatherWidget::Options{
             .color = getColorSpecSetting(settings, "color", colorSpecFromRole(ColorRole::OnSurface)),
-            .shadow = getBoolSetting(settings, "shadow", true),
+            .shadow = getTextShadowSetting(settings),
             .showForecast = getBoolSetting(settings, "show_forecast", false),
             .forecastDays = getIntSetting(settings, "forecast_days", 3),
         }
@@ -320,7 +327,7 @@ std::unique_ptr<DesktopWidget> DesktopWidgetFactory::create(
         DesktopMediaPlayerWidget::Options{
             .vertical = getStringSetting(settings, "layout", "horizontal") == "vertical",
             .color = getColorSpecSetting(settings, "color", colorSpecFromRole(ColorRole::OnSurface)),
-            .shadow = getBoolSetting(settings, "shadow", true),
+            .shadow = getTextShadowSetting(settings),
             .hideWhenNoMedia = getBoolSetting(settings, "hide_when_no_media", false),
             .albumArtBackground = getBoolSetting(settings, "album_art_background", false),
             .albumArtBlur = getIntSetting(settings, "album_art_blur", 24),
@@ -338,7 +345,7 @@ std::unique_ptr<DesktopWidget> DesktopWidgetFactory::create(
         .description = getStringSetting(settings, "description"),
         .color = getColorSpecSetting(settings, "color", colorSpecFromRole(ColorRole::OnSurface)),
         .opacity = std::clamp(getFloatSetting(settings, "opacity", 1.0F), 0.0F, 1.0F),
-        .shadow = getBoolSetting(settings, "shadow", true),
+        .shadow = getTextShadowSetting(settings),
     });
     applyCommonSettings(*widget, settings);
     widget->setContentScale(contentScale);
@@ -434,7 +441,7 @@ std::unique_ptr<DesktopWidget> DesktopWidgetFactory::create(
             ),
             .showLabel = getBoolSetting(settings, "show_label", true),
             .labelMinWidth = getFloatSetting(settings, "label_min_width", 0.0F),
-            .shadow = getBoolSetting(settings, "shadow", true),
+            .shadow = getTextShadowSetting(settings),
             .config = m_scriptDeps.configService,
         }
     );
@@ -456,9 +463,33 @@ std::unique_ptr<DesktopWidget> DesktopWidgetFactory::create(
             .trackColor = getColorSpecSetting(settings, "track_color", colorSpecFromRole(ColorRole::OnSurfaceVariant)),
             .input = getStringSetting(settings, "device", "output") == "input",
             .showDevice = getBoolSetting(settings, "show_device", true),
-            .shadow = getBoolSetting(settings, "shadow", true),
+            .shadow = getTextShadowSetting(settings),
             .scrollStepPercent = getIntSetting(settings, "scroll_step", 5),
             .config = m_scriptDeps.configService,
+        }
+    );
+    applyCommonSettings(*widget, settings);
+    widget->setContentScale(contentScale);
+    return widget;
+  }
+
+  if (type == "welcome") {
+    const std::string avatarShapeSetting = getStringSetting(settings, "avatar_shape");
+    const DesktopWelcomeWidget::AvatarShape avatarShape = avatarShapeSetting == "square"
+        ? DesktopWelcomeWidget::AvatarShape::Square
+        : DesktopWelcomeWidget::AvatarShape::Circular;
+    auto widget = std::make_unique<DesktopWelcomeWidget>(
+        m_accounts, m_scriptDeps.configService,
+        DesktopWelcomeWidget::Options{
+            .showAvatar = getBoolSetting(settings, "show_avatar", true),
+            .showName = getBoolSetting(settings, "show_name", true),
+            .nameText = getStringSetting(settings, "name_text"),
+            .greetingText = getStringSetting(settings, "greeting_text"),
+            .avatarSize = getIntSetting(settings, "avatar_size", 96),
+            .avatarShape = avatarShape,
+            .showAvatarBorder = getBoolSetting(settings, "show_avatar_border", false),
+            .color = getColorSpecSetting(settings, "color", colorSpecFromRole(ColorRole::OnSurface)),
+            .shadow = getTextShadowSetting(settings),
         }
     );
     applyCommonSettings(*widget, settings);

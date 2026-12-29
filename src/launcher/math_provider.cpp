@@ -5,6 +5,7 @@
 #include "i18n/i18n.h"
 #include "net/http_client.h"
 #include "shell/wayland/clipboard_service.h"
+#include "util/string_utils.h"
 
 #include <algorithm>
 #include <cctype>
@@ -31,18 +32,6 @@ namespace {
     return std::ranges::any_of(text, [&](char c) { return c >= '0' && c <= '9'; });
   }
 
-  std::string trimmed(std::string_view text) {
-    std::size_t begin = 0;
-    std::size_t end = text.size();
-    while (begin < end && std::isspace(static_cast<unsigned char>(text[begin]))) {
-      ++begin;
-    }
-    while (end > begin && std::isspace(static_cast<unsigned char>(text[end - 1]))) {
-      --end;
-    }
-    return std::string(text.substr(begin, end - begin));
-  }
-
   bool shouldRefreshExchangeRateSource(std::string_view url) { return !url.contains("nbrb.by"); }
 
 } // namespace
@@ -57,15 +46,19 @@ std::string MathProvider::displayName() const { return i18n::tr("launcher.provid
 void MathProvider::initialize() {
   m_definitionsDir = std::filesystem::path(getLocalDataDir()) / "definitions";
   watchDefinitionsDir();
-  rebuildCalculator();
-  refreshExchangeRates();
 }
 
-void MathProvider::onLauncherOpened() {
+Calculator* MathProvider::calculator() const {
   if (!m_calc) {
-    return;
+    rebuildCalculator();
+    refreshExchangeRates();
   }
+  return m_calc.get();
+}
 
+void MathProvider::reset() { m_calc.reset(); }
+
+void MathProvider::onLauncherOpened() {
   bool changed = false;
   bool watchLost = false;
   m_inotify.drain([&changed, &watchLost](const inotify_event* event) {
@@ -83,7 +76,8 @@ void MathProvider::onLauncherOpened() {
   if (!m_definitionsWatcher.has_value() && watchDefinitionsDir()) {
     changed = true;
   }
-  if (!changed) {
+  // Without a calculator yet there is nothing to reload: the first build reads the current definitions.
+  if (!changed || !m_calc) {
     return;
   }
 
@@ -91,11 +85,17 @@ void MathProvider::onLauncherOpened() {
   rebuildCalculator();
 }
 
-void MathProvider::rebuildCalculator() {
+void MathProvider::rebuildCalculator() const {
   // Calculator::reset() leaves lazily cached items (e.g. the radian unit) dangling, full recreation instead.
   // Destroy the old instance first: ~Calculator clears the global CALCULATOR pointer the new one sets.
   m_calc.reset();
   m_calc = std::make_unique<Calculator>();
+#if QALCULATE_MAJOR_VERSION == 5 && QALCULATE_MINOR_VERSION == 10 && QALCULATE_MICRO_VERSION == 0
+  // 5.10.0 always clears GMP state on destruction and leaves its initialized flag set (Qalculate/libqalculate#951).
+  // Use the library's exported initializer for each instance, including rebuilds after a definitions change.
+  extern void init_randstate();
+  init_randstate();
+#endif
   // Load any cached rates before definitions so currency units pick them up.
   m_calc->loadExchangeRates();
   m_calc->loadGlobalDefinitions();
@@ -118,8 +118,8 @@ bool MathProvider::watchDefinitionsDir() {
   return m_definitionsWatcher.has_value();
 }
 
-void MathProvider::refreshExchangeRates() {
-  if (m_httpClient == nullptr || m_config == nullptr || !m_calc) {
+void MathProvider::refreshExchangeRates() const {
+  if (m_exchangeRatesRequested || m_httpClient == nullptr || m_config == nullptr || !m_calc) {
     return;
   }
   if (m_config->config().shell.offlineMode
@@ -127,6 +127,8 @@ void MathProvider::refreshExchangeRates() {
       || !m_calc->canFetch()) {
     return;
   }
+  // The calculator is rebuilt per launcher session; one download per process is enough.
+  m_exchangeRatesRequested = true;
 
   std::vector<std::pair<std::string, std::filesystem::path>> sources;
   for (int i = 1;; ++i) {
@@ -149,8 +151,8 @@ void MathProvider::refreshExchangeRates() {
     std::error_code ec;
     std::filesystem::create_directories(path.parent_path(), ec);
     m_httpClient->download(url, path, [this, remaining](bool) {
-      if (--(*remaining) == 0) {
-        // All sources settled; reload whatever landed on disc.
+      if (--(*remaining) == 0 && m_calc) {
+        // All sources settled; reload whatever landed on disc. Without a calculator the next build loads them.
         m_calc->loadExchangeRates();
       }
     });
@@ -167,8 +169,8 @@ std::vector<LauncherResult> MathProvider::query(std::string_view text) const {
 std::vector<LauncherResult> MathProvider::queryPrefixed(std::string_view text) const { return evaluate(text); }
 
 std::vector<LauncherResult> MathProvider::evaluate(std::string_view text) const {
-  const std::string localized = trimmed(text);
-  if (!m_calc || localized.empty()) {
+  const std::string localized = StringUtils::trim(text);
+  if (localized.empty() || calculator() == nullptr) {
     return {};
   }
 

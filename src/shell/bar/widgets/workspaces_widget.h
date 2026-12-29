@@ -32,6 +32,9 @@ enum class WorkspacesLabelSource : std::uint8_t {
   Name,
 };
 
+// The workspace name without a leading "<index>:" such as Sway's "1: web", or "<index>" if nothing follows.
+std::string_view workspaceDisplayName(const Workspace& workspace);
+
 class WorkspacesWidget : public Widget {
 public:
   struct Options {

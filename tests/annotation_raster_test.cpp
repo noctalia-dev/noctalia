@@ -155,6 +155,18 @@ int main() {
     // The caret sits at Pango's fractional advance; the box width is whole pixels.
     TEST_CHECK(std::abs(caret.x - (box.x + box.width)) <= 1.0);
 
+    capture::Annotation preedit = text;
+    preedit.text = "a你b";
+    const auto start = capture::measureTextCaret(preedit, 2.0, 0);
+    const auto beforeHan = capture::measureTextCaret(preedit, 2.0, 1);
+    const auto insideHan = capture::measureTextCaret(preedit, 2.0, 2);
+    const auto afterHan = capture::measureTextCaret(preedit, 2.0, 4);
+    TEST_CHECK(start.x == text.points.front().x);
+    TEST_CHECK(start.x < beforeHan.x);
+    TEST_CHECK(insideHan.x == beforeHan.x);
+    TEST_CHECK(afterHan.x > beforeHan.x);
+    TEST_CHECK(afterHan.x < capture::measureTextCaret(preedit, 2.0).x);
+
     // Right-to-left text starts at the anchor and runs left, so the caret ends on its left.
     capture::Annotation arabic = text;
     arabic.text = "مرحبا";

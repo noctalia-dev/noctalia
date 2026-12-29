@@ -27,6 +27,8 @@ public:
 
   TextureId texture() const noexcept;
   RenderFramebuffer* scratch();
+  // Frees the scratch framebuffer between rebuilds; the context must be current.
+  void releaseScratch() noexcept { m_scratch.reset(); }
   std::uint32_t width() const noexcept { return m_width; }
   std::uint32_t height() const noexcept { return m_height; }
   bool dirty() const noexcept { return m_dirty; }

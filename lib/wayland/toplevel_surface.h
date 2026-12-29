@@ -52,6 +52,7 @@ public:
   bool maximized() const noexcept { return m_maximized; }
   bool fullscreen() const noexcept { return m_fullscreen; }
   bool activated() const noexcept { return m_activated; }
+  bool suspended() const noexcept { return m_suspended; }
 
   xdg_surface* xdgSurface() const noexcept { return m_xdgSurface; }
 
@@ -75,8 +76,6 @@ private:
   std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
   std::uint32_t m_pendingWidth = 0;
   std::uint32_t m_pendingHeight = 0;
-  std::int32_t m_lastToplevelWidth = 0;
-  std::int32_t m_lastToplevelHeight = 0;
-  bool m_maximized = false, m_fullscreen = false, m_activated = false;
-  bool m_pendingMaximized = false, m_pendingFullscreen = false, m_pendingActivated = false;
+  bool m_maximized = false, m_fullscreen = false, m_activated = false, m_suspended = false;
+  bool m_pendingMaximized = false, m_pendingFullscreen = false, m_pendingActivated = false, m_pendingSuspended = false;
 };

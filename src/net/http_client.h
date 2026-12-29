@@ -19,10 +19,10 @@ struct HttpTlsClientCert {
 };
 
 struct HttpRequest {
-  std::string method = "GET"; // GET/POST/PUT/PROPFIND/REPORT/… -> CURLOPT_CUSTOMREQUEST
+  std::string method = "GET";
   std::string url;
   std::vector<std::string> headers; // e.g. "Authorization: Bearer …", "Depth: 1"
-  std::string body;                 // sent as the request body when non-empty
+  std::string body;                 // POST always sends a body, which may be empty
   bool followRedirects = false;
   bool allowRedirectAuth = false; // continue auth across redirect hosts; use only for trusted provider redirects
   bool allowInsecureTls = false;  // disable origin certificate and hostname verification; use only for trusted hosts

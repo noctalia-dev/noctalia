@@ -24,8 +24,7 @@ namespace {
   constexpr float kBaseWidth = 220.0F;
   constexpr float kBaseHeight = 120.0F;
   constexpr float kTextGap = 12.0F;
-  constexpr float kShadowAlpha = 0.55F;
-  constexpr float kShadowOffset = 1.5F;
+  constexpr float kShadowAlpha = 0.3F;
   constexpr float kTrackAlphaScale = 0.45F;
   constexpr float kMinTextWidth = 72.0F;
 
@@ -430,7 +429,7 @@ void DesktopVolumeWidget::applyShadow() {
       return;
     }
     if (m_shadow) {
-      label->setShadow(shadowColor, kShadowOffset, kShadowOffset);
+      label->setShadow(shadowColor, Style::textShadowOffsetX, Style::textShadowOffsetY);
     } else {
       label->clearShadow();
     }
@@ -441,7 +440,7 @@ void DesktopVolumeWidget::applyShadow() {
 
   if (m_trackGlyph != nullptr) {
     if (m_shadow) {
-      m_trackGlyph->setShadow(shadowColor, kShadowOffset, kShadowOffset);
+      m_trackGlyph->setShadow(shadowColor, Style::textShadowOffsetX, Style::textShadowOffsetY);
     } else {
       m_trackGlyph->clearShadow();
     }

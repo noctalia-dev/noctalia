@@ -1,4 +1,5 @@
 #include "scripting/plugin_api.h"
+#include "scripting/plugin_lint.h"
 #include "scripting/plugin_manifest.h"
 #include "scripting/plugin_panel_shell.h"
 #include "tests/test_check.h"
@@ -1282,6 +1283,111 @@ int main() {
     TEST_CHECK(!scripting::parsePluginManifest(badPath, &error).has_value());
     TEST_CHECK(error == expected);
   }
+
+  // Lint-only problems: mistakes the runtime tolerates silently, while the manifest still loads.
+  const auto lintPath = root / "lint" / "plugin.toml";
+  TEST_CHECK(writeManifest(
+      lintPath,
+      "id = \"me/lint\"\n"
+      "name = \"Lint\"\n"
+      "plugin_api = 36\n"
+      "homepage = \"https://example.com\"\n"
+      "author = 1\n"
+      "tags = [\"bar\", 2]\n"
+      "[[widget]]\n"
+      "entry = \"widget.luau\"\n"
+      "[[panel]]\n"
+      "id = \"panel\"\n"
+      "entry = \"panel.luau\"\n"
+      "position = \"middle\"\n"
+      "open_near_click = \"yes\"\n"
+      "colour = 1\n"
+      "[[launcher_provider]]\n"
+      "id = \"search\"\n"
+      "entry = \"search.luau\"\n"
+      "debounce_ms = -5\n"
+      "[[launcher_provider.category]]\n"
+      "glyph = \"star\"\n"
+      "[[layer]]\n"
+      "id = \"bar\"\n"
+      "entry = \"bar.luau\"\n"
+      "visible = true\n"
+      "[[setting]]\n"
+      "type = \"bool\"\n"
+      "label_key = \"settings.flag\"\n"
+      "default = true\n"
+      "[[setting]]\n"
+      "key = \"mode\"\n"
+      "type = \"enum\"\n"
+      "label_key = \"settings.mode\"\n"
+      "default = \"c\"\n"
+      "options = [{ value = \"a\", label_key = \"settings.a\" }]\n"
+      "visible_when = { key = \"flag\" }\n"
+      "[[setting]]\n"
+      "key = \"mode\"\n"
+      "type = \"bool\"\n"
+      "label_key = \"settings.mode\"\n"
+      "default = 1\n"
+  ));
+  std::vector<std::string> problems;
+  error.clear();
+  TEST_CHECK(scripting::parsePluginManifest(lintPath, &error, &problems).has_value());
+  for (const std::string_view expected : {
+           "unknown key 'homepage'",
+           "author must be a string",
+           "tags must contain only strings",
+           "widget #1: id must be a non-empty string",
+           "panel entry 'panel': unknown position 'middle'",
+           "panel entry 'panel': open_near_click must be a bool",
+           "panel entry 'panel': unknown key 'colour'",
+           "launcher_provider entry 'search': debounce_ms must be a non-negative integer",
+           "launcher_provider entry 'search' category #1: label must be a non-empty string",
+           "setting #1: key must be a non-empty string",
+           "setting 'mode': type 'enum' is an alias; use 'select'",
+           "setting 'mode': default 'c' is not one of the option values",
+           "setting 'mode' visible_when: values must be a non-empty array",
+           "setting 'mode': duplicate setting key",
+           "setting 'mode': default must be a bool",
+       }) {
+    TEST_CHECK(std::ranges::contains(problems, expected));
+  }
+  TEST_CHECK(problems.size() == 15);
+
+  // `noctalia plugins lint` adds the checks that need the plugin directory or the bar's grammar.
+  const auto lintDir = root / "lint-dir";
+  TEST_CHECK(writeManifest(
+      lintDir / "plugin.toml",
+      "id = \"me/lint-dir\"\n"
+      "name = \"Lint Dir\"\n"
+      "plugin_api = 36\n"
+      "[[widget]]\n"
+      "id = \"w\"\n"
+      "entry = \"w.luau\"\n"
+      "actions = { middle = \"exec\", wiggle = \"none\" }\n"
+      "[[widget.setting]]\n"
+      "key = \"size\"\n"
+      "type = \"int\"\n"
+      "label_key = \"settings.size\"\n"
+      "description_key = \"settings.missing\"\n"
+      "default = 1\n"
+  ));
+  TEST_CHECK(writeText(lintDir / "w.luau", "return noctalia.getConfig(\"size\")\n"));
+  TEST_CHECK(writeText(lintDir / "translations" / "en.json", R"({"settings": {"size": "Size"}})"));
+  const auto report = scripting::lintPluginDir(lintDir);
+  TEST_CHECK(report.error.empty());
+  std::vector<std::string> lintProblems;
+  for (const auto& finding : report.findings) {
+    TEST_CHECK(finding.kind == scripting::PluginLintFinding::Kind::ManifestProblem);
+    lintProblems.push_back(finding.key);
+  }
+  for (const std::string_view expected : {
+           R"(widget entry 'w': actions.middle: "exec" needs a command line)",
+           "widget entry 'w': actions.wiggle is not a gesture",
+           "entry 'w' setting 'size': description_key 'settings.missing' is missing from translations/en.json",
+       }) {
+    TEST_CHECK(std::ranges::contains(lintProblems, expected));
+  }
+  TEST_CHECK(lintProblems.size() == 3);
 
   return 0;
 }

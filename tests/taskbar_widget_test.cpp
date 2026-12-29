@@ -51,6 +51,25 @@ public:
     return current != nullptr ? std::optional<std::string>(current->title) : std::nullopt;
   }
 
+  static bool iconPixelsChangeKeepsLayout(
+      const std::shared_ptr<const ToplevelIconPixels>& previousPixels,
+      const std::shared_ptr<const ToplevelIconPixels>& nextPixels
+  ) {
+    TaskbarWidget::TaskModel previous{
+        .handleKey = 11,
+        .title = "Game",
+        .icon = ResolvedIcon{.path = "/usr/share/icons/fallback.png"},
+        .iconPixels = previousPixels,
+    };
+    TaskbarWidget::TaskModel next{
+        .handleKey = 11,
+        .title = "Game",
+        .icon = ResolvedIcon{.path = "/usr/share/icons/fallback.png"},
+        .iconPixels = nextPixels,
+    };
+    return TaskbarWidget::compareModels(false, {previous}, {}, {next}, {}).layoutEqual;
+  }
+
   static TaskbarWidget::TaskModel task(std::uintptr_t handleKey, std::string title) {
     return {
         .handleKey = handleKey,
@@ -254,5 +273,32 @@ int main() {
   auto noPins = std::vector{TaskbarWidgetTestAccess::task(11, "running-window")};
   TaskbarWidgetTestAccess::dropUnpinned(noPins, false);
   TEST_CHECK(noPins.empty());
+
+  // Pixel-only icon arrival, replacement, and clearing must invalidate the retained tile even when
+  // the fallback icon path is unchanged.
+  auto pixelsV1 = std::make_shared<ToplevelIconPixels>(ToplevelIconPixels{
+      .rgba = {255, 0, 0, 255},
+      .width = 1,
+      .height = 1,
+      .serial = 1,
+  });
+  auto pixelsV1Copy = std::make_shared<ToplevelIconPixels>(ToplevelIconPixels{
+      .rgba = {255, 0, 0, 255},
+      .width = 1,
+      .height = 1,
+      .serial = 1,
+  });
+  auto pixelsV2 = std::make_shared<ToplevelIconPixels>(ToplevelIconPixels{
+      .rgba = {0, 255, 0, 255},
+      .width = 1,
+      .height = 1,
+      .serial = 2,
+  });
+  TEST_CHECK(!TaskbarWidgetTestAccess::iconPixelsChangeKeepsLayout(nullptr, pixelsV1));
+  TEST_CHECK(TaskbarWidgetTestAccess::iconPixelsChangeKeepsLayout(pixelsV1, pixelsV1));
+  TEST_CHECK(TaskbarWidgetTestAccess::iconPixelsChangeKeepsLayout(pixelsV1, pixelsV1Copy));
+  TEST_CHECK(!TaskbarWidgetTestAccess::iconPixelsChangeKeepsLayout(pixelsV1, pixelsV2));
+  TEST_CHECK(!TaskbarWidgetTestAccess::iconPixelsChangeKeepsLayout(pixelsV2, nullptr));
+  TEST_CHECK(TaskbarWidgetTestAccess::iconPixelsChangeKeepsLayout(nullptr, nullptr));
   return 0;
 }

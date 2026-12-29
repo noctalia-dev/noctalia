@@ -39,6 +39,13 @@ const noctalia::bar::WidgetDefinition<MediaWidget::Options>& mediaWidgetDefiniti
                       .visibleWhen = notHideAlbumArt,
                   },
           }),
+          field<&Options::circularAlbumArt>({
+              .key = "circular_album_art",
+              .presentation =
+                  settings::WidgetSettingPresentation{
+                      .visibleWhen = notHideAlbumArt,
+                  },
+          }),
           field<&Options::hideAlbumArt>({
               .key = "hide_album_art",
               .presentation =
@@ -110,6 +117,11 @@ const noctalia::bar::WidgetDefinition<MediaWidget::Options>& mediaWidgetDefiniti
                           .value = MediaTitleScrollMode::OnHover,
                           .configValue = "on_hover",
                           .labelKey = "settings.widgets.options.on-hover",
+                      },
+                      {
+                          .value = MediaTitleScrollMode::WhilePlaying,
+                          .configValue = "while_playing",
+                          .labelKey = "settings.widgets.options.while-playing",
                       },
                   },
               .presentation =

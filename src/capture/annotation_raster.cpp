@@ -1,5 +1,7 @@
 #include "capture/annotation_raster.h"
 
+#include "render/core/color.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -8,6 +10,7 @@
 #include <numbers>
 #include <pango/pangocairo.h>
 #include <string>
+#include <tuple>
 #include <utility>
 
 namespace capture {
@@ -32,7 +35,7 @@ namespace capture {
       double top = 0.0;  // relative to the anchor y (baseline), negative above it
       double width = 0.0;
       double height = 0.0;
-      double caretX = 0.0; // strong cursor after the last character, relative to the anchor x
+      double caretX = 0.0; // strong cursor, relative to the anchor x
       bool rtl = false;
     };
 
@@ -50,7 +53,7 @@ namespace capture {
       pango_layout_set_text(layout, annotation.text.c_str(), -1);
     }
 
-    TextMetrics measureTextUncached(const Annotation& annotation) {
+    TextMetrics measureTextUncached(const Annotation& annotation, std::size_t cursor) {
       cairo_surface_t* surface = cairo_image_surface_create(CAIRO_FORMAT_A8, 1, 1);
       cairo_t* cr = cairo_create(surface);
       PangoLayout* layout = pango_cairo_create_layout(cr);
@@ -63,7 +66,7 @@ namespace capture {
       PangoLayoutLine* line = pango_layout_get_line_readonly(layout, 0);
       const bool rtl = line != nullptr && pango_layout_line_get_resolved_direction(line) == PANGO_DIRECTION_RTL;
       PangoRectangle strong{};
-      pango_layout_get_cursor_pos(layout, static_cast<int>(annotation.text.size()), &strong, nullptr);
+      pango_layout_get_cursor_pos(layout, static_cast<int>(cursor), &strong, nullptr);
 
       g_object_unref(layout);
       cairo_destroy(cr);
@@ -82,11 +85,17 @@ namespace capture {
       };
     }
 
-    TextMetrics textMetrics(const Annotation& annotation) {
+    TextMetrics textMetrics(const Annotation& annotation, std::optional<std::size_t> cursor = std::nullopt) {
       // Pango measurement dominates hit testing and dirty-rect math during a text edit,
-      // so results are memoized per (content, font size).
-      static std::map<std::pair<std::string, double>, TextMetrics> cache;
-      const auto key = std::pair<std::string, double>(annotation.text, annotation.width);
+      // so results are memoized per content, font size, and caret position.
+      std::size_t offset = std::min(cursor.value_or(annotation.text.size()), annotation.text.size());
+      while (offset > 0
+             && offset < annotation.text.size()
+             && (static_cast<unsigned char>(annotation.text[offset]) & 0xC0U) == 0x80U) {
+        --offset;
+      }
+      static std::map<std::tuple<std::string, double, std::size_t>, TextMetrics> cache;
+      const auto key = std::tuple{annotation.text, annotation.width, offset};
       const auto it = cache.find(key);
       if (it != cache.end()) {
         return it->second;
@@ -94,7 +103,7 @@ namespace capture {
       if (cache.size() > 512) {
         cache.clear();
       }
-      const TextMetrics metrics = measureTextUncached(annotation);
+      const TextMetrics metrics = measureTextUncached(annotation, offset);
       cache.emplace(key, metrics);
       return metrics;
     }
@@ -420,10 +429,9 @@ namespace capture {
       label.text = annotation.text.empty() ? std::string("?") : annotation.text;
       const TextMetrics metrics = textMetrics(label);
 
-      const double luminance =
-          (0.299 * annotation.stroke.r) + (0.587 * annotation.stroke.g) + (0.114 * annotation.stroke.b);
-      const double shade = luminance > 0.5 ? 0.0 : 1.0;
-      cairo_set_source_rgba(cr, shade, shade, shade, annotation.stroke.a);
+      const Color shade =
+          readableTextColorForBackground(rgba(annotation.stroke.r, annotation.stroke.g, annotation.stroke.b));
+      cairo_set_source_rgba(cr, shade.r, shade.g, shade.b, annotation.stroke.a);
 
       PangoLayout* layout = pango_cairo_create_layout(cr);
       applyTextLayout(layout, label);
@@ -518,11 +526,11 @@ namespace capture {
     };
   }
 
-  AnnotationRect measureTextCaret(const Annotation& annotation, double caretWidth) {
+  AnnotationRect measureTextCaret(const Annotation& annotation, double caretWidth, std::optional<std::size_t> cursor) {
     if (annotation.points.empty()) {
       return AnnotationRect{};
     }
-    const TextMetrics metrics = textMetrics(annotation);
+    const TextMetrics metrics = textMetrics(annotation, cursor);
     const AnnotationPoint anchor = annotation.points.front();
     return AnnotationRect{
         .x = anchor.x + metrics.caretX - (metrics.rtl ? caretWidth : 0.0),

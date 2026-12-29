@@ -6,10 +6,10 @@
 //   generate the built-in token map in HSL space using shiftHue/adjustSurface/
 //   ensureContrast helpers from theme/color.h + theme/contrast.h.
 
-#include "cpp/cam/hct.h"
 #include "theme/color.h"
 #include "theme/contrast.h"
 #include "theme/fixed_palette.h"
+#include "theme/material/hct.h"
 #include "theme/palette.h"
 #include "theme/palette_generator.h"
 #include "theme/scheme.h"
@@ -23,8 +23,6 @@
 #include <tuple>
 #include <unordered_map>
 #include <vector>
-
-namespace mcu = material_color_utilities;
 
 namespace noctalia::theme {
 
@@ -114,7 +112,7 @@ namespace noctalia::theme {
     }
 
     // ────────────────────────────────────────────────────────────────────────────
-    // HCT lookup via MCU
+    // HCT lookup
     // ────────────────────────────────────────────────────────────────────────────
 
     struct Hct {
@@ -122,8 +120,8 @@ namespace noctalia::theme {
     };
 
     Hct colorToHct(const Color& c) {
-      mcu::Hct h(static_cast<mcu::Argb>(c.toArgb()));
-      return {h.get_hue(), h.get_chroma(), h.get_tone()};
+      const material::Hct h(c.toArgb());
+      return {h.hue(), h.chroma(), h.tone()};
     }
 
     // ────────────────────────────────────────────────────────────────────────────
@@ -713,7 +711,6 @@ namespace noctalia::theme {
       (void)_el;
       const Color on_error_container = ensureContrast(fromHsl(err_h, err_s, 0.90), error_container, 4.5, 1);
 
-      const Color shadow = surface;
       const Color scrim = Color(0, 0, 0);
 
       const double inv_h = std::get<0>(palette[0].toHsl());
@@ -786,7 +783,7 @@ namespace noctalia::theme {
       m["surface_container_highest"] = surface_container_highest.toArgb();
       m["outline"] = outline.toArgb();
       m["outline_variant"] = outline_variant.toArgb();
-      m["shadow"] = shadow.toArgb();
+      m["shadow"] = scrim.toArgb();
       m["scrim"] = scrim.toArgb();
       m["inverse_surface"] = inverse_surface.toArgb();
       m["inverse_on_surface"] = inverse_on_surface.toArgb();
@@ -900,7 +897,6 @@ namespace noctalia::theme {
       const Color outline = ensureContrast(fromHsl(text_h, std::max(surface_s * 0.4, 0.25), 0.65), surface, 3.0);
       const Color outline_variant =
           ensureContrast(fromHsl(text_h, std::max(surface_s * 0.3, 0.20), 0.75), surface, 3.0);
-      const Color shadow = fromHsl(text_h, std::max(surface_s * 0.3, 0.15), 0.80);
       const Color scrim = Color(0, 0, 0);
 
       const Color inverse_surface = fromHsl(text_h, 0.08, 0.15);
@@ -953,7 +949,7 @@ namespace noctalia::theme {
       m["surface_container_highest"] = surface_container_highest.toArgb();
       m["outline"] = outline.toArgb();
       m["outline_variant"] = outline_variant.toArgb();
-      m["shadow"] = shadow.toArgb();
+      m["shadow"] = scrim.toArgb();
       m["scrim"] = scrim.toArgb();
       m["inverse_surface"] = inverse_surface.toArgb();
       m["inverse_on_surface"] = inverse_on_surface.toArgb();
@@ -1048,7 +1044,6 @@ namespace noctalia::theme {
       const Color on_error_container =
           ensureContrast(fromHsl(err_h, std::min(err_s, 0.25), 0.90), error_container, 4.5, 1);
 
-      const Color shadow = surface;
       const Color scrim = Color(0, 0, 0);
 
       const Color inverse_surface = fromHsl(primary_h, 0.05, 0.90);
@@ -1120,7 +1115,7 @@ namespace noctalia::theme {
       m["surface_container_highest"] = surface_container_highest.toArgb();
       m["outline"] = outline.toArgb();
       m["outline_variant"] = outline_variant.toArgb();
-      m["shadow"] = shadow.toArgb();
+      m["shadow"] = scrim.toArgb();
       m["scrim"] = scrim.toArgb();
       m["inverse_surface"] = inverse_surface.toArgb();
       m["inverse_on_surface"] = inverse_on_surface.toArgb();
@@ -1233,7 +1228,6 @@ namespace noctalia::theme {
 
       const Color outline = ensureContrast(fromHsl(primary_h, 0.12, 0.65), surface, 3.0);
       const Color outline_variant = ensureContrast(fromHsl(primary_h, 0.10, 0.75), surface, 3.0);
-      const Color shadow = fromHsl(primary_h, 0.10, 0.80);
       const Color scrim = Color(0, 0, 0);
 
       const Color inverse_surface = fromHsl(primary_h, 0.05, 0.15);
@@ -1286,7 +1280,7 @@ namespace noctalia::theme {
       m["surface_container_highest"] = surface_container_highest.toArgb();
       m["outline"] = outline.toArgb();
       m["outline_variant"] = outline_variant.toArgb();
-      m["shadow"] = shadow.toArgb();
+      m["shadow"] = scrim.toArgb();
       m["scrim"] = scrim.toArgb();
       m["inverse_surface"] = inverse_surface.toArgb();
       m["inverse_on_surface"] = inverse_on_surface.toArgb();
@@ -1364,7 +1358,6 @@ namespace noctalia::theme {
       (void)_el;
       const Color on_error_container = ensureContrast(fromHsl(err_h, 0.05, 0.90), error_container, 4.5, 1);
 
-      const Color shadow = surface;
       const Color scrim = Color(0, 0, 0);
 
       const Color inverse_surface = fromHsl(primary_h, 0.05, 0.90);
@@ -1438,7 +1431,7 @@ namespace noctalia::theme {
       m["surface_container_highest"] = surface_container_highest.toArgb();
       m["outline"] = outline.toArgb();
       m["outline_variant"] = outline_variant.toArgb();
-      m["shadow"] = shadow.toArgb();
+      m["shadow"] = scrim.toArgb();
       m["scrim"] = scrim.toArgb();
       m["inverse_surface"] = inverse_surface.toArgb();
       m["inverse_on_surface"] = inverse_on_surface.toArgb();
@@ -1536,7 +1529,6 @@ namespace noctalia::theme {
 
       const Color outline = ensureContrast(fromHsl(primary_h, 0.05, 0.65), surface, 3.0);
       const Color outline_variant = ensureContrast(fromHsl(primary_h, 0.05, 0.75), surface, 3.0);
-      const Color shadow = fromHsl(primary_h, 0.05, 0.80);
       const Color scrim = Color(0, 0, 0);
 
       const Color inverse_surface = fromHsl(primary_h, 0.05, 0.15);
@@ -1589,7 +1581,7 @@ namespace noctalia::theme {
       m["surface_container_highest"] = surface_container_highest.toArgb();
       m["outline"] = outline.toArgb();
       m["outline_variant"] = outline_variant.toArgb();
-      m["shadow"] = shadow.toArgb();
+      m["shadow"] = scrim.toArgb();
       m["scrim"] = scrim.toArgb();
       m["inverse_surface"] = inverse_surface.toArgb();
       m["inverse_on_surface"] = inverse_on_surface.toArgb();

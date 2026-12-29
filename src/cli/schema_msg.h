@@ -66,7 +66,7 @@ namespace noctalia::cli {
 
   inline constexpr std::array<std::string_view, 7> kMsgBarAutoHideSetStateChoices{"on",    "off", "smart", "true",
                                                                                   "false", "1",   "0"};
-  inline constexpr std::array<std::string_view, 2> kMsgBarLayerSetLayerChoices{"top", "overlay"};
+  inline constexpr std::array<std::string_view, 3> kMsgBarLayerSetLayerChoices{"top", "overlay", "auto"};
   inline constexpr std::array<std::string_view, 2> kMsgEffectsProfileSetKindChoices{"output", "input"};
   inline constexpr std::array<std::string_view, 4> kMsgLogLevelSetLevelChoices{"debug", "info", "warn", "error"};
   inline constexpr std::array<std::string_view, 11> kMsgMediaActionChoices{
@@ -165,6 +165,9 @@ namespace noctalia::cli {
   };
   inline constexpr std::array kMsgMicVolumeUpPositionals{
       Positional{"step", {}, {}, false, false, false},
+  };
+  inline constexpr std::array kMsgNightlightTemperatureSetPositionals{
+      Positional{"kelvin", "Temperature in Kelvin (1000-10000)", {}, true, false, false},
   };
   inline constexpr std::array kMsgNotificationDndSetPositionals{
       Positional{"state", {}, kMsgNotificationDndSetStateChoices, true, false, false},
@@ -320,12 +323,6 @@ namespace noctalia::cli {
           false,
           false
       },
-      Flag{"--close-on-copy", {}, {}, "Set close_on_copy = true for this call", {}, {}, false, false},
-      Flag{"--no-close-on-copy", {}, {}, "Set close_on_copy = false for this call", {}, {}, false, false},
-      Flag{"--close-on-save", {}, {}, "Set close_on_save = true for this call", {}, {}, false, false},
-      Flag{"--no-close-on-save", {}, {}, "Set close_on_save = false for this call", {}, {}, false, false},
-      Flag{"--copy-on-close", {}, {}, "Set copy_on_close = true for this call", {}, {}, false, false},
-      Flag{"--no-copy-on-close", {}, {}, "Set copy_on_close = false for this call", {}, {}, false, false},
       Flag{"--pipe-command", {}, "<command>", "Set pipe_command for this call", {}, {}, false, false},
       Flag{
           "--directory",
@@ -447,6 +444,9 @@ namespace noctalia::cli {
         {},
         {},
         false
+    };
+    inline constexpr Command colorPick{
+        "color-pick", "Pick a color from the screen and copy its hex value", {}, {}, {}, {}, {}, false
     };
     inline constexpr Command colorSchemeGet{
         "color-scheme-get",
@@ -618,6 +618,24 @@ namespace noctalia::cli {
     };
     inline constexpr Command nightlightForceToggle{
         "nightlight-force-toggle", "Toggle forced night light mode", {}, {}, {}, {}, {}, false
+    };
+    inline constexpr Command nightlightTemperatureClear{"nightlight-temperature-clear",
+                                                        "Return night light to its scheduled or forced temperature",
+                                                        {},
+                                                        {},
+                                                        {},
+                                                        {},
+                                                        {},
+                                                        false};
+    inline constexpr Command nightlightTemperatureSet{
+        "nightlight-temperature-set",
+        "Override the night light temperature",
+        {},
+        {},
+        {},
+        kMsgNightlightTemperatureSetPositionals,
+        {},
+        false
     };
     inline constexpr Command nightlightToggle{
         "nightlight-toggle", "Toggle night light schedule", {}, {}, {}, {}, {}, false
@@ -955,6 +973,7 @@ namespace noctalia::cli {
       msg::clipboardClear,
       msg::clipboardCopy,
       msg::clipboardText,
+      msg::colorPick,
       msg::colorSchemeGet,
       msg::colorSchemeSet,
       msg::configGet,
@@ -995,6 +1014,8 @@ namespace noctalia::cli {
       msg::nightlightDisable,
       msg::nightlightEnable,
       msg::nightlightForceToggle,
+      msg::nightlightTemperatureClear,
+      msg::nightlightTemperatureSet,
       msg::nightlightToggle,
       msg::notificationClearActive,
       msg::notificationClearHistory,
