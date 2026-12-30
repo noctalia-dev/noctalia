@@ -15,6 +15,17 @@
 #include <vector>
 
 namespace {
+  void runToCompletion(HttpClient& http) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (http.timeoutMs() >= 0) {
+      TEST_CHECK(std::chrono::steady_clock::now() < deadline);
+      std::vector<pollfd> fds;
+      http.addPollFds(fds);
+      (void)::poll(fds.data(), fds.size(), 10);
+      http.dispatch(fds, 0);
+    }
+  }
+
   void expectPost(HttpClient& http, int listener, std::string_view body) {
     std::jthread server([=] {
       pollfd incoming{.fd = listener, .events = POLLIN};
@@ -37,16 +48,69 @@ namespace {
       TEST_CHECK(::send(peer, reply.data(), reply.size(), MSG_NOSIGNAL) == static_cast<ssize_t>(reply.size()));
       ::close(peer);
     });
+    runToCompletion(http);
+  }
 
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-    while (http.timeoutMs() >= 0) {
-      TEST_CHECK(std::chrono::steady_clock::now() < deadline);
-      std::vector<pollfd> fds;
-      http.addPollFds(fds);
-      (void)::poll(fds.data(), fds.size(), 10);
-      http.dispatch(fds, 0);
+#if defined(CURLMNWC_CLEAR_ALL) || defined(CURLMNWC_CLEAR_CONNS)
+  // Answers one keep-alive request and reports whether it arrived on a new connection.
+  bool answerKeepAlive(int listener, int& peer) {
+    bool opened = false;
+    std::string request;
+    while (!request.contains("\r\n\r\n")) {
+      std::array<pollfd, 2> fds{{{.fd = listener, .events = POLLIN}, {.fd = peer, .events = POLLIN}}};
+      TEST_CHECK(::poll(fds.data(), fds.size(), 5000) > 0);
+      if (fds[0].revents != 0) {
+        if (peer >= 0) {
+          ::close(peer);
+        }
+        peer = ::accept4(listener, nullptr, nullptr, SOCK_CLOEXEC);
+        TEST_CHECK(peer >= 0);
+        opened = true;
+        continue;
+      }
+      if (fds[1].revents != 0) {
+        std::array<char, 1024> buffer{};
+        const auto count = ::recv(peer, buffer.data(), buffer.size(), 0);
+        if (count == 0) {
+          ::close(peer);
+          peer = -1;
+          continue;
+        }
+        TEST_CHECK(count > 0);
+        request.append(buffer.data(), static_cast<std::size_t>(count));
+      }
+    }
+    constexpr std::string_view reply = "HTTP/1.1 204 No Content\r\n\r\n";
+    TEST_CHECK(::send(peer, reply.data(), reply.size(), MSG_NOSIGNAL) == static_cast<ssize_t>(reply.size()));
+    return opened;
+  }
+
+  void expectResetRetiresPooledConnection(int listener, const std::string& url) {
+    HttpClient http;
+    int peer = -1;
+    const auto requestOpensConnection = [&] {
+      bool opened = false;
+      bool responded = false;
+      std::jthread server([&] { opened = answerKeepAlive(listener, peer); });
+      http.request({.url = url}, [&](const HttpResponse& response) {
+        TEST_CHECK(response.transportOk && response.status == 204);
+        responded = true;
+      });
+      runToCompletion(http);
+      server.join();
+      TEST_CHECK(responded);
+      return opened;
+    };
+    TEST_CHECK(requestOpensConnection());
+    TEST_CHECK(!requestOpensConnection());
+    http.resetConnections();
+    TEST_CHECK(requestOpensConnection());
+    TEST_CHECK(!requestOpensConnection());
+    if (peer >= 0) {
+      ::close(peer);
     }
   }
+#endif
 } // namespace
 
 int main() {
@@ -87,5 +151,8 @@ int main() {
   });
   expectPost(http, listener, body);
   TEST_CHECK(completed == 3);
+#if defined(CURLMNWC_CLEAR_ALL) || defined(CURLMNWC_CLEAR_CONNS)
+  expectResetRetiresPooledConnection(listener, url);
+#endif
   ::close(listener);
 }

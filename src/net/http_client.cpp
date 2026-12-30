@@ -201,6 +201,22 @@ HttpClient::~HttpClient() {
   curl_global_cleanup();
 }
 
+void HttpClient::resetConnections() {
+#ifdef CURLMNWC_CLEAR_ALL
+  // CURLMNWC_CLEAR_ALL (1L << 0) clears connections and DNS on libcurl >= 8.20
+  // and matches the 8.16-8.19 bit value if linked against an older runtime.
+  const CURLMcode result = curl_multi_setopt(m_multi, CURLMOPT_NETWORK_CHANGED, CURLMNWC_CLEAR_ALL);
+  if (result != CURLM_OK) {
+    kLog.warn("failed to reset connections: {}", curl_multi_strerror(result));
+  }
+#elifdef CURLMNWC_CLEAR_CONNS
+  const CURLMcode result = curl_multi_setopt(m_multi, CURLMOPT_NETWORK_CHANGED, CURLMNWC_CLEAR_CONNS);
+  if (result != CURLM_OK) {
+    kLog.warn("failed to reset connections: {}", curl_multi_strerror(result));
+  }
+#endif
+}
+
 bool HttpClient::hasActiveTransfers() const {
   return !m_transfers.empty() || !m_postTransfers.empty() || !m_requestTransfers.empty() || !m_streamTransfers.empty();
 }
