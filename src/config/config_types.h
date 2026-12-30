@@ -1344,10 +1344,14 @@ struct ShellConfig {
 
   float cornerRadiusScale = 1.0F;
   bool buttonBorders = true;
+  float buttonBorderOpacity = 1.0F;
   bool inputBorders = true;
+  float inputBorderOpacity = 1.0F;
   bool popupBorders = true;
+  float popupBorderOpacity = 1.0F;
   bool popupShadows = true;
   bool cardBorders = true;
+  float cardBorderOpacity = 1.0F;
   bool showCloseButtons = true;
   std::string fontFamily; // empty = system font (gtk-font-name), else fontconfig sans-serif
   std::string lang;       // empty = auto-detect from $LC_ALL/$LC_MESSAGES/$LANG

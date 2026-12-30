@@ -280,6 +280,18 @@ void Flex::setBorder(const ColorSpec& color, float width) {
 
 void Flex::setBorder(const Color& color, float width) { setBorder(fixedColorSpec(color), width); }
 
+void Flex::setBorderOpacityKind(Style::BorderKind kind) {
+  if (m_borderOpacityKind == kind) {
+    return;
+  }
+  m_borderOpacityKind = kind;
+  m_borderOpacityConn.disconnect();
+  if (kind != Style::BorderKind::Fixed) {
+    m_borderOpacityConn = Style::borderOpacityChanged(kind).connect([this] { applyPalette(); });
+  }
+  applyPalette();
+}
+
 void Flex::clearBorder() {
   m_border = clearColorSpec();
   if (m_background != nullptr) {
@@ -296,7 +308,7 @@ void Flex::applyPalette() {
   }
   auto style = m_background->style();
   style.fill = resolveColorSpec(m_fill);
-  style.border = resolveColorSpec(m_border);
+  style.border = Style::applyBorderOpacity(resolveColorSpec(m_border), m_borderOpacityKind);
   style.fillMode = FillMode::Solid;
   m_background->setStyle(style);
 }
@@ -309,6 +321,7 @@ void Flex::setSoftness(float softness) {
 }
 
 void Flex::setCardStyle(float scale, float fillOpacity, bool showBorder) {
+  setBorderOpacityKind(Style::BorderKind::Card);
   setFill(colorSpecFromRole(ColorRole::SurfaceContainer, fillOpacity));
   if (showBorder) {
     setBorder(colorSpecFromRole(ColorRole::OutlineVariant), Style::borderWidth);

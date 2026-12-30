@@ -144,6 +144,7 @@ namespace {
   // change: the user card's fill sits behind the wallpaper, so a thin hover border is the one hover
   // signal that reads consistently across all three cards.
   void applyHomeCardHover(Flex& card, bool hovered) {
+    card.setBorderOpacityKind(hovered ? Style::BorderKind::Fixed : Style::BorderKind::Card);
     if (hovered) {
       card.setBorder(colorSpecFromRole(ColorRole::Hover), Style::borderWidth);
     } else if (Style::cardBordersEnabled()) {

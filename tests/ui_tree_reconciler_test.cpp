@@ -384,6 +384,106 @@ int main() {
     TEST_CHECK(backgroundBorderWidth() == 4.0F);
   }
 
+  // Each outline family multiplies its original alpha without affecting fill,
+  // focus, selection, errors or fixed-color decorative borders.
+  {
+    using Kind = Style::BorderKind;
+    const auto rectStyle = [](const Node& control) -> const RoundedRectStyle& {
+      for (const auto& child : control.children()) {
+        if (const auto* rect = dynamic_cast<const RectNode*>(child.get())) {
+          return rect->style();
+        }
+      }
+      std::abort();
+    };
+
+    for (const auto kind : {Kind::Button, Kind::Input, Kind::Card, Kind::Popup}) {
+      TEST_CHECK(Style::borderOpacity(kind) == 1.0F);
+    }
+
+    auto signalCount = 0;
+    auto conn = Style::borderOpacityChanged(Kind::Button).connect([&signalCount] { ++signalCount; });
+    const Color authored{0.25F, 0.5F, 0.75F, 0.5F};
+    TEST_CHECK(Style::applyBorderOpacity(authored, Kind::Button) == authored);
+
+    Button button;
+    Input input;
+    Select select;
+    Box card;
+    card.setCardStyle(1.0F, 0.5F, true);
+    Flex cardFlex;
+    cardFlex.setCardStyle(1.0F, 0.5F, true);
+    ScrollView cardScroll;
+    cardScroll.setCardStyle(1.0F, 0.5F, true);
+    Box popup;
+    popup.setCardStyle(1.0F, 0.5F, true);
+    popup.setBorderOpacityKind(Kind::Popup);
+    Box fixed;
+    fixed.setBorder(authored, 1.0F);
+
+    const auto buttonBefore = rectStyle(button);
+    const auto inputBefore = rectStyle(input);
+    const auto selectBefore = rectStyle(select);
+    const auto cardBefore = card.style();
+    const auto cardFlexBefore = rectStyle(cardFlex);
+    const auto cardScrollBefore = rectStyle(cardScroll);
+    const auto popupBefore = popup.style();
+
+    Style::setBorderOpacity(Kind::Button, 0.25F);
+    TEST_CHECK(signalCount == 1);
+    Style::setBorderOpacity(Kind::Button, 0.25F);
+    TEST_CHECK(signalCount == 1);
+    Style::setBorderOpacity(Kind::Button, std::numeric_limits<float>::quiet_NaN());
+    TEST_CHECK(signalCount == 1);
+    TEST_CHECK(Style::applyBorderOpacity(authored, Kind::Button) == rgba(0.25F, 0.5F, 0.75F, 0.125F));
+    TEST_CHECK(rectStyle(button).border.a == buttonBefore.border.a * 0.25F);
+    TEST_CHECK(rectStyle(button).fill == buttonBefore.fill);
+    TEST_CHECK(rectStyle(input).border == inputBefore.border);
+
+    button.setSelected(true);
+    TEST_CHECK(rectStyle(button).border == resolveColorSpec(colorSpecFromRole(ColorRole::Primary)));
+    TEST_CHECK(rectStyle(button).fill == resolveColorSpec(colorSpecFromRole(ColorRole::Primary)));
+    button.setSelected(false);
+    button.setKeyboardFocusHint(true);
+    TEST_CHECK(rectStyle(button).border == resolveColorSpec(focusRingColorSpec()));
+    button.setKeyboardFocusHint(false);
+
+    Style::setBorderOpacity(Kind::Input, 0.5F);
+    TEST_CHECK(rectStyle(input).border.a == inputBefore.border.a * 0.5F);
+    TEST_CHECK(rectStyle(input).fill == inputBefore.fill);
+    TEST_CHECK(rectStyle(select).border.a == selectBefore.border.a * 0.5F);
+    input.inputArea()->dispatchFocusGain();
+    TEST_CHECK(rectStyle(input).border == resolveColorSpec(focusRingColorSpec()));
+    input.inputArea()->dispatchFocusLoss();
+    input.setInvalid(true);
+    TEST_CHECK(rectStyle(input).border == resolveColorSpec(colorSpecFromRole(ColorRole::Error)));
+
+    Style::setBorderOpacity(Kind::Card, 0.75F);
+    TEST_CHECK(card.style().border.a == cardBefore.border.a * 0.75F);
+    TEST_CHECK(card.style().fill == cardBefore.fill);
+    TEST_CHECK(rectStyle(cardFlex).border.a == cardFlexBefore.border.a * 0.75F);
+    TEST_CHECK(rectStyle(cardScroll).border.a == cardScrollBefore.border.a * 0.75F);
+    TEST_CHECK(popup.style().border == popupBefore.border);
+
+    Style::setBorderOpacity(Kind::Popup, -1.0F);
+    TEST_CHECK(popup.style().border.a == 0.0F);
+    TEST_CHECK(popup.style().fill == popupBefore.fill);
+    TEST_CHECK(fixed.style().border == authored);
+    TEST_CHECK(card.style().border.a == cardBefore.border.a * 0.75F);
+
+    Style::setButtonBordersEnabled(false);
+    TEST_CHECK(rectStyle(button).borderWidth == 0.0F);
+    button.setKeyboardFocusHint(true);
+    TEST_CHECK(rectStyle(button).border == resolveColorSpec(focusRingColorSpec()));
+    TEST_CHECK(rectStyle(button).borderWidth > 0.0F);
+    Style::setButtonBordersEnabled(true);
+
+    for (const auto kind : {Kind::Button, Kind::Input, Kind::Card, Kind::Popup}) {
+      Style::setBorderOpacity(kind, 2.0F);
+      TEST_CHECK(Style::borderOpacity(kind) == 1.0F);
+    }
+  }
+
   // Toggling a box's onClick across reconciles rebuilds it: a clickable box is
   // wrapped in an InputArea (so it is not directly a Box), a bare box is not.
   {

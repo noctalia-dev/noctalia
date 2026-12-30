@@ -525,6 +525,10 @@ location = "https://example.invalid/bad"
     c.shell.avatarPath = "/home/u/face.png";
     c.shell.circularAvatar = false;
     c.shell.settingsWindowTranslucent = true;
+    c.shell.buttonBorderOpacity = 0.25F;
+    c.shell.inputBorderOpacity = 0.5F;
+    c.shell.popupBorderOpacity = 0.75F;
+    c.shell.cardBorderOpacity = 0.0F;
     c.shell.animation.speed = 1.5F;
     c.shell.shadow.direction = ShadowDirection::UpLeft;
     c.shell.panel.transparencyMode = PanelTransparencyMode::Glass;
@@ -656,6 +660,25 @@ location = "https://example.invalid/bad"
       Diagnostics d;
       readInto(t, r, calendarRemindersSchema(), "calendar.reminders", d);
       TEST_CHECK(r.defaultLeadMinutes == 1440);
+    }
+    // Each ordinary outline opacity has the same independent 0..1 range.
+    {
+      ShellConfig defaults{};
+      TEST_CHECK(defaults.buttonBorderOpacity == 1.0F);
+      TEST_CHECK(defaults.inputBorderOpacity == 1.0F);
+      TEST_CHECK(defaults.cardBorderOpacity == 1.0F);
+      TEST_CHECK(defaults.popupBorderOpacity == 1.0F);
+      auto t = toml::parse(
+          "button_border_opacity = -2.0\ninput_border_opacity = 3.0\n"
+          "card_border_opacity = 0.25\npopup_border_opacity = 0.5"
+      );
+      ShellConfig shell{};
+      Diagnostics d;
+      readInto(t, shell, shellSchema(), "shell", d);
+      TEST_CHECK(shell.buttonBorderOpacity == 0.0F);
+      TEST_CHECK(shell.inputBorderOpacity == 1.0F);
+      TEST_CHECK(shell.cardBorderOpacity == 0.25F);
+      TEST_CHECK(shell.popupBorderOpacity == 0.5F);
     }
     // sound_volume above the max clamps to 1.0.
     {

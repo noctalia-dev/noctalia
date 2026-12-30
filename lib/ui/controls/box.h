@@ -26,6 +26,8 @@ public:
   void setBorder(const ColorSpec& color, float width);
   void setBorder(const Color& color, float width);
   void clearBorder();
+  // Bind the ordinary border to one of the shell's semantic outline opacities.
+  void setBorderOpacityKind(Style::BorderKind kind);
   void setRadius(float radius);
   void setRadii(const Radii& radii);
   // Bind the radius to the live corner-radius scale until an explicit
@@ -63,6 +65,8 @@ private:
   bool m_resolveFill = true;
   bool m_resolveBorder = true;
   Signal<>::ScopedConnection m_paletteConn;
+  Signal<>::ScopedConnection m_borderOpacityConn;
+  Style::BorderKind m_borderOpacityKind = Style::BorderKind::Fixed;
   std::optional<Radii> m_styleRadii;
   std::optional<Signal<>::ScopedConnection> m_radiusConn;
   float m_styleRadiusScale = 1.0F;

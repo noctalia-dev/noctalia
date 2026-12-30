@@ -2,6 +2,7 @@
 
 #include "ui/signal.h"
 
+struct Color;
 struct Radii;
 
 namespace Style {
@@ -112,6 +113,14 @@ namespace Style {
   // their live corner radii without rebuilding.
   void setCornerRadiusScale(float scale);
   Signal<>& cornerRadiusChanged();
+
+  // Semantic outline kinds. Fixed borders (including focus, selection and error chrome)
+  // are intentionally not affected by the user's ordinary-outline opacity.
+  enum class BorderKind { Fixed, Button, Input, Card, Popup };
+  float borderOpacity(BorderKind kind) noexcept;
+  void setBorderOpacity(BorderKind kind, float opacity);
+  Signal<>& borderOpacityChanged(BorderKind kind);
+  Color applyBorderOpacity(Color color, BorderKind kind) noexcept;
 
   bool buttonBordersEnabled() noexcept;
   void setButtonBordersEnabled(bool enabled);

@@ -585,10 +585,14 @@ void Application::initStyleThemeAndWayland() {
   auto applyStyleConfig = [this] {
     Style::setCornerRadiusScale(m_configService.config().shell.cornerRadiusScale);
     Style::setButtonBordersEnabled(m_configService.config().shell.buttonBorders);
+    Style::setBorderOpacity(Style::BorderKind::Button, m_configService.config().shell.buttonBorderOpacity);
     Style::setInputBordersEnabled(m_configService.config().shell.inputBorders);
+    Style::setBorderOpacity(Style::BorderKind::Input, m_configService.config().shell.inputBorderOpacity);
     Style::setPopupBordersEnabled(m_configService.config().shell.popupBorders);
+    Style::setBorderOpacity(Style::BorderKind::Popup, m_configService.config().shell.popupBorderOpacity);
     Style::setPopupShadowsEnabled(m_configService.config().shell.popupShadows);
     Style::setCardBordersEnabled(m_configService.config().shell.cardBorders);
+    Style::setBorderOpacity(Style::BorderKind::Card, m_configService.config().shell.cardBorderOpacity);
     Style::setCloseButtonsEnabled(m_configService.config().shell.showCloseButtons);
   };
   auto applyPasswordMaskStyle = [this] {

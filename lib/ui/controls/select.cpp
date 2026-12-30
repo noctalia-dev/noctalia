@@ -100,6 +100,7 @@ Select::Select() {
   applyVisualState();
   m_paletteConn = paletteChanged().connect([this] { applyVisualState(); });
   m_inputBordersConn = Style::inputBordersChanged().connect([this] { applyVisualState(); });
+  m_borderOpacityConn = Style::borderOpacityChanged(Style::BorderKind::Input).connect([this] { applyVisualState(); });
   m_radiusConn = Style::cornerRadiusChanged().connect([this] { applyVisualState(); });
 }
 
@@ -377,7 +378,8 @@ void Select::applyVisualState() {
   m_triggerBackground->setStyle(
       RoundedRectStyle{
           .fill = triggerBg,
-          .border = triggerBorder,
+          .border = (triggerFocused && m_enabled) ? triggerBorder
+                                                  : Style::applyBorderOpacity(triggerBorder, Style::BorderKind::Input),
           .fillMode = FillMode::Solid,
           .radius = Style::scaledRadiusMd(),
           .softness = 1.0F,

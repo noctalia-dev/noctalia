@@ -59,6 +59,8 @@ public:
   void setBorder(const ColorSpec& border, float width);
   void setBorder(const Color& border, float width);
   void clearBorder();
+  // Bind the ordinary border to one of the shell's semantic outline opacities.
+  void setBorderOpacityKind(Style::BorderKind kind);
   void setRadius(float radius);
   // Bind the background radius to the live corner-radius scale until an
   // explicit setRadius/setCardStyle takes over. The default radiusMd binding
@@ -118,6 +120,8 @@ private:
   ColorSpec m_backgroundFill = clearColorSpec();
   ColorSpec m_backgroundBorder = clearColorSpec();
   Signal<>::ScopedConnection m_paletteConn;
+  Signal<>::ScopedConnection m_borderOpacityConn;
+  Style::BorderKind m_borderOpacityKind = Style::BorderKind::Fixed;
   std::optional<float> m_backgroundRadiusBase = Style::radiusMd;
   std::optional<Signal<>::ScopedConnection> m_radiusConn;
   float m_backgroundRadiusScale = 1.0F;
