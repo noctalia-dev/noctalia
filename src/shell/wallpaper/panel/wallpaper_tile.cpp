@@ -505,8 +505,7 @@ void WallpaperTile::setFavoriteState(const WallpaperFavorite* favorite, std::opt
     m_starGlyph->setVisible(m_hasEntry && !m_entry.isDir);
   }
   m_paletteBadge->setVisible(wallpaper::hasSavedTheme(favorite));
-  const std::optional<ThemeMode> mode =
-      modeBadge.has_value() || favorite == nullptr ? modeBadge : favorite->themeMode;
+  const std::optional<ThemeMode> mode = modeBadge.has_value() || favorite == nullptr ? modeBadge : favorite->themeMode;
   const bool fixedMode = mode == ThemeMode::Light || mode == ThemeMode::Dark;
   m_modeBadge->setVisible(fixedMode);
   if (fixedMode) {
