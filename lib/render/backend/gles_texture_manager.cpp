@@ -300,6 +300,10 @@ TextureHandle GlesTextureManager::uploadRgba16(const std::uint16_t* data, int wi
   if (const GLenum err = glGetError(); err != GL_NO_ERROR) {
     kLog.warn("glTexImage2D failed for {}x{} RGBA16 texture: 0x{:x}", width, height, err);
     glDeleteTextures(1, &tex);
+    // The format itself was refused, unlike a size or memory failure: stop asking for it.
+    if (err == GL_INVALID_ENUM || err == GL_INVALID_OPERATION) {
+      m_hasNorm16Ext = false;
+    }
     return {};
   }
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
