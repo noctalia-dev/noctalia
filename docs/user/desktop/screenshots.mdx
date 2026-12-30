@@ -16,6 +16,18 @@ annotate = true
 
 **Settings → Screenshot** has three groups: **Capture** (region selection and pointer), **Annotation** (when the editor opens) and **Output** (what happens after capture, **Done**, **Copy** or **Save**). **Filename Pattern** needs **Advanced**, **Command** needs **Run Command**, and **Quality** appears for non-PNG formats.
 
+## Umbriel shortcuts
+
+Bind `spawn noctalia msg screenshot-region --annotate` in Umbriel to select a region and open it in the editor. Umbriel draws the selector and captures the image. Noctalia handles annotation, saving and copying. Direct Umbriel actions such as `screenshot-region` use Umbriel’s own settings. With `--pipe`, only the command receives the PNG.
+
+The native selector honors `freeze_screen`, `confirm_region` and `remember_last_region`. Drag inside the selection to move it or drag an edge to resize it. Press Enter to capture or Escape to cancel. Noctalia can remember the rectangle either way. Per-call options affect only that capture.
+
+With `umbriel-screen-capture-v1`, Umbriel also handles display selection, color picking and freezing each display at its native resolution for annotation. Click to choose a display or color, use the arrow keys to fine-tune the sampled pixel, or press **Esc** to cancel.
+
+While confirming a region, press **Ctrl+C** to copy or **Ctrl+S** to save. **Enter** keeps the configured destinations. **Space** does too unless it is the region modifier. With `skip_annotate_on_copy_save`, Copy and Save bypass the editor.
+
+With version 2 of the capture interface, Umbriel uses Noctalia’s `region_modifier`, border, dimming, hint and dimension settings for each selection. Version 1 uses the compositor’s original selector defaults. When the interface is unavailable, Noctalia uses its own selector where supported.
+
 ## Saving and copying
 
 ```toml

@@ -79,7 +79,7 @@ namespace capture {
     return cropped;
   }
 
-  ScreenshotImage composeCapturedCursor(ScreencopyImage background, CapturedCursor cursor) {
+  ScreenshotImage composeCapturedCursor(ScreencopyImage background, CapturedCursor cursor, bool retainBackground) {
     const int width = cursor.image.width;
     if (!cursor.visible) {
       return ScreenshotImage{.image = std::move(background), .cursorStatus = CursorToggleStatus::Available};
@@ -122,8 +122,13 @@ namespace capture {
         .image = std::move(background),
         .cursorStatus = CursorToggleStatus::Available,
     };
-    result.alternative = result.image;
-    auto& painted = *result.alternative;
+    if (retainBackground) {
+      result.alternative = result.image;
+    } else {
+      result.cursorVisible = true;
+      result.cursorStatus = CursorToggleStatus::NotCaptured;
+    }
+    auto& painted = result.alternative ? *result.alternative : result.image;
     const std::int64_t left = static_cast<std::int64_t>(cursor.x) - cursor.hotspotX;
     const std::int64_t top = static_cast<std::int64_t>(cursor.y) - cursor.hotspotY;
     const auto x0 = static_cast<int>(std::clamp<std::int64_t>(left, 0, painted.width));

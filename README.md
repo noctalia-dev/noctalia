@@ -74,7 +74,7 @@ Developer notes, code style, contribution rules, testing, project layout, and de
 
 See [MAINTAINERS.md](MAINTAINERS.md) for trusted release signers and the signature policy.
 
-Bug reports, fixes, documentation updates, themes, and configuration examples are welcome. For general help and design discussion, join the community on [Discord](https://discord.noctalia.dev).
+Bug reports, fixes, documentation updates, themes, and configuration examples are welcome. Questions and help requests go to the [issue tracker](https://github.com/noctalia-dev/noctalia-shell/issues) too; [Discord](https://discord.noctalia.dev) is for community chat, not support.
 
 ## Credits
 

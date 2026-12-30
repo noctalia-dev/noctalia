@@ -6,10 +6,10 @@
 //   generate the built-in token map in HSL space using shiftHue/adjustSurface/
 //   ensureContrast helpers from theme/color.h + theme/contrast.h.
 
-#include "cpp/cam/hct.h"
 #include "theme/color.h"
 #include "theme/contrast.h"
 #include "theme/fixed_palette.h"
+#include "theme/material/hct.h"
 #include "theme/palette.h"
 #include "theme/palette_generator.h"
 #include "theme/scheme.h"
@@ -23,8 +23,6 @@
 #include <tuple>
 #include <unordered_map>
 #include <vector>
-
-namespace mcu = material_color_utilities;
 
 namespace noctalia::theme {
 
@@ -114,7 +112,7 @@ namespace noctalia::theme {
     }
 
     // ────────────────────────────────────────────────────────────────────────────
-    // HCT lookup via MCU
+    // HCT lookup
     // ────────────────────────────────────────────────────────────────────────────
 
     struct Hct {
@@ -122,8 +120,8 @@ namespace noctalia::theme {
     };
 
     Hct colorToHct(const Color& c) {
-      mcu::Hct h(static_cast<mcu::Argb>(c.toArgb()));
-      return {h.get_hue(), h.get_chroma(), h.get_tone()};
+      const material::Hct h(c.toArgb());
+      return {h.hue(), h.chroma(), h.tone()};
     }
 
     // ────────────────────────────────────────────────────────────────────────────

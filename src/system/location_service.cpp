@@ -2,10 +2,12 @@
 
 #include "config/config_service.h"
 #include "core/log.h"
+#include "dbus/network/network_types.h"
 #include "i18n/i18n.h"
 #include "net/http_client.h"
 #include "util/string_utils.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <format>
@@ -25,6 +27,22 @@ namespace {
   constexpr auto kRetryInterval = std::chrono::minutes(5);
   // Address geocoding is stable once resolved; idle until the address changes.
   constexpr auto kIdleInterval = std::chrono::hours(24 * 30);
+  // A network or VPN transition changes the public IP auto_locate resolves
+  // against. Wait out a flapping link (VPN reconnects, settling routes) before
+  // querying so one transition does not send several lookups.
+  constexpr auto kNetworkSettleDelay = std::chrono::seconds(3);
+
+  // Identity of the path the public IP is resolved over: another interface,
+  // address, Wi-Fi network or VPN tunnel changes it; signal strength, scan state
+  // and other radio noise do not.
+  std::string networkRouteKey(const NetworkState& network) {
+    if (!network.connected) {
+      return {};
+    }
+    return std::format(
+        "{}|{}|{}|{}", network.interfaceName, network.ipv4, network.ssid, network.vpnConnected ? "vpn" : "direct"
+    );
+  }
 
   double readNumber(const nlohmann::json& json, const char* key) {
     const auto it = json.find(key);
@@ -52,8 +70,9 @@ namespace {
 
 } // namespace
 
-LocationService::LocationService(ConfigService& configService, HttpClient& httpClient)
-    : m_configService(configService), m_httpClient(httpClient) {}
+LocationService::LocationService(ConfigService& configService, HttpClient& httpClient, ClockFn clockFn)
+    : m_configService(configService), m_httpClient(httpClient),
+      m_clock(clockFn ? std::move(clockFn) : [] { return Clock::now(); }) {}
 
 void LocationService::initialize() {
   m_config = m_configService.config().location;
@@ -102,11 +121,12 @@ int LocationService::pollTimeoutMs() const {
   if (!networkResolutionConfigured()) {
     return -1;
   }
-  const auto now = Clock::now();
-  if (m_nextRefreshAt <= now) {
+  const auto now = m_clock();
+  const auto deadline = std::min(m_nextRefreshAt, m_networkRefreshAt.value_or(m_nextRefreshAt));
+  if (deadline <= now) {
     return 0;
   }
-  return static_cast<int>(std::chrono::ceil<std::chrono::milliseconds>(m_nextRefreshAt - now).count());
+  return static_cast<int>(std::chrono::ceil<std::chrono::milliseconds>(deadline - now).count());
 }
 
 void LocationService::tick() {
@@ -123,11 +143,15 @@ void LocationService::tick() {
     return;
   }
 
-  const auto now = Clock::now();
-  if (!m_refreshQueued && now < m_nextRefreshAt) {
+  const auto now = m_clock();
+  const bool networkRefreshDue = m_networkRefreshAt.has_value() && *m_networkRefreshAt <= now;
+  if (!networkRefreshDue && !m_refreshQueued && now < m_nextRefreshAt) {
     return;
   }
   m_refreshQueued = false;
+  if (networkRefreshDue) {
+    m_networkRefreshAt.reset();
+  }
 
   if (m_config.autoLocate) {
     startGeolocate();
@@ -151,6 +175,7 @@ void LocationService::onConfigReload() {
 
   if (resolutionInputsChanged) {
     m_error.clear();
+    m_networkRefreshAt.reset();
     if (networkResolutionConfigured()) {
       requestRefresh();
     } else {
@@ -160,6 +185,24 @@ void LocationService::onConfigReload() {
   } else if (!networkResolutionConfigured() && manualCoordinatesChanged) {
     notifyChanged();
   }
+}
+
+void LocationService::onNetworkChanged(const NetworkState& network) {
+  std::string key = networkRouteKey(network);
+  if (key == m_networkRouteKey) {
+    return;
+  }
+  const bool firstRoute = !m_networkRouteKey.has_value();
+  m_networkRouteKey = std::move(key);
+
+  // Disconnected: nothing to resolve against until the next route change.
+  // Address and manual coordinates do not follow the public IP.
+  if (firstRoute || m_networkRouteKey->empty() || !m_config.autoLocate) {
+    m_networkRefreshAt.reset();
+    return;
+  }
+  m_networkRefreshAt = m_clock() + kNetworkSettleDelay;
+  kLog.info("network changed; scheduling location refresh");
 }
 
 void LocationService::notifyChanged() {
@@ -174,31 +217,31 @@ void LocationService::requestRefresh() {
 }
 
 void LocationService::startGeolocate() {
-  std::error_code ec;
-  std::filesystem::create_directories(transportCacheDir(), ec);
-  const auto path = transportCacheDir() / "geolocate.json";
-  const std::uint64_t serial = ++m_requestSerial;
-  m_requestKind = RequestKind::Geolocate;
-  m_httpClient.download("https://api.noctalia.dev/geolocate", path, [this, path, serial](bool success) {
-    handleResponse(path, true, success, serial);
-  });
+  HttpRequest req;
+  req.url = "https://api.noctalia.dev/geolocate";
+  req.followRedirects = true;
+  // The public IP follows the route; a pooled connection from before a route change would answer via the old path.
+  req.freshConnection = true;
+  sendRequest(std::move(req), true);
 }
 
 void LocationService::startAddressGeocode() {
-  std::error_code ec;
-  std::filesystem::create_directories(transportCacheDir(), ec);
-  const auto path = transportCacheDir() / "geocode.json";
-  const std::string url = "https://api.noctalia.dev/geocode?city=" + StringUtils::urlEncode(m_config.address);
+  HttpRequest req;
+  req.url = "https://api.noctalia.dev/geocode?city=" + StringUtils::urlEncode(m_config.address);
+  req.followRedirects = true;
+  sendRequest(std::move(req), false);
+}
+
+void LocationService::sendRequest(HttpRequest req, bool autoLocated) {
   const std::uint64_t serial = ++m_requestSerial;
-  m_requestKind = RequestKind::GeocodeAddress;
-  m_httpClient.download(url, path, [this, path, serial](bool success) {
-    handleResponse(path, false, success, serial);
+  m_requestKind = autoLocated ? RequestKind::Geolocate : RequestKind::GeocodeAddress;
+  m_httpClient.request(std::move(req), [this, autoLocated, serial](const HttpResponse& response) {
+    const bool success = response.transportOk && response.status >= 200 && response.status < 300;
+    handleResponse(response.body, autoLocated, success, serial);
   });
 }
 
-void LocationService::handleResponse(
-    const std::filesystem::path& path, bool autoLocated, bool success, std::uint64_t serial
-) {
+void LocationService::handleResponse(std::string_view body, bool autoLocated, bool success, std::uint64_t serial) {
   if (serial != m_requestSerial) {
     return;
   }
@@ -214,8 +257,7 @@ void LocationService::handleResponse(
   }
 
   try {
-    std::ifstream file(path);
-    const auto json = nlohmann::json::parse(file);
+    const auto json = nlohmann::json::parse(body);
     const double latitude = readNumber(json, "lat");
     const double longitude = readNumber(json, "lng");
     const std::string name = autoLocated ? readString(json, "city") : readString(json, "name");
@@ -232,7 +274,7 @@ void LocationService::handleResponse(
       m_name = autoLocated ? i18n::tr("location.locations.current") : m_config.address;
     }
     m_error.clear();
-    m_nextRefreshAt = Clock::now() + kRefreshInterval;
+    m_nextRefreshAt = m_clock() + kRefreshInterval;
     kLog.info("location resolved");
     saveCache();
     notifyChanged();
@@ -247,7 +289,7 @@ void LocationService::handleResponse(
 
 void LocationService::scheduleRetryAfterFailure() {
   m_refreshQueued = false;
-  m_nextRefreshAt = Clock::now() + kRetryInterval;
+  m_nextRefreshAt = m_clock() + kRetryInterval;
 }
 
 void LocationService::clearResolved() {
@@ -278,17 +320,6 @@ bool LocationService::coordinatesValid(double latitude, double longitude) noexce
       && latitude <= 90.0
       && longitude >= -180.0
       && longitude <= 180.0;
-}
-
-std::filesystem::path LocationService::transportCacheDir() {
-  // Per-user: other users cannot write into a shared /tmp directory created by the first user.
-  if (const char* xdg = std::getenv("XDG_CACHE_HOME"); xdg != nullptr && xdg[0] != '\0') {
-    return std::filesystem::path(xdg) / "noctalia" / "location";
-  }
-  if (const char* home = std::getenv("HOME"); home != nullptr && home[0] != '\0') {
-    return std::filesystem::path(home) / ".cache" / "noctalia" / "location";
-  }
-  return std::filesystem::path("/tmp") / "noctalia-location";
 }
 
 std::filesystem::path LocationService::stateCacheFilePath() {
@@ -341,7 +372,7 @@ void LocationService::loadCache() {
     m_resolvedAutoLocate = cachedAutoLocate;
     m_resolvedAddress = cachedAddress;
     m_resolved = true;
-    m_nextRefreshAt = Clock::now() + kRefreshInterval;
+    m_nextRefreshAt = m_clock() + kRefreshInterval;
     kLog.info("loaded cached location");
   } catch (const std::exception& e) {
     kLog.warn("failed to load location cache: {}", e.what());

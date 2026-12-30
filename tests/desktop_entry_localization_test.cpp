@@ -3,6 +3,7 @@
 #include "system/desktop_entry.h"
 #include "tests/test_check.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -58,6 +59,45 @@ int main(int argc, char* argv[]) {
         << "Exec=noctalia-locale-probe\n";
   }
 
+  // noctalia-dev/noctalia#5428: a query that only subsequence-matches an
+  // entry through a translation unrelated to the active language must not
+  // outrank a different entry whose active-language name is a real match.
+  {
+    std::ofstream unrelatedTranslationEntry(applications / "noctalia-unrelated-translation-probe.desktop");
+    unrelatedTranslationEntry
+        << "[Desktop Entry]\n"
+        << "Type=Application\n"
+        << "Name=Disk Locale Probe Two\n"
+        << "Name[de]=Quelle Explorer\n"
+        << "Exec=noctalia-unrelated-translation-probe\n";
+  }
+  {
+    std::ofstream realMatchEntry(applications / "noctalia-real-match-probe.desktop");
+    realMatchEntry
+        << "[Desktop Entry]\n"
+        << "Type=Application\n"
+        << "Name=Explorer Notes\n"
+        << "Exec=noctalia-real-match-probe\n";
+  }
+
+  // noctalia-dev/noctalia#5556 review: a name that is identical across a primary
+  // locale (here English, always in the primary tier) and several non-primary
+  // locales must still land in the high-score tier. localizedNames is an
+  // unordered_map, so a single iteration pass would let hash order decide which
+  // locale's copy wins the cross-tier dedupe in appendAlias.
+  {
+    std::ofstream sharedAliasEntry(applications / "noctalia-shared-alias-probe.desktop");
+    sharedAliasEntry
+        << "[Desktop Entry]\n"
+        << "Type=Application\n"
+        << "Name=Default Name\n"
+        << "Name[en]=Shared Alias Name\n"
+        << "Name[de]=Shared Alias Name\n"
+        << "Name[fr]=Shared Alias Name\n"
+        << "Name[ja]=Shared Alias Name\n"
+        << "Exec=noctalia-shared-alias-probe\n";
+  }
+
   setenv("XDG_DATA_HOME", (root / "data").c_str(), 1);
   setenv("XDG_DATA_DIRS", (root / "empty").c_str(), 1);
 
@@ -86,6 +126,38 @@ int main(int argc, char* argv[]) {
 
   setDesktopEntryLanguage("pt-BR");
   TEST_CHECK(findEntry("noctalia-locale-probe").name == "Discos Locale Probe");
+
+  // noctalia-dev/noctalia#5428 regression: with English active, "explor" only
+  // matches "Disk Locale Probe Two" through "Quelle Explorer" (German, an
+  // inactive language) - a coincidental hit unrelated to the active language
+  // or the displayed name. Previously this scored like a real name match
+  // (rawScore * 5.0 + kLocalizedNameMatchPriority, i.e. >= 1500 - far above
+  // what any other launcher provider's raw fuzzy score reaches), crowding out
+  // genuinely relevant results from every other provider in the merged
+  // "All" view. It must now score like the keyword/exec fallback fields
+  // instead: the raw fuzzy score, unweighted and without a priority bonus.
+  setDesktopEntryLanguage("en");
+  const auto explorerSearch = provider.query("explor");
+  const double realMatchScore = findResult(explorerSearch, "Explorer Notes").score;
+  const double unrelatedTranslationScore = findResult(explorerSearch, "Disk Locale Probe Two").score;
+  TEST_CHECK(realMatchScore > unrelatedTranslationScore);
+  TEST_CHECK(explorerSearch.front().title == "Explorer Notes");
+  TEST_CHECK(unrelatedTranslationScore < 100.0);
+
+  // noctalia-dev/noctalia#5556 review: "Shared Alias Name" is identical across
+  // the primary English name and the German/French/Japanese translations.
+  // It must still score in the localized-name priority band (>= 1500), not
+  // fall through to the unweighted otherLocalizedNamesLower tier, regardless
+  // of the unordered_map's iteration order for this entry's translations.
+  // The active language is pt-BR (not English) so the displayed name stays
+  // "Default Name" and English remains an alias rather than the shown name.
+  setDesktopEntryLanguage("pt-BR");
+  const DesktopEntry& sharedAlias = findEntry("noctalia-shared-alias-probe");
+  TEST_CHECK(sharedAlias.name == "Default Name");
+  TEST_CHECK(std::ranges::contains(sharedAlias.localizedNamesLower, "shared alias name"));
+  TEST_CHECK(!std::ranges::contains(sharedAlias.otherLocalizedNamesLower, "shared alias name"));
+  const auto sharedAliasSearch = provider.query("shared alias");
+  TEST_CHECK(findResult(sharedAliasSearch, "Default Name").score >= 1'500.0);
 
   fs::remove_all(root);
   return 0;

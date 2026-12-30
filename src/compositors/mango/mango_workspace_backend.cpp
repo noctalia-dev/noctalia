@@ -540,7 +540,7 @@ Workspace MangoWorkspaceBackend::makeWorkspace(const TagInfo& tag) {
       .id = std::to_string(tag.index),
       .name = std::to_string(tag.index),
       .coordinates = {tag.index > 0 ? tag.index - 1 : 0},
-      .index = tag.index,
+      .index = tag.index > 0 ? std::optional<std::uint32_t>(tag.index) : std::nullopt,
       .active = tag.active,
       .urgent = tag.urgent,
       .occupied = tag.occupied,

@@ -7,7 +7,9 @@ sidebar:
 
 Shows a glyph/image and starts the screen color picker on click. Hidden when the compositor does not support screen capture.
 
-The picker freezes every monitor and replaces the pointer with a round loupe centered on the sampled pixel. The loupe magnifies the pixels around it and outlines the sampled one; its rim and the pill below it are filled with the sampled color, and the pill shows the hex and RGB values. Scroll to zoom in or out (grid lines appear between the pixels at the closer zoom levels). Click, **`[keybinds].validate`**, or **Space** copies the color to the clipboard as `#RRGGBB`. **`[keybinds].left`**, **`right`**, **`up`**, and **`down`** move the loupe by one device pixel (hold **Shift** to move by ten), and moving the mouse afterwards continues from there. **`[keybinds].cancel`** closes without copying.
+The picker freezes every monitor. Scroll to zoom, use the arrow keys to move one device pixel or hold **Shift** to move ten. Click to copy the color as `#RRGGBB` or press **Esc** to cancel.
+
+Umbriel supplies a magnifier with a hex and RGB preview when it advertises `umbriel-screen-capture-v1`. Otherwise, Noctalia shows a round loupe with a hex and RGB preview on compositors that support screencopy. See [Color picker](/noctalia/ipc/media-and-ui/#color-picker) for keyboard controls.
 
 | Setting                 | Type   | Default          | Description                                                                         |
 | ----------------------- | ------ | ---------------- | ----------------------------------------------------------------------------------- |

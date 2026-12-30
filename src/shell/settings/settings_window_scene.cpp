@@ -27,6 +27,7 @@
 #include "shell/settings/settings_sidebar.h"
 #include "shell/settings/settings_window.h"
 #include "shell/tooltip/tooltip_manager.h"
+#include "shell/wallpaper/favorite_theme.h"
 #include "shell/wayland/background_effect_globals.h"
 #include "shell/wayland/capture_globals.h"
 #include "shell/wayland/clipboard_service.h"
@@ -66,6 +67,16 @@ namespace {
   constexpr Logger kLog("settings");
 
   constexpr auto kSearchDebounceInterval = std::chrono::milliseconds(120);
+
+  std::optional<WallpaperFavorite> activeWallpaperTheme(const ConfigService* config) {
+    if (config != nullptr) {
+      const auto* favorite = config->wallpaperFavorite(config->getPaletteWallpaperPath());
+      if (wallpaper::hasSavedTheme(favorite)) {
+        return *favorite;
+      }
+    }
+    return std::nullopt;
+  }
 
   // The IPC command set is closed (IpcService::bind takes a static cli::Command), so a missing key
   // means en.json drifted from the schema; tr() surfaces that as !!key!! instead of hiding it.
@@ -960,6 +971,7 @@ settings::SettingsContentContext SettingsWindow::makeContentContext(
           },
       .focusArea = [this](InputArea* area) { m_inputDispatcher.setFocus(area); },
       .openBrowserUrl = [this](const std::string& url) { openBrowserUrl(url); },
+      .openWallpaperPanel = m_openWallpaperPanel,
       .openBarWidgetAddPopup = [this](const std::vector<std::string>& lanePath) { openBarWidgetAddPopup(lanePath); },
       .openSearchPickerPopup =
           [this](settings::SearchPickerOpenRequest request) { openSearchPickerPopup(std::move(request)); },
@@ -1020,6 +1032,14 @@ void SettingsWindow::syncSessionActionInlineSummary(std::size_t index, const Ses
     return;
   }
   label->setText(settings::sessionActionDisplayTitle(row));
+}
+
+void SettingsWindow::onWallpaperChanged(bool themeChanged) {
+  if (isOpen()
+      && (m_selectedSection == "appearance" || !m_searchQuery.empty())
+      && (themeChanged || m_activeWallpaperTheme != activeWallpaperTheme(m_config))) {
+    requestContentRebuild(/*refreshRegistry=*/themeChanged);
+  }
 }
 
 void SettingsWindow::rebuildSettingsContent() {
@@ -1114,6 +1134,7 @@ void SettingsWindow::rebuildSettingsContent() {
   logSettingsProfile("rebuildContent barManagement", phaseProfileWatch);
   phaseProfileWatch.reset();
 
+  m_activeWallpaperTheme = activeWallpaperTheme(m_config);
   const std::size_t visibleEntries = settings::addSettingsContentSections(
       *m_contentContainer, m_settingsRegistry, makeContentContext(cfg, selectedBar, selectedMonitorOverride)
   );
@@ -1975,7 +1996,7 @@ void SettingsWindow::refreshSettingsRegistry(const Config& cfg) {
         .control =
             settings::ButtonSetting{
                 .label = i18n::tr("settings.schema.wallpaper.panel.button"),
-                .action = m_openWallpaperPanel,
+                .action = [this] { m_openWallpaperPanel({}); },
                 .glyph = "wallpaper-selector"
             },
         .searchText = "wallpaper panel open selector browse",

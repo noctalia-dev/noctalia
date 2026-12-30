@@ -402,7 +402,7 @@ bool TaskbarWidget::commitDragReorder() {
   pinned.insert(pinned.begin() + static_cast<std::ptrdiff_t>(m_drag.targetIndex), std::move(moved));
 
   // Writing config rebuilds the taskbar, which can destroy the InputArea whose handler we are
-  // inside — defer so the write happens after this event finishes dispatching.
+  // inside; defer so the write happens after this event finishes dispatching.
   ConfigService* config = &m_configService;
   DeferredCall::callLater([config, widgetName = m_widgetName, pinned = std::move(pinned)] mutable {
     config->setOverride({"widget", widgetName, "pinned"}, std::move(pinned));
@@ -424,7 +424,7 @@ void TaskbarWidget::beginDrag() {
     return;
   }
   m_drag.active = true;
-  // Capture the resting position before leaving the flow — afterwards Flex closes the gap and the
+  // Capture the resting position before leaving the flow: afterwards Flex closes the gap and the
   // neighbours move, but this node keeps whatever position we give it.
   m_drag.restMain = m_vertical ? m_drag.area->y() : m_drag.area->x();
   m_drag.restCross = m_vertical ? m_drag.area->x() : m_drag.area->y();
@@ -487,8 +487,8 @@ void TaskbarWidget::endDrag(bool commit) {
   }
   // Restoring now would put the tile back in the pre-write order for a frame, so it visibly jumps
   // to an edge before the reordered strip appears. Deferred calls run FIFO, so this lands after
-  // the write — which normally destroys this widget outright, because a `widget.*` config change
-  // reloads the bar. It therefore only runs when the write failed or changed nothing.
+  // the write (which normally destroys this widget outright, because a `widget.*` config change
+  // reloads the bar). It therefore only runs when the write failed or changed nothing.
   m_dragParked = true;
   DeferredCall::callLater([this, alive = std::weak_ptr<void>(m_aliveGuard)] {
     if (alive.expired()) {
@@ -2403,7 +2403,7 @@ void TaskbarWidget::updateModels() {
             used[*existing] = true;
             return true;
           }
-          // This id is a real compositor window — do not rebind via title to another one.
+          // This id is a real compositor window; do not rebind via title to another one.
           return false;
         }
         for (std::size_t i = 0; i < workspaceAssignments.size(); ++i) {
@@ -2499,7 +2499,7 @@ void TaskbarWidget::updateModels() {
         if (!task.workspaceKey.empty() || !task.exactWindowId.empty()) {
           continue;
         }
-        // Real compositor window id already present in assignments — leave it alone.
+        // Real compositor window id already present in assignments; leave it alone.
         if (assignmentIndexForWindowId(task.workspaceWindowId).has_value()) {
           continue;
         }
@@ -3405,7 +3405,7 @@ std::string TaskbarWidget::workspaceGroupLabel(
     const Workspace& workspace, std::size_t index, std::string_view displayKey, TaskbarLabelSource source
 ) {
   if (source == TaskbarLabelSource::Id) {
-    return workspace.index > 0 ? std::to_string(workspace.index) : workspaceLabel(workspace, index);
+    return workspace.index.has_value() ? std::to_string(*workspace.index) : workspaceLabel(workspace, index);
   }
   if (!displayKey.empty()) {
     return std::string(displayKey);

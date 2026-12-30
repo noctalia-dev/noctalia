@@ -798,20 +798,18 @@ void TrayWidget::rebuild(Renderer& renderer) {
       if (data.button == BTN_LEFT) {
         // Items without Activate (e.g. libayatana-appindicator) answer UnknownMethod and only
         // offer a menu, so open it. Close the drawer only after the reply, because the menu
-        // anchors to the surface under the pointer.
-        if (m_tray->itemUsesDBusMenu(itemId)) {
-          auto onReply = [tray = m_tray, itemId, itemActivated = m_itemActivated](bool unknownMethod) {
-            if (unknownMethod) {
-              tray->requestMenuToggle(itemId);
-            } else if (itemActivated) {
-              itemActivated();
-            }
-          };
-          if (m_tray->activateItem(itemId, x, y, std::move(onReply))) {
-            return;
+        // anchors to the surface under the pointer and the deferred activation token minting
+        // still needs the drawer surface alive.
+        const bool usesMenu = m_tray->itemUsesDBusMenu(itemId);
+        auto onReply = [tray = m_tray, itemId, usesMenu, itemActivated = m_itemActivated](bool unknownMethod) {
+          if (unknownMethod && usesMenu) {
+            tray->requestMenuToggle(itemId);
+          } else if (itemActivated) {
+            itemActivated();
           }
-        } else {
-          (void)m_tray->activateItem(itemId, x, y);
+        };
+        if (m_tray->activateItem(itemId, x, y, data.serial, std::move(onReply))) {
+          return;
         }
         if (m_itemActivated) {
           m_itemActivated();

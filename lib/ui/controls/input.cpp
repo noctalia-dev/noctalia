@@ -674,6 +674,9 @@ void Input::setEnabled(bool enabled) {
   }
   setOpacity(enabled ? 1.0F : 0.55F);
   applyVisualState();
+  if (!enabled) {
+    textInputResetPreedit();
+  }
 }
 
 void Input::setTextClipboard(TextClipboard* clipboard) noexcept { g_clipboard = clipboard; }
@@ -830,6 +833,9 @@ TextInputState Input::textInputState() const {
 }
 
 void Input::textInputApplyEdit(const TextInputEdit& edit) {
+  if (!m_inputArea->enabled()) {
+    return;
+  }
   const std::weak_ptr<int> alive = m_aliveToken;
   ++m_editRevision;
   clampEditState();
@@ -1157,7 +1163,7 @@ void Input::doLayout(Renderer& renderer) {
   const bool focused = m_inputArea != nullptr && m_inputArea->focused();
   if (m_multiline) {
     // Only follow the caret when it moved or the text reflowed; any other
-    // relayout (e.g. a plugin re-render) keeps the user's wheel position.
+    // relayout keeps the user's wheel position.
     if (focused && m_revealCursorYPending) {
       ensureCursorVisibleY();
     } else {
@@ -1243,6 +1249,13 @@ void Input::doLayout(Renderer& renderer) {
 }
 
 void Input::handleKey(std::uint32_t sym, std::uint32_t utf32, std::uint32_t modifiers, bool preedit) {
+  if (!m_inputArea->enabled()) {
+    return;
+  }
+  if ((preedit && utf32 == 0) || (composing() && KeySymbol::isBackspace(sym))) {
+    textInputResetPreedit();
+    return;
+  }
   // onSubmit/onKeyEvent below can synchronously destroy this Input (e.g. closing a
   // dialog that owns it). Bail before touching members if that happens.
   const std::weak_ptr<int> alive = m_aliveToken;
@@ -1259,7 +1272,7 @@ void Input::handleKey(std::uint32_t sym, std::uint32_t utf32, std::uint32_t modi
     if (m_onKeyEvent(sym, modifiers)) {
       return;
     }
-    if (alive.expired()) {
+    if (alive.expired() || !m_inputArea->enabled()) {
       return;
     }
   }
@@ -1465,7 +1478,7 @@ void Input::handleKey(std::uint32_t sym, std::uint32_t utf32, std::uint32_t modi
       g_clipboard->requestClipboardText([this, alive, revision](std::optional<std::string> text) {
         if (alive.expired()
             || revision != m_editRevision
-            || !m_enabled
+            || !m_inputArea->enabled()
             || !m_inputArea->focused()
             || m_preeditLen != 0
             || !text.has_value()) {
@@ -1919,6 +1932,9 @@ bool Input::isReadOnlyVisual() const noexcept {
 }
 
 void Input::clearFromButton() {
+  if (!m_inputArea->enabled()) {
+    return;
+  }
   const bool removedPreedit = removePreeditText();
   if (m_value.empty()) {
     if (removedPreedit) {

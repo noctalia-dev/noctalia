@@ -32,7 +32,7 @@ namespace switcher_membership {
     if (!workspace.name.empty() && assignmentKey == workspace.name) {
       return true;
     }
-    if (workspace.index > 0 && assignmentKey == std::to_string(workspace.index)) {
+    if (workspace.index.has_value() && assignmentKey == std::to_string(*workspace.index)) {
       return true;
     }
     // Sway: id/name are "1: web" while assignments use "1". Skip when id != name

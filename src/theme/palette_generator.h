@@ -12,7 +12,7 @@ namespace noctalia::theme {
   enum class Scheme;
 
   // Top-level entry point. Accepts a forced-112×112 RGB (no alpha) pixel buffer
-  // and a scheme; dispatches to the M3 (MCU-based) or custom (HSL-based) path
+  // and a scheme; dispatches to the M3 (Material 3) or custom (HSL-based) path
   // and returns a fully-populated dark+light palette.
   //
   // The buffer must contain exactly 112 * 112 * 3 bytes.

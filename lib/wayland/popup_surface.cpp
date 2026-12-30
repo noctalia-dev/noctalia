@@ -93,7 +93,21 @@ bool PopupSurface::initialize(const PopupParentAttach& attachToParent, wl_output
     kLog.warn("context menu skipped: missing popup parent or xdg-shell");
     return false;
   }
+  return initializePopup(nullptr, attachToParent, output, config);
+}
 
+bool PopupSurface::initializeAsChild(xdg_surface* parentXdgSurface, wl_output* output, PopupSurfaceConfig config) {
+  if (parentXdgSurface == nullptr || !m_connection.hasXdgShell()) {
+    kLog.warn("submenu popup skipped: missing parent xdg_surface or xdg-shell");
+    return false;
+  }
+  return initializePopup(parentXdgSurface, {}, output, config);
+}
+
+bool PopupSurface::initializePopup(
+    xdg_surface* parentXdgSurface, const PopupParentAttach& attachToParent, wl_output* output,
+    const PopupSurfaceConfig& config
+) {
   std::int32_t bufferScale = 1;
   if (const auto* wlOutput = m_connection.findOutputByWl(output); wlOutput != nullptr) {
     bufferScale = wlOutput->scale;
@@ -132,7 +146,7 @@ bool PopupSurface::initialize(const PopupParentAttach& attachToParent, wl_output
     return false;
   }
 
-  m_popup = xdg_surface_get_popup(m_xdgSurface, nullptr, positioner);
+  m_popup = xdg_surface_get_popup(m_xdgSurface, parentXdgSurface, positioner);
   xdg_positioner_destroy(positioner);
   if (m_popup == nullptr) {
     destroyRoleObjects();
@@ -141,7 +155,9 @@ bool PopupSurface::initialize(const PopupParentAttach& attachToParent, wl_output
   }
 
   xdg_popup_add_listener(m_popup, &kPopupListener, this);
-  attachToParent(m_popup);
+  if (attachToParent) {
+    attachToParent(m_popup);
+  }
 
   wireGrab();
 
@@ -153,19 +169,23 @@ bool PopupSurface::initialize(const PopupParentAttach& attachToParent, wl_output
   // this popup mid-init (e.g. the owning menu closes on the same press that opened it).
   // Hold a liveness token so we never touch freed `this` once the roundtrip returns.
   auto alive = m_alive;
+  // popup_done during dispatch must leave the popup stopped.
+  setRunning(true);
   const int roundtripResult = wl_display_roundtrip(m_connection.display());
   if (!*alive) {
     return false;
   }
-  if (roundtripResult < 0) {
-    kLog.warn("popup: initial roundtrip failed (compositor protocol error)");
+  if (roundtripResult < 0 || !isRunning()) {
+    if (roundtripResult < 0) {
+      kLog.warn("popup: initial roundtrip failed (compositor protocol error)");
+    }
     unenrollFromGrabHost();
+    m_connection.unregisterSurface(m_surface);
     destroyRoleObjects();
     destroySurface();
     return false;
   }
 
-  setRunning(true);
   return true;
 }
 
@@ -278,85 +298,6 @@ void PopupSurface::handlePopupDone(void* data, xdg_popup* popup) {
 }
 
 void PopupSurface::handlePopupRepositioned(void* /*data*/, xdg_popup* /*popup*/, std::uint32_t /*token*/) {}
-
-bool PopupSurface::initializeAsChild(xdg_surface* parentXdgSurface, wl_output* output, PopupSurfaceConfig config) {
-  if (parentXdgSurface == nullptr || !m_connection.hasXdgShell()) {
-    kLog.warn("submenu popup skipped: missing parent xdg_surface or xdg-shell");
-    return false;
-  }
-
-  std::int32_t bufferScale = 1;
-  if (const auto* wlOutput = m_connection.findOutputByWl(output); wlOutput != nullptr) {
-    bufferScale = wlOutput->scale;
-    setConfiguredScaleNumerator(
-        wlOutput->configuredScaleNumerator > 0 ? static_cast<std::uint32_t>(wlOutput->configuredScaleNumerator) : 1U
-    );
-  }
-  setBufferScale(bufferScale);
-
-  if (!createWlSurface()) {
-    return false;
-  }
-
-  m_connection.registerSurfaceOutput(m_surface, output);
-
-  m_config = config;
-  m_config.anchorWidth = std::max(m_config.anchorWidth, 1);
-  m_config.anchorHeight = std::max(m_config.anchorHeight, 1);
-  m_config.width = std::max(m_config.width, 1U);
-  m_config.height = std::max(m_config.height, 1U);
-
-  m_pendingWidth = m_config.width;
-  m_pendingHeight = m_config.height;
-
-  m_xdgSurface = xdg_wm_base_get_xdg_surface(m_connection.xdgWmBase(), m_surface);
-  if (m_xdgSurface == nullptr) {
-    destroySurface();
-    return false;
-  }
-  xdg_surface_add_listener(m_xdgSurface, &kXdgSurfaceListener, this);
-
-  xdg_positioner* positioner = createPositioner(m_connection.xdgWmBase(), m_config);
-  if (positioner == nullptr) {
-    destroyRoleObjects();
-    destroySurface();
-    return false;
-  }
-
-  // popup-of-popup: pass the parent xdg_surface directly
-  m_popup = xdg_surface_get_popup(m_xdgSurface, parentXdgSurface, positioner);
-  xdg_positioner_destroy(positioner);
-  if (m_popup == nullptr) {
-    destroyRoleObjects();
-    destroySurface();
-    return false;
-  }
-
-  xdg_popup_add_listener(m_popup, &kPopupListener, this);
-
-  wireGrab();
-
-  wl_surface_commit(m_surface);
-  wl_display_flush(m_connection.display());
-  // The roundtrip pumps the event queue, which can re-enter input dispatch and destroy
-  // this popup mid-init (e.g. the owning menu closes on the same press that opened it).
-  // Hold a liveness token so we never touch freed `this` once the roundtrip returns.
-  auto alive = m_alive;
-  const int roundtripResult = wl_display_roundtrip(m_connection.display());
-  if (!*alive) {
-    return false;
-  }
-  if (roundtripResult < 0) {
-    kLog.warn("submenu popup: initial roundtrip failed (compositor protocol error)");
-    unenrollFromGrabHost();
-    destroyRoleObjects();
-    destroySurface();
-    return false;
-  }
-
-  setRunning(true);
-  return true;
-}
 
 void PopupSurface::destroyRoleObjects() {
   if (m_popup != nullptr) {

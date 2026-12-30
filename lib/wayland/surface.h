@@ -176,7 +176,7 @@ protected:
   void requestFrame();
   void destroySurface();
 
-  // Lets a role opt out of holding its first frame for pending image decodes (the lock screen must map at once).
+  // Roles that must map immediately can skip waiting for pending image decodes.
   void setHoldFirstFrameForPendingContent(bool hold) noexcept { m_holdFirstFrameForPendingContent = hold; }
   void setRunning(bool running) noexcept { m_running = running; }
   void setBufferScale(std::int32_t bufferScale) noexcept { m_bufferScale = bufferScale; }

@@ -1,12 +1,13 @@
 #include "ui/controls/flex.h"
 
+#include "render/core/render_math.h"
 #include "render/core/render_styles.h"
+#include "render/core/renderer.h"
 #include "render/scene/rect_node.h"
 #include "ui/palette.h"
 #include "ui/style.h"
 
 #include <algorithm>
-#include <cmath>
 #include <deque>
 #include <memory>
 #include <vector>
@@ -629,6 +630,7 @@ LayoutSize Flex::runLayout(Renderer& renderer, const LayoutConstraints& constrai
     setSizeFromLayout(desired.width, desired.height);
 
     if (arrangeChildren) {
+      const float pixelScale = renderer.renderScale();
       float crossCursor = padCrossStart;
       for (std::size_t line = 0; line < numLines; ++line) {
         const std::size_t begin = lineBreaks[line];
@@ -654,7 +656,7 @@ LayoutSize Flex::runLayout(Renderer& renderer, const LayoutConstraints& constrai
 
         float cursor = padMainStart;
         if (m_justify == FlexJustify::Center) {
-          cursor += std::floor(std::max(0.0F, (innerMain - lineContentMain) * 0.5F));
+          cursor += floorToBufferPixel(std::max(0.0F, (innerMain - lineContentMain) * 0.5F), pixelScale);
         } else if (m_justify == FlexJustify::End) {
           cursor += std::max(0.0F, innerMain - lineContentMain);
         }
@@ -677,7 +679,7 @@ LayoutSize Flex::runLayout(Renderer& renderer, const LayoutConstraints& constrai
           } else {
             const float extraCross = bandCross - childCross;
             if (m_align == FlexAlign::Center) {
-              crossPos += std::floor(extraCross * 0.5F);
+              crossPos += floorToBufferPixel(extraCross * 0.5F, pixelScale);
             } else if (m_align == FlexAlign::End) {
               crossPos += extraCross;
             }
@@ -687,7 +689,10 @@ LayoutSize Flex::runLayout(Renderer& renderer, const LayoutConstraints& constrai
           const float crossPosPhysical = !horizontal && mirrored ? width() - crossPos - childCross : crossPos;
           items[i].node->arrange(
               renderer,
-              rectFromAxes(horizontal, std::round(mainPos), std::round(crossPosPhysical), items[i].main, childCross)
+              rectFromAxes(
+                  horizontal, snapToBufferPixel(mainPos, pixelScale), snapToBufferPixel(crossPosPhysical, pixelScale),
+                  items[i].main, childCross
+              )
           );
           cursor += items[i].main;
         }
@@ -717,6 +722,7 @@ LayoutSize Flex::runLayout(Renderer& renderer, const LayoutConstraints& constrai
     setSizeFromLayout(desired.width, desired.height);
 
     if (arrangeChildren) {
+      const float pixelScale = renderer.renderScale();
       const float finalMain = horizontal ? width() : height();
       const float finalCross = horizontal ? height() : width();
       const float innerMain =
@@ -736,7 +742,7 @@ LayoutSize Flex::runLayout(Renderer& renderer, const LayoutConstraints& constrai
 
       float cursor = mainPaddingStart(*this, horizontal);
       if (m_justify == FlexJustify::Center) {
-        cursor += std::floor(std::max(0.0F, (innerMain - arrangedContentMain) * 0.5F));
+        cursor += floorToBufferPixel(std::max(0.0F, (innerMain - arrangedContentMain) * 0.5F), pixelScale);
       } else if (m_justify == FlexJustify::End) {
         cursor += std::max(0.0F, innerMain - arrangedContentMain);
       }
@@ -759,7 +765,7 @@ LayoutSize Flex::runLayout(Renderer& renderer, const LayoutConstraints& constrai
         } else {
           const float extraCross = finalInnerCross - childCross;
           if (m_align == FlexAlign::Center) {
-            crossPos += std::floor(extraCross * 0.5F);
+            crossPos += floorToBufferPixel(extraCross * 0.5F, pixelScale);
           } else if (m_align == FlexAlign::End) {
             crossPos += extraCross;
           }
@@ -768,7 +774,11 @@ LayoutSize Flex::runLayout(Renderer& renderer, const LayoutConstraints& constrai
         const float mainPos = horizontal && mirrored ? width() - cursor - item.main : cursor;
         const float crossPosPhysical = !horizontal && mirrored ? width() - crossPos - childCross : crossPos;
         item.node->arrange(
-            renderer, rectFromAxes(horizontal, std::round(mainPos), std::round(crossPosPhysical), item.main, childCross)
+            renderer,
+            rectFromAxes(
+                horizontal, snapToBufferPixel(mainPos, pixelScale), snapToBufferPixel(crossPosPhysical, pixelScale),
+                item.main, childCross
+            )
         );
         cursor += item.main;
       }

@@ -21,7 +21,7 @@ namespace noctalia::config {
     // Directories named directly in an [include].files list, plus every existing
     // system config dir (canonicalized). Used to watch for newly-created *.toml within them.
     std::vector<std::filesystem::path> watchedDirs;
-    // First parse / missing-include error encountered, empty if none. The text
+    // First file access, parse or missing-include error, empty if none. The text
     // carries no location; firstErrorOrigin has it.
     std::string firstError;
     schema::SourceOrigin firstErrorOrigin;

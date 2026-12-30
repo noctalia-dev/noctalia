@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <functional>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -37,7 +38,8 @@ namespace i18n {
     void init(std::string_view preferredLang = {});
 
     void setLanguage(std::string_view lang);
-    std::string_view language() const noexcept { return m_language; }
+    // Safe to read from other threads while the language changes.
+    std::string language() const;
     std::string_view requestedLanguage() const noexcept { return m_requestedLanguage; }
     bool rtl() const noexcept { return m_rtl; }
 
@@ -50,6 +52,7 @@ namespace i18n {
 
     Catalog m_active;
     Catalog m_fallback;
+    mutable std::mutex m_languageMutex;
     std::string m_language;
     std::string m_requestedLanguage;
     bool m_rtl = false;

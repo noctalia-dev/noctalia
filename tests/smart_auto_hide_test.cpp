@@ -24,7 +24,8 @@ namespace {
   constexpr auto kNoToplevel = [] { return std::optional<bool>{false}; };
   constexpr auto kUnknownToplevel = [] { return std::optional<bool>{}; };
 
-  Workspace workspace(std::string id, std::string name, std::uint32_t index, bool active, bool occupied) {
+  Workspace
+  workspace(std::string id, std::string name, std::optional<std::uint32_t> index, bool active, bool occupied) {
     return Workspace{
         .id = std::move(id),
         .name = std::move(name),
@@ -152,7 +153,7 @@ namespace {
 
   void testNumberedWorkspaceNamesMatchTheirNumber() {
     // Sway publishes "1: web" as both id and name while assignments use "1"; the shared matcher covers it.
-    const auto content = contentOf({workspace("1: web", "1: web", 0, true, true)}, {assignment("1")});
+    const auto content = contentOf({workspace("1: web", "1: web", std::nullopt, true, true)}, {assignment("1")});
     TEST_CHECK(outputHasContent(content, kNoToplevel));
   }
 

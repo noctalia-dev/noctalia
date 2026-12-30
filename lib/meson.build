@@ -157,6 +157,7 @@ _noctalia_ui_sources = files(
   'render/text/font_registry.cpp',
   'render/text/font_weight_catalog.cpp',
   'render/text/glyph_registry.cpp',
+  'render/text/pango_caret_map.cpp',
   'render/text/system_font.cpp',
   'ui/app_icon_colorization.cpp',
   'ui/builders.cpp',

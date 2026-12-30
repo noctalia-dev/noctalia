@@ -731,7 +731,7 @@ namespace noctalia::theme {
     const std::filesystem::path cacheDir = communityTemplatesCacheDir();
     std::filesystem::create_directories(cacheDir, ec);
     if (!templates.communityIds.empty()) {
-      syncSelectedFromCatalog(templates.communityIds, generation, false);
+      syncSelectedFromCatalog(templates.communityIds, generation, nullptr);
     }
 
     m_httpClient.download(
@@ -746,28 +746,30 @@ namespace noctalia::theme {
             }
             return;
           }
+          auto outstanding = std::make_shared<std::size_t>(0);
           if (!ids.empty()) {
-            syncSelectedFromCatalog(ids, generation, true);
+            syncSelectedFromCatalog(ids, generation, outstanding);
           }
-          syncCatalogManifests(ids, generation);
+          syncCatalogManifests(ids, generation, outstanding);
+          notifyIfReady(generation, outstanding);
         }
     );
   }
 
+  void CommunityTemplateService::notifyIfReady(
+      std::uint64_t generation, const std::shared_ptr<std::size_t>& outstanding
+  ) const {
+    if (outstanding == nullptr || *outstanding > 0 || generation != m_generation || !m_readyCallback) {
+      return;
+    }
+    DeferredCall::callLater([callback = m_readyCallback] { callback(); });
+  }
+
   void CommunityTemplateService::syncCatalogManifests(
-      const std::vector<std::string>& selectedIds, std::uint64_t generation
+      const std::vector<std::string>& selectedIds, std::uint64_t generation,
+      const std::shared_ptr<std::size_t>& outstanding
   ) {
     const auto catalog = parseCatalogFile(catalogCachePath());
-    auto pending = std::make_shared<std::size_t>(0);
-    auto completed = std::make_shared<std::size_t>(0);
-    auto notifyIfReady = [this, generation, pending, completed] {
-      if (generation != m_generation || *completed < *pending) {
-        return;
-      }
-      if (m_readyCallback) {
-        DeferredCall::callLater([callback = m_readyCallback] { callback(); });
-      }
-    };
 
     const std::unordered_set<std::string> selected(selectedIds.begin(), selectedIds.end());
     for (const auto& info : catalog) {
@@ -789,14 +791,12 @@ namespace noctalia::theme {
         continue;
       }
 
-      ++(*pending);
+      ++(*outstanding);
       const std::string url =
           std::string(kCatalogUrl) + "/" + StringUtils::urlEncode(info.id) + "/" + urlEncodePath(manifest->name);
       m_httpClient.download(
-          url, dest,
-          [this, file = *manifest, dest, dir, metadata, generation, pending, completed, notifyIfReady,
-           templateId = info.id](bool success) {
-            ++(*completed);
+          url, dest, [this, file = *manifest, dest, dir, metadata, generation, outstanding](bool success) {
+            --(*outstanding);
             if (generation != m_generation) {
               return;
             }
@@ -815,16 +815,15 @@ namespace noctalia::theme {
             } else {
               kLog.warn("failed to download community template manifest {}", dest.string());
             }
-            notifyIfReady();
+            notifyIfReady(generation, outstanding);
           }
       );
     }
-
-    notifyIfReady();
   }
 
   void CommunityTemplateService::syncSelectedFromCatalog(
-      const std::vector<std::string>& selectedIds, std::uint64_t generation, bool notifyWhenReady
+      const std::vector<std::string>& selectedIds, std::uint64_t generation,
+      const std::shared_ptr<std::size_t>& outstanding
   ) {
     if (selectedIds.empty()) {
       return;
@@ -834,18 +833,6 @@ namespace noctalia::theme {
     if (catalog.empty()) {
       return;
     }
-
-    auto pending = std::make_shared<std::size_t>(0);
-    auto completed = std::make_shared<std::size_t>(0);
-
-    auto notifyIfReady = [this, generation, notifyWhenReady, pending, completed] {
-      if (!notifyWhenReady || generation != m_generation || *completed < *pending) {
-        return;
-      }
-      if (m_readyCallback) {
-        DeferredCall::callLater([callback = m_readyCallback] { callback(); });
-      }
-    };
 
     std::unordered_set<std::string> seen;
     for (const auto& id : selectedIds) {
@@ -882,14 +869,17 @@ namespace noctalia::theme {
         if (dest.has_parent_path()) {
           std::filesystem::create_directories(dest.parent_path(), ec);
         }
-        ++(*pending);
+        if (outstanding != nullptr) {
+          ++(*outstanding);
+        }
         const std::string url =
             std::string(kCatalogUrl) + "/" + StringUtils::urlEncode(id) + "/" + urlEncodePath(file.name);
         m_httpClient.download(
             url, dest,
-            [this, file, dest, dir, metadata, generation, pending, completed, notifyIfReady,
-             templateId = std::string(id)](bool success) {
-              ++(*completed);
+            [this, file, dest, dir, metadata, generation, outstanding, templateId = std::string(id)](bool success) {
+              if (outstanding != nullptr) {
+                --(*outstanding);
+              }
               if (generation != m_generation) {
                 return;
               }
@@ -909,15 +899,11 @@ namespace noctalia::theme {
               } else {
                 kLog.warn("failed to download community template file {}", dest.string());
               }
-              notifyIfReady();
+              notifyIfReady(generation, outstanding);
             }
         );
       }
       writeCacheMetadata(dir, *metadata);
-    }
-
-    if (*pending == 0 && notifyWhenReady && m_readyCallback) {
-      DeferredCall::callLater([callback = m_readyCallback] { callback(); });
     }
   }
 
@@ -992,6 +978,10 @@ namespace noctalia::theme {
 
   std::filesystem::path communityTemplateConfigPath(std::string_view id) {
     return communityTemplateDir(id) / "template.toml";
+  }
+
+  std::string communityTemplateCacheState(std::string_view id) {
+    return readTextFile(cacheMetadataPath(communityTemplateDir(id))).value_or(std::string{});
   }
 
   bool isSafeCommunityTemplateId(std::string_view id) {

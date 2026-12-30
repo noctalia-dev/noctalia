@@ -43,10 +43,8 @@ Direct project dependencies are listed below; transitive dependencies are owned 
 | Config                     | `tomlplusplus`                                                                                                                                                      |
 | JSON                       | `nlohmann/json`                                                                                                                                                     |
 | Markdown                   | `md4c`                                                                                                                                                              |
-| Fuzzy matching             | `fzy` (vendored)                                                                                                                                                    |
 | Math expressions           | `libqalculate`                                                                                                                                                      |
 | Scripting                  | `Luau` (vendored)                                                                                                                                                   |
-| Theme generation           | Material Color Utilities (vendored)                                                                                                                                 |
 | Memory allocation          | `jemalloc` (optional)                                                                                                                                               |
 
 ## Code Style
@@ -360,9 +358,7 @@ tests/              Unit tests and config validation fixtures
 tools/              Developer and translation helper scripts
 nix/                Nix package, module, and dev shell definitions
 third_party/
-  fzy/            Fuzzy matching (vendored)
   luau/           Plugin scripting runtime (vendored)
-  material_color_utilities/ Material Design color generation (vendored)
 ```
 
 ## Debugging

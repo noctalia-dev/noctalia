@@ -43,7 +43,7 @@ A request that survives all four is worth an issue. One that does not is still w
 ## Where to raise things
 
 - **Bug or regression:** open a bug report. These are always welcome, including small ones.
-- **Idea, question, or "would you consider":** ask on [Discord](https://discord.noctalia.dev) first. It is faster than an issue and it survives being wrong.
+- **Idea, question, or "would you consider":** open an issue. Keep it short; a quick "out of scope" answer is a fine outcome. Support is not given on Discord.
 - **Large or invasive pull request:** agree on the change before writing it. An unsolicited rewrite can be declined on scope alone, and nobody enjoys that outcome.
 
 This file is not a promise that the answer stays no forever. Scope widens deliberately, when the foundation is stable enough to carry the addition, and it is recorded here when it does.

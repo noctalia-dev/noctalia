@@ -402,34 +402,24 @@ void Image::syncFileRequest() {
   }
 
   m_request = std::move(request);
-  const TextureHandle handle = m_cache->acquire(*m_request);
-  if (handle.id != 0 || m_cache->failed(*m_request)) {
-    // Settled synchronously: the caller sees the result directly, so no ready callback.
-    const AsyncReadyCallback callback = std::move(m_asyncReadyCallback);
-    m_asyncReadyCallback = nullptr;
-    handleDecodeReady(handle);
-    m_asyncReadyCallback = callback;
-    return;
-  }
-
-  m_loadState = ImageLoadState::Loading;
+  m_cache->acquire(*m_request);
+  // Only an unsettled subscription enters Loading and owes the caller an async completion.
+  m_loadState = ImageLoadState::Empty;
   m_readySub = m_cache->subscribeReady(*m_request, [this](TextureHandle ready) { handleDecodeReady(ready); });
+  if (m_loadState == ImageLoadState::Empty) {
+    m_loadState = ImageLoadState::Loading;
+  }
 }
 
 void Image::handleDecodeReady(TextureHandle handle) {
-  m_readySub.disconnect();
-  if (handle.id == 0) {
-    setTexture({}, false);
-    m_loadState = ImageLoadState::Failed;
-  } else {
-    setTexture(handle, false);
-    m_loadState = ImageLoadState::Ready;
-  }
+  const bool wasLoading = m_loadState == ImageLoadState::Loading;
+  setTexture(handle, false);
+  m_loadState = handle.valid() ? ImageLoadState::Ready : ImageLoadState::Failed;
   if (m_retiringRequest.has_value()) {
     m_cache->release(*m_retiringRequest);
     m_retiringRequest.reset();
   }
-  if (m_asyncReadyCallback) {
+  if (wasLoading && m_asyncReadyCallback) {
     m_asyncReadyCallback();
   }
 }
@@ -518,16 +508,7 @@ void Image::doInvalidateGpuResources(Renderer& renderer) {
       m_cache->release(*m_retiringRequest);
       m_retiringRequest.reset();
     }
-    m_readySub.disconnect();
-    const TextureHandle handle = m_cache->peek(*m_request);
-    if (handle.id != 0) {
-      setTexture(handle, false);
-      m_loadState = ImageLoadState::Ready;
-      return;
-    }
-    setTexture({}, false);
-    m_loadState = ImageLoadState::Loading;
-    m_readySub = m_cache->subscribeReady(*m_request, [this](TextureHandle ready) { handleDecodeReady(ready); });
+    setTexture(m_cache->peek(*m_request), false);
     return;
   }
 

@@ -9,6 +9,7 @@
 #include "shell/settings/settings_content_common.h"
 #include "shell/settings/settings_control_factory.h"
 #include "shell/settings/template_tile.h"
+#include "shell/wallpaper/favorite_theme.h"
 #include "ui/builders.h"
 #include "ui/controls/box.h"
 #include "ui/controls/button.h"
@@ -43,6 +44,75 @@ namespace settings {
 
     bool isDockLauncherIconPath(const std::vector<std::string>& path) {
       return path.size() == 2 && path[0] == "dock" && path[1] == "launcher_icon";
+    }
+
+    void addWallpaperThemeNotice(Flex& group, const SettingsContentContext& ctx, float scale) {
+      auto* config = ctx.configService;
+      if (config == nullptr) {
+        return;
+      }
+      const auto* favorite = config->wallpaperFavorite(config->getPaletteWallpaperPath());
+      if (!wallpaper::hasSavedTheme(favorite)) {
+        return;
+      }
+      const std::string path = favorite->path;
+      auto actions =
+          ui::row({.align = FlexAlign::Center, .wrap = true, .gap = Style::spaceSm * scale, .fillWidth = true});
+      if (ctx.openWallpaperPanel) {
+        actions->addChild(
+            ui::button({
+                .text = i18n::tr("settings.window.wallpaper-theme.edit"),
+                .glyph = "palette",
+                .fontSize = Style::fontSizeBody * scale,
+                .controlHeight = Style::controlHeightSm * scale,
+                .onClick = [open = ctx.openWallpaperPanel, path] { open(path); },
+            })
+        );
+      }
+      actions->addChild(
+          ui::button({
+              .text = i18n::tr("settings.window.wallpaper-theme.clear"),
+              .fontSize = Style::fontSizeBody * scale,
+              .controlHeight = Style::controlHeightSm * scale,
+              .variant = ButtonVariant::Primary,
+              .tooltip = i18n::tr("settings.window.wallpaper-theme.clear-hint"),
+              .onClick = [config, path, refresh = ctx.requestContentRebuild] {
+                const auto* active = config->wallpaperFavorite(config->getPaletteWallpaperPath());
+                if (wallpaper::hasSavedTheme(active) && active->path == path) {
+                  config->setWallpaperFavorite(path);
+                }
+                refresh();
+              },
+          })
+      );
+      group.addChild(
+          ui::column(
+              {
+                  .align = FlexAlign::Stretch,
+                  .gap = Style::spaceXs * scale,
+                  .padding = Style::spaceSm * scale,
+                  .fill = colorSpecFromRole(ColorRole::SurfaceContainerHigh),
+                  .styleRadius = Style::radiusMd,
+                  .styleRadiusScale = scale,
+                  .fillWidth = true,
+              },
+              ui::label({
+                  .text = i18n::tr("settings.window.wallpaper-theme.title", "name", wallpaper::displayName(path)),
+                  .fontSize = Style::fontSizeBody * scale,
+                  .fontWeight = FontWeight::Bold,
+                  .color = colorSpecFromRole(ColorRole::Primary),
+                  .maxLines = 1,
+                  .ellipsize = TextEllipsize::Middle,
+              }),
+              makeSettingSubtitleLabel(
+                  i18n::tr(
+                      "settings.window.wallpaper-theme.description", "theme", wallpaper::savedThemeSummary(*favorite)
+                  ),
+                  scale
+              ),
+              std::move(actions)
+          )
+      );
     }
 
     void addIdleLiveStatusPanel(Flex& section, SettingsContentContext& ctx, float scale) {
@@ -1182,6 +1252,9 @@ namespace settings {
           } else {
             addGroupLabel(*activeSection, groupLabel(entry.group), isFirstGroup);
             activeGroupBody = activeSection;
+          }
+          if (entry.section == SettingsSection::Appearance && entry.group == "theme") {
+            addWallpaperThemeNotice(*activeGroupBody, ctx, scale);
           }
           if (entry.section == SettingsSection::Power && entry.group == "idle") {
             addIdleLiveStatusPanel(*activeGroupBody, ctx, scale);

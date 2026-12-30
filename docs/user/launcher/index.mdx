@@ -17,10 +17,31 @@ default_view = "recent"
 
 ## Layout
 
-`shell.launcher.layout` picks one of two layouts.
+Choose a layout in **Settings → Panels → Launcher → Layout** or set `shell.launcher.layout`.
 
 - **Full** (default): search plus views for Recent, Pinned, All, Categories, and Providers. Pinned appears when at least one app is pinned.
 - **Simple**: a search field, an optional row of category chips (All, Recently Used, app categories), and results at a fixed 560 × 500 size. Pinned apps lead the list when the search is empty. Set `categories = false` to hide the chips.
+- **Start Menu**: a search field at the top, a category sidebar beside your apps, and a footer with your profile and shortcuts.
+
+### Start Menu
+
+Use the existing [launcher widget](/noctalia/bar/widgets/launcher/) to open Start Menu from the bar. To place it beside the clicked widget, use these [panel settings](/noctalia/configuration/panels/#placement).
+
+```toml
+[shell.launcher]
+layout = "startmenu"
+
+[shell.panel]
+launcher_placement = "attached"
+open_near_click_launcher = true
+```
+
+- Start Menu opens on **Pinned** if you have pinned apps, or **All Apps** otherwise. Right-click an app to pin it.
+- **Pinned** shares the list/grid and usage sorting controls with the app categories. Frequent pins appear first when usage sorting is on. Pins with equal usage keep their saved order. Choose **Use Manual Pin Order** to drag pins into place in either view.
+- Pick a category in the sidebar or cycle through it with `Ctrl+Tab` and `Ctrl+Shift+Tab`. **Recent** appears when usage history is available.
+- Enable **Category Icons Only** (`category_icons_only = true`) to narrow the sidebar to a column of icons. Hover for names. The heading above the results shows the active view.
+- Type to search across providers from any category. Clear the search to return to that category. **Providers** lists available prefixes. When a provider has its own category filters, the category shortcuts cycle those filters.
+- The footer has optional Settings and Power buttons. Click Power again to return to the previous view.
 
 ### Full layout toolbar
 
@@ -32,7 +53,7 @@ default_view = "recent"
 - The ordering button appears for All, Categories, and search results while `track_usage` is on. It is hidden for Recent, Pinned, Providers, and session actions.
 - Turning usage ordering off still records frequency and recent launches. The selected result stays visible when you change ordering.
 
-### Views and tabs
+### Full layout views and tabs
 
 - The `default_view` tab comes first; the others keep their order, with Providers last. For example, `default_view = "all"` gives All, Recent, Pinned, Categories, Providers. If that view is unavailable, the launcher opens All.
 - **All** is a flat list. With an empty search it shows pinned apps first, in pinned order, then the rest.
@@ -55,10 +76,10 @@ The launcher counts how often you activate results such as applications and wall
 
 ### Application categories
 
-The **Categories** view (tag icon) switches between desktop-entry categories such as Internet, Development, Games, Office, System, and Utilities.
+Browse desktop-entry categories such as Internet, Development, Games, Office, System, and Utilities in the **Categories** tab in Full, the chips in Simple, or the sidebar in Start Menu.
 
 - Category tabs show icons and text. Enable **Category Icons Only** (`category_icons_only = true`) to hide the text; tooltips still show names.
-- This applies to application and provider category filters in both layouts. Emoji categories in Full always use icons only.
+- This applies to category filters in every layout and to the Start Menu sidebar. Emoji categories in Full and Start Menu always use icons only.
 
 :::note[Application options]
 Right-click an application result to open its per-app options. **Shift + Validate** (default `Shift+Return`) opens the same menu.
@@ -76,7 +97,7 @@ The main provider for finding and launching installed apps.
 - **Search**: matches name, generic name, keywords, and categories, with fuzzy scoring boosted by activation count.
 - **Grid**: with `app_grid = true`, grid-capable results (applications, `/emo`, `/wall`, `/session`) use an icon grid with names underneath. Left/right move between columns, up/down between rows.
 - **Desktop actions**: `show_app_actions = true` lists `.desktop` actions next to applications. They are always available from the right-click menu.
-- **Pinned apps**: the Pinned view follows your manual order. Drag a pinned app onto another to reorder. Pin markers show in list and grid views.
+- **Pinned apps**: drag a pinned app onto another to change the saved order in Full or in Start Menu with usage sorting off. Pin markers show in lists and grids except in Start Menu’s dedicated Pinned view.
 - **Terminal apps**: entries with `Terminal=true` run in a terminal. Set `export TERMINAL=wezterm` (or another emulator on `PATH`), without `-e`. See [General settings: Applications](/noctalia/configuration/general/#applications).
 
 Package origins (Flatpak, Snap, Nix, AppImage) are marked on results when the desktop entry or executable shows them.
@@ -103,7 +124,7 @@ Find and copy emojis.
 - **Prefix**: `/emo`, for example `/emo heart`.
 - **Search**: by name, category, and keywords. Activating a result copies the emoji.
 - **Unicode characters**: common characters (punctuation, arrows, math, Greek, box drawing) are listed in a Unicode category, searchable by name or codepoint (`/emo em dash`, `/emo u+2014`).
-- **Categories**: both layouts show category filters under `/emo`. Pick one to browse or narrow a search; All shows every category.
+- **Categories**: all layouts show category filters under `/emo`. Pick one to browse or narrow a search; All shows every category.
 - **Usage**: with `track_usage`, **Recently Used** lists recent picks newest first. With `sort_by_usage` too, frequent picks rise to the top of an empty `/emo`.
 
 ### Panels
@@ -212,22 +233,22 @@ provider_prefix = "/"
 
 ### Layout and display
 
-| Key                         | Default    | Description                                                                                                                                                                                                                        |
-| --------------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `layout`                    | `"full"`   | `full` or `simple`. See [Layout](#layout).                                                                                                                                                                                         |
-| `width`                     | `760`      | Full only. Panel width in pixels, `560` to `1100`.                                                                                                                                                                                 |
-| `search_position`           | `"bottom"` | Full only. Toolbar position: `top` or `bottom`.                                                                                                                                                                                    |
-| `default_view`              | `"recent"` | Full only. View on open: `recent`, `pinned`, `all`, or `categories`. Its tab comes first; falls back to All when the view is empty.                                                                                                |
-| `categories`                | `true`     | Simple only. Show the All, Recently Used, and category chips. Launchers scoped to one provider, such as dmenu pickers, keep their chips.                                                                                           |
-| `category_icons_only`       | `false`    | Hide text on application and provider category filters in both layouts; tooltips keep names. Does not affect the main view tabs.                                                                                                   |
-| `show_navigation_labels`    | `true`     | Full only. Text on the Recent, Pinned, All, Categories, and Providers tabs. Narrow panels use icons regardless.                                                                                                                    |
-| `show_settings_button`      | `true`     | Full only. Show the Settings shortcut.                                                                                                                                                                                             |
-| `show_session_button`       | `true`     | Full only. Show the session-actions shortcut.                                                                                                                                                                                      |
-| `show_icons`                | `true`     | Application icons in result rows. Prefixed-provider rows such as emoji keep their leading character.                                                                                                                               |
-| `show_app_origin_indicator` | `true`     | Package-origin overlays (Flatpak, Snap, Nix, AppImage) on application results.                                                                                                                                                     |
-| `compact`                   | `false`    | Smaller icons, tighter padding, single-line rows without subtitles.                                                                                                                                                                |
-| `app_grid`                  | `false`    | Icon grid for Applications, Emoji, Wallpaper, Session, and the provider overview. Other providers, and global searches with any list result, use lists. The toggle is hidden for list-only providers and when `show_icons` is off. |
-| `colorize_icons`            | `false`    | Tint application and window result icons with `[shell].app_icon_color`. Wallpaper thumbnails and other provider images keep their colors.                                                                                          |
+| Key                         | Default    | Description                                                                                                                                                                                                                       |
+| --------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `layout`                    | `"full"`   | `full`, `simple`, or `startmenu`. See [Layout](#layout).                                                                                                                                                                          |
+| `width`                     | `760`      | Full and Start Menu. Panel width in pixels, `560` to `1100`.                                                                                                                                                                      |
+| `search_position`           | `"bottom"` | Full only. Toolbar position: `top` or `bottom`.                                                                                                                                                                                   |
+| `default_view`              | `"recent"` | Full only. View on open: `recent`, `pinned`, `all`, or `categories`. Its tab comes first; falls back to All when the view is empty.                                                                                               |
+| `categories`                | `true`     | Simple only. Show the All, Recently Used, and category chips. Launchers scoped to one provider, such as dmenu pickers, keep their chips.                                                                                          |
+| `category_icons_only`       | `false`    | Hide text in category filters and the Start Menu sidebar. Hover for names.                                                                                                                                                        |
+| `show_navigation_labels`    | `true`     | Full only. Text on the Recent, Pinned, All, Categories, and Providers tabs. Narrow panels use icons regardless.                                                                                                                   |
+| `show_settings_button`      | `true`     | Full and Start Menu. Show the Settings shortcut.                                                                                                                                                                                  |
+| `show_session_button`       | `true`     | Full and Start Menu. Show the session-actions shortcut.                                                                                                                                                                           |
+| `show_icons`                | `true`     | Application icons in result rows. Prefixed-provider rows such as emoji keep their leading character.                                                                                                                              |
+| `show_app_origin_indicator` | `true`     | Package-origin overlays (Flatpak, Snap, Nix, AppImage) on application results.                                                                                                                                                    |
+| `compact`                   | `false`    | Smaller icons, tighter padding, single-line rows without subtitles.                                                                                                                                                               |
+| `app_grid`                  | `false`    | Icon grid for applications (including pins), Emoji, Wallpaper, Session, and the provider overview. Other providers, and global searches with any list result, use lists. List-only providers and hidden icons disable the toggle. |
+| `colorize_icons`            | `false`    | Tint application and window result icons with `[shell].app_icon_color`. Wallpaper thumbnails and other provider images keep their colors.                                                                                         |
 
 Settings → Panels → Launcher (Display).
 

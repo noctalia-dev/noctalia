@@ -5,7 +5,6 @@
 
 #include <cstdint>
 #include <functional>
-#include <optional>
 #include <string>
 
 class Box;
@@ -16,7 +15,7 @@ class Image;
 class Label;
 class Renderer;
 class ThumbnailService;
-enum class ThemeMode : std::uint8_t;
+struct WallpaperFavorite;
 
 // A single cell in the wallpaper grid: rounded thumbnail (or folder glyph for
 // directories) with filename underneath. Inherits InputArea so the whole tile
@@ -53,7 +52,7 @@ public:
   void setSelected(bool selected);
   void setCurrent(bool current);
   void setHoveredVisual(bool hovered);
-  void setFavoriteState(bool favorited, std::optional<ThemeMode> themeModeBadge);
+  void setFavoriteState(const WallpaperFavorite* favorite);
   void setStarHovered(bool hovered);
   void setOnStarClick(std::function<void(const WallpaperEntry&)> callback);
 
@@ -88,6 +87,7 @@ private:
   Box* m_thumbHost = nullptr;
   Image* m_thumb = nullptr;
   Glyph* m_starGlyph = nullptr;
+  Button* m_paletteBadge = nullptr;
   Button* m_modeBadge = nullptr;
   Glyph* m_folderGlyph = nullptr;
   Glyph* m_loadingGlyph = nullptr;
@@ -101,7 +101,6 @@ private:
   bool m_showName = true;
   bool m_favorited = false;
   bool m_starHoveredVisual = false;
-  std::optional<ThemeMode> m_themeModeBadge;
   bool m_missingFile = false;
   bool m_loadingThumbnail = false;
   std::string m_thumbPath;

@@ -121,6 +121,5 @@ private:
   float m_lastHeight = 0.0F;
   float m_lastPreviewWidth = -1.0F;
   float m_lastPreviewHeight = -1.0F;
-  float m_listRowHeight = 0.0F;
   bool m_pendingScrollToSelected = false;
 };

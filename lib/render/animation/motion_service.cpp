@@ -29,7 +29,9 @@ void MotionService::setEnabled(bool enabled) {
     return;
   }
   m_enabled = enabled;
-  if (!m_enabled) {
+  if (m_enabled) {
+    m_resumed.emit();
+  } else {
     const std::vector<AnimationManager*> managers(m_managers.begin(), m_managers.end());
     for (auto* manager : managers) {
       if (manager != nullptr && m_managers.contains(manager)) {

@@ -34,7 +34,7 @@ struct ImageSourceOptions {
   // Display size hint in logical px, used until the image is laid out; the laid-out frame then sets the decode size
   // so texels map 1:1 to buffer pixels. 0 decodes at the source size.
   int targetSize = 0;
-  // Decode this many times above the frame, for images shown enlarged by a scale transform (dock magnification).
+  // Decode at this multiple of the frame size for images enlarged by a scale transform.
   float oversample = 1.0F;
   bool mipmap = false;
   // Crops the source to its centered square (avatars, album art).
@@ -67,7 +67,7 @@ public:
   void setTint(const Color& tint);
   void setSaturation(float saturation);
   void setAppIconColorization(std::optional<ColorSpec> tint);
-  // Alpha-mask recolor for bar widget custom_image (widget Color, not app-icon bake).
+  // Tint using the image's alpha mask instead of baking the color into the pixels.
   void setForegroundTint(std::optional<ColorSpec> tint);
   void setFit(ImageFit fit);
   void setPadding(float padding);

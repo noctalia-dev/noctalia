@@ -50,7 +50,7 @@ Blur and tint can be adjusted live from Settings while locked. For widgets on th
 ## Suspend and sleep
 
 - With `lock_before_suspend`, you don't need a separate idle daemon to lock before sleep.
-- **Lock and Suspend** waits until the lock screen is fully shown on every output before suspending. If rendering stalls, it proceeds after the transition duration plus three seconds.
+- **Lock and Suspend** waits until the lock screen is fully shown on every output before suspending. Outputs that Sway, Hyprland or Umbriel report as powered off are not awaited, since they cannot show a frame. If rendering stalls, it proceeds after the transition duration plus three seconds.
 - Unlocking, aborting the lock or resuming from an external sleep cancels a pending **Lock and Suspend**.
 
 :::note
