@@ -94,7 +94,7 @@ struct BarInstance {
   bool pointerInside = false;
   float lastPointerSx = 0.0F;
   float lastPointerSy = 0.0F;
-  // Capsule shell of the first-widget click accordion holding the current left press; compared, never dereferenced.
+  // Capsule shell of the click accordion whose handle is holding the current left press; compared, never dereferenced.
   const Node* accordionPressShell = nullptr;
   std::size_t attachedPopupCount = 0;
   // An Auto-layer bar is promoted to Overlay for the lifetime of its attached panel.

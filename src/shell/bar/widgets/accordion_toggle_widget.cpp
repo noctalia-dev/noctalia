@@ -7,6 +7,7 @@
 #include "ui/palette.h"
 #include "ui/style.h"
 
+#include <string>
 #include <utility>
 
 void AccordionToggleWidget::create() {
@@ -14,7 +15,7 @@ void AccordionToggleWidget::create() {
   area->addChild(
       ui::glyph({
           .out = &m_glyph,
-          .glyph = resolveGlyphName(),
+          .glyph = std::string(resolveGlyphName()),
           .glyphSize = Style::baseGlyphSize * m_contentScale,
           .color = widgetIconColorOr(colorSpecFromRole(ColorRole::OnSurface)),
       })
@@ -53,7 +54,7 @@ void AccordionToggleWidget::doLayout(Renderer& renderer, float containerWidth, f
   }
 }
 
-std::string AccordionToggleWidget::resolveGlyphName() const {
+std::string_view AccordionToggleWidget::resolveGlyphName() const {
   // Collapsed: point toward where the members unfold. Expanded: point back, toward where they fold.
   const bool towardEnd = (m_direction == BarAccordionDirection::End) != m_expanded;
   if (m_vertical) {

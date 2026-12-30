@@ -3,7 +3,7 @@
 #include "config/config_types.h"
 #include "shell/bar/widget.h"
 
-#include <string>
+#include <string_view>
 
 class Glyph;
 class InputArea;
@@ -22,7 +22,7 @@ public:
 
 private:
   void doLayout(Renderer& renderer, float containerWidth, float containerHeight) override;
-  std::string resolveGlyphName() const;
+  std::string_view resolveGlyphName() const;
   void syncTooltip();
 
   BarAccordionDirection m_direction;
