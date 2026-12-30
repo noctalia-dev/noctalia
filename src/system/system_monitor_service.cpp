@@ -510,6 +510,16 @@ namespace {
   };
   using NvmlDeviceGetMemoryInfoFn = NvmlReturn (*)(NvmlDevice, NvmlMemory*);
 
+  struct NvmlMemoryV2 {
+    unsigned int version = 0;
+    unsigned long long total = 0;
+    unsigned long long reserved = 0;
+    unsigned long long free = 0;
+    unsigned long long used = 0;
+  };
+  using NvmlDeviceGetMemoryInfoV2Fn = NvmlReturn (*)(NvmlDevice, NvmlMemoryV2*);
+  constexpr unsigned int kNvmlMemoryV2Version = sizeof(NvmlMemoryV2) | (2U << 24U);
+
   template <typename T> bool loadDlsymFunction(void* library, const char* name, T& out) {
     void* symbol = dlsym(library, name);
     if (symbol == nullptr) {
@@ -842,7 +852,7 @@ struct SystemMonitorService::NvidiaNvmlReader {
     };
     for (const auto& device : m_devices) {
       NvmlMemory memory{};
-      if (m_getMemoryInfo(device.handle, &memory) != kNvmlSuccess || memory.total == 0 || memory.used > memory.total) {
+      if (!readMemory(device.handle, memory) || memory.total == 0 || memory.used > memory.total) {
         continue;
       }
       total.usedBytes += static_cast<std::uint64_t>(memory.used);
@@ -859,6 +869,19 @@ private:
   };
 
   enum class State { Uninitialized, Unavailable, Ready };
+
+  // The v1 call counts memory reserved by the driver as used; v2 reports it separately, like nvidia-smi.
+  // Older drivers only have v1.
+  bool readMemory(NvmlDevice device, NvmlMemory& out) const {
+    if (m_getMemoryInfoV2 != nullptr) {
+      NvmlMemoryV2 memory{.version = kNvmlMemoryV2Version};
+      if (m_getMemoryInfoV2(device, &memory) == kNvmlSuccess) {
+        out = {.total = memory.total, .free = memory.free, .used = memory.used};
+        return true;
+      }
+    }
+    return m_getMemoryInfo(device, &out) == kNvmlSuccess;
+  }
 
   [[nodiscard]] bool ensureReady() {
     if (m_state == State::Ready) {
@@ -885,6 +908,8 @@ private:
       m_state = State::Unavailable;
       return false;
     }
+
+    loadDlsymFunction(m_library, "nvmlDeviceGetMemoryInfo_v2", m_getMemoryInfoV2);
 
     if (m_init() != kNvmlSuccess) {
       close();
@@ -937,6 +962,7 @@ private:
   NvmlDeviceGetTemperatureFn m_getTemperature = nullptr;
   NvmlDeviceGetUsageRatesFn m_getUsageRates = nullptr;
   NvmlDeviceGetMemoryInfoFn m_getMemoryInfo = nullptr;
+  NvmlDeviceGetMemoryInfoV2Fn m_getMemoryInfoV2 = nullptr;
 };
 
 // Intel exposes no device-wide busy counter, so usage is summed from each DRM client's fdinfo and
