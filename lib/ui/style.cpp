@@ -3,10 +3,12 @@
 #include "render/core/render_styles.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace {
 
   float g_cornerRadiusScale = 1.0F;
+  float g_focusRingWidth = Style::defaultFocusRingWidth;
   bool g_buttonBordersEnabled = true;
   bool g_inputBordersEnabled = true;
   bool g_popupBordersEnabled = true;
@@ -31,6 +33,25 @@ namespace Style {
   }
 
   Signal<>& cornerRadiusChanged() {
+    static Signal<> signal;
+    return signal;
+  }
+
+  float focusRingWidth() noexcept { return g_focusRingWidth; }
+
+  void setFocusRingWidth(float width) {
+    if (!std::isfinite(width)) {
+      return;
+    }
+    const float clamped = std::clamp(width, 1.0F, 4.0F);
+    if (g_focusRingWidth == clamped) {
+      return;
+    }
+    g_focusRingWidth = clamped;
+    focusRingWidthChanged().emit();
+  }
+
+  Signal<>& focusRingWidthChanged() {
     static Signal<> signal;
     return signal;
   }

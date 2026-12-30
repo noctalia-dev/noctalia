@@ -98,6 +98,10 @@ KeybindRecorder::KeybindRecorder() {
 
   applyVisualState(VisualState::Idle);
   refreshLabel();
+  m_focusRingConn = Style::focusRingWidthChanged().connect([this] {
+    applyVisualState(m_visualState);
+    markPaintDirty();
+  });
 }
 
 KeybindRecorder::~KeybindRecorder() = default;
@@ -324,7 +328,7 @@ void KeybindRecorder::applyVisualState(VisualState state) {
   case VisualState::Focused:
     setFill(colorSpecFromRole(ColorRole::SurfaceContainer));
     if (state == VisualState::Focused && keyboard) {
-      setBorder(focusRingColorSpec(), Style::focusRingWidth);
+      setBorder(focusRingColorSpec(), Style::focusRingWidth());
     } else {
       setBorder(colorSpecFromRole(ColorRole::OutlineVariant), Style::borderWidth);
     }

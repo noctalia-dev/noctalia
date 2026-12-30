@@ -19,7 +19,8 @@ namespace Style {
 
   inline constexpr float borderWidth = 1.0F;
   inline constexpr float emphasizedBorderWidth = 3.0F;
-  inline constexpr float focusRingWidth = 2.0F;
+  inline constexpr float defaultFocusRingWidth = 2.0F;
+  inline constexpr float dragHighlightWidth = 2.0F;
   inline constexpr float progressMarkerWidth = 2.0F;
   inline constexpr float disabledOutlineAlpha = 0.5F;
   inline constexpr float disabledAlpha = 0.55F;
@@ -112,6 +113,10 @@ namespace Style {
   // their live corner radii without rebuilding.
   void setCornerRadiusScale(float scale);
   Signal<>& cornerRadiusChanged();
+
+  float focusRingWidth() noexcept;
+  void setFocusRingWidth(float width);
+  Signal<>& focusRingWidthChanged();
 
   bool buttonBordersEnabled() noexcept;
   void setButtonBordersEnabled(bool enabled);

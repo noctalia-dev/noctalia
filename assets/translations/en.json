@@ -2034,6 +2034,10 @@
           "description": "Make all shell text larger or smaller without changing icons or spacing",
           "label": "Font Scale"
         },
+        "focus-ring-width": {
+          "description": "Set focus outline thickness in logical pixels; ordinary borders are unchanged",
+          "label": "Focus Ring Width"
+        },
         "global-shadow-alpha": {
           "description": "Global surface shadow opacity"
         },

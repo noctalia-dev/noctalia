@@ -423,6 +423,7 @@ Input::Input() {
     applyVisualState();
   });
   m_inputBordersConn = Style::inputBordersChanged().connect([this] { applyVisualState(); });
+  m_focusRingConn = Style::focusRingWidthChanged().connect([this] { applyVisualState(); });
   m_radiusConn = Style::cornerRadiusChanged().connect([this] { applyVisualState(); });
 }
 
@@ -1816,7 +1817,7 @@ void Input::applyVisualState() {
 
     float resolvedBorderWidth = 0.0F;
     if (focused) {
-      resolvedBorderWidth = Style::focusRingWidth;
+      resolvedBorderWidth = Style::focusRingWidth();
     } else if (Style::inputBordersEnabled()) {
       resolvedBorderWidth = Style::borderWidth;
     }

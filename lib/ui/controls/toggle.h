@@ -53,4 +53,5 @@ private:
   float m_scale = 1.0F;
   float m_animationProgress = 0.0F;
   Signal<>::ScopedConnection m_paletteConn;
+  Signal<>::ScopedConnection m_focusRingConn;
 };

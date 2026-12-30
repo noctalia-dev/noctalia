@@ -56,4 +56,5 @@ private:
   float m_trackHeight = Style::sliderTrackHeight;
   float m_thumbSizePx = Style::sliderThumbSize;
   float m_controlHeightPx = Style::controlHeight;
+  Signal<>::ScopedConnection m_focusRingConn;
 };

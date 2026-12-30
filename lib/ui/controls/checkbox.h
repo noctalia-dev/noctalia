@@ -2,6 +2,7 @@
 
 #include "render/scene/node.h"
 #include "ui/palette.h"
+#include "ui/signal.h"
 
 #include <functional>
 #include <optional>
@@ -39,4 +40,5 @@ private:
   bool m_checked = false;
   bool m_enabled = true;
   float m_scale = 1.0F;
+  Signal<>::ScopedConnection m_focusRingConn;
 };

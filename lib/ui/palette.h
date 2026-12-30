@@ -173,7 +173,7 @@ struct ItemStateColors {
 
 // Fill and label for rows and tiles, whose icons and thumbnails would vanish on a solid accent fill:
 // chosen beats hover, and `rest` is the item's own idle look. Draw keyboard focus on top as a
-// focusRingColorSpec() border at Style::focusRingWidth, so it shows on every fill.
+// focusRingColorSpec() border at Style::focusRingWidth(), so it shows on every fill.
 inline ItemStateColors itemStateColors(bool chosen, bool hovered, ItemStateColors rest) noexcept {
   if (chosen) {
     return {colorSpecFromRole(ColorRole::PrimaryContainer), colorSpecFromRole(ColorRole::OnPrimaryContainer)};

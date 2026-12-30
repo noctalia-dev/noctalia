@@ -262,6 +262,12 @@ namespace settings::registry {
         ToggleSetting{cfg.shell.inputBorders}, "input text box field outline border flat minimal"
     ));
     entries.push_back(makeEntry(
+        SettingsSection::Appearance, "borders", tr("settings.schema.appearance.focus-ring-width.label"),
+        tr("settings.schema.appearance.focus-ring-width.description"), {"shell", "focus_ring_width"},
+        sliderFor(cfg.shell.focusRingWidth, noctalia::config::schema::kFocusRingWidthRange, false),
+        "focus keyboard outline accessibility thickness"
+    ));
+    entries.push_back(makeEntry(
         SettingsSection::Appearance, "borders", tr("settings.schema.appearance.popup-borders.label"),
         tr("settings.schema.appearance.popup-borders.description"), {"shell", "popup_borders"},
         ToggleSetting{cfg.shell.popupBorders}, "popup menu dropdown outline border flat minimal"
