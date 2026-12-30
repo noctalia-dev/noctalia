@@ -89,7 +89,7 @@ const noctalia::bar::WidgetDefinition<TaskbarWidgetOptions>& taskbarWidgetDefini
                           .minValue = 0.0,
                           .maxValue = 48.0,
                           .step = 1.0,
-                          .presentation = presentation("taskbar.windows", matches("group_by_workspace", {"false"})),
+                          .presentation = presentation("taskbar.windows", std::nullopt),
                       }),
                       field<&Options::pinned>({
                           .key = "pinned",

@@ -4993,7 +4993,7 @@
           "label": "Interface"
         },
         "item-spacing": {
-          "description": "Space between taskbar items when workspace grouping is off",
+          "description": "Space between taskbar items, and between groups when workspace grouping is on",
           "label": "Item Spacing"
         },
         "label": {
