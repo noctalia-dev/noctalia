@@ -730,6 +730,18 @@ location = "https://example.invalid/bad"
       readInto(explicitZero, zero, lockscreenSchema(), "lockscreen", dZero);
       TEST_CHECK(zero.gracePeriodSeconds == 0);
     }
+    // The corner radius scale remains backwards-compatible and accepts larger radii.
+    {
+      ShellConfig s{};
+      TEST_CHECK(s.cornerRadiusScale == 1.0F);
+      Diagnostics d;
+      readInto(toml::parse("corner_radius_scale = 3.5"), s, shellSchema(), "shell", d);
+      TEST_CHECK(s.cornerRadiusScale == 3.5F);
+      readInto(toml::parse("corner_radius_scale = 9.0"), s, shellSchema(), "shell", d);
+      TEST_CHECK(s.cornerRadiusScale == 4.0F);
+      readInto(toml::parse("corner_radius_scale = -1.0"), s, shellSchema(), "shell", d);
+      TEST_CHECK(s.cornerRadiusScale == 0.0F);
+    }
     // Clipboard history count accepts large text-heavy histories but still has
     // an explicit config ceiling.
     {

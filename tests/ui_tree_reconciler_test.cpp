@@ -357,6 +357,38 @@ int main() {
     );
   }
 
+  // Live radius scaling applies to existing controls and cards, not explicit radii.
+  {
+    Style::setCornerRadiusScale(1.0F);
+    Button button;
+    const auto buttonRadius = [&button] {
+      for (const auto& child : button.children()) {
+        if (const auto* rect = dynamic_cast<const RectNode*>(child.get())) {
+          return rect->style().radius.tl;
+        }
+      }
+      return -1.0F;
+    };
+    Box card;
+    card.setCardStyle();
+    Box fixed;
+    fixed.setRadius(5.0F);
+    TEST_CHECK(buttonRadius() == Style::radiusMd);
+    TEST_CHECK(card.style().radius.tl == Style::radiusXl);
+    Style::setCornerRadiusScale(4.0F);
+    TEST_CHECK(buttonRadius() == Style::radiusMd * 4.0F);
+    TEST_CHECK(card.style().radius.tl == Style::radiusXl * 4.0F);
+    TEST_CHECK(fixed.style().radius.tl == 5.0F);
+    Style::setCornerRadiusScale(9.0F);
+    TEST_CHECK(Style::cornerRadiusScale() == 4.0F);
+    Style::setCornerRadiusScale(std::numeric_limits<float>::quiet_NaN());
+    TEST_CHECK(Style::cornerRadiusScale() == 4.0F);
+    Style::setCornerRadiusScale(0.0F);
+    TEST_CHECK(buttonRadius() == 0.0F);
+    TEST_CHECK(card.style().radius.tl == 0.0F);
+    Style::setCornerRadiusScale(1.0F);
+  }
+
   // The global button-border style updates existing buttons and preserves custom widths.
   {
     Style::setButtonBordersEnabled(true);
