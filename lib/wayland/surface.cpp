@@ -761,8 +761,13 @@ void Surface::traceRegionEvent(std::string_view event, const std::vector<InputRe
   traceBlurRegionEvent(*this, event, rects);
 }
 
+float Surface::cornerSmoothing() const noexcept {
+  return m_renderContext != nullptr ? m_renderContext->cornerSmoothing() : 0.0F;
+}
+
 std::vector<InputRect> Surface::tessellateRoundedRect(
-    int x, int y, int w, int h, float tlRadius, float trRadius, float brRadius, float blRadius, int stripPx
+    int x, int y, int w, int h, float tlRadius, float trRadius, float brRadius, float blRadius, int stripPx,
+    float cornerSmoothing, bool preserveCircularCaps
 ) {
   std::vector<InputRect> out;
   if (w <= 0 || h <= 0) {
@@ -790,7 +795,7 @@ std::vector<InputRect> Surface::tessellateRoundedRect(
   const int middleY = y + topBand;
   const int middleH = h - topBand - bottomBand;
 
-  const auto inset = [](float r, float distFromCornerEdge) -> float {
+  const auto inset = [maxRadius, cornerSmoothing, preserveCircularCaps](float r, float distFromCornerEdge) -> float {
     if (r <= 0.0F) {
       return 0.0F;
     }
@@ -798,7 +803,7 @@ std::vector<InputRect> Surface::tessellateRoundedRect(
     if (dy <= 0.0F) {
       return 0.0F;
     }
-    const float ry = std::sqrt(std::max(0.0F, r * r - dy * dy));
+    const float ry = convexCornerExtent(r, dy, maxRadius, cornerSmoothing, preserveCircularCaps);
     return r - ry;
   };
 
@@ -844,7 +849,7 @@ std::vector<InputRect> Surface::tessellateRoundedRect(
 
 std::vector<InputRect> Surface::tessellateShape(
     int x, int y, int w, int h, const CornerShapes& corners, const RectInsets& logicalInset, const Radii& radii,
-    int stripPx
+    int stripPx, float cornerSmoothing, bool preserveCircularCaps
 ) {
   std::vector<InputRect> out;
   if (w <= 0 || h <= 0) {
@@ -864,7 +869,9 @@ std::vector<InputRect> Surface::tessellateShape(
       && logicalInset.top <= 0.0F
       && logicalInset.right <= 0.0F
       && logicalInset.bottom <= 0.0F) {
-    return tessellateRoundedRect(x, y, w, h, radii.tl, radii.tr, radii.br, radii.bl, stripPx);
+    return tessellateRoundedRect(
+        x, y, w, h, radii.tl, radii.tr, radii.br, radii.bl, stripPx, cornerSmoothing, preserveCircularCaps
+    );
   }
 
   // (x, y, w, h) is the body rect. Expand outward by logicalInset to obtain the
@@ -894,12 +901,10 @@ std::vector<InputRect> Surface::tessellateShape(
   const float rBr = clampR(radii.br);
   const float rBl = clampR(radii.bl);
 
-  const auto extent = [](float r, float dy) -> float {
-    if (r <= 0.0F) {
-      return 0.0F;
-    }
-    const float d2 = r * r - dy * dy;
-    return d2 > 0.0F ? std::sqrt(d2) : 0.0F;
+  const auto extent = [maxR, cornerSmoothing, preserveCircularCaps](float r, float dy, CornerShape shape) -> float {
+    return convexCornerExtent(
+        r, dy, maxR, shape == CornerShape::Concave ? 0.0F : cornerSmoothing, preserveCircularCaps
+    );
   };
 
   // Per-row coverage of the shape as a set of [left, right] segments (clipped to
@@ -949,7 +954,7 @@ std::vector<InputRect> Surface::tessellateShape(
     float right = bodyMaxX;
     if (rTl > 0.0F && yf < bodyMinY + rTl) {
       const float sy = std::clamp(yf, bodyMinY, bodyMinY + rTl);
-      const float e = extent(rTl, sy - (bodyMinY + rTl));
+      const float e = extent(rTl, sy - (bodyMinY + rTl), corners.tl);
       if (corners.tl == CornerShape::Concave) {
         left = std::min(left, bodyMinX - rTl + e);
       } else {
@@ -958,7 +963,7 @@ std::vector<InputRect> Surface::tessellateShape(
     }
     if (rBl > 0.0F && yf > bodyMaxY - rBl) {
       const float sy = std::clamp(yf, bodyMaxY - rBl, bodyMaxY);
-      const float e = extent(rBl, sy - (bodyMaxY - rBl));
+      const float e = extent(rBl, sy - (bodyMaxY - rBl), corners.bl);
       if (corners.bl == CornerShape::Concave) {
         left = std::min(left, bodyMinX - rBl + e);
       } else {
@@ -967,7 +972,7 @@ std::vector<InputRect> Surface::tessellateShape(
     }
     if (rTr > 0.0F && yf < bodyMinY + rTr) {
       const float sy = std::clamp(yf, bodyMinY, bodyMinY + rTr);
-      const float e = extent(rTr, sy - (bodyMinY + rTr));
+      const float e = extent(rTr, sy - (bodyMinY + rTr), corners.tr);
       if (corners.tr == CornerShape::Concave) {
         right = std::max(right, bodyMaxX + rTr - e);
       } else {
@@ -976,7 +981,7 @@ std::vector<InputRect> Surface::tessellateShape(
     }
     if (rBr > 0.0F && yf > bodyMaxY - rBr) {
       const float sy = std::clamp(yf, bodyMaxY - rBr, bodyMaxY);
-      const float e = extent(rBr, sy - (bodyMaxY - rBr));
+      const float e = extent(rBr, sy - (bodyMaxY - rBr), corners.br);
       if (corners.br == CornerShape::Concave) {
         right = std::max(right, bodyMaxX + rBr - e);
       } else {
@@ -1032,7 +1037,8 @@ std::vector<InputRect> Surface::tessellateShape(
 }
 
 std::vector<InputRect> Surface::tessellateRotatedRoundedRect(
-    float centerX, float centerY, float width, float height, float radius, float rotationRad, int stripPx
+    float centerX, float centerY, float width, float height, float radius, float rotationRad, int stripPx,
+    float cornerSmoothing, bool preserveCircularCaps
 ) {
   constexpr float kRotationEpsilon = 0.001F;
   if (std::abs(rotationRad) < kRotationEpsilon) {
@@ -1040,14 +1046,15 @@ std::vector<InputRect> Surface::tessellateRotatedRoundedRect(
     const int iy = static_cast<int>(std::lround(centerY - height * 0.5F));
     const int iw = static_cast<int>(std::lround(width));
     const int ih = static_cast<int>(std::lround(height));
-    return tessellateRoundedRect(ix, iy, iw, ih, radius, stripPx);
+    return tessellateRoundedRect(ix, iy, iw, ih, radius, stripPx, cornerSmoothing, preserveCircularCaps);
   }
 
   const float cosA = std::cos(rotationRad);
   const float sinA = std::sin(rotationRad);
   const float halfW = width * 0.5F;
   const float halfH = height * 0.5F;
-  const float r = std::clamp(radius, 0.0F, std::min(halfW, halfH));
+  const float maxRadius = std::min(halfW, halfH);
+  const float r = std::clamp(radius, 0.0F, maxRadius);
 
   const float aabbH = std::abs(width * sinA) + std::abs(height * cosA);
   const int aabbIH = static_cast<int>(std::ceil(aabbH));
@@ -1057,12 +1064,12 @@ std::vector<InputRect> Surface::tessellateRotatedRoundedRect(
 
   // Corner inset in local space: how far the rounded corner narrows the rect
   // at a given distance from the edge.
-  const auto cornerInset = [](float cr, float distFromEdge) -> float {
+  const auto cornerInset = [maxRadius, cornerSmoothing, preserveCircularCaps](float cr, float distFromEdge) -> float {
     if (cr <= 0.0F || distFromEdge >= cr) {
       return 0.0F;
     }
     const float dy = cr - distFromEdge;
-    return cr - std::sqrt(std::max(0.0F, cr * cr - dy * dy));
+    return cr - convexCornerExtent(cr, dy, maxRadius, cornerSmoothing, preserveCircularCaps);
   };
 
   // For a given local-space Y (origin at rect center), compute the left and

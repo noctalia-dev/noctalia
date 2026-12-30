@@ -382,6 +382,7 @@ void Select::applyVisualState() {
           .radius = Style::scaledRadiusMd(),
           .softness = 1.0F,
           .borderWidth = resolvedBorderWidth,
+          .preserveCircularCaps = false,
       }
   );
 }

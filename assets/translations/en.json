@@ -2016,6 +2016,10 @@
           "description": "Scale corner radius across shell UI containers and controls",
           "label": "Corner Roundness"
         },
+        "corner-smoothing": {
+          "description": "Blend rounded controls into a squircle-like profile while preserving square corners and intentionally circular shapes",
+          "label": "Corner Smoothing"
+        },
         "custom-palette": {
           "description": "Choose a palette from ~/.config/noctalia/palettes/",
           "label": "Custom Palette",

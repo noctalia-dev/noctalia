@@ -922,6 +922,7 @@ namespace {
         return shape == CornerShape::Concave ? bulgeRadius : convexRadius;
       };
       shadowStyle.shadowExclusion = true;
+      shadowStyle.shadowExclusionPreserveCircularCaps = false;
       shadowStyle.shadowExclusionOffsetX = shadowX - attached.x;
       shadowStyle.shadowExclusionOffsetY = shadowY - attached.y;
       shadowStyle.shadowExclusionWidth = attached.width;
@@ -3465,7 +3466,7 @@ void Bar::applyBarCompositorBlur(BarInstance& instance) const {
   const int insetB = static_cast<int>(std::lround(concave.logicalInset.bottom));
   auto blurStrips = Surface::tessellateShape(
       px + insetL, py + insetT, pw - insetL - insetR, ph - insetT - insetB, concave.corners, concave.logicalInset,
-      concave.radii
+      concave.radii, 1, instance.surface->cornerSmoothing()
   );
   instance.surface->setBlurRegion(blurStrips);
 }

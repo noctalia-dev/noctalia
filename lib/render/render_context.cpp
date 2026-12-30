@@ -139,6 +139,15 @@ float RenderContext::clampTextScale(float scale) noexcept {
   return std::isfinite(scale) ? std::clamp(scale, 0.5F, 3.0F) : 1.0F;
 }
 
+bool RenderContext::setCornerSmoothing(float smoothing) noexcept {
+  const float clamped = clampCornerSmoothing(smoothing);
+  if (m_cornerSmoothing == clamped) {
+    return false;
+  }
+  m_cornerSmoothing = clamped;
+  return true;
+}
+
 void RenderContext::setTextScale(float scale) {
   scale = clampTextScale(scale);
   if (m_textScale == scale) {
@@ -355,6 +364,7 @@ void RenderContext::renderNode(
   case NodeType::Rect: {
     const auto* rect = static_cast<const RectNode*>(node);
     auto style = rect->style();
+    style.cornerSmoothing = resolveCornerSmoothing(style.cornerSmoothing, m_cornerSmoothing);
     style.fill.a *= effectiveOpacity;
     style.border.a *= effectiveOpacity;
     for (auto& stop : style.gradientStops) {
@@ -410,6 +420,8 @@ void RenderContext::renderNode(
               .textureHeight = static_cast<float>(img->textureHeight()),
               .transform = worldTransform,
               .scrim = img->scrim(),
+              .cornerSmoothing = resolveCornerSmoothing(img->cornerSmoothing(), m_cornerSmoothing),
+              .preserveCircularCaps = img->preserveCircularCaps(),
           }
       );
     }

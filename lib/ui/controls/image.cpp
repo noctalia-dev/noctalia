@@ -125,6 +125,7 @@ void Image::bindRenderer(Renderer& renderer) { m_renderer = &renderer; }
 void Image::setRadius(float radius) {
   m_styleRadius.reset();
   m_radiusConn.reset();
+  m_image->setPreserveCircularCaps(true);
   if (m_radius == radius) {
     return;
   }
@@ -132,6 +133,8 @@ void Image::setRadius(float radius) {
   m_image->setRadius(radius);
   markPaintDirty();
 }
+
+void Image::setPreserveCircularCaps(bool preserve) { m_image->setPreserveCircularCaps(preserve); }
 
 void Image::setStyleRadius(float baseRadius, float localScale) {
   m_styleRadius = baseRadius;
@@ -147,6 +150,7 @@ void Image::applyStyleRadius() {
     return;
   }
   m_radius = Style::scaledRadius(*m_styleRadius, m_styleRadiusScale);
+  m_image->setPreserveCircularCaps(false);
   m_image->setRadius(m_radius);
   markPaintDirty();
 }

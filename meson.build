@@ -1140,6 +1140,7 @@ if build_tests
     'cairo_text_renderer',
     'selectable_label',
     'context_menu_control',
+    'corner_smoothing',
     'stepper_input',
     'grid_item_cursor',
     'i18n_language_tag',

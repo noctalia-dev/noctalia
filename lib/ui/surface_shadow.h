@@ -76,6 +76,7 @@ namespace surface_shadow {
     CornerShapes corners{};
     RectInsets logicalInset{};
     Radii radius;
+    bool preserveCircularCaps = true;
   };
 
   bool enabled(bool componentShadow, const ShadowStyle& shadow) noexcept;

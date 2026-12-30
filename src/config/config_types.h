@@ -1343,6 +1343,7 @@ struct ShellConfig {
   };
 
   float cornerRadiusScale = 1.0F;
+  float cornerSmoothing = 0.0F;
   bool buttonBorders = true;
   bool inputBorders = true;
   bool popupBorders = true;

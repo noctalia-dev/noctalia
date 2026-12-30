@@ -27,6 +27,7 @@ public:
   void setBorder(const Color& color, float width);
   void clearBorder();
   void setRadius(float radius);
+  void setPreserveCircularCaps(bool preserve);
   void setRadii(const Radii& radii);
   // Bind the radius to the live corner-radius scale until an explicit
   // setRadius/setRadii/setStyle takes over.

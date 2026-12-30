@@ -439,7 +439,7 @@ void PersistentPanelHost::layoutScene(Instance& instance, std::uint32_t width, s
       instance.shadowNode->setStyle(
           surface_shadow::style(
               shadowConfig, shell::panel_surface::backgroundOpacity(m_config),
-              surface_shadow::Shape{.radius = Radii{radius, radius, radius, radius}}
+              surface_shadow::Shape{.radius = Radii{radius, radius, radius, radius}, .preserveCircularCaps = false}
           )
       );
     }

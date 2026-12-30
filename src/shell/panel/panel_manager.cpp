@@ -2581,7 +2581,9 @@ void PanelManager::applyPanelCompositorBlur(
   const RectInsets logicalInset =
       m_attachedToBar ? attached_panel::logicalInset(m_attachedBarPosition, radius) : RectInsets{};
   const Radii radii = Radii{radius, radius, radius, radius};
-  auto strips = Surface::tessellateShape(bodyX, bodyY, bodyW, bodyH, corners, logicalInset, radii);
+  auto strips = Surface::tessellateShape(
+      bodyX, bodyY, bodyW, bodyH, corners, logicalInset, radii, 1, m_surface->cornerSmoothing(), false
+  );
   if (strips.empty()) {
     if (blurTraceEnabled()) {
       kLog.debug("blur-trace panel-blur-clear reason=empty-shape");
@@ -2647,6 +2649,7 @@ void PanelManager::applyAttachedDecorationStyle() {
               .corners = attached_panel::cornerShapes(m_attachedBarPosition),
               .logicalInset = attached_panel::logicalInset(m_attachedBarPosition, radius),
               .radius = Radii{radius, radius, radius, radius},
+              .preserveCircularCaps = false,
           }
       );
       m_panelShadowNode->setStyle(shadowStyle);
@@ -2678,6 +2681,7 @@ void PanelManager::applyAttachedDecorationStyle() {
         .radius = Radii{radius, radius, radius, radius},
         .softness = 1.0F,
         .borderWidth = 0.0F,
+        .preserveCircularCaps = false,
     };
     m_panelContactShadowNode->setStyle(contactStyle);
   }
@@ -2734,7 +2738,9 @@ void PanelManager::onConfigReloaded() {
       m_panelShadowNode->setStyle(
           surface_shadow::style(
               shadowConfig, panelBackgroundOpacity,
-              surface_shadow::Shape{.radius = Radii{shadowRadius, shadowRadius, shadowRadius, shadowRadius}}
+              surface_shadow::Shape{
+                  .radius = Radii{shadowRadius, shadowRadius, shadowRadius, shadowRadius}, .preserveCircularCaps = false
+              }
           )
       );
     }
@@ -2844,6 +2850,7 @@ void PanelManager::buildScene(std::uint32_t width, std::uint32_t height) {
         bg->setCornerShapes(attached_panel::cornerShapes(m_attachedBarPosition));
         bg->setLogicalInset(attached_panel::logicalInset(m_attachedBarPosition, radius));
         bg->setRadii(Radii{radius, radius, radius, radius});
+        bg->setPreserveCircularCaps(false);
         // Fill (opacity-dependent) is applied via applyAttachedDecorationStyle() below.
       } else {
         bg->setFill(colorSpecFromRole(ColorRole::Surface, m_detachedBackgroundOpacity));
@@ -3002,7 +3009,9 @@ void PanelManager::placePanelChrome() {
       m_panelShadowNode->setStyle(
           surface_shadow::style(
               shadowConfig, m_detachedBackgroundOpacity,
-              surface_shadow::Shape{.radius = Radii{shadowRadius, shadowRadius, shadowRadius, shadowRadius}}
+              surface_shadow::Shape{
+                  .radius = Radii{shadowRadius, shadowRadius, shadowRadius, shadowRadius}, .preserveCircularCaps = false
+              }
           )
       );
     }
@@ -3015,6 +3024,7 @@ void PanelManager::placePanelChrome() {
       auto* bg = static_cast<Box*>(m_bgNode);
       bg->setLogicalInset(attached_panel::logicalInset(m_attachedBarPosition, attachedRadius));
       bg->setRadii(Radii{attachedRadius, attachedRadius, attachedRadius, attachedRadius});
+      bg->setPreserveCircularCaps(false);
     }
   }
 

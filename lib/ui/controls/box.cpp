@@ -60,6 +60,12 @@ void Box::setRadius(float radius) {
   m_styleRadii.reset();
   m_radiusConn.reset();
   m_style.radius = radius;
+  m_style.preserveCircularCaps = true;
+  syncStyle();
+}
+
+void Box::setPreserveCircularCaps(bool preserve) {
+  m_style.preserveCircularCaps = preserve;
   syncStyle();
 }
 
@@ -67,6 +73,7 @@ void Box::setRadii(const Radii& radii) {
   m_styleRadii.reset();
   m_radiusConn.reset();
   m_style.radius = radii;
+  m_style.preserveCircularCaps = true;
   syncStyle();
 }
 
@@ -86,6 +93,7 @@ void Box::applyStyleRadius() {
     return;
   }
   m_style.radius = Style::scaledRadii(*m_styleRadii, m_styleRadiusScale);
+  m_style.preserveCircularCaps = false;
   syncStyle();
 }
 

@@ -43,6 +43,10 @@ public:
   float textScale() const noexcept { return m_textScale; }
   // Clamps a text scale to [0.5, 3]; non-finite values become 1.
   static float clampTextScale(float scale) noexcept;
+  // Shared convex corner profile for scene nodes, independent of corner radius.
+  // Returns whether the effective preference changed; the owner schedules a repaint.
+  bool setCornerSmoothing(float smoothing) noexcept;
+  float cornerSmoothing() const noexcept { return m_cornerSmoothing; }
   void setTextBaseDirection(bool rtl);
   void notifyFontConfigChanged();
 
@@ -103,6 +107,7 @@ private:
   CairoGlyphRenderer m_glyphRenderer;
   std::string m_textFontFamily = "sans-serif";
   float m_textScale = 1.0F;
+  float m_cornerSmoothing = 0.0F;
   // Text scale of the target being drawn; valid only during renderScene.
   float m_frameTextScale = 1.0F;
   bool m_textBaseDirRtl = false;

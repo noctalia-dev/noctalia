@@ -191,12 +191,15 @@ void WindowSwitcherTile::applyPreviewRadius() {
   const float radius = std::max(0.0F, Style::scaledRadiusXl(m_contentScale) - Style::spaceXs * m_contentScale);
   if (m_previewHost != nullptr) {
     m_previewHost->setRadius(radius);
+    m_previewHost->setPreserveCircularCaps(false);
   }
   if (m_thumbnail != nullptr) {
     m_thumbnail->setRadius(radius);
+    m_thumbnail->setPreserveCircularCaps(false);
   }
   if (m_toneOverlay != nullptr) {
     m_toneOverlay->setRadius(radius);
+    m_toneOverlay->setPreserveCircularCaps(false);
   }
 }
 

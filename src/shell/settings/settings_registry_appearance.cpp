@@ -206,6 +206,12 @@ namespace settings::registry {
       ));
     }
     entries.push_back(makeEntry(
+        SettingsSection::Appearance, "interface", tr("settings.schema.appearance.corner-smoothing.label"),
+        tr("settings.schema.appearance.corner-smoothing.description"), {"shell", "corner_smoothing"},
+        sliderFor(cfg.shell.cornerSmoothing, noctalia::config::schema::kUnitRange, false),
+        "corner shape squircle superellipse smoothing"
+    ));
+    entries.push_back(makeEntry(
         SettingsSection::Appearance, "interface", tr("settings.schema.appearance.app-icon-source.label"),
         tr("settings.schema.appearance.app-icon-source.description"), {"shell", "app_icon_source"},
         enumSelect(kAppIconSources, cfg.shell.appIconSource),

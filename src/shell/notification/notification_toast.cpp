@@ -2620,7 +2620,9 @@ void NotificationToast::updateInputRegion(Instance& inst) const {
     const int by = static_cast<int>(std::lround(card.cardNode->y()));
     const int bw = std::max(1, static_cast<int>(std::lround(card.cardNode->x() + card.cardNode->width())) - bx);
     const int bh = std::max(1, static_cast<int>(std::lround(card.cardNode->y() + card.cardNode->height())) - by);
-    auto strips = Surface::tessellateRoundedRect(bx, by, bw, bh, Style::scaledRadiusXl(notificationUiScale(m_config)));
+    auto strips = Surface::tessellateRoundedRect(
+        bx, by, bw, bh, Style::scaledRadiusXl(notificationUiScale(m_config)), 1, inst.surface->cornerSmoothing(), false
+    );
     blurRects.insert(blurRects.end(), strips.begin(), strips.end());
   }
 

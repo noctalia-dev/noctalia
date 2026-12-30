@@ -55,6 +55,7 @@ public:
   ~Image() override;
 
   void setRadius(float radius);
+  void setPreserveCircularCaps(bool preserve);
   // Bind the rounded corner radius to the live corner-radius scale. The stored
   // base radius (times the local surface scale) is reapplied whenever the global
   // scale changes, until an explicit setRadius takes over again.

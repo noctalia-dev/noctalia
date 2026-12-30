@@ -104,7 +104,8 @@ namespace popup_chrome {
     auto shadowNode = std::make_unique<RectNode>();
     shadowNode->setStyle(
         surface_shadow::style(
-            shadow, backgroundOpacity, surface_shadow::Shape{.radius = Radii{radius, radius, radius, radius}}
+            shadow, backgroundOpacity,
+            surface_shadow::Shape{.radius = Radii{radius, radius, radius, radius}, .preserveCircularCaps = false}
         )
     );
     const auto offset = shadowDirectionOffset(shadow.direction);
