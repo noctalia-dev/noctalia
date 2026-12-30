@@ -1696,7 +1696,6 @@ void LauncherPanel::create() {
       .equalSegmentWidths = true,
       .visible = false,
       .participatesInLayout = false,
-      .configure = [](Segmented& segmented) { segmented.setAlign(FlexAlign::Center); },
   });
 
   auto body = ui::column({
