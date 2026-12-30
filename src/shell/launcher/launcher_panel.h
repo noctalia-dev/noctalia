@@ -3,6 +3,7 @@
 #include "launcher/launcher_provider.h"
 #include "launcher/usage_tracker.h"
 #include "shell/panel/panel.h"
+#include "shell/profile/animated_avatar.h"
 #include "system/icon_resolver.h"
 #include "ui/signal.h"
 
@@ -164,6 +165,7 @@ private:
   LauncherSidebar* m_startMenuSidebar = nullptr;
   Label* m_startMenuHeading = nullptr;
   Image* m_launcherAvatar = nullptr;
+  shell::AnimatedAvatar m_animatedAvatar;
   Glyph* m_launcherAvatarFallback = nullptr;
   Button* m_launcherSettingsButton = nullptr;
   Button* m_launcherUsageButton = nullptr;

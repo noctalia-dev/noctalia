@@ -1,6 +1,7 @@
 #pragma once
 
 #include "shell/desktop/desktop_widget.h"
+#include "shell/profile/animated_avatar.h"
 #include "ui/palette.h"
 
 #include <cstdint>
@@ -31,6 +32,7 @@ public:
   };
 
   DesktopWelcomeWidget(AccountsService* accounts, ConfigService* config, Options options);
+  ~DesktopWelcomeWidget() override;
 
   void create() override;
   bool applySetting(
@@ -43,6 +45,7 @@ private:
   void doUpdate(Renderer& renderer) override;
   void onFontFamilyChanged(const std::string& family, Renderer& renderer) override;
   bool stabilizeNaturalSize() const noexcept override { return false; }
+  void doRebindRenderer(Renderer& renderer) override { m_animatedAvatar.rebindRenderer(renderer); }
 
   void refreshAvatar(Renderer& renderer);
   void syncName();
@@ -61,6 +64,7 @@ private:
   bool m_showAvatarBorder;
   ColorSpec m_color;
   bool m_shadow;
+  shell::AnimatedAvatar m_animatedAvatar;
   Image* m_avatar = nullptr;
   Label* m_greetingLabel = nullptr;
   Label* m_nameLabel = nullptr;
