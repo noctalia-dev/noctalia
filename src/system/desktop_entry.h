@@ -8,6 +8,7 @@
 
 struct DesktopAction {
   std::string id;
+  std::string appName;
   std::string name;
   std::string exec;
   // Pre-lowercased for matching

@@ -524,6 +524,7 @@ namespace {
         entry.actions.push_back(
             DesktopAction{
                 .id = it->first,
+                .appName = entry.name,
                 .name = it->second.name,
                 .exec = it->second.exec,
                 .nameLower = StringUtils::toLower(it->second.name),

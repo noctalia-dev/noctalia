@@ -755,12 +755,13 @@ namespace {
 
   bool startSystemdService(
       const std::vector<std::string>& args, const std::string& activationToken, const std::string& workingDir,
-      const std::string& appName
+      const std::string& appName, std::string_view appDisplayName
   ) {
     std::vector<std::string> systemdArgs;
     systemdArgs.emplace_back("systemd-run");
     systemdArgs.emplace_back("--user");
     systemdArgs.emplace_back("--slice=app.slice");
+    systemdArgs.emplace_back(std::format("--property=Description={}", appDisplayName));
     // Only end the service when all subprocesses have exited. Otherwise, apps using a launcher
     // script, e.g. vscode, would end prematurely when the script exits, and the actual app process
     // is still running.
@@ -1075,15 +1076,15 @@ namespace process {
   }
 
   bool runAsyncAsSystemdService(
-      const std::vector<std::string>& args, const std::string& appName, const std::string& activationToken,
-      const std::string& workingDir
+      const std::vector<std::string>& args, const std::string& appName, std::string_view appDisplayName,
+      const std::string& activationToken, const std::string& workingDir
   ) {
 #ifdef __linux__
     if (args.empty() || args.front().empty()) {
       return false;
     }
     if (runningUnderSystemdUserManager()) {
-      return startSystemdService(args, activationToken, workingDir, appName);
+      return startSystemdService(args, activationToken, workingDir, appName, appDisplayName);
     }
 #endif
     return runAsync(args, activationToken, workingDir);
