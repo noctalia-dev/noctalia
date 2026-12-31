@@ -354,6 +354,9 @@ namespace desktop_settings {
       add(std::move(albumArtBlur));
       add(boolSpec("audio_visualizer", false));
       add(boolSpec("hide_when_no_media", false));
+      add(boolSpec("show_controls", true));
+      add(boolSpec("show_title", true));
+      add(boolSpec("show_artist", true));
     } else if (type == "label") {
       add(stringSpec("title", "Title"));
       add(stringSpec("description"));

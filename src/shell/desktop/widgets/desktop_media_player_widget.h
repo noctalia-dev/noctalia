@@ -24,6 +24,9 @@ public:
     ColorSpec color = colorSpecFromRole(ColorRole::OnSurface);
     bool shadow = true;
     bool hideWhenNoMedia = false;
+    bool showControls = true;
+    bool showTitle = true;
+    bool showArtist = true;
     bool albumArtBackground = false;
     int albumArtBlur = 24;
     bool audioVisualizer = false;
@@ -51,10 +54,15 @@ private:
   void layoutVertical(Renderer& renderer, float scale);
   void layoutBoxed(Renderer& renderer, float width, float height);
   void layoutButtons(Renderer& renderer, float scale, bool vertical);
+  // Applies m_showTitle/m_showArtist/m_showControls to node visibility. The artist node is
+  // additionally hidden while its text is empty (see sync()), so callers that only change a
+  // show_* flag must re-run sync() or go through applySetting()/doLayout() to restore it.
+  void applyDisplayOptions();
   void layoutDecorations();
   void refreshArtworkTextures(Renderer& renderer);
   void sync(Renderer& renderer);
   void syncSpectrum();
+  bool visualizerWillDraw() const;
   void updateSpectrumSubscription();
   void updateVisualizerColor();
   void applyShadow();
@@ -70,6 +78,9 @@ private:
   ColorSpec m_color;
   bool m_shadow;
   bool m_hideWhenNoMedia = false;
+  bool m_showControls = true;
+  bool m_showTitle = true;
+  bool m_showArtist = true;
   bool m_albumArtBackground = false;
   int m_albumArtBlur = 24;
   bool m_audioVisualizerEnabled = false;

@@ -53,6 +53,7 @@ DesktopMediaPlayerWidget::DesktopMediaPlayerWidget(
 )
     : m_mpris(mpris), m_httpClient(httpClient), m_spectrum(spectrum), m_vertical(options.vertical),
       m_color(options.color), m_shadow(options.shadow), m_hideWhenNoMedia(options.hideWhenNoMedia),
+      m_showControls(options.showControls), m_showTitle(options.showTitle), m_showArtist(options.showArtist),
       m_albumArtBackground(options.albumArtBackground),
       m_albumArtBlur(std::clamp(options.albumArtBlur, 0, kMaxBackgroundBlurRadius)),
       m_audioVisualizerEnabled(options.audioVisualizer) {}
@@ -81,6 +82,7 @@ void DesktopMediaPlayerWidget::create() {
       .fontWeight = FontWeight::Bold,
       .color = m_color,
       .maxLines = 1,
+      .visible = m_showTitle,
   });
   rootNode->addChild(std::move(title));
 
@@ -88,6 +90,7 @@ void DesktopMediaPlayerWidget::create() {
       .out = &m_artist,
       .color = m_color,
       .maxLines = 1,
+      .visible = m_showArtist,
   });
   rootNode->addChild(std::move(artist));
 
@@ -96,6 +99,7 @@ void DesktopMediaPlayerWidget::create() {
           .out = &m_controls,
           .align = FlexAlign::Center,
           .justify = FlexJustify::Center,
+          .visible = m_showControls,
       },
       ui::button({
           .out = &m_prev,
@@ -226,6 +230,22 @@ bool DesktopMediaPlayerWidget::applySetting(
     }
     return false;
   }
+  if (key == "show_controls" || key == "show_title" || key == "show_artist") {
+    if (const auto* v = std::get_if<bool>(&value)) {
+      if (key == "show_controls") {
+        m_showControls = *v;
+      } else if (key == "show_title") {
+        m_showTitle = *v;
+      } else {
+        m_showArtist = *v;
+      }
+      applyDisplayOptions();
+      updateSpectrumSubscription();
+      requestLayout();
+      return true;
+    }
+    return false;
+  }
   if (key == "album_art_background") {
     if (const auto* v = std::get_if<bool>(&value)) {
       m_albumArtBackground = *v;
@@ -251,9 +271,9 @@ bool DesktopMediaPlayerWidget::applySetting(
       m_audioVisualizerEnabled = *v;
       updateSpectrumSubscription();
       if (m_audioVisualizer != nullptr) {
-        m_audioVisualizer->setVisible(m_audioVisualizerEnabled && m_spectrum != nullptr);
+        m_audioVisualizer->setVisible(visualizerWillDraw());
       }
-      if (m_audioVisualizerEnabled) {
+      if (visualizerWillDraw()) {
         requestFrameTick();
       }
       requestLayout();
@@ -294,6 +314,7 @@ void DesktopMediaPlayerWidget::doLayout(Renderer& renderer) {
   }
 
   applyVisibility();
+  applyDisplayOptions();
   sync(renderer);
 
   const float scale = contentScale();
@@ -306,6 +327,8 @@ void DesktopMediaPlayerWidget::doLayout(Renderer& renderer) {
   } else {
     layoutHorizontal(renderer, scale);
   }
+  // Layout may have shrunk the visualizer to zero (or shown it); keep the subscription in sync.
+  updateSpectrumSubscription();
   applyShadow();
 }
 
@@ -341,9 +364,7 @@ void DesktopMediaPlayerWidget::layoutDecorations() {
   }
   m_audioVisualizer->setPosition(root()->x() + m_visualizerX, root()->y() + m_visualizerY);
   m_audioVisualizer->setSize(std::max(1.0F, m_visualizerWidth), std::max(1.0F, m_visualizerHeight));
-  m_audioVisualizer->setVisible(
-      m_audioVisualizerEnabled && m_spectrum != nullptr && m_visualizerWidth > 1.0F && m_visualizerHeight > 1.0F
-  );
+  m_audioVisualizer->setVisible(visualizerWillDraw());
 }
 
 void DesktopMediaPlayerWidget::refreshArtworkTextures(Renderer& renderer) {
@@ -381,31 +402,48 @@ void DesktopMediaPlayerWidget::layoutVertical(Renderer& renderer, float scale) {
   m_artwork->setStyleRadius(Style::radiusMd, scale);
   m_artwork->setPosition(0.0F, 0.0F);
 
-  m_title->setFontSize(fontSize);
-  m_title->setMaxWidth(artW);
-  m_title->measure(renderer);
-  m_title->setPosition(0.0F, artW + spacing);
+  float cursorY = artW;
+  if (m_title->visible()) {
+    m_title->setFontSize(fontSize);
+    m_title->setMaxWidth(artW);
+    m_title->measure(renderer);
+    m_title->setPosition(0.0F, cursorY + spacing);
+    cursorY = m_title->y() + m_title->height();
+  }
 
-  m_artist->setFontSize(fontSize * 0.9F);
-  m_artist->setMaxWidth(artW);
-  m_artist->measure(renderer);
-  const float artistY = m_title->y() + m_title->height() + spacing * 0.5F;
-  m_artist->setPosition(0.0F, artistY);
+  if (m_artist->visible()) {
+    m_artist->setFontSize(fontSize * 0.9F);
+    m_artist->setMaxWidth(artW);
+    m_artist->measure(renderer);
+    const float gap = cursorY > artW ? spacing * 0.5F : spacing;
+    m_artist->setPosition(0.0F, cursorY + gap);
+    cursorY = m_artist->y() + m_artist->height();
+  }
 
-  layoutButtons(renderer, scale, true);
+  if (m_showControls) {
+    layoutButtons(renderer, scale, true);
+  }
 
-  const float controlsY =
-      (m_artist->visible() ? m_artist->y() + m_artist->height() : m_title->y() + m_title->height()) + spacing;
+  const bool hasTextBelowArt = m_title->visible() || m_artist->visible();
+  const bool willDrawVisualizer =
+      m_audioVisualizerEnabled && m_spectrum != nullptr && (m_showControls || hasTextBelowArt);
+
   m_visualizerX = 0.0F;
-  m_visualizerY = controlsY;
+  m_visualizerY = cursorY;
   m_visualizerWidth = artW;
-  m_visualizerHeight = m_audioVisualizerEnabled && m_spectrum != nullptr ? kVisualizerHeight * scale : 0.0F;
-  const float visualizerSpacing = m_visualizerHeight > 0.0F ? spacing : 0.0F;
-  const float placedControlsY = controlsY + m_visualizerHeight + visualizerSpacing;
-  const float controlsX = std::round((artW - m_controls->width()) * 0.5F);
-  m_controls->setPosition(controlsX, placedControlsY);
+  m_visualizerHeight = willDrawVisualizer ? kVisualizerHeight * scale : 0.0F;
+  if (willDrawVisualizer) {
+    m_visualizerY = cursorY + spacing;
+    cursorY = m_visualizerY + m_visualizerHeight;
+  }
 
-  root()->setSize(artW, placedControlsY + m_controls->height());
+  if (m_showControls) {
+    const float controlsX = std::round((artW - m_controls->width()) * 0.5F);
+    m_controls->setPosition(controlsX, cursorY + spacing);
+    cursorY = m_controls->y() + m_controls->height();
+  }
+
+  root()->setSize(artW, cursorY);
 }
 
 void DesktopMediaPlayerWidget::layoutHorizontal(Renderer& renderer, float scale) {
@@ -413,45 +451,93 @@ void DesktopMediaPlayerWidget::layoutHorizontal(Renderer& renderer, float scale)
   const float spacing = kSpacing * scale;
   const float fontSize = Style::fontSizeBody * scale;
   const float textWidth = artH * 1.5F;
+  const bool showText = m_title->visible() || m_artist->visible();
 
   m_artwork->setSize(artH, artH);
   m_artwork->setStyleRadius(Style::radiusMd, scale);
   m_artwork->setPosition(0.0F, 0.0F);
 
   const float textX = artH + spacing;
-  const float totalWidth = textX + textWidth;
+  // Controls-only overlay: the actual controls width is only known after layoutButtons()
+  // below, so this is widened to fit them once measured (see the controlsX clamp).
+  float totalWidth = showText ? textX + textWidth : artH;
 
-  m_title->setFontSize(fontSize);
-  m_title->setMaxWidth(textWidth);
-  m_title->measure(renderer);
+  if (m_title->visible()) {
+    m_title->setFontSize(fontSize);
+    m_title->setMaxWidth(textWidth);
+    m_title->measure(renderer);
+  }
 
-  m_artist->setFontSize(fontSize * 0.9F);
-  m_artist->setMaxWidth(textWidth);
-  m_artist->measure(renderer);
+  if (m_artist->visible()) {
+    m_artist->setFontSize(fontSize * 0.9F);
+    m_artist->setMaxWidth(textWidth);
+    m_artist->measure(renderer);
+  }
 
-  layoutButtons(renderer, scale, false);
+  if (m_showControls) {
+    layoutButtons(renderer, scale, false);
+  }
 
-  const float titleH = m_title->height();
-  const float artistGap = m_artist->visible() ? spacing * 0.5F : 0.0F;
+  const float controlsH = m_showControls ? m_controls->height() : 0.0F;
+  const float titleH = m_title->visible() ? m_title->height() : 0.0F;
+  const float artistGap = m_title->visible() && m_artist->visible() ? spacing * 0.5F : 0.0F;
   const float artistH = m_artist->visible() ? m_artist->height() : 0.0F;
-  const float controlsH = m_controls->height();
-  const float textAreaH = std::max(0.0F, artH - controlsH - spacing);
+  const float textAreaH = m_showControls ? std::max(0.0F, artH - controlsH - spacing) : artH;
   const float textBlockH = titleH + artistGap + artistH;
-  const float textY = std::round(std::max(0.0F, (textAreaH - textBlockH) * 0.5F));
+  // Text-only horizontal (no controls band to host the strip): mirror layoutVertical() and
+  // reserve a strip below the text block -- text-bottom + spacing, kVisualizerHeight tall --
+  // inside the text column. Controls-shown layouts keep the strip in the controls band
+  // (below), so their centering is untouched. The column only grows past artH when the
+  // text block plus strip do not fit inside it, mirroring layoutVertical()'s root growth.
+  const bool textOnlyVisualizer = !m_showControls && showText && m_audioVisualizerEnabled && m_spectrum != nullptr;
+  const float visualizerStripH = textOnlyVisualizer ? kVisualizerHeight * scale : 0.0F;
+  const float visualizerStripTotalH = textOnlyVisualizer ? spacing + visualizerStripH : 0.0F;
+  const float columnH = textOnlyVisualizer ? std::max(artH, textBlockH + visualizerStripTotalH) : artH;
+  const float effectiveTextAreaH = textOnlyVisualizer ? columnH : textAreaH;
+  const float textY = std::round(std::max(0.0F, (effectiveTextAreaH - textBlockH - visualizerStripTotalH) * 0.5F));
 
-  m_title->setPosition(textX, textY);
-  m_artist->setPosition(textX, textY + titleH + artistGap);
+  float textCursorY = textY;
+  if (m_title->visible()) {
+    m_title->setPosition(textX, textCursorY);
+    textCursorY += titleH + artistGap;
+  }
+  if (m_artist->visible()) {
+    m_artist->setPosition(textX, textCursorY);
+  }
 
-  const float controlsY = artH - controlsH;
-  const float controlsX = totalWidth - m_controls->width();
-  m_controls->setPosition(controlsX, controlsY);
+  float controlsX = totalWidth;
+  if (m_showControls) {
+    const float controlsY = artH - controlsH;
+    // Text hidden: totalWidth is only the art width, so widen the root to fit the controls
+    // rather than clamping them back over the artwork.
+    if (!showText) {
+      totalWidth = std::max(totalWidth, m_controls->width());
+    }
+    controlsX = std::max(0.0F, totalWidth - m_controls->width());
+    m_controls->setPosition(controlsX, controlsY);
+  }
 
   m_visualizerX = textX;
-  m_visualizerHeight = std::min(kVisualizerHeight * scale, controlsH);
-  m_visualizerY = controlsY + (controlsH - m_visualizerHeight) * 0.5F;
-  m_visualizerWidth = std::max(0.0F, controlsX - spacing - m_visualizerX);
+  // Controls-only (text hidden): no strip. Unlike layoutVertical(), which stacks the strip
+  // full-width below the art, horizontal has no free band -- controlsX - spacing - textX is
+  // <= 0 here (controls sit at the right edge / over the art column), and the > 1px check
+  // in visualizerWillDraw() keeps this a no-draw rather than overlaying the artwork.
+  if (m_showControls) {
+    const float controlsY = artH - controlsH;
+    m_visualizerHeight = std::min(kVisualizerHeight * scale, controlsH);
+    m_visualizerY = controlsY + (controlsH - m_visualizerHeight) * 0.5F;
+    m_visualizerWidth = std::max(0.0F, controlsX - spacing - m_visualizerX);
+  } else if (textOnlyVisualizer) {
+    m_visualizerHeight = visualizerStripH;
+    m_visualizerWidth = textWidth;
+    m_visualizerY = textY + textBlockH + spacing;
+  } else {
+    m_visualizerWidth = 0.0F;
+    m_visualizerHeight = 0.0F;
+    m_visualizerY = 0.0F;
+  }
 
-  root()->setSize(totalWidth, artH);
+  root()->setSize(totalWidth, columnH);
 }
 
 void DesktopMediaPlayerWidget::layoutBoxed(Renderer& renderer, float width, float height) {
@@ -489,6 +575,18 @@ void DesktopMediaPlayerWidget::layoutBoxed(Renderer& renderer, float width, floa
   m_visualizerX += offsetX;
   m_visualizerY += offsetY;
   root()->setSize(width, height);
+}
+
+void DesktopMediaPlayerWidget::applyDisplayOptions() {
+  if (m_title != nullptr) {
+    m_title->setVisible(m_showTitle);
+  }
+  if (m_artist != nullptr) {
+    m_artist->setVisible(m_showArtist && !m_lastArtist.empty());
+  }
+  if (m_controls != nullptr) {
+    m_controls->setVisible(m_showControls);
+  }
 }
 
 void DesktopMediaPlayerWidget::layoutButtons(Renderer& renderer, float scale, bool vertical) {
@@ -532,14 +630,14 @@ void DesktopMediaPlayerWidget::doUpdate(Renderer& renderer) {
 }
 
 bool DesktopMediaPlayerWidget::needsFrameTick() const {
-  return m_audioVisualizerEnabled
+  return visualizerWillDraw()
       && m_audioVisualizer != nullptr
       && m_spectrum != nullptr
       && (m_pendingSpectrumUpdate || !m_audioVisualizer->converged() || !m_spectrum->idle());
 }
 
 void DesktopMediaPlayerWidget::onFrameTick(float deltaMs, Renderer& /*renderer*/) {
-  if (!m_audioVisualizerEnabled || m_audioVisualizer == nullptr) {
+  if (!visualizerWillDraw() || m_audioVisualizer == nullptr) {
     return;
   }
   syncSpectrum();
@@ -560,11 +658,49 @@ void DesktopMediaPlayerWidget::syncSpectrum() {
   m_pendingSpectrumUpdate = false;
 }
 
+// One gate for spectrum subscription, frame ticks and layoutDecorations() visibility.
+// Requires m_audioVisualizerEnabled and the layout predicate, plus an actually allocated
+// size > 1px. This mirrors -- rather than exactly recomputes -- layoutVertical()/
+// layoutHorizontal(): once laid out, m_visualizerWidth/Height carry the allocation
+// (including layoutBoxed()'s fitted scale), so the size check is exact there. Horizontal
+// text-only layouts now allocate a textWidth x kVisualizerHeight strip below the text
+// block (see layoutHorizontal()), controls-only layouts allocate <= 0px wide, so the
+// > 1px checks below are the exact horizontal gate -- no strip is overlaid on the art.
+// Before the first layout both sizes are 0, so this returns false and the subscription is
+// deferred to the updateSpectrumSubscription() at the end of doLayout().
+bool DesktopMediaPlayerWidget::visualizerWillDraw() const {
+  if (!m_audioVisualizerEnabled || m_spectrum == nullptr) {
+    return false;
+  }
+  const bool hasText = (m_title != nullptr && m_title->visible()) || (m_artist != nullptr && m_artist->visible());
+  // Both layout paths now gate the visualizer on the same predicate; the allocated-size
+  // checks below carry the mode/aspect discrimination.
+  const bool layoutAllowsVisualizer = m_showControls || hasText;
+  if (!layoutAllowsVisualizer) {
+    return false;
+  }
+  // Horizontal controls-only: the predicate passes on m_showControls, but layoutHorizontal()
+  // allocates no strip there (width <= 0), so the allocated-size checks below reject it.
+  // Horizontal text-only: layoutHorizontal() allocates textWidth x kVisualizerHeight*scale
+  // below the text block, which passes those same checks whenever scale is non-degenerate.
+  // Boxed layouts run layoutVertical()/layoutHorizontal() themselves, selected by aspect
+  // rather than m_vertical. In that case the allocated-size check below is the exact gate
+  // (both layout paths zero the size when their predicate fails), so only the non-boxed
+  // vertical size short-circuit applies: width is artW there, height is the discriminator.
+  if (boxInnerWidth() > 0.0F && boxInnerHeight() > 0.0F) {
+    return m_visualizerWidth > 1.0F && m_visualizerHeight > 1.0F;
+  }
+  if (m_vertical) {
+    return m_visualizerHeight > 1.0F;
+  }
+  return m_visualizerWidth > 1.0F && m_visualizerHeight > 1.0F;
+}
+
 void DesktopMediaPlayerWidget::updateSpectrumSubscription() {
   if (m_spectrum == nullptr) {
     return;
   }
-  if (!m_audioVisualizerEnabled) {
+  if (!visualizerWillDraw()) {
     if (m_spectrumListenerId != 0) {
       m_spectrum->removeChangeListener(m_spectrumListenerId);
       m_spectrumListenerId = 0;
@@ -657,7 +793,7 @@ void DesktopMediaPlayerWidget::sync(Renderer& renderer) {
 
   m_title->setText(m_lastTitle.empty() ? i18n::tr("desktop-widgets.media.nothing-playing") : m_lastTitle);
   m_artist->setText(m_lastArtist);
-  m_artist->setVisible(!m_lastArtist.empty());
+  m_artist->setVisible(m_showArtist && !m_lastArtist.empty());
 
   m_playPause->setGlyph(m_lastPlaybackStatus == "Playing" ? "media-pause" : "media-play");
   if (m_prev != nullptr) {
