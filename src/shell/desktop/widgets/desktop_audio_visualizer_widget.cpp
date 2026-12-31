@@ -152,7 +152,9 @@ void DesktopAudioVisualizerWidget::onFrameTick(float deltaMs, Renderer& renderer
     return;
   }
   syncSpectrum(&renderer);
-  m_visualizer->advance(deltaMs, m_spectrum != nullptr && !m_spectrum->idle());
+  if (m_visualizer->advance(deltaMs, m_spectrum != nullptr && !m_spectrum->idle())) {
+    requestRedraw();
+  }
 }
 
 void DesktopAudioVisualizerWidget::layout(Renderer& renderer) {

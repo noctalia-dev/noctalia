@@ -351,16 +351,17 @@ void LockscreenWidgetsHost::syncSurfaceFrameTick(LockSurface* surfacePtr) {
       needsRedraw = needsRedraw || instance->animations.hasActive();
     }
 
-    bool needsContinuousRedraw = needsRedraw;
+    // Only active instance animations require a continuous redraw. Widgets own their own
+    // frame-tick scheduling (requestRedraw/requestFrameTick) and no longer force a full-surface
+    // redraw on every tick here.
     for (auto& instance : host->m_instances) {
       if (instance->surface != surfacePtr || instance->widget == nullptr || !instance->widget->needsFrameTick()) {
         continue;
       }
       instance->widget->onFrameTick(deltaMs, renderer);
-      needsContinuousRedraw = true;
     }
 
-    if (needsContinuousRedraw) {
+    if (needsRedraw) {
       surfacePtr->requestRedraw();
     }
   });
