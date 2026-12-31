@@ -246,6 +246,17 @@ void WaylandWorkspaces::activateForOutput(wl_output* output, const Workspace& wo
   }
 }
 
+bool WaylandWorkspaces::supportsWorkspacePull() const noexcept {
+  return m_activeBackend != nullptr && m_activeBackend == m_hyprlandBackend;
+}
+
+bool WaylandWorkspaces::activateOnOutput(wl_output* output, const Workspace& workspace) {
+  if (!supportsWorkspacePull()) {
+    return false;
+  }
+  return static_cast<HyprlandWorkspaceBackend*>(m_hyprlandBackend)->activateOnOutput(output, workspace);
+}
+
 void WaylandWorkspaces::cleanup() {
   for (const auto& backend : m_backends) {
     if (backend != nullptr) {

@@ -4634,9 +4634,11 @@
         "text-only": "Text Only",
         "time": "Time",
         "while-playing": "While Playing",
+        "workspace-focus": "Focus",
         "workspace-label-centered": "Centered",
         "workspace-label-corner": "Corner",
-        "workspace-label-inside": "Inside Pill"
+        "workspace-label-inside": "Inside Pill",
+        "workspace-pull": "Pull"
       },
       "settings": {
         "actions": {
@@ -4745,6 +4747,10 @@
         "colorize-icons": {
           "description": "Recolor this widget's application icons using the shared App Icon Color from Appearance",
           "label": "Colorize App Icons"
+        },
+        "cross-output-switch": {
+          "description": "Focus switches to the workspace on its existing monitor. Pull opens it on the monitor hosting this bar.",
+          "label": "Cross-output Switching"
         },
         "custom-image": {
           "description": "Path to a custom image; leave empty to use the icon glyph",

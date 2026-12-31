@@ -15,6 +15,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <utility>
 
 namespace compositors::umbriel {
 
@@ -69,6 +70,58 @@ namespace compositors::umbriel {
     fields["cmd"] = "action";
     fields["action"] = action;
     return send(fields).has_value();
+  }
+
+  bool UmbrielRuntime::activateWorkspaceOnOutput(std::string_view workspaceId, std::string_view destination) const {
+    if (workspaceId.empty() || destination.empty()) {
+      return false;
+    }
+    // A workspace's stable ID survives a move; its one-based position and output do not.
+    // Use the native positional selector so anonymous workspaces and numeric names both work.
+    bool focused = false;
+    const auto selector = [&] -> std::optional<nlohmann::json> {
+      const auto response = requestCommand("workspaces");
+      if (!response || !response->at("ok").is_array()) {
+        return std::nullopt;
+      }
+      for (const auto& entry : response->at("ok")) {
+        if (!entry.is_object() || !entry.contains("id") || entry.at("id") != workspaceId) {
+          continue;
+        }
+        const auto output = entry.find("output");
+        const auto index = entry.find("index");
+        if (output == entry.end()
+            || !output->is_string()
+            || output->get_ref<const std::string&>().empty()
+            || index == entry.end()
+            || !index->is_number_integer()
+            || *index < 1
+            || *index > 64) {
+          return std::nullopt;
+        }
+        const auto focus = entry.find("focused");
+        focused = focus != entry.end() && focus->is_boolean() && focus->get<bool>();
+        return std::make_optional(nlohmann::json{{"workspace", *index}, {"output", *output}});
+      }
+      return std::nullopt;
+    };
+    auto target = selector();
+    if (!target) {
+      return false;
+    }
+    if (target->at("output") != destination) {
+      // Named --pull targets the current output; an explicit move instead targets the clicked bar.
+      auto move = *target;
+      move["destination"] = destination;
+      if (!requestAction("workspace-move-to-output", std::move(move))) {
+        return false;
+      }
+      target = selector();
+      if (!target || target->at("output") != destination) {
+        return false;
+      }
+    }
+    return focused || requestAction("workspace-switch", std::move(*target));
   }
 
   std::string findSocketPath() {

@@ -35,6 +35,8 @@ public:
   void activate(const std::string& id);
   void activateForOutput(wl_output* output, const std::string& id);
   void activateForOutput(wl_output* output, const Workspace& workspace);
+  bool supportsWorkspacePull() const noexcept;
+  bool activateOnOutput(wl_output* output, const Workspace& workspace);
   void cleanup();
   int pollFd() const noexcept;
   short pollEvents() const noexcept;

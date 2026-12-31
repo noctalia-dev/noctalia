@@ -33,6 +33,7 @@ public:
   bool isAvailable() const noexcept override;
   void setChangeCallback(ChangeCallback callback) override;
   void activate(const std::string& id) override;
+  bool activateOnOutput(wl_output* output, const Workspace& workspace);
   void activateForOutput(wl_output* output, const std::string& id) override;
   void activateForOutput(wl_output* output, const Workspace& workspace) override;
   std::vector<Workspace> all() const override;

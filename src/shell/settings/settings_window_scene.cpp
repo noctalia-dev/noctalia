@@ -1020,6 +1020,7 @@ settings::SettingsContentContext SettingsWindow::makeContentContext(
       .afterNotificationFilterApply = {},
       .closeHostedEditor = {},
       .supportsTaskbarWorkspaceGrouping = m_platform != nullptr && m_platform->supportsTaskbarWorkspaceGrouping(),
+      .supportsWorkspacePull = m_platform != nullptr && m_platform->supportsWorkspacePull(),
   };
 }
 

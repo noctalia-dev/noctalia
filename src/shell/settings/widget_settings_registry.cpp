@@ -975,6 +975,8 @@ namespace settings {
       switch (capability) {
       case WidgetSettingCapability::TaskbarWorkspaceGrouping:
         return capabilities.taskbarWorkspaceGrouping;
+      case WidgetSettingCapability::WorkspacePull:
+        return capabilities.workspacePull;
       }
       return false;
     };

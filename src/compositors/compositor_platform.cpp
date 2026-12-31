@@ -1424,6 +1424,17 @@ void CompositorPlatform::activateWorkspace(wl_output* output, const Workspace& w
   }
 }
 
+bool CompositorPlatform::supportsWorkspacePull() const noexcept {
+  return compositors::isUmbriel() || (m_workspaces != nullptr && m_workspaces->supportsWorkspacePull());
+}
+
+bool CompositorPlatform::activateWorkspaceOnOutput(wl_output* output, const Workspace& workspace) {
+  if (compositors::isUmbriel()) {
+    return umbrielRuntime().activateWorkspaceOnOutput(workspace.id, connectorNameForOutput(output));
+  }
+  return m_workspaces != nullptr && m_workspaces->activateOnOutput(output, workspace);
+}
+
 std::size_t CompositorPlatform::addWorkspacePollFds(std::vector<pollfd>& fds) const {
   const auto start = fds.size();
   if (m_workspaces != nullptr && m_workspaces->pollFd() >= 0) {

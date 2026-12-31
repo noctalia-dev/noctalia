@@ -52,6 +52,7 @@ namespace compositors::umbriel {
     std::optional<nlohmann::json> requestCommand(std::string_view cmd) const;
     // Runs an umbriel action. `fields` holds its typed arguments, such as {"window": id}.
     bool requestAction(std::string_view action, nlohmann::json fields = nlohmann::json::object()) const;
+    bool activateWorkspaceOnOutput(std::string_view workspaceId, std::string_view destination) const;
     void refresh();
     void cleanup();
 
