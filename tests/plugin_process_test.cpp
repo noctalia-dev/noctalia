@@ -88,6 +88,19 @@ noctalia.setWallpaperMask("DP-1", nil)
       "assert(noctalia.getColor('invalid_role') == nil)\n"
   ));
 
+  // terminal tokens resolve by exact name; other theme tokens stay hidden
+  api.setThemeTokens({{"terminal_normal_yellow", 0xFFF4BF75}, {"surface_tint", 0xFF112233}});
+  TEST_CHECK(host.exec(
+      "=get-color-terminal",
+      "assert(noctalia.getColor('terminal_normal_yellow') == '#F4BF75')\n"
+      "assert(noctalia.getColor('terminal_yellow') == nil)\n"
+      "assert(noctalia.getColor('surface_tint') == nil)\n"
+  ));
+  api.setThemeTokens({{"terminal_normal_yellow", 0xFF775654}});
+  TEST_CHECK(
+      host.exec("=get-color-terminal-updated", "assert(noctalia.getColor('terminal_normal_yellow') == '#775654')\n")
+  );
+
   api.setNightLightState({
       .enabled = true,
       .force = false,

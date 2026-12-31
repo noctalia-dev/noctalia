@@ -105,6 +105,19 @@ namespace scripting {
     bool isDarkMode() const noexcept { return m_darkMode.load(std::memory_order_relaxed); }
     void setDarkMode(bool dark) noexcept { m_darkMode.store(dark, std::memory_order_relaxed); }
 
+    // Color tokens (packed ARGB, keyed as in theme/tokens.h) of the palette Noctalia renders with,
+    // published on the main thread on every theme resolve.
+    void setThemeTokens(std::unordered_map<std::string, std::uint32_t> tokens) {
+      std::scoped_lock lock(m_mutex);
+      m_themeTokens = std::move(tokens);
+    }
+
+    std::optional<std::uint32_t> themeToken(const std::string& token) const {
+      std::scoped_lock lock(m_mutex);
+      const auto it = m_themeTokens.find(token);
+      return it != m_themeTokens.end() ? std::optional<std::uint32_t>{it->second} : std::nullopt;
+    }
+
     void setWallpaperDirectory(std::string directory) {
       std::scoped_lock lock(m_mutex);
       m_wallpaperDirectory = std::move(directory);
@@ -518,6 +531,7 @@ namespace scripting {
     std::shared_ptr<const toml::table> m_configSnapshot;
     std::unordered_map<std::uint64_t, ConfigSnapshotListener> m_configSnapshotListeners;
     std::uint64_t m_nextConfigSnapshotListenerId = 1;
+    std::unordered_map<std::string, std::uint32_t> m_themeTokens;
     std::string m_wallpaperDirectory;
     std::string m_timeFormat;
     std::string m_dateFormat;
