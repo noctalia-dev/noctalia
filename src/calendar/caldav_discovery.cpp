@@ -3,6 +3,7 @@
 #include "core/log.h"
 #include "net/http_client.h"
 #include "net/uri.h"
+#include "util/string_utils.h"
 
 #include <algorithm>
 #include <cctype>
@@ -116,18 +117,20 @@ namespace calendar {
       return !effectiveUrl.empty() ? std::string(effectiveUrl) : std::string(requestedUrl);
     }
 
-    std::string resolveHref(std::string_view baseUrl, std::string_view href) {
+    // SabreDAV servers such as Nextcloud do not escape spaces in current-user-principal, and libcurl rejects them.
+    std::string resolveHref(std::string_view baseUrl, std::string_view rawHref) {
+      std::string href = StringUtils::replaceAll(rawHref, " ", "%20");
       if (href.starts_with("https://") || href.starts_with("http://")) {
-        return std::string(href);
+        return href;
       }
       if (href.empty()) {
         return {};
       }
       if (href.front() == '/') {
         const std::string origin = originOf(baseUrl);
-        return origin.empty() ? std::string(href) : origin + std::string(href);
+        return origin.empty() ? href : origin + href;
       }
-      return normalizeBase(baseUrl) + std::string(href);
+      return normalizeBase(baseUrl) + href;
     }
 
     std::string collectionIdFromUrl(std::string_view url) {
