@@ -1338,6 +1338,7 @@ struct ShellConfig {
     bool colorizeIcons = false;
     bool showAllOutputs = true;
     bool currentWorkspaceOnly = false;
+    std::vector<std::string> excludeTags;
 
     bool operator==(const WindowSwitcherConfig&) const = default;
   };

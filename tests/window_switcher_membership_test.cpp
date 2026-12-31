@@ -174,6 +174,17 @@ namespace {
     TEST_CHECK(listsWindows({membership}, {"w1"}));
   }
 
+  void testExcludedWindowTags() {
+    const std::vector<std::string> tags = {"floating", "skip-switcher"};
+
+    TEST_CHECK(!switcher_membership::hasExcludedTag(tags, {}));
+    TEST_CHECK(!switcher_membership::hasExcludedTag({}, {"skip-switcher"}));
+    TEST_CHECK(!switcher_membership::hasExcludedTag(tags, {""}));
+    TEST_CHECK(!switcher_membership::hasExcludedTag(tags, {"other-tag"}));
+    TEST_CHECK(switcher_membership::hasExcludedTag(tags, {"skip-switcher"}));
+    TEST_CHECK(switcher_membership::hasExcludedTag(tags, {"other-tag", "floating"}));
+  }
+
 } // namespace
 
 int main() {
@@ -189,5 +200,6 @@ int main() {
   testBackendsWithoutAssignmentsCannotBeFiltered();
   testNoOutputDisablesTheFilter();
   testEntriesWithoutIdentityAreDropped();
+  testExcludedWindowTags();
   return 0;
 }

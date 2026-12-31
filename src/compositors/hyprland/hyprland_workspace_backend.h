@@ -39,6 +39,7 @@ public:
   std::vector<Workspace> forOutput(wl_output* output) const override;
   std::unordered_map<std::string, std::vector<std::string>> appIdsByWorkspace(wl_output* output) const override;
   std::vector<WorkspaceWindow> workspaceWindows(wl_output* output) const override;
+  void refreshWindowMetadata() override;
   std::vector<std::string> openOverlayWorkspaceKeys(wl_output* output) const override;
   std::optional<std::string> focusedWindowId() const;
   void focusWindow(const std::string& windowId) override;
@@ -100,6 +101,7 @@ private:
     bool urgent = false;
     std::int32_t x = 0;
     std::int32_t y = 0;
+    std::vector<std::string> tags;
   };
 
   void refreshSnapshot();

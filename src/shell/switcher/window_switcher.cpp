@@ -498,15 +498,20 @@ namespace {
   void buildWindowEntries(
       const CompositorPlatform& platform, const WaylandConnection& wayland, IconResolver& iconResolver, int iconSize,
       wl_output* outputFilter, std::vector<WindowSwitcherEntry>& out, const std::string& focusedKey,
-      const std::deque<std::string>* mruKeys, bool currentWorkspaceOnly, AppIconSource iconSource
+      const std::deque<std::string>* mruKeys, bool currentWorkspaceOnly, AppIconSource iconSource,
+      const std::vector<std::string>& excludeTags
   ) {
     bool membershipFilterApplied = false;
     const std::vector<WorkspaceWindowAssignment> assignments =
         collectSwitcherAssignments(platform, wayland, outputFilter, currentWorkspaceOnly, membershipFilterApplied);
+    const bool hadAssignments = !assignments.empty();
 
     std::unordered_map<std::string, WorkspaceWindowAssignment> assignmentByIdentity;
     assignmentByIdentity.reserve(assignments.size());
     for (const auto& assignment : assignments) {
+      if (switcher_membership::hasExcludedTag(assignment.tags, excludeTags)) {
+        continue;
+      }
       const std::string key = canonicalWindowId(assignment.windowId);
       if (key.empty()) {
         continue;
@@ -565,8 +570,9 @@ namespace {
     }
 
     // Assignments are authoritative when the backend reports any: a live toplevel without a matching
-    // assignment is the same window under an unmapped identity (sway/scroll key by con id, live by wlr handle).
-    const bool assignmentsAuthoritative = membershipFilterApplied || !assignmentByIdentity.empty();
+    // assignment is the same window under an unmapped identity (sway/scroll key by con id, live by wlr handle),
+    // or was intentionally excluded by tag.
+    const bool assignmentsAuthoritative = membershipFilterApplied || hadAssignments;
     for (const auto& [key, info] : liveToplevelByIdentity) {
       if (assignmentsAuthoritative || seenKeys.contains(key)) {
         continue;
@@ -842,6 +848,9 @@ void WindowSwitcher::showWithDirection(wl_output* output, int direction) {
   const bool outputChanged = output != m_output;
   if (!wasActive) {
     m_gridFirstRow = 0;
+    if (m_config != nullptr && !m_config->config().shell.windowSwitcher.excludeTags.empty()) {
+      m_platform->refreshWindowMetadata();
+    }
     recordFocusedWindow();
     cancelShortcutModifierReleaseCheck();
     m_shortcutState.reset();
@@ -951,10 +960,13 @@ void WindowSwitcher::refreshWindows() {
   case WindowSwitcherScope::None:
     break;
   }
+  static const std::vector<std::string> kNoExcludedTags;
+  const std::vector<std::string>& excludeTags =
+      m_config != nullptr ? m_config->config().shell.windowSwitcher.excludeTags : kNoExcludedTags;
   buildWindowEntries(
       *m_platform, *m_wayland, m_iconResolver, iconSize, allOutputs ? nullptr : m_output, m_windows,
       currentFocusedWindowKey(*m_platform), mruEnabled() ? &m_mruKeys : nullptr, currentWorkspaceOnly,
-      m_config != nullptr ? m_config->config().shell.appIconSource : AppIconSource::DESKTOP
+      m_config != nullptr ? m_config->config().shell.appIconSource : AppIconSource::DESKTOP, excludeTags
   );
 
   for (auto& entry : m_windows) {

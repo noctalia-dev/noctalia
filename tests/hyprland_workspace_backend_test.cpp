@@ -25,6 +25,7 @@ namespace {
     TypedSpecialOverlay,
     TypedSpecialOverlayClosed,
     NormalIdentity,
+    NormalIdentityTagged,
     Mixed,
     Malformed,
   };
@@ -177,7 +178,8 @@ namespace {
       "class": "org.example.Numbered",
       "initialClass": "org.example.Numbered",
       "title": "Numbered window",
-      "at": [10, 7]
+      "at": [10, 7],
+      "tags": ["skip-switcher", " helper ", ""]
     },
     {
       "address": "0x102",
@@ -281,6 +283,7 @@ namespace {
       case SnapshotSchema::TypedSpecialOverlayClosed:
         return std::string(kTypedSpecialOverlayWorkspacesJson);
       case SnapshotSchema::NormalIdentity:
+      case SnapshotSchema::NormalIdentityTagged:
         return std::string(kNormalWorkspacesJson);
       case SnapshotSchema::Mixed:
         return std::string(kMixedWorkspacesJson);
@@ -304,7 +307,11 @@ namespace {
       if (schema == SnapshotSchema::TypedSpecialOverlayClosed) {
         return std::string(kTypedSpecialOverlayClosedMonitorsJson);
       }
-      return std::string(schema == SnapshotSchema::NormalIdentity ? kNormalMonitorsJson : kRejectedMonitorsJson);
+      return std::string(
+          (schema == SnapshotSchema::NormalIdentity || schema == SnapshotSchema::NormalIdentityTagged)
+              ? kNormalMonitorsJson
+              : kRejectedMonitorsJson
+      );
     }
     if (command.contains("j/clients")) {
       if (schema == SnapshotSchema::Legacy) {
@@ -322,7 +329,23 @@ namespace {
       if (schema == SnapshotSchema::TypedSpecialOverlayClosed) {
         return std::string(kTypedSpecialOverlayClientsJson);
       }
-      return schema == SnapshotSchema::NormalIdentity ? std::string(kNormalClientsJson) : "[]";
+      if (schema == SnapshotSchema::NormalIdentity) {
+        return std::string(kNormalClientsJson);
+      }
+      if (schema == SnapshotSchema::NormalIdentityTagged) {
+        return R"([
+          {
+            "address": "0x100",
+            "workspace": {"address": "8", "type": "normal", "name": "Named Eight"},
+            "class": "org.example.Named",
+            "initialClass": "org.example.Named",
+            "title": "Named window",
+            "at": [30, 4],
+            "tags": ["dynamic-tag"]
+          }
+        ])";
+      }
+      return "[]";
     }
     if (command.contains("j/status")) {
       return R"({"configProvider": "lua"})";
@@ -633,6 +656,29 @@ int main() {
     HyprlandWorkspaceBackend backend([](wl_output*) { return std::string("WAYLAND-1"); }, runtime);
     TEST_CHECK(backend.connectSocket());
     checkAddressIdentitySnapshot(backend, "normal identity");
+
+    const auto windows = backend.workspaceWindows(nullptr);
+    bool foundTagged = false;
+    for (const auto& window : windows) {
+      if (window.windowId == "101") {
+        foundTagged = true;
+        const std::vector<std::string> expectedTags = {"skip-switcher", "helper"};
+        TEST_CHECK(window.tags == expectedTags);
+      } else {
+        TEST_CHECK(window.tags.empty());
+      }
+    }
+    TEST_CHECK(foundTagged);
+
+    // Hyprland does not emit socket2 events on dynamic tag changes, so refreshWindowMetadata()
+    // must pick them up directly from j/clients.
+    schema.store(SnapshotSchema::NormalIdentityTagged);
+    backend.refreshWindowMetadata();
+    const auto refreshed = backend.workspaceWindows(nullptr);
+    TEST_CHECK(refreshed.size() == 1);
+    const std::vector<std::string> expectedDynamicTags = {"dynamic-tag"};
+    TEST_CHECK(refreshed[0].windowId == "100");
+    TEST_CHECK(refreshed[0].tags == expectedDynamicTags);
   }
 
   schema.store(SnapshotSchema::LegacySpecialOpen);
