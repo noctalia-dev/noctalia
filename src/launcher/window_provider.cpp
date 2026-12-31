@@ -92,7 +92,8 @@ namespace {
       }
       WindowCandidate candidate;
       candidate.title = !assignment.title.empty() ? assignment.title : assignment.appId;
-      candidate.searchable = StringUtils::toLower(candidate.title + " " + assignment.appId);
+      candidate.searchable =
+          StringUtils::toLower(candidate.title + " " + assignment.appId + " " + assignment.workspaceKey);
       candidate.window = std::move(assignment);
       candidates.push_back(std::move(candidate));
     }
@@ -109,22 +110,39 @@ WindowProvider::WindowProvider(CompositorPlatform* platform) : m_platform(platfo
 
 std::string WindowProvider::displayName() const { return i18n::tr("launcher.providers.window.title"); }
 
+void WindowProvider::onLauncherOpened() {
+  // An exclusive launcher surface can clear toplevel focus. Keep the initial
+  // window through filtering and in-place provider switches until reset().
+  if (m_platform != nullptr && !m_focusedId.has_value()) {
+    m_focusedId = m_platform->focusedCompositorWindowId();
+  }
+}
+
 std::vector<LauncherResult> WindowProvider::query(std::string_view text) const {
   auto candidates = collectWindows(m_platform);
   if (candidates.empty()) {
     return {};
   }
 
-  auto makeResult = [](const WindowCandidate& candidate, double score) {
+  auto makeResult = [this](const WindowCandidate& candidate, double score) {
     LauncherResult result;
     result.id = candidate.window.windowId;
     result.title = candidate.title;
     result.subtitle = candidate.window.appId;
-    if (candidate.window.minimizeState.has_value() && candidate.window.minimizeState->minimized) {
+    const auto appendDetail = [&](std::string_view detail) {
       if (!result.subtitle.empty()) {
         result.subtitle += " · ";
       }
-      result.subtitle += i18n::tr("common.minimized");
+      result.subtitle += detail;
+    };
+    if (!candidate.window.workspaceKey.empty()) {
+      appendDetail(i18n::tr("launcher.providers.window.workspace", "name", candidate.window.workspaceKey));
+    }
+    if (m_focusedId == result.id) {
+      appendDetail(i18n::tr("launcher.providers.window.active"));
+    }
+    if (candidate.window.minimizeState.has_value() && candidate.window.minimizeState->minimized) {
+      appendDetail(i18n::tr("common.minimized"));
     }
     assignWindowIcon(result, candidate.window.appId);
     result.glyphName = "app-window";

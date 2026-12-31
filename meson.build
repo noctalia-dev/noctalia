@@ -1251,6 +1251,7 @@ if build_tests
     'labwc_occupancy',
     'lane_selection_token',
     'launcher_category_state',
+    'launcher_windows',
     'location_service',
     'lockscreen_session_actions',
     'math_provider',
@@ -1358,7 +1359,7 @@ if build_tests
         test_args = [meson.project_source_root() / 'assets']
       elif test_name == 'i18n_supported_languages'
         test_args = [meson.project_source_root() / 'assets' / 'translations']
-      elif test_name == 'settings_search'
+      elif test_name in ['launcher_windows', 'settings_search']
         test_args = [meson.project_source_root() / 'assets']
       endif
       test(test_name, test_exe, args: test_args)
