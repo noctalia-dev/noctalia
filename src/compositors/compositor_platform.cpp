@@ -1882,6 +1882,18 @@ std::unordered_map<std::string, bool> CompositorPlatform::outputPowerStates() co
   return states;
 }
 
+bool CompositorPlatform::supportsOutputlessSessionLock() const {
+  // Most compositors implementing ext-session-lock-v1 allow locking with zero outputs, so new CompositorKind values
+  // default to true. If a compositor can't do this, add an explicit case returning false.
+  switch (compositors::detect()) {
+  case compositors::CompositorKind::Kde:     // Unreachable: KDE/K-Win does not implement ext-session-lock-v1
+  case compositors::CompositorKind::Unknown: // Unknown is treated conservatively since we can't tell what it supports.
+    return false;
+  default:
+    return true;
+  }
+}
+
 bool CompositorPlatform::shouldSuppressLockTransition() const {
   if (m_outputPowerOffPending) {
     return true;

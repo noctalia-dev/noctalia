@@ -183,7 +183,7 @@ bool LockScreen::lock() {
     return true;
   }
   m_lockedAtMillis = bootTimeMillis();
-  m_graceAllowed = true;
+  m_graceAllowed = !m_suppressGraceOnLock;
   kLog.debug("lock requested, grace starts at {}", m_lockedAtMillis);
   if (m_wayland->extension<ShellGlobals>().sessionLockManager() == nullptr) {
     invalidateDesktopCaptures();
@@ -191,33 +191,31 @@ bool LockScreen::lock() {
     notifyLockAborted();
     return false;
   }
-  if (!hasUsableOutput(*m_wayland)) {
-    m_lockDeferred = true;
-    kLog.warn("no outputs available for lock screen; lock deferred until an output is connected");
-    // No output can ever show a lock surface, so run any pending post-lock action (e.g. suspend)
-    // immediately instead of holding it until a monitor reconnects.
-    dispatchPendingAfterLocked();
-    flushPendingOutputPowerOff();
+  const bool outputless = !hasUsableOutput(*m_wayland);
+  const bool outputlessLockSupported =
+      m_compositorPlatform != nullptr && m_compositorPlatform->supportsOutputlessSessionLock();
+  if (outputless && !outputlessLockSupported) {
+    deferLockUntilOutput("no outputs available for lock screen; lock deferred until an output is connected");
     return true;
   }
 
+  m_lockDeferred = false;
   m_lockStarting = true;
 
   if (m_desktopCapturesPrimed) {
     m_desktopCapturesPrimed = false;
   } else {
     invalidateDesktopCaptures();
-    if (shouldCaptureDesktop()) {
+    // Skip capture without outputs; discovery would delay the lock request.
+    if (!outputless && shouldCaptureDesktop()) {
       (void)captureDesktopSnapshots();
     }
   }
 
-  if (!hasUsableOutput(*m_wayland)) {
+  const bool requestedWithoutOutputs = !hasUsableOutput(*m_wayland);
+  if (requestedWithoutOutputs && !outputlessLockSupported) {
     m_lockStarting = false;
-    m_lockDeferred = true;
-    kLog.warn("outputs disappeared while preparing lock screen; lock deferred until an output is connected");
-    dispatchPendingAfterLocked();
-    flushPendingOutputPowerOff();
+    deferLockUntilOutput("outputs disappeared while preparing lock screen; lock deferred until an output is connected");
     return true;
   }
 
@@ -245,14 +243,15 @@ bool LockScreen::lock() {
   }
 
   m_lockPending = true;
+  m_lockRequestedWithoutOutputs = requestedWithoutOutputs;
   m_lockStarting = false;
   m_locked = false;
   clearSensitiveString(m_password);
   m_status = i18n::tr("lockscreen.waiting");
   m_statusIsError = false;
   syncInstances();
-  if (m_instances.empty()) {
-    kLog.warn("no outputs available for lock screen");
+  if (m_instances.empty() && !requestedWithoutOutputs) {
+    kLog.warn("no lock surfaces could be created");
     resetLockState();
     notifyLockAborted();
     return false;
@@ -263,7 +262,9 @@ bool LockScreen::lock() {
 }
 
 void LockScreen::unlock() {
+  ++m_outputlessRetryGeneration;
   m_lockDeferred = false;
+  m_suppressGraceOnLock = false;
   cancelPendingAfterLocked();
   cancelOutputPowerOff();
   if (!isActive()) {
@@ -328,6 +329,8 @@ void LockScreen::finishUnlock() {
 
   m_lockPending = false;
   m_locked = false;
+  m_lockRequestedWithoutOutputs = false;
+  m_suppressGraceOnLock = false;
   clearSensitiveString(m_password);
   m_status.clear();
   m_statusIsError = false;
@@ -378,7 +381,7 @@ void LockScreen::onOutputChange() {
     invalidateDesktopCaptures();
   }
   if (m_lockDeferred) {
-    if (m_wayland != nullptr && !m_wayland->outputs().empty()) {
+    if (m_wayland != nullptr && hasUsableOutput(*m_wayland)) {
       m_lockDeferred = false;
       lock();
     }
@@ -650,6 +653,9 @@ void LockScreen::onSystemResumed() {
   if (m_graceAllowed) {
     kLog.info("system resumed; revoking passwordless grace period");
   }
+  if (isActive() || m_lockDeferred) {
+    m_suppressGraceOnLock = true;
+  }
   markOutputsWoke();
   resetGracePeriod();
   cancelPendingAfterLocked();
@@ -659,6 +665,9 @@ void LockScreen::onSystemResumed() {
 bool LockScreen::isReadyForSleep() const { return m_locked && !m_unlocking && allSurfacesReady(); }
 
 void LockScreen::prepareForSleep() {
+  if (isActive() || m_lockDeferred) {
+    m_suppressGraceOnLock = true;
+  }
   resetGracePeriod();
   refreshOutputPowerStates();
   if (isReadyForSleep()) {
@@ -858,6 +867,16 @@ void LockScreen::cancelPendingAfterLocked() {
   m_suspendTimeoutTimer.stop();
 }
 
+void LockScreen::deferLockUntilOutput(const char* reason) {
+  m_lockDeferred = true;
+  kLog.warn("{}", reason);
+  if (m_onReadyForSleep) {
+    m_onReadyForSleep();
+  }
+  dispatchPendingAfterLocked();
+  flushPendingOutputPowerOff();
+}
+
 void LockScreen::dispatchPendingAfterLocked(bool timedOut) {
   if (m_pendingAfterLocked) {
     auto pending = std::move(m_pendingAfterLocked);
@@ -908,6 +927,9 @@ void LockScreen::handleLocked(void* data, ext_session_lock_v1* /*lock*/) {
   }
   self->m_lockPending = false;
   self->m_locked = true;
+  self->m_lockRequestedWithoutOutputs = false;
+  self->m_lockDeferred = false;
+  self->m_suppressGraceOnLock = false;
   // Idle status is empty; the surface renders the password hint itself.
   self->m_status.clear();
   self->m_statusIsError = false;
@@ -932,11 +954,17 @@ void LockScreen::handleLocked(void* data, ext_session_lock_v1* /*lock*/) {
 
 void LockScreen::handleFinished(void* data, ext_session_lock_v1* /*lock*/) {
   auto* self = static_cast<LockScreen*>(data);
+  const bool wasLocked = self->m_locked;
+  const bool rejectedOutputlessLock = !wasLocked && self->m_lockPending && self->m_lockRequestedWithoutOutputs;
+  const bool outputAvailable = self->m_wayland != nullptr && hasUsableOutput(*self->m_wayland);
+  const bool retryOutputlessLock = rejectedOutputlessLock && outputAvailable;
+  const bool deferOutputlessLock = rejectedOutputlessLock && !outputAvailable;
   kLog.info("session lock finished by compositor");
-  const bool wasLockedInteractive = self->m_locked;
   self->resetGracePeriod();
-  self->cancelPendingAfterLocked();
-  self->cancelOutputPowerOff();
+  if (!rejectedOutputlessLock) {
+    self->cancelPendingAfterLocked();
+    self->cancelOutputPowerOff();
+  }
   self->m_unlockTransitionTimer.stop();
   self->m_unlocking = false;
   self->m_unlockFinishQueued = false;
@@ -944,7 +972,7 @@ void LockScreen::handleFinished(void* data, ext_session_lock_v1* /*lock*/) {
   self->stopFingerprint();
 
   if (self->m_lock != nullptr) {
-    if (self->m_locked) {
+    if (wasLocked) {
       ext_session_lock_v1_unlock_and_destroy(self->m_lock);
     } else {
       ext_session_lock_v1_destroy(self->m_lock);
@@ -954,19 +982,46 @@ void LockScreen::handleFinished(void* data, ext_session_lock_v1* /*lock*/) {
   self->m_lockPending = false;
   self->m_locked = false;
   self->m_lockStarting = false;
+  self->m_lockRequestedWithoutOutputs = false;
+  // A live lock object can't coexist with a deferred lock, so clear the flag in all other cases.
+  self->m_lockDeferred = deferOutputlessLock;
   clearSensitiveString(self->m_password);
   self->m_status.clear();
   self->m_statusIsError = false;
   self->invalidateDesktopCaptures();
   self->m_activeTransition.reset();
   self->m_transitionSuppressed = false;
-  if (wasLockedInteractive && self->m_onSessionUnlocked) {
+  if (wasLocked && self->m_onSessionUnlocked) {
     self->m_onSessionUnlocked();
-  } else if (!wasLockedInteractive && self->m_onLockAborted) {
+  } else if (!wasLocked && !rejectedOutputlessLock && self->m_onLockAborted) {
     self->m_onLockAborted();
   }
   self->clearInstances();
   self->m_pointerSurface = nullptr;
+
+  if (!rejectedOutputlessLock) {
+    self->m_suppressGraceOnLock = false;
+  }
+  if (retryOutputlessLock) {
+    const std::weak_ptr<void> guard = self->m_aliveGuard;
+    const auto retryGeneration = ++self->m_outputlessRetryGeneration;
+    DeferredCall::callLater([self, guard, retryGeneration] {
+      // unlock()/resetLockState() bump the generation so an explicit unlock cancels the queued retry.
+      if (guard.expired()
+          || retryGeneration != self->m_outputlessRetryGeneration
+          || self->isActive()
+          || self->m_lockStarting) {
+        return;
+      }
+      if (!self->lock()) {
+        self->cancelPendingAfterLocked();
+      }
+    });
+  } else if (deferOutputlessLock) {
+    self->deferLockUntilOutput(
+        "compositor rejected outputless session lock; lock deferred until an output is connected"
+    );
+  }
 }
 
 void LockScreen::syncInstances() {
@@ -1382,6 +1437,9 @@ void LockScreen::createInstance(const WaylandOutput& output) {
     kLog.warn("failed to create lock surface for output {}", output.name);
     return;
   }
+  if (m_locked) {
+    surface->startEnterTransition();
+  }
 
   m_instances.push_back(
       Instance{
@@ -1395,6 +1453,7 @@ void LockScreen::createInstance(const WaylandOutput& output) {
 
 void LockScreen::notifyLockAborted() {
   m_transitionSuppressed = false;
+  m_suppressGraceOnLock = false;
   cancelOutputPowerOff();
   if (m_onLockAborted) {
     m_onLockAborted();
@@ -1402,10 +1461,13 @@ void LockScreen::notifyLockAborted() {
 }
 
 void LockScreen::resetLockState() {
+  ++m_outputlessRetryGeneration;
   cancelPendingAfterLocked();
   cancelOutputPowerOff();
   m_unlockTransitionTimer.stop();
   m_lockDeferred = false;
+  m_lockRequestedWithoutOutputs = false;
+  m_suppressGraceOnLock = false;
   m_lockStarting = false;
   m_transitionSuppressed = false;
   m_unlocking = false;

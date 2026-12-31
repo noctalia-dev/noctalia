@@ -216,6 +216,7 @@ public:
   /// Connector name to powered-on state, for outputs the compositor reports. Empty without compositor feedback.
   std::unordered_map<std::string, bool> outputPowerStates() const;
   bool shouldSuppressLockTransition() const;
+  bool supportsOutputlessSessionLock() const;
   void setOutputPowerChangeCallback(const ChangeCallback& callback);
 
   bool tracksOverviewState() const noexcept;

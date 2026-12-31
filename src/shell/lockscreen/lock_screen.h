@@ -126,6 +126,7 @@ private:
   bool tryFlushPendingAfterLocked();
   void dispatchPendingAfterLocked(bool timedOut = false);
   void cancelPendingAfterLocked();
+  void deferLockUntilOutput(const char* reason);
   void armSleepReadyTimeout();
   void handleSleepReady();
   void suppressEntryTransition();
@@ -185,6 +186,8 @@ private:
   bool m_lockPending = false;
   bool m_locked = false;
   bool m_lockStarting = false;
+  bool m_lockRequestedWithoutOutputs = false;
+  bool m_suppressGraceOnLock = false;
   bool m_desktopCapturesPrimed = false;
   std::uint64_t m_desktopCaptureGeneration = 0;
   bool m_lockDeferred = false;
@@ -196,6 +199,7 @@ private:
   float m_transitionDurationMs = 1500.0F;
   std::function<void()> m_pendingAfterLocked;
   std::uint64_t m_afterLockedGeneration = 0;
+  std::uint64_t m_outputlessRetryGeneration = 0;
   std::function<void(bool)> m_pendingOutputPowerOff;
   std::uint64_t m_outputPowerOffGeneration = 0;
   bool m_outputPowerOffQueued = false;
