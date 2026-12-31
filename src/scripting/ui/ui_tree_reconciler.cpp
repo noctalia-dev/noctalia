@@ -591,10 +591,10 @@ namespace ui {
                                                                  "fillProgress"};
       static const std::unordered_set<std::string> kGlyph = {"width",   "height", "flexGrow", "opacity",
                                                              "visible", "name",   "size",     "color"};
-      static const std::unordered_set<std::string> kImage = {"width",   "height",      "flexGrow", "opacity",
-                                                             "visible", "path",        "radius",   "fit",
-                                                             "border",  "borderWidth", "colorize", "onClick",
-                                                             "onHover", "tooltip"};
+      static const std::unordered_set<std::string> kImage = {"width",   "height",      "flexGrow",      "opacity",
+                                                             "visible", "path",        "radius",        "fit",
+                                                             "border",  "borderWidth", "colorize",      "onClick",
+                                                             "onHover", "tooltip",     "clipboardEntry"};
       static const std::unordered_set<std::string> kPixelStream = {
           "width",        "height",        "flexGrow",      "opacity",       "visible",     "path",
           "radius",       "fit",           "onPointerMove", "onPointerDown", "onPointerUp", "onPointerCancel",
@@ -2025,7 +2025,28 @@ namespace ui {
       if (auto* inputArea = inputAreaFromSlot(node)) {
         inputArea->setSize(imageWidth, imageHeight);
       }
-      if (const std::string* path = strProp(desired, "path")) {
+      const int targetSize = static_cast<int>(std::round(std::max({1.0F, imageWidth, imageHeight})));
+      if (const std::string* entryId = strProp(desired, "clipboardEntry")) {
+        // A clipboard history entry: the host decrypts it in memory and hands back a data: URI, so the
+        // plugin addresses the image by id and never reads the payload itself.
+        const std::string sourceKey = "clipboard:" + *entryId;
+        if (sourceKey != slot.imagePath) {
+          slot.imagePath = sourceKey;
+          std::optional<std::string> source =
+              m_clipboardImageResolver ? m_clipboardImageResolver(*entryId) : std::nullopt;
+          if (source.has_value()) {
+            image->setAsyncReadyCallback([image, sourceKey] {
+              if (image->loadState() == ImageLoadState::Failed) {
+                kLog.warn("ui tree: image failed to load '{}'", sourceKey);
+              }
+            });
+            image->setSourceFile(renderer, *source, {.targetSize = targetSize, .mipmap = true});
+          } else {
+            kLog.warn("ui tree: image clipboardEntry '{}' is not an image in clipboard history", *entryId);
+            image->clear(renderer);
+          }
+        }
+      } else if (const std::string* path = strProp(desired, "path")) {
         const std::string resolved = m_resolver ? m_resolver(*path) : *path;
         if (resolved != slot.imagePath) {
           slot.imagePath = resolved;
@@ -2034,7 +2055,6 @@ namespace ui {
               kLog.warn("ui tree: image failed to load '{}'", resolved);
             }
           });
-          const int targetSize = static_cast<int>(std::round(std::max({1.0F, imageWidth, imageHeight})));
           image->setSourceFile(renderer, resolved, {.targetSize = targetSize, .mipmap = true});
         }
       }

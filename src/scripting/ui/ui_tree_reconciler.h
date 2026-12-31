@@ -68,6 +68,9 @@ namespace ui {
     using CallbackSink = std::function<void(const ControlCallback& callback)>;
     // Resolves a tree-supplied path (e.g. image source) to an absolute path.
     using PathResolver = std::function<std::string(const std::string& path)>;
+    // Turns a clipboard history entry id (ui.image clipboardEntry) into a decodable image source, a data: URI
+    // decrypted in memory, or nullopt when history is disabled or the entry is gone or not an image.
+    using ClipboardImageResolver = std::function<std::optional<std::string>(const std::string& entryId)>;
     // Receives the input area of a freshly created control whose `focus` prop
     // is true. The host decides how (and whether) to grant keyboard focus.
     using FocusRequestSink = std::function<void(InputArea* area)>;
@@ -80,6 +83,7 @@ namespace ui {
 
     void setCallbackSink(CallbackSink sink) { m_sink = std::move(sink); }
     void setPathResolver(PathResolver resolver) { m_resolver = std::move(resolver); }
+    void setClipboardImageResolver(ClipboardImageResolver resolver) { m_clipboardImageResolver = std::move(resolver); }
     void setFocusRequestSink(FocusRequestSink sink) { m_focusSink = std::move(sink); }
     // Content scale multiplied into size-like props (gaps, sizes, radii).
     void setScale(float scale);
@@ -168,6 +172,7 @@ namespace ui {
 
     CallbackSink m_sink;
     PathResolver m_resolver;
+    ClipboardImageResolver m_clipboardImageResolver;
     FocusRequestSink m_focusSink;
     float m_scale = 1.0F;
     float m_fontScale = 1.0F;

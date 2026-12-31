@@ -514,6 +514,7 @@ void Application::syncClipboardService() {
   m_clipboardService.setMaxHistoryEntries(
       static_cast<std::size_t>(m_configService.config().shell.clipboardHistoryMaxEntries)
   );
+  syncScriptClipboardHistory();
 
   if (!enabled) {
     if (m_panelManager.isOpenPanel("clipboard")) {
@@ -526,6 +527,46 @@ void Application::syncClipboardService() {
   if (shouldRefreshControlCenter()) {
     m_panelManager.refresh();
   }
+}
+
+// Mirrors clipboard history metadata into the script API for noctalia.clipboardHistory(). The change
+// callback also fires for selection-only changes (every copy of a password, for instance), so the
+// snapshot is rebuilt only when the history itself changed or retention was toggled.
+void Application::syncScriptClipboardHistory() {
+  const bool enabled = m_configService.config().shell.clipboardEnabled;
+  const std::uint64_t serial = m_clipboardService.changeSerial();
+  if (m_scriptClipboardHistorySynced
+      && enabled == m_scriptClipboardHistoryEnabled
+      && serial == m_scriptClipboardHistorySerial) {
+    return;
+  }
+  m_scriptClipboardHistorySynced = true;
+  m_scriptClipboardHistoryEnabled = enabled;
+  m_scriptClipboardHistorySerial = serial;
+  if (!enabled) {
+    m_scriptApi.setClipboardHistory(nullptr);
+    return;
+  }
+
+  const auto& history = m_clipboardService.history();
+  std::vector<scripting::ScriptClipboardEntry> entries;
+  entries.reserve(history.size());
+  for (const ClipboardEntry& entry : history) {
+    entries.push_back(
+        scripting::ScriptClipboardEntry{
+            .id = entry.storageId,
+            .mimeType = entry.dataMimeType,
+            .preview = entry.hasTextPayload() ? entry.textPreview : std::string{},
+            .byteSize = static_cast<double>(entry.byteSize),
+            .capturedAtMs = std::chrono::duration<double, std::milli>(entry.capturedAt.time_since_epoch()).count(),
+            .isImage = !entry.hasTextPayload(),
+            .pinned = entry.pinned,
+        }
+    );
+  }
+  m_scriptApi.setClipboardHistory(
+      std::make_shared<const std::vector<scripting::ScriptClipboardEntry>>(std::move(entries))
+  );
 }
 
 void Application::syncStorageKeyProvider() {
@@ -548,6 +589,20 @@ void Application::initServices() {
     retrySecretServiceConsumers();
   });
   syncStorageKeyProvider();
+  // ui.image clipboardEntry: decrypt the entry in memory for the async decoder, then drop the cached payload so a
+  // list of thumbnails does not keep every full image resident.
+  m_scriptApi.setClipboardImageSource([this](const std::string& entryId) -> std::optional<std::string> {
+    if (m_scriptApi.clipboardHistory() == nullptr) {
+      return std::nullopt;
+    }
+    const auto index = m_clipboardService.indexOfStorageId(entryId);
+    if (!index.has_value() || !m_clipboardService.history()[*index].isImage()) {
+      return std::nullopt;
+    }
+    auto source = m_clipboardService.imageDataUri(*index);
+    m_clipboardService.evictEntryPayload(*index);
+    return source;
+  });
   m_configService.addReloadCallback(
       [this] {
         if (m_configService.lastChange().storage) {
@@ -967,11 +1022,13 @@ void Application::initWaylandCallbacks() {
   });
   m_clipboardService.setChangeCallback([this] {
     m_scriptApi.setClipboardText(m_clipboardService.clipboardText());
+    syncScriptClipboardHistory();
     if (m_panelManager.isOpenPanel("clipboard")) {
       m_panelManager.refresh();
     }
   });
   m_scriptApi.setClipboardText(m_clipboardService.clipboardText());
+  syncScriptClipboardHistory();
   m_compositorPlatform.setWorkspaceAlertService(&m_workspaceAlertService);
   m_compositorPlatform.setWorkspaceChangeCallback([this] {
     // Clear alerts for the workspace the user just switched to. Limit to the

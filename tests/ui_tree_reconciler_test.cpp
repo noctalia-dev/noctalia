@@ -1004,6 +1004,41 @@ int main() {
     TEST_CHECK(button->glyph() != nullptr && button->glyph()->rotation() == 0.0F);
   }
 
+  // ui.image clipboardEntry asks the host resolver for the entry once per id, not on every pass, and a
+  // path image never reaches it.
+  {
+    ui::UiTreeReconciler reconciler;
+    Flex host;
+    std::vector<std::string> asked;
+    reconciler.setClipboardImageResolver([&asked](const std::string& entryId) -> std::optional<std::string> {
+      asked.push_back(entryId);
+      if (entryId == "img1") {
+        return std::string("data:application/octet-stream;base64,AAAA");
+      }
+      return std::nullopt;
+    });
+
+    ui::UiTreeNode tree = makeNode("image");
+    tree.props.emplace("clipboardEntry", std::string("img1"));
+    tree.props.emplace("width", 96.0);
+    tree.props.emplace("height", 64.0);
+    reconciler.reconcile(host, tree, renderer);
+    TEST_CHECK(dynamic_cast<Image*>(host.children().front().get()) != nullptr);
+    TEST_CHECK(asked == std::vector<std::string>{"img1"});
+
+    reconciler.reconcile(host, tree, renderer);
+    TEST_CHECK(asked.size() == 1);
+
+    tree.props["clipboardEntry"] = std::string("gone");
+    reconciler.reconcile(host, tree, renderer);
+    TEST_CHECK(asked == (std::vector<std::string>{"img1", "gone"}));
+
+    tree.props.erase("clipboardEntry");
+    tree.props.emplace("path", std::string("corner.svg"));
+    reconciler.reconcile(host, tree, renderer);
+    TEST_CHECK(asked.size() == 2);
+  }
+
   // Segmented object-form option glyphs: a ui.glyph node rotates the segment's
   // icon (the segment button stays upright) and a ui.image node takes the
   // segment's glyph slot; a changed option set rebuilds the segments with the

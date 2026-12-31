@@ -130,6 +130,9 @@ namespace noctalia::cli {
   inline constexpr std::array kMsgClipboardCopyPositionals{
       Positional{"text", {}, {}, true, false, false},
   };
+  inline constexpr std::array kMsgClipboardGetPositionals{
+      Positional{"entry", "Index or id from clipboard-list (pinned entries come first)", {}, true, false, false},
+  };
   inline constexpr std::array kMsgConfigGetPositionals{
       Positional{"path", "Dotted config path (e.g. theme.shell_mode)", {}, true, false, false},
   };
@@ -434,6 +437,26 @@ namespace noctalia::cli {
     inline constexpr Command clipboardClear{"clipboard-clear", "Clear clipboard history", {}, {}, {}, {}, {}, false};
     inline constexpr Command clipboardCopy{
         "clipboard-copy", "Copy text to the clipboard", {}, {}, {}, kMsgClipboardCopyPositionals, {}, false
+    };
+    inline constexpr Command clipboardList{
+        "clipboard-list",
+        "Print the clipboard history as JSON (metadata and a short preview per entry)",
+        {},
+        {},
+        {},
+        {},
+        {},
+        false
+    };
+    inline constexpr Command clipboardGet{
+        "clipboard-get",
+        "Print the full text of one clipboard history entry",
+        {},
+        {},
+        {},
+        kMsgClipboardGetPositionals,
+        {},
+        false
     };
     inline constexpr Command clipboardText{
         "clipboard-text",
@@ -972,6 +995,8 @@ namespace noctalia::cli {
       msg::caffeineToggle,
       msg::clipboardClear,
       msg::clipboardCopy,
+      msg::clipboardGet,
+      msg::clipboardList,
       msg::clipboardText,
       msg::colorPick,
       msg::colorSchemeGet,

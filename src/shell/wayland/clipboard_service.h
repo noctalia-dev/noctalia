@@ -46,6 +46,9 @@ struct ClipboardEntry {
   bool pinned = false;
 
   bool isImage() const;
+  // Whether the stored bytes are text. An entry can advertise an image type and still hold text,
+  // because text is the preferred flavour when a source offers both; isImage() is true there too.
+  bool hasTextPayload() const;
 };
 
 // Identifies clipboard bytes without holding them.
@@ -111,6 +114,13 @@ public:
   [[nodiscard]] bool clearEncryptedPersistenceForRecovery();
   bool hasEncryptedPersistence() const;
   bool ensureEntryLoaded(std::size_t index);
+  // Full text of a stored text entry, decrypted on demand. A payload that was not resident is
+  // evicted again afterwards, so dumping the whole history does not pin every payload in memory.
+  // Nullopt for images, out-of-range indexes and payloads that cannot be read.
+  std::optional<std::string> entryText(std::size_t index);
+  // Position of the entry with this storage id. Ids are stable across copies and promotions,
+  // unlike indexes, so callers that cross a thread or process boundary address entries by id.
+  std::optional<std::size_t> indexOfStorageId(std::string_view storageId) const;
   std::optional<std::string> imageDataUri(std::size_t index);
   struct ImageThumbnailLookup {
     const ClipboardThumbnailer::Thumbnail* thumbnail = nullptr;

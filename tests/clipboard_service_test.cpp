@@ -496,6 +496,42 @@ int main() {
     TEST_CHECK(harness.clipboard.history().size() == 2);
   }
 
+  {
+    // entryText() returns the whole payload, not the list preview, and entries are found again by
+    // their storage id after newer copies have shifted every index.
+    Harness harness;
+    const std::string longText = std::string(1000, 'a') + "\nsecond line";
+    simulateCopy(harness.clipboard, &offerIds[0], "text/plain;charset=utf-8", bytesOf(longText));
+    const std::string id = harness.clipboard.history().front().storageId;
+    TEST_CHECK(harness.clipboard.history().front().textPreview.size() < longText.size());
+    TEST_CHECK(harness.clipboard.entryText(0) == longText);
+
+    simulateCopy(harness.clipboard, &offerIds[1], "image/png", pngPayload(/*complete=*/true));
+    TEST_CHECK(harness.clipboard.indexOfStorageId(id) == 1U);
+    TEST_CHECK(harness.clipboard.entryText(1) == longText);
+    TEST_CHECK(!harness.clipboard.entryText(0).has_value());
+    TEST_CHECK(!harness.clipboard.entryText(2).has_value());
+    TEST_CHECK(!harness.clipboard.indexOfStorageId("missing").has_value());
+    TEST_CHECK(!harness.clipboard.indexOfStorageId("").has_value());
+  }
+
+  {
+    // Office apps offer an image rendering next to the text. Text is the flavour that gets stored, so
+    // the entry stays readable as text even though it advertises an image type.
+    Harness harness;
+    fake.payload = bytesOf("cell text");
+    fake.written = 0;
+    harness.clipboard.handleDataOffer(&offerIds[0]);
+    harness.clipboard.handleOfferMimeType(&offerIds[0], "image/png");
+    harness.clipboard.handleOfferMimeType(&offerIds[0], "text/plain");
+    harness.clipboard.handleSelection(&offerIds[0]);
+    drainReads(harness.clipboard);
+
+    TEST_CHECK(harness.clipboard.history().size() == 1);
+    TEST_CHECK(harness.clipboard.history().front().dataMimeType == "text/plain");
+    TEST_CHECK(harness.clipboard.entryText(0) == "cell text");
+  }
+
   gFake = nullptr;
   return 0;
 }

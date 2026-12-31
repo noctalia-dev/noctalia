@@ -171,13 +171,14 @@ namespace scripting {
     }
 
     template <
-        typename SoundLoadCompletion, typename IdleDeliveryFactory, typename NightLightDeliveryFactory,
-        typename CompositorDeliveryFactory, typename NotificationActionHandlerFactory>
+        typename SoundLoadCompletion, typename AsyncFileCompletion, typename IdleDeliveryFactory,
+        typename NightLightDeliveryFactory, typename CompositorDeliveryFactory,
+        typename NotificationActionHandlerFactory>
     void dispatchSideEffects(
         const std::vector<ScriptSideEffect>& effects, ClipboardService* clipboard, ScriptApiContext& api,
         const ScriptRuntime::TogglePanelCallback& togglePanelCallback, const SoundLoadCompletion& soundLoadCompletion,
-        const IdleDeliveryFactory& idleDelivery, const NightLightDeliveryFactory& nightLightDelivery,
-        const CompositorDeliveryFactory& compositorDelivery,
+        const AsyncFileCompletion& asyncFileCompletion, const IdleDeliveryFactory& idleDelivery,
+        const NightLightDeliveryFactory& nightLightDelivery, const CompositorDeliveryFactory& compositorDelivery,
         const NotificationActionHandlerFactory& notificationActionHandler
     ) {
       for (const auto& effect : effects) {
@@ -229,6 +230,49 @@ namespace scripting {
             soundLoadCompletion(effect.hostId, effect.callbackRef, false, std::move(*error));
           } else {
             soundLoadCompletion(effect.hostId, effect.callbackRef, true, {});
+          }
+          break;
+        }
+        case ScriptSideEffectKind::ClipboardEntryText: {
+          // Decrypting a payload touches ClipboardService, which belongs to the main thread; the text
+          // travels back to the plugin through the async file callback.
+          if (clipboard == nullptr || api.clipboardHistory() == nullptr) {
+            asyncFileCompletion(effect.hostId, effect.callbackRef, false, {}, "clipboard history is disabled");
+            break;
+          }
+          const auto index = clipboard->indexOfStorageId(effect.title);
+          if (!index.has_value()) {
+            asyncFileCompletion(effect.hostId, effect.callbackRef, false, {}, "no such clipboard entry");
+            break;
+          }
+          if (!clipboard->history()[*index].hasTextPayload()) {
+            asyncFileCompletion(effect.hostId, effect.callbackRef, false, {}, "clipboard entry is an image");
+            break;
+          }
+          auto text = clipboard->entryText(*index);
+          if (!text.has_value()) {
+            asyncFileCompletion(effect.hostId, effect.callbackRef, false, {}, "cannot read clipboard entry");
+            break;
+          }
+          asyncFileCompletion(effect.hostId, effect.callbackRef, true, std::move(*text), {});
+          break;
+        }
+        case ScriptSideEffectKind::ClipboardCopyEntry: {
+          // Same steps as choosing an entry in the clipboard panel: load the payload, move an unpinned entry
+          // to the top, then own the selection again.
+          const auto index = clipboard == nullptr || api.clipboardHistory() == nullptr
+              ? std::nullopt
+              : clipboard->indexOfStorageId(effect.title);
+          if (!index.has_value() || !clipboard->ensureEntryLoaded(*index)) {
+            kLog.warn("scripted clipboard entry copy failed: no such entry");
+            break;
+          }
+          const ClipboardEntry entry = clipboard->history()[*index];
+          if (!entry.pinned) {
+            (void)clipboard->promoteEntry(*index);
+          }
+          if (!clipboard->copyEntry(entry)) {
+            kLog.warn("scripted clipboard entry copy failed");
           }
           break;
         }
@@ -1257,6 +1301,11 @@ namespace scripting {
           [weak](std::uint64_t hostId, int callbackRef, bool ok, std::string error) {
             if (auto state = weak.lock()) {
               state->enqueueSoundLoadResult(hostId, callbackRef, ok, std::move(error));
+            }
+          },
+          [weak](std::uint64_t hostId, int callbackRef, bool ok, std::string data, std::string error) {
+            if (auto state = weak.lock()) {
+              state->enqueueAsyncFileResult(hostId, callbackRef, ok, std::move(data), std::move(error));
             }
           },
           [weak](std::uint64_t hostId, int callbackRef) {

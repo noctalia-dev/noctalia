@@ -7,6 +7,7 @@
 #include "render/scene/node.h"
 #include "scripting/plugin_api.h"
 #include "scripting/plugin_runtime_context.h"
+#include "scripting/script_api_context.h"
 #include "shell/panel/panel_manager.h"
 #include "shell/wayland/layer_shell.h"
 #include "shell/wayland/layer_surface.h"
@@ -213,6 +214,9 @@ void PluginPanel::create() {
   m_reconciler.setDragDropEnabled(true);
   m_reconciler.setDragDropOverlayRoot(m_dragOverlay);
   m_reconciler.setPathResolver([this](const std::string& path) { return resolvePluginPath(path); });
+  m_reconciler.setClipboardImageResolver([this](const std::string& entryId) {
+    return m_scriptApi.clipboardImage(entryId);
+  });
   m_pendingFocusArea = nullptr;
   m_reconciler.setFocusRequestSink([this](InputArea* area) { m_pendingFocusArea = area; });
 

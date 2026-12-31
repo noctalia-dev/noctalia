@@ -71,6 +71,19 @@ namespace scripting {
     std::chrono::steady_clock::time_point sampledAt;
   };
 
+  // A clipboard history entry as exposed to plugin scripts via noctalia.clipboardHistory(). Metadata and
+  // the short list preview only: payloads are encrypted at rest and decrypted lazily, so the full text is
+  // fetched on demand with noctalia.clipboardEntryText().
+  struct ScriptClipboardEntry {
+    std::string id; // storage id, stable while the entry stays in history
+    std::string mimeType;
+    std::string preview; // first ~200 bytes of text on one line (newlines and tabs become spaces); empty for images
+    double byteSize = 0.0;
+    double capturedAtMs = 0.0; // wall-clock milliseconds, same base as nowMs()
+    bool isImage = false;
+    bool pinned = false;
+  };
+
   class ScriptApiContext {
   public:
     using LoadSoundHook =
@@ -202,6 +215,29 @@ namespace scripting {
     std::optional<std::string> clipboardText() const {
       std::scoped_lock lock(m_mutex);
       return m_clipboardText;
+    }
+
+    // Clipboard history metadata in panel order (pinned first, then newest first), mirrored from ClipboardService on
+    // the main thread whenever the history changes. Null while history retention is disabled, so a plugin can tell
+    // "disabled" apart from "empty". The pointed-to list is immutable; bindings hold the shared_ptr while converting.
+    void setClipboardHistory(std::shared_ptr<const std::vector<ScriptClipboardEntry>> entries) {
+      std::scoped_lock lock(m_mutex);
+      m_clipboardHistory = std::move(entries);
+    }
+
+    [[nodiscard]] std::shared_ptr<const std::vector<ScriptClipboardEntry>> clipboardHistory() const {
+      std::scoped_lock lock(m_mutex);
+      return m_clipboardHistory;
+    }
+
+    // Image source for ui.image clipboardEntry: a history entry id in, a data: URI decrypted in memory out, or
+    // nullopt when history is disabled or the entry is gone or not an image. Main thread only (it reads
+    // ClipboardService), which is where the reconciler runs, so it is not behind the mutex.
+    using ClipboardImageSource = std::function<std::optional<std::string>(const std::string& entryId)>;
+    void setClipboardImageSource(ClipboardImageSource source) { m_clipboardImageSource = std::move(source); }
+
+    [[nodiscard]] std::optional<std::string> clipboardImage(const std::string& entryId) const {
+      return m_clipboardImageSource ? m_clipboardImageSource(entryId) : std::nullopt;
     }
 
     // Merged, already-expanded calendar events, mirrored from CalendarService on the main thread
@@ -525,6 +561,8 @@ namespace scripting {
     std::string m_focusedOutputName;
     std::unordered_map<std::string, std::string> m_wallpaperPaths;
     std::optional<std::string> m_clipboardText;
+    std::shared_ptr<const std::vector<ScriptClipboardEntry>> m_clipboardHistory;
+    ClipboardImageSource m_clipboardImageSource;
     std::shared_ptr<const std::vector<ScriptCalendarEvent>> m_calendarEvents;
     std::shared_ptr<const ScriptMediaPlayer> m_mediaPlayer;
     std::function<void(const std::string&, bool)> m_wallpaperEnabledHook;

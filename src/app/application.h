@@ -230,6 +230,7 @@ private:
   void syncPolkitAgent();
   bool likelySupportsInSessionPolkit() const noexcept;
   void syncClipboardService();
+  void syncScriptClipboardHistory();
   void syncStorageKeyProvider();
   void syncScreenTimeService();
   void performGreeterSync(bool quiet = false);
@@ -266,6 +267,10 @@ private:
   security::SecretStore m_secretStore;
   security::StorageKeyProvider m_storageKeyProvider{m_secretStore};
   ClipboardService m_clipboardService{m_storageKeyProvider};
+  // Last clipboard history state mirrored into the script API (see syncScriptClipboardHistory).
+  std::uint64_t m_scriptClipboardHistorySerial = 0;
+  bool m_scriptClipboardHistoryEnabled = false;
+  bool m_scriptClipboardHistorySynced = false;
   TextInputService m_textInputService;
   VirtualKeyboardService m_virtualKeyboardService;
   ConfigService m_configService;

@@ -10,6 +10,7 @@
 #include "render/render_target.h"
 #include "render/scene/node.h"
 #include "scripting/plugin_runtime_context.h"
+#include "scripting/script_api_context.h"
 #include "ui/builders.h"
 #include "ui/controls/flex.h"
 #include "wayland/wayland_connection.h"
@@ -248,6 +249,9 @@ void PluginLayer::buildScene() {
     }
   });
   m_reconciler.setPathResolver([this](const std::string& path) { return resolvePluginPath(path); });
+  m_reconciler.setClipboardImageResolver([this](const std::string& entryId) {
+    return m_scriptApi.clipboardImage(entryId);
+  });
   m_reconciler.setFocusRequestSink([this](InputArea* area) { m_pendingFocusArea = area; });
 
   m_inputDispatcher.setSceneRoot(m_sceneRoot.get());
