@@ -593,6 +593,12 @@ ClipboardPanel::~ClipboardPanel() {
   }
 }
 
+float ClipboardPanel::preferredWidth() const {
+  const float width = m_config != nullptr ? static_cast<float>(m_config->config().shell.panel.clipboardWidth)
+                                          : static_cast<float>(ShellConfig::PanelConfig::kDefaultClipboardWidth);
+  return scaled(width);
+}
+
 PanelPlacement ClipboardPanel::panelPlacement() const noexcept {
   return m_config != nullptr ? m_config->config().shell.panel.clipboardPlacement : PanelPlacement::Floating;
 }

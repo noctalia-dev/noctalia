@@ -36,7 +36,7 @@ public:
   void onOpen(std::string_view context) override;
   void onClose() override;
 
-  float preferredWidth() const override { return scaled(720.0F); }
+  float preferredWidth() const override;
   float preferredHeight() const override { return scaled(560.0F); }
   LayerShellKeyboard keyboardMode() const override { return LayerShellKeyboard::Exclusive; }
   bool handleGlobalKey(std::uint32_t sym, std::uint32_t modifiers, bool pressed, bool preedit, bool repeat) override;
