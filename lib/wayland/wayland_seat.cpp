@@ -960,7 +960,8 @@ WaylandSeat::LockKeysState WaylandSeat::lockKeysState() const {
     return state;
   }
 
-  state.capsLock = xkb_state_led_name_is_active(m_xkbState, XKB_LED_NAME_CAPS) != 0;
+  // XKB options such as grp_led:caps repurpose the LED, so read the modifier itself.
+  state.capsLock = xkb_state_mod_name_is_active(m_xkbState, XKB_MOD_NAME_CAPS, XKB_STATE_MODS_LOCKED) > 0;
   state.numLock = xkb_state_led_name_is_active(m_xkbState, XKB_LED_NAME_NUM) != 0;
   state.scrollLock = xkb_state_led_name_is_active(m_xkbState, XKB_LED_NAME_SCROLL) != 0;
   return state;
