@@ -49,7 +49,7 @@ varying vec2 v_texcoord;
 
   constexpr char kCommonSuffix[] = R"(
 vec4 sampleWithFillMode(sampler2D tex, vec2 uv, float imgWidth, float imgHeight) {
-    vec2 transformedUV = calculateWallpaperUV(uv, imgWidth, imgHeight);
+    vec2 transformedUV = wallpaperUV(uv, imgWidth, imgHeight);
 
     if (u_fillMode > 3.5 && u_fillMode < 4.5) {
         // Repeat binds the textures with GL_REPEAT; fract() here would break mip selection at tile edges.

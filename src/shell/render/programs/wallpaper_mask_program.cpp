@@ -36,7 +36,7 @@ varying vec2 v_surfaceUV;
 void main() {
     vec2 outputPixel = u_surfaceOffset + v_surfaceUV * u_surfaceSize;
     vec2 outputUV = outputPixel / u_outputSize;
-    vec2 maskUV = calculateWallpaperUV(outputUV, u_imageSize.x, u_imageSize.y);
+    vec2 maskUV = wallpaperUV(outputUV, u_imageSize.x, u_imageSize.y);
 
     float coverage = 0.0;
     // Repeat binds the mask with GL_REPEAT; fract() here would break mip selection at tile edges.
