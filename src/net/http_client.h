@@ -65,6 +65,11 @@ public:
 
   void setOfflineMode(bool offline) { m_offlineMode = offline; }
 
+  // Retire pooled connections and cached DNS entries (e.g. after system resume).
+  // Active transfers keep their existing connection; subsequent requests open a
+  // new one. No-op with libcurl older than 8.16.
+  void resetConnections();
+
   // Start an async download of url to destPath.
   // cb is always invoked on the main loop thread on a later iteration — never
   // synchronously from inside this call, even when offline mode or an early

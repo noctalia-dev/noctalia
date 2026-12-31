@@ -1329,6 +1329,9 @@ void Application::initSystemBusServices() {
             m_lockScreen.forceRepaintAfterResume();
             m_lockScreen.onSystemResumed();
           }
+          // Pre-suspend pooled connections and DNS entries may be dead without
+          // the kernel knowing; retire them before post-resume refreshes run.
+          m_httpClient.resetConnections();
           m_weatherService.requestRefresh();
           m_pluginServiceHost.onSleepChanged(false);
           m_gammaService.reevaluateSchedule();
