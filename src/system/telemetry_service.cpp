@@ -3,6 +3,7 @@
 #include "config/config_service.h"
 #include "core/log.h"
 #include "net/http_client.h"
+#include "noctalia_build_config.h"
 #include "system/distro_info.h"
 #include "system/hardware_info.h"
 #include "util/file_utils.h"

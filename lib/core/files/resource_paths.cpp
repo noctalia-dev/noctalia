@@ -2,6 +2,7 @@
 
 #include "core/application_identity.h"
 #include "core/log.h"
+#include "noctalia_ui_build_config.h"
 
 #include <algorithm>
 #include <array>

@@ -3,6 +3,7 @@
 #include "core/deferred_call.h"
 #include "core/log.h"
 #include "core/scoped_timer.h"
+#include "noctalia_build_config.h"
 
 #include <cctype>
 #include <chrono>
