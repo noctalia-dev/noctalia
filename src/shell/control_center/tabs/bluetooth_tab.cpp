@@ -146,7 +146,10 @@ namespace {
 
 class BluetoothDeviceRow : public Collapsible {
 public:
-  BluetoothDeviceRow(BluetoothDeviceInfo device, BluetoothService* service, float scale)
+  // forgetButton is null for devices that are not paired.
+  BluetoothDeviceRow(
+      BluetoothDeviceInfo device, BluetoothService* service, std::unique_ptr<Button> forgetButton, float scale
+  )
       : m_device(std::move(device)), m_service(service) {
     applyExpandableRowStyle(*this, scale);
 
@@ -238,13 +241,8 @@ public:
       }));
     }
 
-    if (m_device.paired) {
-      header->addChild(makeRowActionButton("trash", ButtonVariant::Ghost, scale, [this] {
-        if (m_service != nullptr) {
-          m_service->forget(m_device.path);
-        }
-        PanelManager::instance().refresh();
-      }));
+    if (forgetButton != nullptr) {
+      header->addChild(std::move(forgetButton));
     }
 
     setHeader(std::move(header));
@@ -499,6 +497,7 @@ void BluetoothTab::doLayout(Renderer& renderer, float contentWidth, float bodyHe
   syncDeviceRows();
   syncHeader();
   m_rootLayout->layout(renderer);
+  m_forgetPrompts.focusOpenedPrompt();
 }
 
 void BluetoothTab::doUpdate(Renderer& renderer) {
@@ -539,6 +538,7 @@ void BluetoothTab::onClose() {
   m_rescanButton = nullptr;
   m_scanSpinner = nullptr;
   m_deviceRows.clear();
+  m_forgetPrompts.reset();
   m_firstSeen.clear();
   m_nextSeen = 0;
   m_rebuildTimer.stop();
@@ -829,6 +829,7 @@ void BluetoothTab::rebuildDeviceList(Renderer& renderer) {
   }
 
   m_deviceRows.clear();
+  m_forgetPrompts.clearNodes();
 
   // Keep the adapter card: recreating it restarts the scan spinner and drops hover state.
   const std::size_t keep = m_adapterCard != nullptr ? 1 : 0;
@@ -1003,12 +1004,24 @@ void BluetoothTab::rebuildDeviceList(Renderer& renderer) {
       currentBucket = bucket;
       first = false;
     }
-    auto row = std::make_unique<BluetoothDeviceRow>(device, m_service, scale);
+    auto forgetButton = device.paired ? m_forgetPrompts.makeButton(device.path, scale) : nullptr;
+    auto row = std::make_unique<BluetoothDeviceRow>(device, m_service, std::move(forgetButton), scale);
     auto* rowPtr = row.get();
     bucketCard->addChild(std::move(row));
     rowPtr->setExpandedImmediate(expandedPaths.contains(device.path));
     rowPtr->startConnectingSpinner();
     m_deviceRows.emplace(rowPtr->devicePath(), rowPtr);
+    if (device.paired) {
+      bucketCard->addChild(m_forgetPrompts.makePrompt(
+          device.path, device.alias, i18n::tr("control-center.bluetooth.forget-desc"), scale,
+          [this, path = device.path] {
+            if (m_service != nullptr) {
+              m_service->forget(path);
+            }
+            PanelManager::instance().refresh();
+          }
+      ));
+    }
   }
   m_list->layout(renderer);
 }
