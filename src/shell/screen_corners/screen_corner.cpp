@@ -15,6 +15,10 @@ void ScreenCorner::setCorner(ScreenCornerPosition position) { m_corner->setCorne
 
 void ScreenCorner::setExponent(float exponent) { m_corner->setExponent(exponent); }
 
+void ScreenCorner::setExtent(float extent) { m_corner->setExtent(extent); }
+
+void ScreenCorner::setEdgeBiasPx(float edgeBiasPx) { m_corner->setEdgeBiasPx(edgeBiasPx); }
+
 void ScreenCorner::setSize(float width, float height) {
   Node::setSize(width, height);
   m_corner->setFrameSize(width, height);

@@ -563,6 +563,7 @@ location = "https://example.invalid/bad"
     c.shell.windowSwitcher.showAppIcon = false;
     c.shell.screenCorners.enabled = true;
     c.shell.screenCorners.size = 24;
+    c.shell.screenCorners.alignWithCompositor = true;
     c.shell.mpris.blacklist = {"firefox"};
     c.shell.screenshot.directory = "/shots";
     c.shell.screenshot.pipeToCommand = true;

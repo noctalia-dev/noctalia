@@ -38,31 +38,46 @@ uniform vec2 u_size;
 uniform vec4 u_color;
 uniform int u_corner;
 uniform float u_exponent;
+uniform float u_extent;
+uniform float u_edge_bias_px;
 varying vec2 v_local;
 
-vec2 corner_center() {
-    if (u_corner == 1) {
-        return vec2(0.0, u_size.y);
+vec2 corner_rel(float extent) {
+    if (u_corner == 1) { // TopRight: corner at (u_size.x, 0)
+        return max(vec2(v_local.x - (u_size.x - extent), extent - v_local.y), vec2(0.0));
     }
-    if (u_corner == 2) {
-        return vec2(0.0, 0.0);
+    if (u_corner == 2) { // BottomRight: corner at (u_size.x, u_size.y)
+        return max(v_local - (u_size - vec2(extent)), vec2(0.0));
     }
-    if (u_corner == 3) {
-        return vec2(u_size.x, 0.0);
+    if (u_corner == 3) { // BottomLeft: corner at (0, u_size.y)
+        return max(vec2(extent - v_local.x, v_local.y - (u_size.y - extent)), vec2(0.0));
     }
-    return u_size;
+    // TopLeft: corner at (0, 0)
+    return max(vec2(extent) - v_local, vec2(0.0));
 }
 
 void main() {
-    vec2 radius = max(u_size, vec2(1.0));
-    vec2 normalized = abs(v_local - corner_center()) / radius;
-    float shape = pow(normalized.x, u_exponent) + pow(normalized.y, u_exponent) - 1.0;
-    // The superellipse implicit function is not a distance: its gradient scales with the
-    // exponent and varies along the curve, so a fixed window antialiases over a fraction of
-    // a pixel. Normalize by the screen-space gradient for a one-device-pixel transition, and
-    // ramp linearly so partial pixels carry true box-filter coverage of the outside region.
-    float pixel_width = max(length(vec2(dFdx(shape), dFdy(shape))), 1e-6);
-    float coverage = clamp(0.5 + shape / pixel_width, 0.0, 1.0);
+    float extent = u_extent > 0.0 ? u_extent : max(min(u_size.x, u_size.y), 1.0);
+    vec2 rel = corner_rel(extent);
+    float scale = max(rel.x, rel.y);
+    if (scale <= 0.0) {
+        discard;
+    }
+
+    // Analytic gradient-normalized Lp signed distance in logical pixels (> 0 outside curve / in black corner).
+    // Avoids 2x2 quad-stepped dFdx/dFdy artifacts along thin 1px window borders.
+    vec2 u = rel / scale;
+    float p = u_exponent;
+    float gx = u.x > 0.0 ? pow(u.x, p - 1.0) : 0.0;
+    float gy = u.y > 0.0 ? pow(u.y, p - 1.0) : 0.0;
+    float sp = gx * u.x + gy * u.y;
+    float s = pow(sp, 1.0 / p);
+    float dist_logical = (scale * s - extent) * (sp / s) / sqrt(gx * gx + gy * gy);
+
+    // v_local is linear across the quad, so its screen-space derivative is constant (no 2x2 quad stepping).
+    float logical_per_px = max(length(vec2(dFdx(v_local.x), dFdy(v_local.x))), 1e-6);
+    float dist_device = dist_logical / logical_per_px;
+    float coverage = clamp(0.5 + (dist_device - u_edge_bias_px), 0.0, 1.0);
     float alpha = u_color.a * coverage;
     if (alpha <= 0.0) {
         discard;
@@ -85,6 +100,8 @@ void ScreenCornerProgram::ensureInitialized() {
   m_colorLocation = glGetUniformLocation(m_program.id(), "u_color");
   m_cornerLocation = glGetUniformLocation(m_program.id(), "u_corner");
   m_exponentLocation = glGetUniformLocation(m_program.id(), "u_exponent");
+  m_extentLocation = glGetUniformLocation(m_program.id(), "u_extent");
+  m_edgeBiasPxLocation = glGetUniformLocation(m_program.id(), "u_edge_bias_px");
   m_transformLocation = glGetUniformLocation(m_program.id(), "u_transform");
 
   if (m_positionLocation < 0
@@ -93,6 +110,8 @@ void ScreenCornerProgram::ensureInitialized() {
       || m_colorLocation < 0
       || m_cornerLocation < 0
       || m_exponentLocation < 0
+      || m_extentLocation < 0
+      || m_edgeBiasPxLocation < 0
       || m_transformLocation < 0) {
     throw std::runtime_error("failed to query screen-corner shader locations");
   }
@@ -106,6 +125,8 @@ void ScreenCornerProgram::destroy() {
   m_colorLocation = -1;
   m_cornerLocation = -1;
   m_exponentLocation = -1;
+  m_extentLocation = -1;
+  m_edgeBiasPxLocation = -1;
   m_transformLocation = -1;
 }
 
@@ -129,6 +150,8 @@ void ScreenCornerProgram::draw(
   glUniform4f(m_colorLocation, style.color.r, style.color.g, style.color.b, style.color.a);
   glUniform1i(m_cornerLocation, static_cast<GLint>(style.position));
   glUniform1f(m_exponentLocation, std::max(1.0F, style.exponent));
+  glUniform1f(m_extentLocation, style.extent);
+  glUniform1f(m_edgeBiasPxLocation, style.edgeBiasPx);
   glUniformMatrix3fv(m_transformLocation, 1, GL_FALSE, transform.m.data());
   const auto posAttr = static_cast<GLuint>(m_positionLocation);
   glVertexAttribPointer(posAttr, 2, GL_FLOAT, GL_FALSE, 0, vertices.data());

@@ -136,6 +136,7 @@ Application::Application()
 
 Application::~Application() {
   m_compositorPlatform.setOutputPowerChangeCallback({});
+  m_compositorPlatform.setCornerStyleChangeCallback({});
   ++m_outputPowerRequestGeneration;
   m_lockScreen.cancelOutputPowerOff();
   ColorPickerDialog::setPresenter(nullptr);

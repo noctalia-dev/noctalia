@@ -25,7 +25,7 @@ namespace compositors::umbriel {
     constexpr auto kReconnectMax = std::chrono::seconds(30);
     constexpr std::size_t kReadBufferMaxBytes = 1024U * 1024U;
     constexpr std::string_view kEventStreamRequest =
-        R"({"cmd":"subscribe","events":["windows","overview","keyboard_layout","workspaces","outputs"]})";
+        R"({"cmd":"subscribe","events":["windows","overview","keyboard_layout","workspaces","outputs","theme"]})";
 
     bool isSocketPath(const std::string& path) {
       struct stat st{};
@@ -69,6 +69,22 @@ namespace compositors::umbriel {
     fields["cmd"] = "action";
     fields["action"] = action;
     return send(fields).has_value();
+  }
+
+  std::optional<nlohmann::json> UmbrielRuntime::requestConfigGet(std::string_view key) const {
+    const auto reply = send(nlohmann::json{{"cmd", "config-get"}, {"args", nlohmann::json::array({key})}});
+    if (!reply.has_value()) {
+      return std::nullopt;
+    }
+    const auto okIt = reply->find("ok");
+    if (okIt == reply->end() || !okIt->is_object()) {
+      return std::nullopt;
+    }
+    const auto valIt = okIt->find("value");
+    if (valIt == okIt->end()) {
+      return std::nullopt;
+    }
+    return std::optional<nlohmann::json>{*valIt};
   }
 
   std::string findSocketPath() {

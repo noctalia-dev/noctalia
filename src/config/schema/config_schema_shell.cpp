@@ -217,6 +217,7 @@ namespace noctalia::config::schema {
       static const Schema<ShellConfig::ScreenCornersConfig> s = {
           field(&ShellConfig::ScreenCornersConfig::enabled, "enabled"),
           field(&ShellConfig::ScreenCornersConfig::size, "size", kScreenCornersSizeRange),
+          field(&ShellConfig::ScreenCornersConfig::alignWithCompositor, "align_with_compositor"),
       };
       return s;
     }

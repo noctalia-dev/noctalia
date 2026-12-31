@@ -2334,6 +2334,10 @@
           "description": "Shell command to run when hitting the top right corner",
           "label": "Command"
         },
+        "screen-corners-align-with-compositor": {
+          "description": "Match the screen corner curve to the compositor (syncs radius on Umbriel and Hyprland; uses Corner Size as fallback elsewhere)",
+          "label": "Align with Compositor"
+        },
         "screen-corners-enabled": {
           "description": "Round the screen corners with a black overlay",
           "label": "Screen Corners"

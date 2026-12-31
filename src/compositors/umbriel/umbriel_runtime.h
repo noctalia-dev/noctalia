@@ -50,6 +50,8 @@ namespace compositors::umbriel {
     bool available() const;
     const std::string& socketPath() const;
     std::optional<nlohmann::json> requestCommand(std::string_view cmd) const;
+    // Queries one active config value via `config-get` and returns its JSON `value`.
+    std::optional<nlohmann::json> requestConfigGet(std::string_view key) const;
     // Runs an umbriel action. `fields` holds its typed arguments, such as {"window": id}.
     bool requestAction(std::string_view action, nlohmann::json fields = nlohmann::json::object()) const;
     void refresh();

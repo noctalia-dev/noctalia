@@ -79,14 +79,18 @@ Panels, bars and the dock opt in with their own `shadow = true|false`; popups us
 ```toml
 # Black rounded corners on each screen
 [shell.screen_corners]
-enabled = false
-size    = 32
+enabled               = false
+size                  = 32
+align_with_compositor = false
 ```
 
-| Key       | Default | Description                                     |
-| --------- | ------- | ----------------------------------------------- |
-| `enabled` | `false` | Overlay black rounded corners on each screen.   |
-| `size`    | `32`    | Corner radius in logical pixels (`1` to `100`). |
+| Key                     | Default | Description                                                                                                                                                                                                    |
+| ----------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `enabled`               | `false` | Overlay black rounded corners on each screen.                                                                                                                                                                  |
+| `size`                  | `32`    | Corner radius in logical pixels (`1` to `100`). Used directly when `align_with_compositor` is `false`, or as a fallback on compositors that do not expose a global corner radius.                              |
+| `align_with_compositor` | `false` | Match the screen corner curve and radius to the running compositor. Follows live corner radius and shape on Umbriel, updates on config reload on Hyprland, and uses a circular arc with `size` on Niri, MangoWC, Labwc, KDE, Sway, and Dwl. |
+
+Configure these options in **Settings → Desktop → Screen Corners**.
 
 ## App icon source
 

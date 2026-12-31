@@ -27,5 +27,7 @@ private:
   GLint m_colorLocation = -1;
   GLint m_cornerLocation = -1;
   GLint m_exponentLocation = -1;
+  GLint m_extentLocation = -1;
+  GLint m_edgeBiasPxLocation = -1;
   GLint m_transformLocation = -1;
 };
