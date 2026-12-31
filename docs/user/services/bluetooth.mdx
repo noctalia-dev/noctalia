@@ -1,6 +1,6 @@
 ---
 title: Bluetooth
-description: Connecting trusted devices when Bluetooth turns on, and connection notifications.
+description: Connecting trusted devices when Bluetooth turns on, connection notifications, and receiving files over Bluetooth.
 sidebar:
   order: 3
 ---
@@ -11,12 +11,20 @@ Bluetooth uses BlueZ. Pairing, trust, and per-device connection controls live in
 [bluetooth]
 connect_when_enabled     = false # connect paired, trusted devices when Bluetooth turns on, at startup, and after resume
 connection_notifications = false # notify when a device connects or disconnects on its own, or a connect you start fails
+
+[bluetooth.obex]
+download_path = "~/Downloads" # folder where files received over Bluetooth are saved
+show_progress = true          # show receiving progress notifications and in the Bluetooth tab
+auto_accept   = false         # accept incoming Bluetooth files without asking
 ```
 
-| Option                     | Type | Default | Description                                                                                                      |
-| -------------------------- | ---- | ------- | ---------------------------------------------------------------------------------------------------------------- |
-| `connect_when_enabled`     | bool | `false` | Connect each paired, trusted device that is not connected when Bluetooth turns on, at startup, and after resume. |
-| `connection_notifications` | bool | `false` | Show a notification when a device connects or disconnects without you acting on it in Noctalia.                  |
+| Option                     | Type   | Default         | Description                                                                                                      |
+| -------------------------- | ------ | --------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `connect_when_enabled`     | bool   | `false`         | Connect each paired, trusted device that is not connected when Bluetooth turns on, at startup, and after resume. |
+| `connection_notifications` | bool   | `false`         | Show a notification when a device connects or disconnects without you acting on it in Noctalia.                  |
+| `obex.download_path`       | string | `"~/Downloads"` | Folder where files received over Bluetooth are saved.                                                            |
+| `obex.show_progress`       | bool   | `true`          | Show a receiving notification with transfer progress. Progress and cancel remain available in the Bluetooth tab. |
+| `obex.auto_accept`         | bool   | `false`         | Accept incoming Bluetooth files without showing the confirmation prompt.                                         |
 
 ## Reconnecting devices at startup
 
@@ -34,3 +42,9 @@ Before v5.4.0 Noctalia always ran this connection pass. It is now opt-in because
 ## Connection notifications
 
 Set `connection_notifications = true` to show a notification when a Bluetooth device connects or disconnects without you acting on it in Noctalia, for example a headset you switch on, a device going out of range, or the connection pass above. Connecting, disconnecting, pairing, or forgetting a device from the Bluetooth tab stays silent, except that a connect you start which fails shows an error. Turning Bluetooth off does not notify for each device it drops, and devices that were already connected when Noctalia started never trigger one.
+
+## Receiving files
+
+When another device sends you a file over Bluetooth, Noctalia shows a notification asking whether to accept it. Dismissing that notification without choosing counts as declining. After accepting, a notification shows the transfer progress with a **Cancel transfer** button; the same progress and cancel control are also available in the [Bluetooth tab](/noctalia/control-center/#bluetooth) while the transfer runs, even if the notification was dismissed. When the transfer finishes, the file is moved into `obex.download_path` and a confirmation notification shows.
+
+A follow-up transfer from the same device within two seconds of a successful one is accepted automatically, so sending several files in a row does not prompt for each one. Set `obex.auto_accept = true` to accept every incoming file without prompting.

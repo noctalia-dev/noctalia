@@ -17,6 +17,7 @@ class LockKeysService;
 class MprisService;
 class ModemManagerService;
 class BluetoothService;
+class ObexAgent;
 class BrightnessService;
 class ClipboardService;
 class EasyEffectsService;
@@ -72,6 +73,7 @@ private:
   GammaService* m_nightLight;
   noctalia::theme::ThemeService* m_themeService;
   BluetoothService* m_bluetooth;
+  ObexAgent* m_obexAgent;
   BrightnessService* m_brightness;
   LockKeysService* m_lockKeys;
   ClipboardService* m_clipboard;

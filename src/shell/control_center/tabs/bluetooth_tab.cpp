@@ -1,8 +1,11 @@
 #include "shell/control_center/tabs/bluetooth_tab.h"
 
+#include "core/log.h"
 #include "core/ui_phase.h"
 #include "dbus/bluetooth/bluetooth_uuid_names.h"
+#include "dbus/bluetooth/obex_agent.h"
 #include "i18n/i18n.h"
+#include "net/url_open.h"
 #include "render/core/renderer.h"
 #include "shell/panel/panel_manager.h"
 #include "ui/builders.h"
@@ -22,6 +25,8 @@
 using namespace control_center;
 
 namespace {
+
+  constexpr Logger kLog("control-center");
 
   // Bounds an explicit Rescan: BlueZ discovery is stopped again when this window elapses.
   constexpr auto kDiscoveryTimeout = std::chrono::seconds(10);
@@ -314,9 +319,18 @@ private:
   Label* m_signalValue = nullptr;
 };
 
-BluetoothTab::BluetoothTab(BluetoothService* service, BluetoothAgent* agent) : m_service(service), m_agent(agent) {}
+BluetoothTab::BluetoothTab(BluetoothService* service, BluetoothAgent* agent, ObexAgent* obexAgent)
+    : m_service(service), m_agent(agent), m_obexAgent(obexAgent) {
+  if (m_obexAgent != nullptr) {
+    m_obexChangeToken = m_obexAgent->addChangeCallback([] { PanelManager::instance().refresh(); });
+  }
+}
 
-BluetoothTab::~BluetoothTab() = default;
+BluetoothTab::~BluetoothTab() {
+  if (m_obexAgent != nullptr && m_obexChangeToken >= 0) {
+    m_obexAgent->removeChangeCallback(m_obexChangeToken);
+  }
+}
 
 std::unique_ptr<Flex> BluetoothTab::create() {
   const float scale = contentScale();
@@ -496,6 +510,7 @@ void BluetoothTab::doLayout(Renderer& renderer, float contentWidth, float bodyHe
   m_rootLayout->layout(renderer);
   syncPairingCard();
   rebuildDeviceList(renderer);
+  syncTransferCard(renderer);
   syncDeviceRows();
   syncHeader();
   m_rootLayout->layout(renderer);
@@ -505,6 +520,7 @@ void BluetoothTab::doUpdate(Renderer& renderer) {
   syncDiscoveryLease();
   syncPairingCard();
   rebuildDeviceList(renderer);
+  syncTransferCard(renderer);
   // A metric pill's text changes its width, so the list has to be laid out again.
   if (syncDeviceRows() && m_list != nullptr) {
     m_list->layout(renderer);
@@ -533,6 +549,8 @@ void BluetoothTab::onClose() {
   m_pairingReject = nullptr;
   m_listScroll = nullptr;
   m_list = nullptr;
+  m_transferCard = nullptr;
+  m_transferKey.clear();
   m_adapterCard = nullptr;
   m_powerToggle = nullptr;
   m_discoverableToggle = nullptr;
@@ -611,6 +629,116 @@ void BluetoothTab::syncHeader() {
   if (m_rescanButton != nullptr) {
     m_rescanButton->setEnabled(s.adapterPresent && s.powered);
   }
+}
+
+namespace {
+
+  std::string formatObexBytes(std::uint64_t size) {
+    if (size >= 1024ULL * 1024ULL * 1024ULL) {
+      return std::to_string(size / (1024ULL * 1024ULL * 1024ULL)) + " GiB";
+    }
+    if (size >= 1024ULL * 1024ULL) {
+      return std::to_string(size / (1024ULL * 1024ULL)) + " MiB";
+    }
+    if (size >= 1024ULL) {
+      return std::to_string(size / 1024ULL) + " KiB";
+    }
+    return std::to_string(size) + " B";
+  }
+
+} // namespace
+
+void BluetoothTab::syncTransferCard(Renderer& renderer) {
+  if (m_list == nullptr || m_obexAgent == nullptr) {
+    return;
+  }
+  const std::vector<ObexAgent::ActiveTransfer> active = m_obexAgent->activeTransfers();
+
+  std::string key;
+  for (const auto& t : active) {
+    const std::uint64_t percent = t.size > 0 ? std::min<std::uint64_t>(100, t.transferred * 100 / t.size) : 0;
+    key += t.path;
+    key += '|';
+    key += t.name;
+    key += '|';
+    key += std::to_string(percent);
+    key += '|';
+    key += t.authorized ? '1' : '0';
+    key += ';';
+  }
+  if (key == m_transferKey) {
+    return;
+  }
+  m_transferKey = key;
+
+  if (m_transferCard != nullptr) {
+    m_list->removeChild(m_transferCard);
+    m_transferCard = nullptr;
+  }
+  if (active.empty()) {
+    m_list->layout(renderer);
+    return;
+  }
+
+  const float scale = contentScale();
+  auto card = ui::column({
+      .configure = [scale, opacity = panelCardOpacity()](Flex& c) { applySectionCardStyle(c, scale, opacity); },
+  });
+
+  card->addChild(
+      ui::label({
+          .text = i18n::tr("control-center.bluetooth.receiving-files"),
+          .fontSize = Style::fontSizeCaption * scale,
+          .fontWeight = FontWeight::Bold,
+          .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+      })
+  );
+
+  for (const auto& t : active) {
+    const std::uint64_t percent = t.size > 0 ? std::min<std::uint64_t>(100, t.transferred * 100 / t.size) : 0;
+    std::string detail = t.name.empty() ? std::string{"…"} : t.name;
+    if (t.authorized) {
+      detail += " — ";
+      detail += i18n::tr("control-center.bluetooth.receiving-percent", "percent", percent);
+      detail += " (" + formatObexBytes(t.transferred) + " / " + formatObexBytes(t.size) + ")";
+    } else {
+      detail += " — ";
+      detail += i18n::tr("control-center.bluetooth.awaiting-confirmation");
+    }
+
+    auto row = ui::row(
+        {.align = FlexAlign::Center, .gap = Style::spaceSm * scale},
+        ui::label({
+            .text = detail,
+            .fontSize = Style::fontSizeBody * scale,
+            .color = colorSpecFromRole(ColorRole::OnSurface),
+            .maxLines = 1,
+            .flexGrow = 1.0F,
+        })
+    );
+
+    if (t.authorized) {
+      const std::string path = t.path;
+      row->addChild(
+          ui::button({
+              .text = i18n::tr("control-center.bluetooth.cancel-transfer"),
+              .variant = ButtonVariant::Ghost,
+              .onClick = [this, path] {
+                if (m_obexAgent != nullptr) {
+                  m_obexAgent->cancelTransfer(path);
+                }
+                PanelManager::instance().refresh();
+              },
+          })
+      );
+    }
+
+    card->addChild(std::move(row));
+  }
+
+  const std::size_t insertAt = std::min<std::size_t>(m_adapterCard != nullptr ? 1U : 0U, m_list->children().size());
+  m_transferCard = static_cast<Flex*>(m_list->insertChildAt(insertAt, std::move(card)));
+  m_list->layout(renderer);
 }
 
 void BluetoothTab::syncPairingCard() {
@@ -830,8 +958,9 @@ void BluetoothTab::rebuildDeviceList(Renderer& renderer) {
 
   m_deviceRows.clear();
 
-  // Keep the adapter card: recreating it restarts the scan spinner and drops hover state.
-  const std::size_t keep = m_adapterCard != nullptr ? 1 : 0;
+  // Keep the adapter card and any transfer card: recreating the adapter card
+  // restarts the scan spinner and drops hover state.
+  const std::size_t keep = (m_adapterCard != nullptr ? 1U : 0U) + (m_transferCard != nullptr ? 1U : 0U);
   while (m_list->children().size() > keep) {
     m_list->removeChild(m_list->children().back().get());
   }
@@ -946,6 +1075,31 @@ void BluetoothTab::rebuildDeviceList(Renderer& renderer) {
     );
 
     adapterCard->addChild(std::move(visibleRow));
+
+    if (m_obexAgent != nullptr) {
+      auto folderRow = ui::row(
+          {.align = FlexAlign::Center,
+           .gap = Style::spaceSm * scale,
+           .minHeight = Style::controlHeightSm * scale,
+           .maxHeight = Style::controlHeightSm * scale},
+          ui::label({
+              .text = i18n::tr("control-center.bluetooth.received-files-folder"),
+              .fontSize = Style::fontSizeBody * scale,
+              .color = colorSpecFromRole(ColorRole::OnSurface),
+              .flexGrow = 1.0F,
+          }),
+          ui::button({
+              .text = i18n::tr("control-center.bluetooth.open-folder"),
+              .variant = ButtonVariant::Ghost,
+              .onClick = [this] {
+                if (m_obexAgent != nullptr && !net::openFile(m_obexAgent->downloadPath(), {})) {
+                  kLog.warn("failed to open received-files folder {}", m_obexAgent->downloadPath());
+                }
+              },
+          })
+      );
+      adapterCard->addChild(std::move(folderRow));
+    }
 
     m_adapterCard = adapterCard.get();
     m_list->addChild(std::move(adapterCard));

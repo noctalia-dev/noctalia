@@ -7,6 +7,7 @@
 
 class Glyph;
 class Label;
+class ObexAgent;
 struct wl_output;
 
 class BluetoothWidget : public Widget {
@@ -20,7 +21,8 @@ public:
     int peekDelayMs = kBarRevealDelayMs;
   };
 
-  BluetoothWidget(BluetoothService* bluetooth, wl_output* output, Options options);
+  BluetoothWidget(BluetoothService* bluetooth, ObexAgent* obexAgent, wl_output* output, Options options);
+  ~BluetoothWidget() override;
 
   void create() override;
 
@@ -31,6 +33,10 @@ private:
   void syncWidgetVisibility(bool showWidget);
 
   BluetoothService* m_bluetooth = nullptr;
+  ObexAgent* m_obexAgent = nullptr;
+  int m_obexChangeToken = -1;
+  // Last OBEX receiving percent (-1 = not receiving), for change detection.
+  int m_lastObexPercent = -1;
   bool m_showLabel = false;
   bool m_hideWhenAdapterOff = false;
   bool m_hideWhenNoConnectedDevice = false;

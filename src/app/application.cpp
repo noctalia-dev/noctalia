@@ -8,6 +8,7 @@
 #include "core/log.h"
 #include "core/scoped_timer.h"
 #include "dbus/accounts/accounts_service.h"
+#include "dbus/bluetooth/obex_agent.h"
 #include "dbus/idle/screensaver_poll_source.h"
 #include "dbus/idle/screensaver_service.h"
 #include "dbus/logind/logind_service.h"

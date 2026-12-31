@@ -13,6 +13,7 @@
 
 class BluetoothDeviceRow;
 class Button;
+class ObexAgent;
 class Flex;
 class Input;
 class Label;
@@ -22,7 +23,7 @@ class Toggle;
 
 class BluetoothTab : public Tab {
 public:
-  BluetoothTab(BluetoothService* service, BluetoothAgent* agent);
+  BluetoothTab(BluetoothService* service, BluetoothAgent* agent, ObexAgent* obexAgent);
   ~BluetoothTab() override;
 
   std::unique_ptr<Flex> create() override;
@@ -51,6 +52,8 @@ private:
   void stopRequestedDiscovery();
 
   void syncHeader();
+  // Rebuilds the active-transfer card from the ObexAgent snapshot when it changes.
+  void syncTransferCard(Renderer& renderer);
   void syncPairingCard();
   void rebuildDeviceList(Renderer& renderer);
   // Pushes live metric values into the existing rows. Returns true if any changed.
@@ -59,6 +62,8 @@ private:
 
   BluetoothService* m_service = nullptr;
   BluetoothAgent* m_agent = nullptr;
+  ObexAgent* m_obexAgent = nullptr;
+  int m_obexChangeToken = -1;
 
   Flex* m_rootLayout = nullptr;
 
@@ -75,6 +80,9 @@ private:
 
   ScrollView* m_listScroll = nullptr;
   Flex* m_list = nullptr;
+  // Active OBEX transfer card, inserted after the adapter card while receiving.
+  Flex* m_transferCard = nullptr;
+  std::string m_transferKey;
   // First child of m_list, kept across list rebuilds so the scan spinner keeps spinning.
   Flex* m_adapterCard = nullptr;
 

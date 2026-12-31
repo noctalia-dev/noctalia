@@ -15,6 +15,7 @@ class LockKeysService;
 class ModemManagerService;
 class MprisService;
 class NotificationManager;
+class ObexAgent;
 class PipeWireService;
 class PipeWireSpectrum;
 class PowerProfilesService;
@@ -55,6 +56,7 @@ struct BarServices {
   GammaService* nightLight = nullptr;
   noctalia::theme::ThemeService* theme = nullptr;
   BluetoothService* bluetooth = nullptr;
+  ObexAgent* obexAgent = nullptr;
   BrightnessService* brightness = nullptr;
   LockKeysService* lockKeys = nullptr;
   ClipboardService* clipboard = nullptr;

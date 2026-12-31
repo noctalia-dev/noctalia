@@ -273,6 +273,27 @@ namespace settings::registry {
         "bluetooth device connect disconnect notification"
     ));
     entries.push_back(makeEntry(
+        SettingsSection::Services, "bluetooth", tr("settings.schema.services.bluetooth-obex-download-path.label"),
+        tr("settings.schema.services.bluetooth-obex-download-path.description"), {"bluetooth", "obex", "download_path"},
+        TextSetting{
+            .value = cfg.bluetooth.obex.downloadPath,
+            .placeholder = "~/Downloads",
+            .browseMode = TextSettingBrowseMode::SelectFolder
+        },
+        "bluetooth obex received files download folder path"
+    ));
+    entries.push_back(makeEntry(
+        SettingsSection::Services, "bluetooth", tr("settings.schema.services.bluetooth-obex-show-progress.label"),
+        tr("settings.schema.services.bluetooth-obex-show-progress.description"), {"bluetooth", "obex", "show_progress"},
+        ToggleSetting{cfg.bluetooth.obex.showProgress}, "bluetooth obex file transfer progress notification"
+    ));
+    entries.push_back(makeEntry(
+        SettingsSection::Services, "bluetooth", tr("settings.schema.services.bluetooth-obex-auto-accept.label"),
+        tr("settings.schema.services.bluetooth-obex-auto-accept.description"), {"bluetooth", "obex", "auto_accept"},
+        ToggleSetting{cfg.bluetooth.obex.autoAccept},
+        "bluetooth obex automatically accept incoming files without prompt"
+    ));
+    entries.push_back(makeEntry(
         SettingsSection::Services, "media", tr("settings.schema.services.mpris-blacklist.label"),
         tr("settings.schema.services.mpris-blacklist.description"), {"shell", "mpris", "blacklist"},
         ListSetting{.items = cfg.shell.mpris.blacklist}, "mpris media player dbus session blacklist"
