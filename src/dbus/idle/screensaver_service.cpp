@@ -167,6 +167,15 @@ void ScreenSaverService::registerScreenSaver() {
   kLog.info("listening on org.freedesktop.ScreenSaver ({} object path(s))", m_objects.size());
 }
 
+void ScreenSaverService::reconnectBus(SystemBus& systemBus) {
+  m_logindProxy.reset();
+  applyLogindBlockInhibited({});
+  registerLogindIdleMonitor(&systemBus);
+  if (m_logindProxy == nullptr) {
+    throw sdbus::Error(sdbus::Error::Name{"org.freedesktop.DBus.Error.Failed"}, "logind idle monitor was not restored");
+  }
+}
+
 void ScreenSaverService::registerLogindIdleMonitor(SystemBus* systemBus) {
   if (systemBus == nullptr) {
     return;

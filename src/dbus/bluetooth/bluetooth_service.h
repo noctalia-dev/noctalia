@@ -82,6 +82,8 @@ public:
   explicit BluetoothService(SystemBus& bus, UPowerService* upowerService);
   ~BluetoothService();
 
+  void reconnectBus();
+
   BluetoothService(const BluetoothService&) = delete;
   BluetoothService& operator=(const BluetoothService&) = delete;
 

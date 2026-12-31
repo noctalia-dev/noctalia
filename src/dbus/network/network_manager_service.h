@@ -37,12 +37,13 @@ public:
   NetworkManagerService(const NetworkManagerService&) = delete;
   NetworkManagerService& operator=(const NetworkManagerService&) = delete;
 
+  void reconnectBus() override;
   void setChangeCallback(ChangeCallback callback) override;
   void refresh() override;
 
   // Follows the org.freedesktop.NetworkManager bus name: NetworkManager may start after the shell or
   // restart mid-session. Nothing is sent to it while it is off the bus.
-  bool available() const noexcept override { return m_nm != nullptr; }
+  bool available() const noexcept override;
   const NetworkState& state() const noexcept override { return m_state; }
   bool hasStateSnapshot() const noexcept override { return m_hasStateSnapshot; }
   const std::vector<AccessPointInfo>& accessPoints() const noexcept override { return m_accessPoints; }

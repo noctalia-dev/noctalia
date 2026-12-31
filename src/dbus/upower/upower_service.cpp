@@ -315,6 +315,18 @@ bool upowerDeviceMatchesSelector(const UPowerDeviceInfo& info, std::string_view 
 }
 
 UPowerService::UPowerService(SystemBus& bus) : m_bus(bus) {
+  if (SysUtils::isEnvFlagOn("NOCTALIA_DUMMY_BATTERY")) {
+    m_dummyDevice = makeDummyBatteryDevice();
+    kLog.info("dummy battery enabled ({:.0F}% discharging)", m_dummyDevice->state.percentage);
+  }
+
+  reconnectBus();
+}
+
+void UPowerService::reconnectBus() {
+  m_devices.clear();
+  m_displayDeviceProxy.reset();
+  m_displayDevicePath.clear();
   m_upowerProxy = sdbus::createProxy(m_bus.connection(), kUpowerBusName, kUpowerObjectPath);
 
   m_upowerProxy->uponSignal("PropertiesChanged")
@@ -336,11 +348,6 @@ UPowerService::UPowerService(SystemBus& bus) : m_bus(bus) {
     invalidateChargeThresholdRequest(std::string(path));
     rescanDevices();
   });
-
-  if (SysUtils::isEnvFlagOn("NOCTALIA_DUMMY_BATTERY")) {
-    m_dummyDevice = makeDummyBatteryDevice();
-    kLog.info("dummy battery enabled ({:.0F}% discharging)", m_dummyDevice->state.percentage);
-  }
 
   rescanDevices();
 

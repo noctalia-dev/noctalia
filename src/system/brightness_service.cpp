@@ -2025,6 +2025,8 @@ void BrightnessService::reload(const BrightnessConfig& config, const LocationCon
 
 void BrightnessService::onOutputsChanged() { m_impl->onOutputsChanged(); }
 
+void BrightnessService::reconnectBus() { m_impl->updateSessionProxy(); }
+
 void BrightnessService::setResolvedCoordinates(std::optional<double> latitude, std::optional<double> longitude) {
   m_impl->setResolvedCoordinates(latitude, longitude);
 }

@@ -73,6 +73,7 @@ public:
   /// After suspend/resume, revoke the passwordless grace period as a safety net;
   /// the boottime expiry check alone would also have expired it by then.
   void onSystemResumed();
+  void reconnectBus();
   void onPointerEvent(const PointerEvent& event);
   void onKeyboardEvent(const KeyboardEvent& event);
   bool isActive() const noexcept;

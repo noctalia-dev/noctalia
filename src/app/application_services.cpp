@@ -92,6 +92,8 @@
 #include <csignal>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
+#include <gio/gio.h>
 #include <limits>
 #include <optional>
 #include <stdexcept>
@@ -105,6 +107,9 @@ namespace {
   constexpr std::string_view kSecretServiceBusName = "org.freedesktop.secrets";
   constexpr auto kSecretServiceObjectPath = "/org/freedesktop/secrets";
   constexpr auto kSecretServiceInterface = "org.freedesktop.Secret.Service";
+  constexpr auto kSystemBusReconnectMinDelay = std::chrono::seconds(1);
+  constexpr auto kSystemBusReconnectMaxDelay = std::chrono::seconds(30);
+  constexpr auto kSystemBusStableAfter = std::chrono::seconds(60);
   constexpr auto kTemplateHoldPoll = std::chrono::milliseconds(100);
   // Bounds the hold so a stream of redirected transitions cannot starve template application.
   constexpr auto kTemplateHoldLimit = std::chrono::seconds(10);
@@ -1236,11 +1241,117 @@ void Application::releaseSleepDelayInhibitIfPending() {
   }
 }
 
+void Application::adoptGlibSystemBus() {
+  m_glibSystemBus.reset();
+  while (g_main_context_iteration(nullptr, FALSE) != FALSE) {
+  }
+  GDBusConnection* connection = g_bus_get_sync(G_BUS_TYPE_SYSTEM, nullptr, nullptr);
+  if (connection == nullptr) {
+    return;
+  }
+  g_dbus_connection_set_exit_on_close(connection, FALSE);
+  m_glibSystemBus.reset(connection, [](GDBusConnection* bus) { g_object_unref(bus); });
+  if (g_dbus_connection_is_closed(connection) != FALSE) {
+    kLog.warn("GLib still holds a closed system bus connection");
+  }
+}
+
+void Application::scheduleSystemBusReconnect() {
+  kLog.info("reconnecting to system bus in {}s", m_systemBusReconnectDelay.count());
+  m_systemBusReconnectTimer.start(m_systemBusReconnectDelay, [this] { reconnectSystemBus(); });
+  m_systemBusReconnectDelay = std::min(m_systemBusReconnectDelay * 2, kSystemBusReconnectMaxDelay);
+}
+
+void Application::onSystemBusDisconnected() {
+  if (std::chrono::steady_clock::now() - m_systemBusConnectedAt >= kSystemBusStableAfter) {
+    m_systemBusReconnectDelay = kSystemBusReconnectMinDelay;
+  }
+  scheduleSystemBusReconnect();
+}
+
+void Application::reconnectSystemBus() {
+  try {
+    m_systemBus->reconnect();
+  } catch (const std::exception& e) {
+    kLog.warn("system bus reconnect failed: {}", e.what());
+    scheduleSystemBusReconnect();
+    return;
+  }
+  m_systemBusConnectedAt = std::chrono::steady_clock::now();
+  kLog.info("reconnected to system bus");
+
+  m_pendingSystemBusReconnects.clear();
+  const auto add = [this](std::string_view name, const auto& service) {
+    if (service != nullptr) {
+      m_pendingSystemBusReconnects.emplace_back(name, [&service] {
+        if (service != nullptr) {
+          service->reconnectBus();
+        }
+      });
+    }
+  };
+  add("accounts service", m_accountsService);
+  add("power profiles", m_powerProfilesService);
+  add("upower", m_upowerService);
+  add("keyboard backlight", m_keyboardBacklightService);
+  add("brightness", m_brightnessService);
+  add("network service", m_networkService);
+  add("network secret agent", m_networkSecretAgent);
+  add("iwd secret agent", m_iwdSecretAgent);
+  add("bluetooth service", m_bluetoothService);
+  add("bluetooth agent", m_bluetoothAgent);
+  add("modem manager", m_modemManagerService);
+  if (m_screenSaverService != nullptr) {
+    m_pendingSystemBusReconnects.emplace_back("screensaver", [this] {
+      m_screenSaverService->reconnectBus(*m_systemBus);
+    });
+  }
+  m_pendingSystemBusReconnects.emplace_back("fingerprint", [this] { m_lockScreen.reconnectBus(); });
+  if (m_logindService != nullptr) {
+    m_pendingSystemBusReconnects.emplace_back("logind", [this] {
+      m_logindService->reconnectBus();
+      m_skipLockOnNextSleep = false;
+      m_logindService->setLockBeforeSuspendEnabled(m_configService.shouldLockBeforeSuspend());
+      m_logindService->setSessionLockedHint(m_lockScreen.isActive());
+    });
+  }
+  m_pendingSystemBusReconnects.emplace_back("polkit agent", [this] {
+    m_polkitPollSource.reset();
+    m_polkitAgent.reset();
+    adoptGlibSystemBus();
+    syncPolkitAgent();
+    if (m_configService.config().shell.polkitAgent && m_polkitAgent == nullptr) {
+      throw std::runtime_error("polkit is not available");
+    }
+  });
+  reconnectSystemBusServices();
+}
+
+void Application::reconnectSystemBusServices() {
+  std::erase_if(m_pendingSystemBusReconnects, [](const auto& pending) {
+    try {
+      pending.second();
+      return true;
+    } catch (const std::exception& e) {
+      kLog.warn("{} did not reconnect to the system bus: {}", pending.first, e.what());
+      return false;
+    }
+  });
+  if (m_pendingSystemBusReconnects.empty()) {
+    m_systemBus->releaseClosedConnections();
+    return;
+  }
+  m_systemBusReconnectTimer.start(kSystemBusReconnectMaxDelay, [this] { reconnectSystemBusServices(); });
+}
+
 void Application::initSystemBusServices() {
   auto shouldRefreshControlCenter = [this] { return m_panelManager.isOpenPanel("control-center"); };
 
   try {
     m_systemBus = std::make_unique<SystemBus>();
+    m_systemBus->setDisconnectedCallback([this] { onSystemBusDisconnected(); });
+    m_systemBusConnectedAt = std::chrono::steady_clock::now();
+    adoptGlibSystemBus();
     kLog.info("connected to system bus");
   } catch (const std::exception& e) {
     kLog.warn("system dbus disabled: {}", e.what());

@@ -65,13 +65,38 @@ namespace {
   }
 } // namespace
 
-LogindService::LogindService(SystemBus& bus) : m_bus(bus) {
+LogindService::LogindService(SystemBus& bus) : m_bus(bus) { reconnectBus(); }
+
+void LogindService::reconnectBus() {
   m_managerProxy = sdbus::createProxy(m_bus.connection(), kLogindBusName, kLogindObjectPath);
   m_managerProxy->uponSignal("PrepareForSleep").onInterface(kLogindManagerInterface).call([this](bool sleeping) {
+    m_sleeping = sleeping;
     if (m_prepareForSleepCallback) {
       m_prepareForSleepCallback(sleeping);
     }
   });
+
+  m_sessionMonitorLost = m_sessionMonitorLost || m_sessionProxy != nullptr;
+  m_sessionProxy.reset();
+  if (m_sessionLockIntegrationEnabled) {
+    ensureSessionLockMonitor();
+  }
+
+  if (m_prepareForSleepCallback) {
+    const bool sleeping =
+        m_managerProxy->getProperty("PreparingForSleep").onInterface(kLogindManagerInterface).get<bool>();
+    if (sleeping != m_sleeping) {
+      m_sleeping = sleeping;
+      m_prepareForSleepCallback(sleeping);
+    }
+  }
+
+  if (m_sessionLockIntegrationEnabled && m_sessionMonitorLost && m_sessionProxy == nullptr) {
+    throw sdbus::Error(
+        sdbus::Error::Name{"org.freedesktop.DBus.Error.Failed"}, "session lock monitor was not restored"
+    );
+  }
+  m_sessionMonitorLost = false;
 }
 
 LogindService::~LogindService() {

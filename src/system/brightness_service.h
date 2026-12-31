@@ -63,6 +63,8 @@ public:
   );
   ~BrightnessService();
 
+  void reconnectBus();
+
   BrightnessService(const BrightnessService&) = delete;
   BrightnessService& operator=(const BrightnessService&) = delete;
 

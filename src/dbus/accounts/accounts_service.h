@@ -18,6 +18,8 @@ public:
 
   explicit AccountsService(SystemBus& bus);
 
+  void reconnectBus();
+
   void setChangeCallback(ChangeCallback callback);
 
   uid_t sessionUid() const noexcept { return m_sessionUid; }

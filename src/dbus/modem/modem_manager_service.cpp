@@ -242,6 +242,13 @@ struct ModemManagerService::Impl {
 };
 
 ModemManagerService::ModemManagerService(SystemBus& bus) : m_impl(std::make_unique<Impl>(*this, bus)) {
+  reconnectBus();
+}
+
+void ModemManagerService::reconnectBus() {
+  auto& bus = m_impl->bus;
+  m_impl->root.reset();
+  m_impl->modemProxies.clear();
   // ModemManager is D-Bus-activated and not tied to the shell's lifetime: it starts
   // on demand and can die mid-session, e.g. killed while hanging on an unresponsive
   // modem port. Follow the bus name instead of fixing availability at construction,
@@ -259,6 +266,7 @@ ModemManagerService::ModemManagerService(SystemBus& bus) : m_impl(std::make_uniq
   if (bus.nameHasOwner(kMmBusName)) {
     m_impl->attach();
   } else {
+    m_impl->detach();
     kLog.info("modem manager not on the bus; waiting for it to appear");
   }
 }
@@ -304,7 +312,7 @@ const CellularModemInfo* ModemManagerService::primaryModem() const noexcept {
 
 void ModemManagerService::setModemEnabled(const std::string& modemPath, bool enabled) {
   auto it = m_impl->modemProxies.find(modemPath);
-  if (it == m_impl->modemProxies.end()) {
+  if (it == m_impl->modemProxies.end() || !m_impl->bus.connected()) {
     return;
   }
   // Async: the call is polkit-gated, and a sync call can stall the main loop

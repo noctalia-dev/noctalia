@@ -27,6 +27,8 @@ public:
   explicit IwdSecretAgent(SystemBus& bus);
   ~IwdSecretAgent();
 
+  void reconnectBus();
+
   IwdSecretAgent(const IwdSecretAgent&) = delete;
   IwdSecretAgent& operator=(const IwdSecretAgent&) = delete;
 

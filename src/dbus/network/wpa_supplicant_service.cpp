@@ -120,8 +120,12 @@ namespace {
 
 } // namespace
 
-WpaSupplicantService::WpaSupplicantService(SystemBus& bus) : m_bus(bus) {
-  if (!bus.nameHasOwner("fi.w1.wpa_supplicant1")) {
+WpaSupplicantService::WpaSupplicantService(SystemBus& bus) : m_bus(bus) { reconnectBus(); }
+
+void WpaSupplicantService::reconnectBus() {
+  m_interfaces.clear();
+  m_bssProxies.clear();
+  if (!m_bus.nameHasOwner("fi.w1.wpa_supplicant1")) {
     throw sdbus::Error(
         sdbus::Error::Name{"org.freedesktop.DBus.Error.ServiceUnknown"},
         "The name fi.w1.wpa_supplicant1 was not provided by any .service files"

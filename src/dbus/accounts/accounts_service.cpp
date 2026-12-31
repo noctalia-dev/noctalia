@@ -53,6 +53,10 @@ AccountsService::AccountsService(SystemBus& bus) : m_bus(bus) {
     );
   }
 
+  reconnectBus();
+}
+
+void AccountsService::reconnectBus() {
   m_accountsProxy = sdbus::createProxy(m_bus.connection(), kAccountsBusName, kAccountsObjectPath);
 
   sdbus::ObjectPath userPath;

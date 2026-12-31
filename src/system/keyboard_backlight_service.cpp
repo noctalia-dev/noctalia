@@ -69,7 +69,10 @@ struct KeyboardBacklightService::Device {
   int maxBrightness = 0;
 };
 
-KeyboardBacklightService::KeyboardBacklightService(SystemBus& bus) : m_bus(bus) {
+KeyboardBacklightService::KeyboardBacklightService(SystemBus& bus) : m_bus(bus) { reconnectBus(); }
+
+void KeyboardBacklightService::reconnectBus() {
+  m_devices.clear();
   m_upowerProxy = sdbus::createProxy(m_bus.connection(), kUpowerBusName, kUpowerPath);
   m_upowerProxy->uponSignal("DeviceAdded").onInterface(kUpowerInterface).call([this](const sdbus::ObjectPath& path) {
     if (isKbdBacklightPath(path)) {

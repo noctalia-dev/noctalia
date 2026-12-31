@@ -64,13 +64,13 @@ struct BluetoothAgent::Impl {
 
   void cancelPending() {
     if (pendingString) {
-      pendingString->returnError(sdbus::Error{kErrCanceled, "user canceled"});
+      sendReply([this] { pendingString->returnError(sdbus::Error{kErrCanceled, "user canceled"}); });
     }
     if (pendingUint) {
-      pendingUint->returnError(sdbus::Error{kErrCanceled, "user canceled"});
+      sendReply([this] { pendingUint->returnError(sdbus::Error{kErrCanceled, "user canceled"}); });
     }
     if (pendingVoid) {
-      pendingVoid->returnError(sdbus::Error{kErrRejected, "user canceled"});
+      sendReply([this] { pendingVoid->returnError(sdbus::Error{kErrRejected, "user canceled"}); });
     }
     clearPending();
   }
@@ -176,7 +176,11 @@ struct BluetoothAgent::Impl {
   }
 };
 
-BluetoothAgent::BluetoothAgent(SystemBus& bus) : m_impl(std::make_unique<Impl>(bus)) {
+BluetoothAgent::BluetoothAgent(SystemBus& bus) : m_impl(std::make_unique<Impl>(bus)) { reconnectBus(); }
+
+void BluetoothAgent::reconnectBus() {
+  auto& bus = m_impl->bus;
+  m_impl->clearPending();
   m_impl->object = sdbus::createObject(bus.connection(), kAgentObjectPath);
 
   m_impl->object
@@ -259,7 +263,7 @@ void BluetoothAgent::acceptConfirm() {
     m_impl->clearPending();
     return;
   }
-  m_impl->pendingVoid->returnResults();
+  sendReply([this] { m_impl->pendingVoid->returnResults(); });
   m_impl->clearPending();
 }
 
@@ -274,7 +278,7 @@ void BluetoothAgent::submitPin(const std::string& pin) {
   if (m_impl == nullptr || !m_impl->pendingString) {
     return;
   }
-  m_impl->pendingString->returnResults(pin);
+  sendReply([this, &pin] { m_impl->pendingString->returnResults(pin); });
   m_impl->clearPending();
 }
 
@@ -282,7 +286,7 @@ void BluetoothAgent::submitPasskey(std::uint32_t passkey) {
   if (m_impl == nullptr || !m_impl->pendingUint) {
     return;
   }
-  m_impl->pendingUint->returnResults(passkey);
+  sendReply([this, passkey] { m_impl->pendingUint->returnResults(passkey); });
   m_impl->clearPending();
 }
 

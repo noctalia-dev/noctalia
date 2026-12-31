@@ -1527,6 +1527,16 @@ if build_tests
     )
   endif
 
+  dbus_daemon = find_program('dbus-daemon', required: false)
+  system_bus_reconnect_integration_exe = executable('system_bus_reconnect_integration_test',
+    sources: files('tests/system_bus_reconnect_integration_test.cpp'),
+    dependencies: noctalia_core_dep,
+    override_options: ['b_ndebug=false'],
+  )
+  if dbus_daemon.found()
+    test('system_bus_reconnect_integration', system_bus_reconnect_integration_exe)
+  endif
+
   bluetooth_property_integration_exe = executable('bluetooth_property_integration_test',
     sources: files('tests/bluetooth_property_integration_test.cpp'),
     dependencies: noctalia_core_dep,

@@ -75,8 +75,13 @@ namespace {
 
 } // namespace
 
-IwdService::IwdService(SystemBus& bus) : m_bus(bus) {
-  if (!bus.nameHasOwner("net.connman.iwd")) {
+IwdService::IwdService(SystemBus& bus) : m_bus(bus) { reconnectBus(); }
+
+void IwdService::reconnectBus() {
+  m_objectProxies.clear();
+  m_connectProxy.reset();
+  m_pendingPsk.clear();
+  if (!m_bus.nameHasOwner("net.connman.iwd")) {
     throw sdbus::Error(
         sdbus::Error::Name{"org.freedesktop.DBus.Error.ServiceUnknown"},
         "The name net.connman.iwd was not provided by any .service files"

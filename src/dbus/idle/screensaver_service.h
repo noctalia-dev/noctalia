@@ -19,6 +19,8 @@ public:
   explicit ScreenSaverService(SystemBus* systemBus);
   ~ScreenSaverService();
 
+  void reconnectBus(SystemBus& systemBus);
+
   ScreenSaverService(const ScreenSaverService&) = delete;
   ScreenSaverService& operator=(const ScreenSaverService&) = delete;
 

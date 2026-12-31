@@ -54,6 +54,7 @@ public:
   using ChangeCallback = std::function<void()>;
 
   explicit ModemManagerService(SystemBus& bus);
+  void reconnectBus();
   ~ModemManagerService();
 
   ModemManagerService(const ModemManagerService&) = delete;

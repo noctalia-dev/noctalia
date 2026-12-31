@@ -2,8 +2,10 @@
 
 #include "core/log.h"
 
+#include <algorithm>
 #include <chrono>
 #include <string>
+#include <utility>
 
 namespace {
   constexpr Logger kLog("system_bus");
@@ -20,6 +22,17 @@ namespace {
     return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
   }
 
+  bool isDisconnectError(const sdbus::Error& error) {
+    static constexpr std::string_view kNames[] = {
+        "org.freedesktop.DBus.Error.Disconnected",
+        "System.Error.ENOTCONN",
+        "System.Error.ECONNRESET",
+        "System.Error.EPIPE",
+        "System.Error.ESHUTDOWN",
+    };
+    return std::ranges::contains(kNames, std::string_view(error.getName()));
+  }
+
   void logSlowEvent(double ms) {
     if (ms >= kSlowEventWarnMs) {
       kLog.warn("single event dispatch took {:.1F}ms", ms);
@@ -31,7 +44,28 @@ namespace {
 
 SystemBus::SystemBus() : m_connection(sdbus::createSystemBusConnection()) {}
 
-sdbus::IConnection::PollData SystemBus::getPollData() const { return m_connection->getEventLoopPollData(); }
+void SystemBus::setDisconnectedCallback(std::function<void()> callback) {
+  m_disconnectedCallback = std::move(callback);
+}
+
+void SystemBus::reconnect() {
+  auto connection = sdbus::createSystemBusConnection();
+  m_closedConnections.push_back(std::exchange(m_connection, std::move(connection)));
+  m_hasPendingEvents = false;
+  m_connected = true;
+}
+
+sdbus::IConnection::PollData SystemBus::getPollData() {
+  try {
+    return m_connection->getEventLoopPollData();
+  } catch (const sdbus::Error& e) {
+    if (!isDisconnectError(e)) {
+      throw;
+    }
+    m_hasPendingEvents = true;
+    return {.fd = -1, .events = 0, .timeout = std::chrono::microseconds::zero(), .eventFd = -1};
+  }
+}
 
 bool SystemBus::nameHasOwner(std::string_view name) const {
   auto proxy = sdbus::createProxy(*m_connection, kDbusName, kDbusPath);
@@ -77,6 +111,23 @@ bool SystemBus::isNameOwner(std::string_view name, std::string_view sender) cons
 }
 
 void SystemBus::processPendingEvents() {
+  if (!m_connected) {
+    return;
+  }
+  try {
+    processPendingBatch();
+  } catch (const sdbus::Error& e) {
+    if (!m_disconnectedCallback || !isDisconnectError(e)) {
+      throw;
+    }
+    kLog.warn("connection lost: {}", e.what());
+    m_connected = false;
+    m_hasPendingEvents = false;
+    m_disconnectedCallback();
+  }
+}
+
+void SystemBus::processPendingBatch() {
   m_hasPendingEvents = false;
 
   const auto batchStart = std::chrono::steady_clock::now();

@@ -143,7 +143,12 @@ std::span<const std::string_view> powerProfileOrder() {
   return kOrder;
 }
 
-PowerProfilesService::PowerProfilesService(SystemBus& bus) : m_bus(bus) {
+PowerProfilesService::PowerProfilesService(SystemBus& bus) : m_bus(bus) { reconnectBus(); }
+
+void PowerProfilesService::reconnectBus() {
+  m_lifetimeToken = std::make_shared<int>(0);
+  m_refreshInFlight = false;
+  m_refreshQueued = false;
   m_proxy = sdbus::createProxy(m_bus.connection(), kPowerProfilesBusName, kPowerProfilesObjectPath);
 
   m_proxy->uponSignal("PropertiesChanged")

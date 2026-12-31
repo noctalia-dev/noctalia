@@ -466,7 +466,14 @@ struct BluetoothService::Impl {
 
 BluetoothService::BluetoothService(SystemBus& bus, UPowerService* upowerService)
     : m_impl(std::make_unique<Impl>(*this, bus)), m_upowerService(upowerService) {
-  m_impl->root = sdbus::createProxy(bus.connection(), kBluezBusName, kRootPath);
+  reconnectBus();
+}
+
+void BluetoothService::reconnectBus() {
+  m_impl->adapter.reset();
+  m_impl->adapterPath.clear();
+  m_impl->objectProxies.clear();
+  m_impl->root = sdbus::createProxy(m_impl->bus.connection(), kBluezBusName, kRootPath);
 
   m_impl->root->uponSignal("InterfacesAdded")
       .onInterface(kObjectManagerInterface)
@@ -545,7 +552,7 @@ void BluetoothService::registerIpc(IpcService& ipc, const StateFeedbackCallback&
 }
 
 void BluetoothService::refresh() {
-  if (m_impl == nullptr || m_impl->root == nullptr) {
+  if (m_impl == nullptr || m_impl->root == nullptr || !m_impl->bus.connected()) {
     return;
   }
   m_impl->root->callMethodAsync("GetManagedObjects")

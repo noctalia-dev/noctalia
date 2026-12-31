@@ -155,6 +155,7 @@ public:
   using ChangeCallback = std::function<void(const UPowerChange&)>;
 
   explicit UPowerService(SystemBus& bus);
+  void reconnectBus();
   ~UPowerService();
 
   void setChangeCallback(ChangeCallback callback);
