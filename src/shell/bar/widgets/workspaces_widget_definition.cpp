@@ -196,6 +196,28 @@ const noctalia::bar::WidgetDefinition<WorkspacesWidget::Options>& workspacesWidg
                           .group = "workspaces.colors",
                       },
               }),
+              field<&Options::sortOrder>({
+                  .key = "sort_order",
+                  .choices =
+                      {
+                          {
+                              .value = WorkspacesSortOrder::Monitor,
+                              .configValue = "monitor",
+                              .labelKey = "settings.widgets.options.monitor",
+                          },
+                          {
+                              .value = WorkspacesSortOrder::Number,
+                              .configValue = "number",
+                              .labelKey = "settings.widgets.options.number",
+                          },
+                      },
+                  .presentation =
+                      settings::WidgetSettingPresentation{
+                          .descriptionKey = "settings.widgets.settings.sort-order.description",
+                          .group = "workspaces.list",
+                          .segmented = true,
+                      },
+              }),
               field<&Options::changeColorOnHover>({
                   .key = "change_color_on_hover",
                   .presentation =

@@ -32,6 +32,11 @@ enum class WorkspacesLabelSource : std::uint8_t {
   Name,
 };
 
+enum class WorkspacesSortOrder : std::uint8_t {
+  Monitor,
+  Number,
+};
+
 // The workspace name without a leading "<index>:" such as Sway's "1: web", or "<index>" if nothing follows.
 std::string_view workspaceDisplayName(const Workspace& workspace);
 
@@ -58,6 +63,7 @@ public:
     float activePillSize = 2.2F;
     float inactivePillSize = 1.0F;
     bool focusedOutputOnly = false;
+    WorkspacesSortOrder sortOrder = WorkspacesSortOrder::Monitor;
   };
 
   WorkspacesWidget(CompositorPlatform& platform, ConfigService& config, wl_output* output, Options options);
@@ -187,6 +193,7 @@ private:
   float m_inactivePillSize = 1.0F;
   WorkspacesStyle m_style = WorkspacesStyle::Regular;
   bool m_focusedOutputOnly = false;
+  WorkspacesSortOrder m_sortOrder = WorkspacesSortOrder::Monitor;
   bool m_changeColorOnHover = true;
   wl_output* m_lastFocusedOutput = nullptr;
   std::string m_cachedActiveWindowAppId;
