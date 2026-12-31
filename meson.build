@@ -1164,6 +1164,7 @@ if build_tests
   _ui_codecs_test_names = [
     'ico_decoder',
     'image_file_loader_data_uri',
+    'image_high_precision_decode',
     'jxl_decoder',
     'webp_decoder',
   ]

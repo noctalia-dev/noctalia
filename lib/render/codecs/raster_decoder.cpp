@@ -3,6 +3,7 @@
 #include "render/core/image_orientation.h"
 
 #include <algorithm>
+#include <bit>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -26,11 +27,14 @@ namespace codecs {
 
     class RgbaDecodeCallbacks final : public wuffs_aux::DecodeImageCallbacks {
     public:
-      explicit RgbaDecodeCallbacks(std::size_t maxPixels) : m_maxPixels(maxPixels) {}
+      explicit RgbaDecodeCallbacks(std::size_t maxPixels, bool sixteenBit = false)
+          : m_maxPixels(maxPixels), m_sixteenBit(sixteenBit) {}
 
       wuffs_base__pixel_format SelectPixfmt(const wuffs_base__image_config& imageConfig) override {
         (void)imageConfig;
-        return wuffs_base__make_pixel_format(WUFFS_BASE__PIXEL_FORMAT__RGBA_NONPREMUL);
+        return wuffs_base__make_pixel_format(
+            m_sixteenBit ? WUFFS_BASE__PIXEL_FORMAT__BGRA_NONPREMUL_4X16LE : WUFFS_BASE__PIXEL_FORMAT__RGBA_NONPREMUL
+        );
       }
 
       AllocPixbufResult
@@ -43,6 +47,7 @@ namespace codecs {
 
     private:
       std::size_t m_maxPixels;
+      bool m_sixteenBit;
     };
 
     // Returns true if the buffer starts with the RIFF....WEBP signature.
@@ -310,7 +315,7 @@ namespace codecs {
     // Decoder and runner are call-local: worker threads (thumbnails, async textures)
     // decode concurrently, and libjxl forbids sharing either across threads.
     std::expected<DecodedRasterImage, std::string>
-    decodeJxl(const std::uint8_t* data, std::size_t size, std::size_t maxPixels) {
+    decodeJxl(const std::uint8_t* data, std::size_t size, std::size_t maxPixels, bool highPrecision = false) {
       auto runner = JxlResizableParallelRunnerMake(nullptr);
       auto decoder = JxlDecoderMake(nullptr);
       if (runner == nullptr || decoder == nullptr) {
@@ -327,7 +332,7 @@ namespace codecs {
       }
       JxlDecoderCloseInput(decoder.get());
 
-      constexpr JxlPixelFormat kFormat{4, JXL_TYPE_UINT8, JXL_NATIVE_ENDIAN, 0};
+      JxlPixelFormat format{4, JXL_TYPE_UINT8, JXL_NATIVE_ENDIAN, 0};
       DecodedRasterImage decoded;
       for (;;) {
         switch (JxlDecoderProcessInput(decoder.get())) {
@@ -342,6 +347,10 @@ namespace codecs {
           // Orientation is already applied; xsize/ysize are the display dimensions.
           decoded.width = static_cast<int>(info.xsize);
           decoded.height = static_cast<int>(info.ysize);
+          // Samples deeper than 8 bits decode to 16-bit when the caller can take them.
+          if (highPrecision && info.bits_per_sample > 8) {
+            format.data_type = JXL_TYPE_UINT16;
+          }
           JxlResizableParallelRunnerSetThreads(
               runner.get(), JxlResizableParallelRunnerSuggestThreads(info.xsize, info.ysize)
           );
@@ -349,12 +358,18 @@ namespace codecs {
         }
         case JXL_DEC_NEED_IMAGE_OUT_BUFFER: {
           std::size_t needed = 0;
-          if (JxlDecoderImageOutBufferSize(decoder.get(), &kFormat, &needed) != JXL_DEC_SUCCESS) {
+          if (JxlDecoderImageOutBufferSize(decoder.get(), &format, &needed) != JXL_DEC_SUCCESS) {
             return std::unexpected("libjxl: failed to size output buffer");
           }
-          decoded.pixels.resize(needed);
-          if (JxlDecoderSetImageOutBuffer(decoder.get(), &kFormat, decoded.pixels.data(), decoded.pixels.size())
-              != JXL_DEC_SUCCESS) {
+          void* out = nullptr;
+          if (format.data_type == JXL_TYPE_UINT16) {
+            decoded.pixels16.resize(needed / sizeof(std::uint16_t));
+            out = decoded.pixels16.data();
+          } else {
+            decoded.pixels.resize(needed);
+            out = decoded.pixels.data();
+          }
+          if (JxlDecoderSetImageOutBuffer(decoder.get(), &format, out, needed) != JXL_DEC_SUCCESS) {
             return std::unexpected("libjxl: failed to bind output buffer");
           }
           break;
@@ -363,7 +378,7 @@ namespace codecs {
           // Animation: later frames overwrite the buffer, last displayed frame wins.
           break;
         case JXL_DEC_SUCCESS:
-          if (decoded.width <= 0 || decoded.height <= 0 || decoded.pixels.empty()) {
+          if (decoded.width <= 0 || decoded.height <= 0 || (decoded.pixels.empty() && decoded.pixels16.empty())) {
             return std::unexpected("libjxl: decoded image has no pixel data");
           }
           return decoded;
@@ -392,6 +407,44 @@ namespace codecs {
       decoded.height = static_cast<int>(result.pixbuf.pixcfg.height());
       decoded.pixels.resize(plane.width * plane.height);
       std::memcpy(decoded.pixels.data(), plane.ptr, decoded.pixels.size());
+      return decoded;
+    }
+
+    // The PNG IHDR bit depth is the only reliable "has more than 8 bits" signal before the decoder picks a format.
+    bool isSixteenBitPng(const std::uint8_t* data, std::size_t size) {
+      constexpr std::size_t kBitDepthOffset = 24; // signature(8) + length/type(8) + width/height(8)
+      return isPng(data, size) && size > kBitDepthOffset && data[kBitDepthOffset] == 16;
+    }
+
+    std::expected<DecodedRasterImage, std::string>
+    decodeWuffs16(const std::uint8_t* data, std::size_t size, std::size_t maxPixels) {
+      static_assert(std::endian::native == std::endian::little, "wuffs 4X16LE output is copied as native uint16_t");
+      auto input = wuffs_aux::sync_io::MemoryInput(data, size);
+      auto callbacks = RgbaDecodeCallbacks(maxPixels, true);
+      auto result = wuffs_aux::DecodeImage(callbacks, input);
+      if (!result.error_message.empty()) {
+        return std::unexpected(result.error_message);
+      }
+
+      auto plane = result.pixbuf.plane(0);
+      const auto width = static_cast<std::size_t>(result.pixbuf.pixcfg.width());
+      const auto height = static_cast<std::size_t>(result.pixbuf.pixcfg.height());
+      if ((plane.ptr == nullptr) || width == 0 || height == 0 || plane.width < width * 8U) {
+        return std::unexpected("decoded image has no pixel data");
+      }
+
+      DecodedRasterImage decoded;
+      decoded.width = static_cast<int>(width);
+      decoded.height = static_cast<int>(height);
+      decoded.pixels16.resize(width * height * 4U);
+      for (std::size_t y = 0; y < height; ++y) {
+        std::uint16_t* dst = decoded.pixels16.data() + (y * width * 4U);
+        std::memcpy(dst, plane.ptr + (y * plane.stride), width * 8U);
+        // wuffs_aux only allocates the BGRA flavour of the 16-bit formats; swap to RGBA in place.
+        for (std::size_t x = 0; x < width; ++x) {
+          std::swap(dst[x * 4U], dst[(x * 4U) + 2U]);
+        }
+      }
       return decoded;
     }
 
@@ -425,6 +478,23 @@ namespace codecs {
       return decodeHeif(data, size, maxPixels);
     }
     return decodeAndOrient(data, size, maxPixels);
+  }
+
+  std::expected<DecodedRasterImage, std::string>
+  decodeRasterImageHighPrecision(const std::uint8_t* data, std::size_t size, std::size_t maxPixels) {
+    if ((data == nullptr) || (size == 0)) {
+      return std::unexpected("empty image buffer");
+    }
+    if (isJxl(data, size)) {
+      return decodeJxl(data, size, maxPixels, true);
+    }
+    // A rotated 16-bit PNG would need an RGBA16 orientation pass; such files are rare, so they take the 8-bit path.
+    if (isSixteenBitPng(data, size) && exifOrientation(data, size) == ImageOrientation::Normal) {
+      if (auto decoded = decodeWuffs16(data, size, maxPixels)) {
+        return decoded;
+      }
+    }
+    return decodeRasterImage(data, size, maxPixels);
   }
 
   namespace {

@@ -30,3 +30,10 @@ loadImageFile(const std::string& path, int targetSize, bool centerSquareCrop) {
   }
   return installedDecoder()->loadFile(path, targetSize, centerSquareCrop);
 }
+
+std::expected<LoadedImageFile, std::string> loadImageFileHighPrecision(const std::string& path) {
+  if (installedDecoder() == nullptr) {
+    return std::unexpected(kNoDecoder);
+  }
+  return installedDecoder()->loadFileHighPrecision(path);
+}
