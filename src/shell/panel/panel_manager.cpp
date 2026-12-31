@@ -1814,7 +1814,8 @@ void PanelManager::togglePanel(const std::string& panelId, PanelOpenRequest requ
   }
   // Treat a closing panel as closed: re-clicking while it animates out reopens it immediately.
   if (isOpen() && !m_closing && m_activePanelId == panelId) {
-    if (!request.context.empty() && m_activePanel != nullptr) {
+    // The launcher's empty context selects applications, just as a prefix selects a provider.
+    if ((!request.context.empty() || panelId == "launcher") && m_activePanel != nullptr) {
       if (m_activePanel->isContextActive(request.context)) {
         closePanel();
         return;
@@ -1851,23 +1852,6 @@ void PanelManager::showPanel(const std::string& panelId, PanelOpenRequest reques
     return;
   }
   openPanel(panelId, request);
-}
-
-void PanelManager::togglePanel(const std::string& panelId) {
-  if (m_persistentHost.hasPanel(panelId)) {
-    if (m_persistentHost.isOpen(panelId)) {
-      m_persistentHost.close(panelId);
-      return;
-    }
-    openPanel(panelId, PanelOpenRequest{});
-    return;
-  }
-  if (isOpen() && !m_closing && m_activePanelId == panelId) {
-    closePanel();
-    return;
-  }
-  // Output left unset: openPanel resolves it (focus source, else compositor probe).
-  openPanel(panelId, PanelOpenRequest{});
 }
 
 bool PanelManager::onPointerEvent(const PointerEvent& event) {
@@ -3248,11 +3232,7 @@ void PanelManager::registerIpc(IpcService& ipc) {
           return unknownPanelError(panelId);
         }
         // Output left unset: openPanel resolves it (focus source, else compositor probe).
-        if (context.empty()) {
-          togglePanel(panelId);
-        } else {
-          togglePanel(panelId, PanelOpenRequest{.context = context});
-        }
+        togglePanel(panelId, PanelOpenRequest{.context = context});
         return "ok\n";
       }
   );
