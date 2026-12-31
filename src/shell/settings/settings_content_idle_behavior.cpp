@@ -11,6 +11,7 @@
 #include "ui/style.h"
 #include "util/string_utils.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <limits>
@@ -245,6 +246,28 @@ namespace settings {
       lockedTimeoutBlock->addChild(std::move(lockedTimeoutIn));
       body->addChild(std::move(lockedTimeoutBlock));
     }
+
+    auto inhibitorsBlock = ui::column(
+        {.align = FlexAlign::Stretch, .gap = Style::spaceSm * scale},
+        makeLabel(
+            i18n::tr("settings.idle.behavior.inhibitors-label"), Style::fontSizeCaption * scale,
+            colorSpecFromRole(ColorRole::OnSurfaceVariant), FontWeight::Normal
+        )
+    );
+    for (const auto& option : kIdleInhibitSources) {
+      addToggleRow(
+          *inhibitorsBlock, scale, i18n::tr(option.labelKey),
+          !std::ranges::contains(row.ignoreInhibitors, option.value),
+          [&row, persist, source = option.value](bool heldBack) {
+            std::erase(row.ignoreInhibitors, source);
+            if (!heldBack) {
+              row.ignoreInhibitors.push_back(source);
+            }
+            persist();
+          }
+      );
+    }
+    body->addChild(std::move(inhibitorsBlock));
 
     body->addChild(std::move(customCommandsGrp));
     body->addChild(std::move(resumeCommandGrp));

@@ -617,6 +617,13 @@ namespace {
               if (item.action == "suspend" && !item.lockBeforeSuspend) {
                 row.insert_or_assign("lock_before_suspend", false);
               }
+              if (!item.ignoreInhibitors.empty()) {
+                toml::array sources;
+                for (const auto source : item.ignoreInhibitors) {
+                  sources.push_back(std::string(enumToKey(kIdleInhibitSources, source)));
+                }
+                row.insert_or_assign("ignore_inhibitors", std::move(sources));
+              }
               behaviorTable.insert_or_assign(item.name, std::move(row));
               behaviorOrder.push_back(item.name);
             }
