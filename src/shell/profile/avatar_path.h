@@ -34,6 +34,10 @@ namespace shell {
   // Large images are center-cropped and downscaled before AccountsService accepts them.
   AvatarApplyResult applyAvatarPath(AccountsService* accounts, ConfigService* config, std::string_view path);
 
+  // Sends the configured shell.avatar_path to AccountsService unless that picture was already sent.
+  // applyAvatarPath covers a picture picked in the UI; this covers a path set in a config file.
+  void syncConfiguredAvatarToAccounts(AccountsService* accounts, ConfigService* config);
+
   const char* avatarApplyErrorTranslationKey(AvatarApplyError error) noexcept;
 
 } // namespace shell
