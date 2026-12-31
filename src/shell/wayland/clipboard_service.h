@@ -2,6 +2,7 @@
 
 #include "config/config_limits.h"
 #include "core/text_clipboard.h"
+#include "core/timer_manager.h"
 #include "security/storage_key_provider.h"
 #include "shell/wayland/clipboard_thumbnailer.h"
 
@@ -101,10 +102,6 @@ public:
   ClipboardPersistenceState persistenceState() const noexcept;
   bool persistenceMigrationPending() const noexcept;
   std::size_t addPollFds(std::vector<pollfd>& fds) const;
-  // The poll source has to advertise an immediate timeout while this is set:
-  // adoption is only flushed from dispatchPollEvents, and a NULL selection
-  // leaves the service with no fd to wake on.
-  bool hasPendingOrphanAdopt() const noexcept;
 
   void syncPersistence();
   void retryPersistence();
@@ -221,7 +218,6 @@ private:
   void finishRead(bool discard);
   void setSelectionText(std::optional<std::string> text);
   void adoptOrphanedSelection();
-  void flushPendingOrphanAdopt();
   static bool payloadLooksComplete(std::string_view mimeType, std::span<const std::uint8_t> data);
   void addToHistory(ClipboardEntry entry);
   std::size_t pinnedCount() const noexcept;
@@ -276,7 +272,7 @@ private:
   std::uint64_t m_changeSerial = 0;
   bool m_historyRetention = true;
   bool m_keepFromClosedApps = true;
-  bool m_pendingOrphanAdopt = false;
+  Timer m_orphanAdoptTimer;
   std::size_t m_maxHistoryBytes;
   std::optional<SelectionBackup> m_selectionBackup;
   // Text of the live selection, or nullopt when it is empty or not text.

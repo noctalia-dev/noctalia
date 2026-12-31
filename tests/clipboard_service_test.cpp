@@ -3,6 +3,7 @@
 // the selection when the client owning it exits, and which entries history gives
 // up when it runs out of budget.
 
+#include "app/timer_poll_source.h"
 #include "security/secret_store.h"
 #include "security/storage_key_provider.h"
 #include "shell/wayland/clipboard_poll_source.h"
@@ -12,11 +13,14 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
+#include <chrono>
 #include <cstdint>
+#include <initializer_list>
 #include <poll.h>
 #include <span>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <unistd.h>
 #include <vector>
 
@@ -183,9 +187,26 @@ namespace {
     }
   }
 
+  // Dispatches the way the main loop does with no fd ready: only sources whose
+  // advertised timeout is due. Returns once none asks for a timed wake.
   void flushDeferredAdopt(ClipboardService& clipboard) {
-    std::vector<pollfd> fds;
-    clipboard.dispatchPollEvents(fds, 0, 0);
+    ClipboardPollSource clipboardSource(clipboard);
+    TimerPollSource timerSource;
+    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    bool waiting = true;
+    while (waiting && std::chrono::steady_clock::now() < end) {
+      waiting = false;
+      for (PollSource* source : std::initializer_list<PollSource*>{&clipboardSource, &timerSource}) {
+        const int timeout = source->pollTimeoutMs();
+        waiting |= timeout >= 0;
+        if (timeout == 0) {
+          std::vector<pollfd> fds;
+          const std::size_t start = source->addPollFds(fds);
+          source->dispatch(fds, start);
+        }
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
   }
 
   // Plays out one copy: a client offers a type, becomes the selection owner and
@@ -325,24 +346,48 @@ int main() {
   }
 
   {
+    // The replacement offer may also arrive a few milliseconds after the null
+    // selection, when the main loop has already run in between.
+    Harness harness;
+    fake.claims = 0;
+    simulateCopy(harness.clipboard, &offerIds[0], "text/plain;charset=utf-8", bytesOf("old"));
+    harness.clipboard.handleSelection(nullptr);
+    std::vector<pollfd> fds;
+    harness.clipboard.dispatchPollEvents(fds, 0, 0);
+    TEST_CHECK(fake.claims == 0);
+
+    simulateCopy(harness.clipboard, &offerIds[1], "text/plain;charset=utf-8", bytesOf("new"));
+    flushDeferredAdopt(harness.clipboard);
+    TEST_CHECK(fake.claims == 0);
+    TEST_CHECK(harness.clipboard.clipboardText() == "new");
+  }
+
+  {
+    // A copy made by the shell itself also replaces the old one, even before
+    // the compositor announces it.
+    Harness harness;
+    fake.claims = 0;
+    simulateCopy(harness.clipboard, &offerIds[0], "text/plain;charset=utf-8", bytesOf("old"));
+    harness.clipboard.handleSelection(nullptr);
+    TEST_CHECK(harness.clipboard.copyText("new"));
+    TEST_CHECK(fake.claims == 1);
+    flushDeferredAdopt(harness.clipboard);
+    TEST_CHECK(fake.claims == 1);
+  }
+
+  {
     // The adoption queued by a NULL selection has to survive a main loop that
     // dispatches a source only on a ready fd or an advertised timeout: with no
     // transfer in flight the clipboard has no fd to be woken on.
     Harness harness;
-    ClipboardPollSource source(harness.clipboard);
     fake.claims = 0;
     simulateCopy(harness.clipboard, &offerIds[2], "text/plain;charset=utf-8", bytesOf("orphan"));
-    TEST_CHECK(source.pollTimeoutMs() < 0);
 
     harness.clipboard.handleSelection(nullptr);
     std::vector<pollfd> fds;
-    const std::size_t start = source.addPollFds(fds);
-    TEST_CHECK(fds.empty());
-    TEST_CHECK(source.pollTimeoutMs() == 0);
-
-    source.dispatch(fds, start);
+    TEST_CHECK(harness.clipboard.addPollFds(fds) == 0);
+    flushDeferredAdopt(harness.clipboard);
     TEST_CHECK(fake.claims == 1);
-    TEST_CHECK(source.pollTimeoutMs() < 0);
   }
 
   {
