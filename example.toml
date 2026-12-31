@@ -275,6 +275,7 @@ tint_color              = "surface"   # tint color: theme color role (e.g. "prim
 
 [system.monitor]
 enabled = true                      # sample CPU, memory, network, load, temperature, GPU VRAM, and disk statistics
+temperature_unit = "celsius"        # celsius | fahrenheit
 cpu_poll_seconds = 2.0              # CPU usage, CPU temperature, and load average
 cpu_freq_activity_threshold = 2.5   # GHz; value tint starts when CPU clock crosses this
 cpu_freq_critical_threshold = 4.5   # GHz; full highlight at/above this

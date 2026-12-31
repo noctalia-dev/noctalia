@@ -1,5 +1,6 @@
 #include "shell/control_center/tabs/system_tab.h"
 
+#include "config/config_service.h"
 #include "i18n/i18n.h"
 #include "shell/panel/panel_manager.h"
 #include "shell/visuals/graph.h"
@@ -236,7 +237,7 @@ namespace {
 
 } // namespace
 
-SystemTab::SystemTab(SystemMonitorService* monitor) : m_monitor(monitor) {}
+SystemTab::SystemTab(SystemMonitorService* monitor, ConfigService* config) : m_monitor(monitor), m_config(config) {}
 
 SystemTab::~SystemTab() { retainStats(false); }
 
@@ -859,9 +860,11 @@ void SystemTab::syncLabels() {
   if (m_cpuPctLabel != nullptr) {
     m_cpuPctLabel->setText(std::format("{:.0F}%", stats.cpuUsagePercent));
   }
+  const bool fahrenheit =
+      m_config != nullptr && m_config->config().system.monitor.temperatureUnit == TemperatureUnit::Fahrenheit;
   if (m_cpuTempLabel != nullptr) {
     if (stats.cpuTempC.has_value()) {
-      m_cpuTempLabel->setText(std::format("{:.0F}°C", *stats.cpuTempC));
+      m_cpuTempLabel->setText(FormatUnits::formatTemperature(*stats.cpuTempC, fahrenheit));
     } else {
       m_cpuTempLabel->setText("--");
     }
@@ -870,7 +873,7 @@ void SystemTab::syncLabels() {
     const bool hasTempData = stats.gpuTempC.has_value();
     m_gpuTempGroup->setVisible(hasTempData);
     if (hasTempData && m_gpuTempLabel != nullptr) {
-      m_gpuTempLabel->setText(std::format("{:.0F}°C", *stats.gpuTempC));
+      m_gpuTempLabel->setText(FormatUnits::formatTemperature(*stats.gpuTempC, fahrenheit));
     }
   }
   if (m_gpuUsageGroup != nullptr) {

@@ -1783,6 +1783,12 @@
           "icons": "Icons Only"
         }
       },
+      "system-monitor": {
+        "temperature-unit": {
+          "celsius": "Celsius",
+          "fahrenheit": "Fahrenheit"
+        }
+      },
       "theme": {
         "mode": {
           "dark": "Dark",
@@ -3382,6 +3388,10 @@
             "network-tx": "Upload",
             "ram-usage": "RAM Usage",
             "swap-usage": "Swap Usage"
+          },
+          "temperature-unit": {
+            "description": "Unit for CPU and GPU temperatures",
+            "label": "Temperature Unit"
           },
           "threshold": {
             "description": "Activity threshold (left) and critical threshold (right)",

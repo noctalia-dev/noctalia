@@ -19,6 +19,10 @@ namespace FormatUnits {
     Compact,
   };
 
+  constexpr double celsiusToFahrenheit(double celsius) { return (celsius * 1.8) + 32.0; }
+  constexpr double fahrenheitToCelsius(double fahrenheit) { return (fahrenheit - 32.0) / 1.8; }
+
+  std::string formatTemperature(double celsius, bool fahrenheit);
   std::string formatBinaryMib(std::uint64_t mib);
   std::string formatBinaryMibAsGib(std::uint64_t mib);
   std::string formatBinaryMibUsageAsGib(std::uint64_t usedMib, std::uint64_t totalMib);

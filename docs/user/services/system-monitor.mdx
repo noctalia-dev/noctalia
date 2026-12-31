@@ -12,6 +12,7 @@ The system monitor samples CPU, memory, network, load, temperature, GPU, and dis
 [system.monitor]
 enabled = true
 cpu_temp_sensor_path = ""
+temperature_unit = "celsius"   # celsius | fahrenheit
 cpu_poll_seconds = 2.0
 gpu_poll_seconds = 5.0
 memory_poll_seconds = 2.0
@@ -19,15 +20,16 @@ network_poll_seconds = 3.0
 disk_poll_seconds = 10.0
 ```
 
-| Key                    | Default | Description                                                                                             |
-| ---------------------- | ------- | ------------------------------------------------------------------------------------------------------- |
-| `enabled`              | `true`  | Run background sampling. When off, widgets and the System tab stay visible but show unavailable values. |
-| `cpu_temp_sensor_path` | `""`    | Exact `temp*_input` sysfs file for CPU temperature. Empty = auto-detect.                                |
-| `cpu_poll_seconds`     | `2.0`   | CPU usage %, frequency, temperature, and load average (`1` / `5` / `15` min).                           |
-| `gpu_poll_seconds`     | `5.0`   | GPU temperature, usage %, and VRAM used/total.                                                          |
-| `memory_poll_seconds`  | `2.0`   | RAM usage % and used/total MB.                                                                          |
-| `network_poll_seconds` | `3.0`   | Network download and upload throughput.                                                                 |
-| `disk_poll_seconds`    | `10.0`  | Disk used/free for paths used by bar `sysmon` widgets, plus swap usage % and used/total MB.             |
+| Key                    | Default   | Description                                                                                             |
+| ---------------------- | --------- | ------------------------------------------------------------------------------------------------------- |
+| `enabled`              | `true`    | Run background sampling. When off, widgets and the System tab stay visible but show unavailable values. |
+| `cpu_temp_sensor_path` | `""`      | Exact `temp*_input` sysfs file for CPU temperature. Empty = auto-detect.                                |
+| `temperature_unit`     | `celsius` | Unit for CPU and GPU temperature readouts: `celsius` or `fahrenheit`.                                   |
+| `cpu_poll_seconds`     | `2.0`     | CPU usage %, frequency, temperature, and load average (`1` / `5` / `15` min).                           |
+| `gpu_poll_seconds`     | `5.0`     | GPU temperature, usage %, and VRAM used/total.                                                          |
+| `memory_poll_seconds`  | `2.0`     | RAM usage % and used/total MB.                                                                          |
+| `network_poll_seconds` | `3.0`     | Network download and upload throughput.                                                                 |
+| `disk_poll_seconds`    | `10.0`    | Disk used/free for paths used by bar `sysmon` widgets, plus swap usage % and used/total MB.             |
 
 Settings → Services → Advanced (intervals, in whole-second steps, when the monitor is enabled).
 
@@ -123,6 +125,7 @@ Intel usage caveats:
 - Below the activity threshold the value keeps its regular color. Crossing it jumps to a small tint, which ramps to the full `highlight_color` at the critical threshold.
 - Set a critical threshold to `0` to disable highlighting for that stat.
 - `ram_used` and `ram_pct` share the `ram_pct_*` thresholds.
+- Temperature thresholds are always °C in the config file. With `temperature_unit = "fahrenheit"` the Settings sliders show and accept °F.
 
 ```toml
 # Default highlight thresholds

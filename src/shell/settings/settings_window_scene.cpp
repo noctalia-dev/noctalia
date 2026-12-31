@@ -138,6 +138,9 @@ namespace {
     if (path.size() >= 2 && path[0] == "theme" && (path[1] == "mode" || path[1] == "source")) {
       return true;
     }
+    if (path.size() == 3 && path[0] == "system" && path[1] == "monitor" && path[2] == "temperature_unit") {
+      return true;
+    }
     if (path.size() >= 2 && path[0] == "calendar" && path[1] == "account") {
       return true;
     }
