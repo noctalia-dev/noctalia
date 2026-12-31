@@ -57,6 +57,12 @@ public:
   virtual bool deactivateCellularConnection() { return false; }
   virtual void setWirelessEnabled(bool enabled, WirelessEnabledCompletion onComplete = {}) = 0;
   virtual void disconnect() = 0;
+  // Disconnect the Wi-Fi network `ap` belongs to, whether or not it is the primary connection.
+  // Backends that only manage Wi-Fi keep the default.
+  virtual bool deactivateAccessPoint(const AccessPointInfo& /*ap*/) {
+    disconnect();
+    return true;
+  }
   virtual void forgetSsid(const std::string& ssid) = 0;
   virtual bool hasSavedConnection(const std::string& ssid) const = 0;
   // Autoconnect priority of the saved profile(s) for an SSID; nullopt when the SSID has no saved

@@ -244,7 +244,7 @@ class AccessPointRow : public Collapsible {
 public:
   AccessPointRow(
       float scale, AccessPointInfo ap, bool saved, std::optional<std::int32_t> priority,
-      std::function<void(const AccessPointInfo&)> onActivate, std::function<void()> onDisconnect,
+      std::function<void(const AccessPointInfo&)> onActivate, std::function<void(const AccessPointInfo&)> onDisconnect,
       std::function<void(const AccessPointInfo&)> onForget,
       std::function<void(const AccessPointInfo&, std::int32_t)> onPriority
   )
@@ -291,7 +291,7 @@ public:
     if (m_ap.active) {
       header->addChild(makeRowActionButton("plug-off", ButtonVariant::Destructive, scale, [this] {
         if (m_onDisconnect) {
-          m_onDisconnect();
+          m_onDisconnect(m_ap);
         }
       }));
     } else {
@@ -355,7 +355,7 @@ public:
 private:
   AccessPointInfo m_ap;
   std::function<void(const AccessPointInfo&)> m_onActivate;
-  std::function<void()> m_onDisconnect;
+  std::function<void(const AccessPointInfo&)> m_onDisconnect;
   std::function<void(const AccessPointInfo&)> m_onForget;
   std::function<void(const AccessPointInfo&, std::int32_t)> m_onPriority;
   Glyph* m_signalGlyph = nullptr;
@@ -1460,12 +1460,15 @@ void NetworkTab::rebuildApList(Renderer& renderer) {
                 }
                 m_network->activateAccessPoint(clicked);
               },
-              [this] {
-                if (m_network == nullptr || m_actionPending) {
+              [this](const AccessPointInfo& clicked) {
+                if (m_network == nullptr || m_actionPending || !m_network->deactivateAccessPoint(clicked)) {
                   return;
                 }
-                m_network->disconnect();
-                beginPendingAction(true);
+                // The pending state waits for the primary connection to drop, which only happens when it is Wi-Fi.
+                const NetworkState& s = m_network->state();
+                if (s.kind == NetworkConnectivity::Wireless && s.connected) {
+                  beginPendingAction(true);
+                }
                 PanelManager::instance().refresh();
               },
               [this](const AccessPointInfo& clicked) {
