@@ -1331,6 +1331,9 @@ void LockScreen::applyWallpaperStyleToSurfaces() {
   const WallpaperFillMode fillMode = wallpaperConfig.fillMode;
   const Color fillColor = resolveWallpaperFillColor(wallpaperConfig);
   for (auto& instance : m_instances) {
+    if (instance.surface != nullptr) {
+      instance.surface->setWallpaperDither(wallpaperConfig.dither);
+    }
     if (instance.surface == nullptr
         || instance.surface->isBlackout()
         || instance.surface->usesDesktopCaptureBackground()) {

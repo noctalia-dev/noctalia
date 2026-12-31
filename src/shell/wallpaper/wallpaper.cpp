@@ -1609,6 +1609,7 @@ void Wallpaper::updateRendererState(WallpaperInstance& instance) {
       instance.activeTransition, transitionProgressForTime(instance.transitionTime), instance.transitionParams
   );
   wallpaperNode->setFillMode(wpConfig.fillMode);
+  wallpaperNode->setDither(wpConfig.dither);
   wallpaperNode->setFillColor(fillColor);
 
   if (wpConfig.fillMode == WallpaperFillMode::Span && m_wayland != nullptr) {

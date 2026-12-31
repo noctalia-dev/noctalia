@@ -58,10 +58,11 @@ directory_dark = "/home/user/Wallpapers/Vertical/Dark"
 
 ## Fill and formats
 
-| Key          | Default     | Description                                                                                                                                                                                                                                                                         |
-| ------------ | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `fill_mode`  | `"crop"`    | How each wallpaper is framed: `center`, `crop`, `fit`, `stretch`, `repeat`, or `span`. See [Fill modes](#fill-modes).                                                                                                                                                               |
-| `fill_color` | `"#111111"` | Color behind image wallpapers and in uncovered areas for `center` and `fit`. Accepts a palette role such as `surface` or `primary` (preferred, follows the palette) or `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`. Invalid values are config errors. Monitor overrides may set it too. |
+| Key          | Default     | Description                                                                                                                                                                                                                                                                                                            |
+| ------------ | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fill_mode`  | `"crop"`    | How each wallpaper is framed: `center`, `crop`, `fit`, `stretch`, `repeat`, or `span`. See [Fill modes](#fill-modes).                                                                                                                                                                                                  |
+| `fill_color` | `"#111111"` | Color behind image wallpapers and in uncovered areas for `center` and `fit`. Accepts a palette role such as `surface` or `primary` (preferred, follows the palette) or `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`. Invalid values are config errors. Monitor overrides may set it too.                                    |
+| `dither`     | `true`      | Adds up to one 8-bit step of static noise to the wallpaper before it is stored, so smooth gradients such as dark skies show fine grain instead of visible bands. Turn it off for a perfectly flat output. 16-bit PNG and JPEG XL sources gain the most, because the extra precision survives until the noise is added. |
 
 ### Image formats
 

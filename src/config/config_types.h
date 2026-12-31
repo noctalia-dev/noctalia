@@ -578,6 +578,7 @@ struct WallpaperConfig {
   bool enabled = true;
   WallpaperFillMode fillMode = WallpaperFillMode::Crop;
   std::optional<ColorSpec> fillColor;
+  bool dither = true; // noise before the 8-bit store hides banding in smooth gradients
   std::vector<WallpaperTransition> transitions = {WallpaperTransition::Fade,    WallpaperTransition::Wipe,
                                                   WallpaperTransition::Disc,    WallpaperTransition::Stripes,
                                                   WallpaperTransition::Zoom,    WallpaperTransition::Honeycomb,
