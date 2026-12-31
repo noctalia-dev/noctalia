@@ -6,14 +6,15 @@
 
 #include <algorithm>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
 // Smart auto-hide pins a bar or dock visible while the output has nothing on screen and lets it hide
 // once something appears. "Something on screen" is the active workspace's unminimised windows plus any
-// overlay the compositor presents over it — an overlay (Umbriel's scratchpad) is on screen without being
-// a workspace member, so the workspace alone cannot answer. The rule is pure so each backend's answer is
-// testable, and the bar and dock reach the same verdict.
+// overlay the compositor presents over it — an overlay (Umbriel's scratchpad, a Hyprland special
+// workspace) is on screen without being the active workspace, so the workspace alone cannot answer. The
+// rule is pure so each backend's answer is testable, and the bar and dock reach the same verdict.
 namespace shell::smart_auto_hide {
 
   struct OutputContent {
@@ -21,6 +22,9 @@ namespace shell::smart_auto_hide {
     std::vector<WorkspaceWindowAssignment> assignments;
     // The compositor presents an overlay holding at least one window on this output.
     bool overlayPresented = false;
+    // Overlay workspaces open on this output (Hyprland special workspaces), in the assignment key
+    // namespace. The regular workspace stays active underneath, so their windows match these keys only.
+    std::vector<std::string> overlayWorkspaceKeys;
   };
 
   // `anyUnminimizedToplevel` answers for backends that publish no per-workspace assignments. It is
@@ -42,6 +46,10 @@ namespace shell::smart_auto_hide {
         continue;
       }
       if (switcher_membership::workspaceKeyMatchesAssignment(assignment.workspaceKey, *active)) {
+        return true;
+      }
+      if (!assignment.workspaceKey.empty()
+          && std::ranges::contains(content.overlayWorkspaceKeys, assignment.workspaceKey)) {
         return true;
       }
     }
@@ -71,6 +79,7 @@ namespace shell::smart_auto_hide {
         .workspaces = platform.workspaces(output),
         .assignments = platform.workspaceWindowAssignments(output),
         .overlayPresented = platform.hasOnScreenOverlay(output),
+        .overlayWorkspaceKeys = platform.openOverlayWorkspaceKeys(output),
     };
   }
 
