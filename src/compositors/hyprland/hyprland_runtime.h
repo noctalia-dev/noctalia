@@ -1,5 +1,8 @@
 #pragma once
 
+#include "compositors/unix_socket.h"
+
+#include <chrono>
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
@@ -23,7 +26,8 @@ namespace compositors::hyprland {
     [[nodiscard]] bool connectSocket();
     bool configIsLua() const;
     const std::string& eventSocketPath() const;
-    std::optional<std::string> request(std::string_view command) const;
+    std::optional<std::string>
+    request(std::string_view command, std::chrono::milliseconds timeout = kIpcRequestTimeout) const;
     std::optional<nlohmann::json> requestJson(std::string_view command) const;
     void refresh();
     void cleanup();

@@ -94,7 +94,8 @@ namespace compositors::hyprland {
     }
   }
 
-  std::optional<std::string> HyprlandRuntime::request(std::string_view command) const {
+  std::optional<std::string>
+  HyprlandRuntime::request(std::string_view command, std::chrono::milliseconds timeout) const {
     ensureResolved();
     if (m_socketPaths.request.empty() || command.empty()) {
       return std::nullopt;
@@ -106,7 +107,7 @@ namespace compositors::hyprland {
       return std::nullopt;
     }
 
-    const auto deadline = std::chrono::steady_clock::now() + kIpcRequestTimeout;
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
 
     std::size_t offset = 0;
     while (offset < command.size()) {
