@@ -3,6 +3,8 @@
 // the selection when the client owning it exits, and which entries history gives
 // up when it runs out of budget.
 
+#include "render/codecs/image_encoder.h"
+#include "render/core/image_decoder.h"
 #include "security/secret_store.h"
 #include "security/storage_key_provider.h"
 #include "shell/wayland/clipboard_poll_source.h"
@@ -162,6 +164,21 @@ namespace {
 
   std::vector<std::uint8_t> pngPayload(bool complete) { return pngPayloadOfSize(256, complete); }
 
+  // Reads back what the shell serves for one type of its own selection.
+  std::vector<std::uint8_t> sendBytesOf(ClipboardService& clipboard, const char* mimeType) {
+    int fds[2] = {-1, -1};
+    TEST_CHECK(::pipe(fds) == 0);
+    clipboard.handleSourceSend(&gSource, mimeType, fds[1]);
+    std::vector<std::uint8_t> received;
+    std::uint8_t buffer[4096];
+    ssize_t n = 0;
+    while ((n = ::read(fds[0], buffer, sizeof(buffer))) > 0) {
+      received.insert(received.end(), buffer, buffer + n);
+    }
+    ::close(fds[0]);
+    return received;
+  }
+
   void drainReads(ClipboardService& clipboard) {
     for (int attempt = 0; attempt < 20000; ++attempt) {
       std::vector<pollfd> fds;
@@ -225,7 +242,7 @@ int main() {
     harness.clipboard.handleSelection(nullptr);
     flushDeferredAdopt(harness.clipboard);
     TEST_CHECK(fake.claims == 1);
-    TEST_CHECK(fake.offeredMimeTypes == std::vector<std::string>{"image/png"});
+    TEST_CHECK(fake.offeredMimeTypes == std::vector<std::string>{"image/png", "image/bmp"});
   }
 
   {
@@ -494,6 +511,66 @@ int main() {
     TEST_CHECK(!harness.clipboard.forgetData(ClipboardFingerprint::of(pinned)));
     TEST_CHECK(fake.clears == 1);
     TEST_CHECK(harness.clipboard.history().size() == 2);
+  }
+
+  {
+    // Screenshots also offer BMP, converted from the PNG on request, because
+    // RDP clients only hand image/bmp to Windows as a format it pastes.
+    Harness harness;
+    const std::vector<std::uint8_t> rgba = {
+        0xFF, 0x00, 0x00, 0xFF, 0x00, 0xFF, 0x00, 0xFF, 0x00, 0x00, 0xFF, 0xFF,
+        0x10, 0x20, 0x30, 0x80, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00,
+    };
+    const std::vector<std::uint8_t> png = encodePng(rgba.data(), 3, 2);
+    TEST_CHECK(!png.empty());
+    TEST_CHECK(harness.clipboard.copyImagePng(png));
+    TEST_CHECK(fake.offeredMimeTypes == std::vector<std::string>{"image/png", "image/bmp"});
+
+    TEST_CHECK(sendBytesOf(harness.clipboard, "image/png") == png);
+    const std::vector<std::uint8_t> bmp = sendBytesOf(harness.clipboard, "image/bmp");
+    TEST_CHECK(bmp.size() > 2 && bmp[0] == 'B' && bmp[1] == 'M');
+    const auto decoded = decodeRasterImage(bmp.data(), bmp.size());
+    TEST_CHECK(decoded.has_value());
+    if (decoded) {
+      TEST_CHECK(decoded->width == 3 && decoded->height == 2);
+      TEST_CHECK(decoded->pixels == rgba);
+    }
+    // A second paste is served from the cached conversion with the same bytes.
+    TEST_CHECK(sendBytesOf(harness.clipboard, "image/bmp") == bmp);
+  }
+
+  {
+    // A PNG that does not decode serves nothing for BMP; PNG itself still pastes.
+    Harness harness;
+    const std::vector<std::uint8_t> broken = pngPayload(/*complete=*/true);
+    TEST_CHECK(harness.clipboard.copyImagePng(broken));
+    TEST_CHECK(sendBytesOf(harness.clipboard, "image/bmp").empty());
+    TEST_CHECK(sendBytesOf(harness.clipboard, "image/png") == broken);
+  }
+
+  {
+    // Text never gains the image alias, and explicit non-PNG images are not converted.
+    Harness harness;
+    TEST_CHECK(harness.clipboard.copyText("plain", "text/plain"));
+    TEST_CHECK(std::ranges::find(fake.offeredMimeTypes, "image/bmp") == fake.offeredMimeTypes.end());
+    TEST_CHECK(sendBytesOf(harness.clipboard, "image/bmp").empty());
+  }
+
+  {
+    // Separate harness: the fake hands every source the same pointer, so a
+    // second copy here would be looked up as the first.
+    Harness harness;
+    TEST_CHECK(harness.clipboard.copyText("raw", "image/bmp"));
+    TEST_CHECK(fake.offeredMimeTypes == std::vector<std::string>{"image/bmp"});
+    TEST_CHECK(sendBytesOf(harness.clipboard, "image/bmp") == bytesOf("raw"));
+  }
+
+  {
+    std::string error;
+    TEST_CHECK(encodeBmp(nullptr, 1, 1, &error).empty());
+    TEST_CHECK(error == "invalid image");
+    const std::array<std::uint8_t, 4> pixel = {1, 2, 3, 4};
+    TEST_CHECK(encodeBmp(pixel.data(), 0, 1, &error).empty());
   }
 
   gFake = nullptr;

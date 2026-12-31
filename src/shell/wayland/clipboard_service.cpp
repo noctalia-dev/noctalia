@@ -4,6 +4,8 @@
 #include "config/config_limits.h"
 #include "core/log.h"
 #include "ext-data-control-v1-client-protocol.h"
+#include "render/codecs/image_encoder.h"
+#include "render/core/image_decoder.h"
 #include "security/encrypted_file_store.h"
 #include "util/file_utils.h"
 #include "wlr-data-control-unstable-v1-client-protocol.h"
@@ -59,6 +61,13 @@ namespace {
       std::string_view{"image/png"},  std::string_view{"image/jpeg"}, std::string_view{"image/jxl"},
       std::string_view{"image/avif"}, std::string_view{"image/heic"}, std::string_view{"image/heif"},
   };
+
+  // RDP clients such as Remmina map image/bmp to CF_DIB, the image format every
+  // Windows application can paste; PNG only reaches applications that read the
+  // registered "PNG" format. PNG selections therefore also offer BMP.
+  constexpr std::string_view kBmpMimeType = "image/bmp";
+  // Bounds the RGBA buffer a BMP conversion allocates (256 MiB).
+  constexpr std::size_t kMaxBmpConversionPixels = 64U * 1024U * 1024U;
 
   constexpr std::array kPasswordHintMimeTypes = {
       std::string_view{"x-kde-passwordManagerHint"},
@@ -901,7 +910,24 @@ bool ClipboardService::copyImagePng(std::vector<std::uint8_t> png) {
   if (png.empty()) {
     return false;
   }
-  return copyData({"image/png"}, std::move(png));
+  return copyData(mimeTypesForPayload("image/png"), std::move(png));
+}
+
+std::shared_ptr<const std::vector<std::uint8_t>>
+ClipboardService::convertPngToBmp(const std::vector<std::uint8_t>& png) {
+  auto decoded = decodeRasterImage(png.data(), png.size(), kMaxBmpConversionPixels);
+  if (!decoded) {
+    kLog.warn("clipboard PNG to BMP conversion failed: {}", decoded.error());
+    return nullptr;
+  }
+  std::string encodeError;
+  auto bmp = encodeBmp(decoded->pixels.data(), decoded->width, decoded->height, &encodeError);
+  if (bmp.empty()) {
+    kLog.warn("clipboard PNG to BMP conversion failed: {}", encodeError);
+    return nullptr;
+  }
+  kLog.debug("converted clipboard PNG ({}x{}) to {} bytes of BMP", decoded->width, decoded->height, bmp.size());
+  return std::make_shared<const std::vector<std::uint8_t>>(std::move(bmp));
 }
 
 std::size_t ClipboardService::maxEntryBytesFor(std::string_view mimeType) {
@@ -910,10 +936,14 @@ std::size_t ClipboardService::maxEntryBytesFor(std::string_view mimeType) {
 
 // Only one flavour of the selection is ever read, and every advertised type is
 // served from that same buffer, so the offer must not claim types the payload
-// cannot actually satisfy; text aliases are the one safe widening.
+// cannot actually satisfy; text aliases are the one safe widening, BMP for PNG
+// the one converted on request (see handleSourceSend).
 std::vector<std::string> ClipboardService::mimeTypesForPayload(const std::string& dataMimeType) {
   std::vector<std::string> mimeTypes;
   mimeTypes.push_back(dataMimeType);
+  if (dataMimeType == "image/png") {
+    mimeTypes.emplace_back(kBmpMimeType);
+  }
   if (isTextMimeType(dataMimeType)) {
     if (!std::ranges::contains(mimeTypes, "text/plain;charset=utf-8")) {
       mimeTypes.emplace_back("text/plain;charset=utf-8");
@@ -1327,8 +1357,19 @@ void ClipboardService::handleSourceSend(void* source, const char* mimeType, int 
   const auto it = std::ranges::find(m_outgoingSources, source, &OutgoingSource::source);
   if (it != m_outgoingSources.end() && mimeType != nullptr) {
     const auto mimeIt = std::ranges::find(it->mimeTypes, std::string_view(mimeType));
-    if (mimeIt != it->mimeTypes.end() && queueOutgoingWrite(source, fd, it->data)) {
-      return;
+    if (mimeIt != it->mimeTypes.end()) {
+      auto payload = it->data;
+      if (std::string_view(mimeType) == kBmpMimeType && std::ranges::contains(it->mimeTypes, "image/png")) {
+        // Converted lazily: most pastes ask for PNG, and a 4K screenshot takes
+        // a noticeable moment to decode.
+        if (it->bmpData == nullptr) {
+          it->bmpData = convertPngToBmp(*it->data);
+        }
+        payload = it->bmpData;
+      }
+      if (queueOutgoingWrite(source, fd, std::move(payload))) {
+        return;
+      }
     }
   }
   if (fd >= 0) {

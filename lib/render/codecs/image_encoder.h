@@ -10,6 +10,9 @@
 
 std::vector<std::uint8_t> encodePng(const std::uint8_t* rgba, int width, int height, std::string* errorOut = nullptr);
 
+// 32-bit BMP with a V4 header (BI_BITFIELDS), so alpha survives.
+std::vector<std::uint8_t> encodeBmp(const std::uint8_t* rgba, int width, int height, std::string* errorOut = nullptr);
+
 // Baseline JPEG; alpha is discarded. `quality` is 1..100.
 std::vector<std::uint8_t>
 encodeJpeg(const std::uint8_t* rgba, int width, int height, int quality, std::string* errorOut = nullptr);
