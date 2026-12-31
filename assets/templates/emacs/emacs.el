@@ -118,6 +118,8 @@
    `(warning ((t (:foreground ,secondary))))
    `(error ((t (:foreground ,err))))
    `(match ((t (:background ,secondary-container :foreground ,on-secondary-container))))
+   `(trailing-whitespace ((t ,(list :foreground surface
+                                    :background term1))))
 
    ;; Font-lock
    `(font-lock-builtin-face ((t (:foreground ,primary))))
@@ -378,6 +380,28 @@
    `(message-cited-text-4 ((t (:foreground ,term5))))
    `(message-mml ((t (:foreground ,secondary))))
    `(message-signature-separator ((t (:foreground ,on-surface-variant))))
+
+   ;; Whitespace
+   `(whitespace-space ((t ,(list :background bg
+                                 :foreground surface-container-highest))))
+   `(whitespace-tab ((t ,(list :background bg
+                               :foreground surface-container-highest))))
+   `(whitespace-hspace ((t ,(list :background bg
+                                  :foreground surface-container-highest))))
+   `(whitespace-line ((t ,(list :background bg
+                                :foreground surface-container-highest))))
+   `(whitespace-newline ((t ,(list :background bg
+                                   :foreground bg))))
+   `(whitespace-trailing ((t ,(list :background bg
+                                    :foreground surface-container-highest))))
+   `(whitespace-empty ((t ,(list :background bg
+                                 :foreground surface-container-highest))))
+   `(whitespace-indentation ((t ,(list :background bg
+                                       :foreground surface-container-highest))))
+   `(whitespace-space-after-tab ((t ,(list :background bg
+                                           :foreground bg))))
+   `(whitespace-space-before-tab ((t ,(list :background outline-color
+                                            :foreground outline-color))))
 
    ;; Fixed-pitch faces
    `(fixed-pitch ((t (:family "monospace"))))
