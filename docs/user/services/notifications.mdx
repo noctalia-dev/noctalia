@@ -51,6 +51,7 @@ play_sound      = true
 # allow_permanent = true                      # allow this sender to create persistent (0-timeout) toasts
 # override_duration = 5000                    # override the timeout (in ms) for all toasts from this sender
 # allowed_urgencies = ["normal", "critical"]  # omit or list all three to allow every level
+# match_urgencies = ["low", "normal"]         # omit or list all three to apply at every level
 ```
 
 - `layer = "overlay"` (default) shows toasts above fullscreen apps.
@@ -82,6 +83,7 @@ Notifications can be filtered before toasts and sounds. External Freedesktop not
 - `[notification.filter.<name>]` - per-sender rules evaluated in `filter_order` (first matching enabled filter wins). Each filter has:
 - `match` - one case-insensitive token matched against the app name (exact or substring), `desktop-entry`, or `category`.
 - `match_content` - optional regular expression matched against the notification summary or body.
+- `match_urgencies` - when non-empty, this filter applies only to notifications with the listed urgency levels. Values: `low`, `normal`, `critical`. Omit or list all three to match every level. Notifications at other levels continue to the next filter instead of being suppressed.
 - `allowed_urgencies` - when non-empty, only listed urgency levels pass this filter. Values: `low`, `normal`, `critical`. Omit or list all three to allow every level.
 - `show_toast` - show a toast popup (default `true`).
 - `save_history` - keep the notification in control-center history (default `true`). Applies to external notifications and calendar reminders; other internal notifications are never stored.
@@ -91,6 +93,27 @@ Notifications can be filtered before toasts and sounds. External Freedesktop not
 - `override_duration` - force a specific display duration in milliseconds, overriding both the default timeout and any timeout requested by the sender.
 
 When no filter matches, all flags default to allow. A fully suppressed notification (no toast and no history) still returns a valid D-Bus id; `CloseNotification` on that id succeeds without showing a toast.
+
+To use a different duration per urgency, give each urgency its own filter and keep them in `filter_order`. A filter with only `match_urgencies` applies to every app at the listed levels:
+
+```toml
+[notification]
+filter_order = ["low-duration", "normal-duration", "critical-duration"]
+
+[notification.filter.low-duration]
+match_urgencies = ["low"]
+override_duration = 2000
+
+[notification.filter.normal-duration]
+match_urgencies = ["normal"]
+override_duration = 4000
+
+[notification.filter.critical-duration]
+match_urgencies = ["critical"]
+override_duration = 8000
+```
+
+The first matching enabled filter wins, so each notification uses the duration for its urgency level. The same options are available under **Settings → Notifications → Filtering**.
 
 To hide a plugin toast such as Audio Switcher, match its summary or body and disable the toast:
 

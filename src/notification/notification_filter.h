@@ -15,6 +15,7 @@ struct NotificationFilterFields {
   std::optional<std::string_view> desktopEntry;
   std::string_view summary;
   std::string_view body;
+  Urgency urgency = Urgency::Normal;
 };
 
 struct ResolvedNotificationFilter {

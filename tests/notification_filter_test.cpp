@@ -101,6 +101,29 @@ int main() {
   TEST_CHECK(lowOnlyFilter.matched && urgencyIsAllowed(lowOnlyFilter.allowedUrgencies, Urgency::Low));
   TEST_CHECK(!urgencyIsAllowed(lowOnlyFilter.allowedUrgencies, Urgency::Normal));
 
+  const NotificationFilterConfig normalUrgencyFilter{
+      .name = "normal-only",
+      .enabled = true,
+      .overrideDuration = 1234,
+      .matchUrgencies = {"normal"},
+  };
+  const auto matchedNormalUrgency = resolveNotificationFilter(
+      {normalUrgencyFilter},
+      NotificationFilterFields{
+          .appName = "Any App",
+          .urgency = Urgency::Normal,
+      }
+  );
+  TEST_CHECK(matchedNormalUrgency.matched && matchedNormalUrgency.overrideDuration.value() == 1234);
+  TEST_CHECK(!resolveNotificationFilter(
+                  {normalUrgencyFilter},
+                  NotificationFilterFields{
+                      .appName = "Any App",
+                      .urgency = Urgency::Low,
+                  }
+  )
+                  .matched);
+
   const auto noPermanent = resolveNotificationFilter(
       {NotificationFilterConfig{
           .name = "browser",

@@ -219,6 +219,7 @@ offset_y           = 8              # absolute vertical margin from the screen e
 # play_sound      = true
 # bypass_dnd      = false            # bypass DND for matching notifications; play_sound still controls sound
 # allowed_urgencies = ["normal", "critical"]  # omit or list all three to allow every level
+# match_urgencies  = ["low", "normal"] # omit or list all three to apply at every level
 # IPC examples:
 # noctalia msg notification-invoke-latest
 # noctalia msg notification-clear-active

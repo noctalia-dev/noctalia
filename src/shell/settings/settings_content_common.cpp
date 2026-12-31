@@ -665,6 +665,18 @@ namespace settings {
     if (filter.allowPermanent) {
       parts.emplace_back(i18n::tr("settings.notifications.filter.flag.permanent"));
     }
+    if (!filter.matchUrgencies.empty()) {
+      std::vector<std::string> urgencyLabels;
+      urgencyLabels.reserve(filter.matchUrgencies.size());
+      for (const auto& urgency : filter.matchUrgencies) {
+        urgencyLabels.emplace_back(i18n::tr("settings.options.notification-urgency." + urgency));
+      }
+      parts.emplace_back(
+          i18n::tr(
+              "settings.notifications.filter.flag.match-urgencies", "urgencies", StringUtils::join(urgencyLabels, ", ")
+          )
+      );
+    }
     if (!filter.allowedUrgencies.empty()) {
       std::vector<std::string> urgencyLabels;
       urgencyLabels.reserve(filter.allowedUrgencies.size());

@@ -1200,6 +1200,7 @@ void SettingsWindow::openNotificationFilterCreateEditor() {
       .bypassDnd = false,
       .allowPermanent = true,
       .allowedUrgencies = {},
+      .matchUrgencies = {},
   });
 
   const auto persistDraft = [this] {
@@ -1211,7 +1212,8 @@ void SettingsWindow::openNotificationFilterCreateEditor() {
   auto ctx = makeContentContext(cfg, selectedBar, selectedMonitorOverride);
   ctx.openNotificationFilterEntryEditor = {};
   ctx.afterNotificationFilterApply = [this, rowState] {
-    if (m_config == nullptr || (rowState->match.empty() && rowState->matchContent.empty())) {
+    if (m_config == nullptr
+        || (rowState->match.empty() && rowState->matchContent.empty() && rowState->matchUrgencies.empty())) {
       return;
     }
     auto next = m_config->config().notification.filters;

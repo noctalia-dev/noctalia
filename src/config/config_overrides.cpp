@@ -656,6 +656,13 @@ namespace {
                 }
                 row.insert_or_assign("allowed_urgencies", std::move(urgencies));
               }
+              if (!item.matchUrgencies.empty()) {
+                toml::array urgencies;
+                for (const auto& urgency : item.matchUrgencies) {
+                  urgencies.push_back(urgency);
+                }
+                row.insert_or_assign("match_urgencies", std::move(urgencies));
+              }
               filterTable.insert_or_assign(item.name, std::move(row));
               filterOrder.push_back(item.name);
             }

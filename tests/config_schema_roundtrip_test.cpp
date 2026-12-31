@@ -407,6 +407,7 @@ location = "https://example.invalid/bad"
             .playSound = false,
             .allowPermanent = false,
             .allowedUrgencies = {"normal", "critical"},
+            .matchUrgencies = {"normal", "critical"},
         }},
     };
     c.dock.enabled = true;
