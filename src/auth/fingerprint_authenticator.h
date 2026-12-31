@@ -24,6 +24,7 @@ public:
   FingerprintAuthenticator(const FingerprintAuthenticator&) = delete;
   FingerprintAuthenticator& operator=(const FingerprintAuthenticator&) = delete;
 
+  void reconnectBus();
   void retryOnActivity();
 
   void setAuthenticatedCallback(AuthenticatedCallback callback);

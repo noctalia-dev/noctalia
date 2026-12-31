@@ -24,6 +24,7 @@ public:
   IwdService(const IwdService&) = delete;
   IwdService& operator=(const IwdService&) = delete;
 
+  void reconnectBus() override;
   void setChangeCallback(ChangeCallback callback) override;
   void refresh() override;
 

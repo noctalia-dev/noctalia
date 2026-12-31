@@ -55,6 +55,8 @@ public:
   explicit NetworkSecretAgent(SystemBus& bus);
   ~NetworkSecretAgent();
 
+  void reconnectBus();
+
   NetworkSecretAgent(const NetworkSecretAgent&) = delete;
   NetworkSecretAgent& operator=(const NetworkSecretAgent&) = delete;
 

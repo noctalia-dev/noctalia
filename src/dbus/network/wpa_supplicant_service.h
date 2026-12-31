@@ -24,6 +24,7 @@ public:
   WpaSupplicantService(const WpaSupplicantService&) = delete;
   WpaSupplicantService& operator=(const WpaSupplicantService&) = delete;
 
+  void reconnectBus() override;
   void setChangeCallback(ChangeCallback callback) override;
   void refresh() override;
 

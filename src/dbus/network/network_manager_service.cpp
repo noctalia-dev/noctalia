@@ -221,6 +221,13 @@ struct NetworkManagerService::PendingAccessPointActivation {
 
 NetworkManagerService::NetworkManagerService(SystemBus& bus) : m_bus(bus) {
   m_lifetimeToken = std::make_shared<int>(0);
+  reconnectBus();
+}
+
+bool NetworkManagerService::available() const noexcept { return m_nm != nullptr && m_bus.connected(); }
+
+void NetworkManagerService::reconnectBus() {
+  detach();
   // NetworkManager can start after the shell or restart mid-session. Follow its bus name instead of
   // fixing availability at construction, or a shell started while it is down never shows a network.
   m_busDaemon = sdbus::createProxy(m_bus.connection(), kDbusBusName, kDbusObjectPath);
@@ -249,7 +256,7 @@ NetworkManagerService::NetworkManagerService(SystemBus& bus) : m_bus(bus) {
         }
       });
 
-  if (bus.nameHasOwner(kNmBusName)) {
+  if (m_bus.nameHasOwner(kNmBusName)) {
     attach();
   } else {
     kLog.info("NetworkManager not on the bus; waiting for it to appear");

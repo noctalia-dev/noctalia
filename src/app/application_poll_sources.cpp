@@ -92,7 +92,7 @@ std::vector<PollSource*> Application::buildPollSources() {
   } else {
     m_screenSaverPollSource.reset();
   }
-  if (m_systemBus != nullptr) {
+  if (m_systemBus != nullptr && m_systemBus->connected()) {
     if (m_systemBusPollSource == nullptr) {
       m_systemBusPollSource = std::make_unique<SystemBusPollSource>(*m_systemBus);
     }

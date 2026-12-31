@@ -16,6 +16,7 @@ public:
   using ChangeCallback = std::function<void()>;
 
   explicit KeyboardBacklightService(SystemBus& bus);
+  void reconnectBus();
   ~KeyboardBacklightService();
 
   KeyboardBacklightService(const KeyboardBacklightService&) = delete;

@@ -17,6 +17,8 @@ public:
   explicit LogindService(SystemBus& bus);
   ~LogindService();
 
+  void reconnectBus();
+
   void setPrepareForSleepCallback(PrepareForSleepCallback callback);
   void setLockCallback(SessionLockCallback callback);
   void setUnlockCallback(SessionLockCallback callback);
@@ -41,6 +43,8 @@ private:
   std::unique_ptr<sdbus::IProxy> m_managerProxy;
   std::unique_ptr<sdbus::IProxy> m_sessionProxy;
   bool m_sessionLockIntegrationEnabled = false;
+  bool m_sleeping = false;
+  bool m_sessionMonitorLost = false;
   PrepareForSleepCallback m_prepareForSleepCallback;
   SessionLockCallback m_lockCallback;
   SessionLockCallback m_unlockCallback;

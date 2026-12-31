@@ -41,6 +41,7 @@ public:
   using StateFeedbackCallback = std::function<void(std::string_view profile)>;
 
   explicit PowerProfilesService(SystemBus& bus);
+  void reconnectBus();
   ~PowerProfilesService();
 
   void setChangeCallback(ChangeCallback callback);

@@ -64,7 +64,7 @@ struct IwdSecretAgent::Impl {
       return;
     }
     constexpr auto kErrorName = "net.connman.iwd.Agent.Error.Canceled";
-    pendingResult->returnError(sdbus::Error{sdbus::Error::Name{kErrorName}, reason});
+    sendReply([&] { pendingResult->returnError(sdbus::Error{sdbus::Error::Name{kErrorName}, reason}); });
     pendingResult.reset();
   }
 
@@ -72,12 +72,16 @@ struct IwdSecretAgent::Impl {
     if (!pendingResult.has_value()) {
       return;
     }
-    pendingResult->returnResults(psk);
+    sendReply([&] { pendingResult->returnResults(psk); });
     pendingResult.reset();
   }
 };
 
-IwdSecretAgent::IwdSecretAgent(SystemBus& bus) : m_impl(std::make_unique<Impl>(bus)) {
+IwdSecretAgent::IwdSecretAgent(SystemBus& bus) : m_impl(std::make_unique<Impl>(bus)) { reconnectBus(); }
+
+void IwdSecretAgent::reconnectBus() {
+  auto& bus = m_impl->bus;
+  m_impl->pendingResult.reset();
   m_impl->object = sdbus::createObject(bus.connection(), kAgentObjectPath);
 
   m_impl->object

@@ -65,7 +65,14 @@ namespace {
   }
 } // namespace
 
-FingerprintAuthenticator::FingerprintAuthenticator(SystemBus& bus) : m_bus(bus) {
+FingerprintAuthenticator::FingerprintAuthenticator(SystemBus& bus) : m_bus(bus) { reconnectBus(); }
+
+void FingerprintAuthenticator::reconnectBus() {
+  m_retryTimer.stop();
+  m_device.reset();
+  m_verifying = false;
+  m_claiming = false;
+  m_sleeping = false;
   try {
     m_loginManager = sdbus::createProxy(m_bus.connection(), kLoginBusName, kLoginPath);
     // on sleep, leave the device to fprintd; on resume, re-arm if still active
@@ -87,6 +94,7 @@ FingerprintAuthenticator::FingerprintAuthenticator(SystemBus& bus) : m_bus(bus) 
     kLog.debug("could not monitor PrepareForSleep: {}", e.what());
     m_loginManager.reset();
   }
+  startVerify(false);
 }
 
 FingerprintAuthenticator::~FingerprintAuthenticator() { stop(); }
@@ -206,25 +214,31 @@ void FingerprintAuthenticator::claimDevice() {
   }
   m_claiming = true;
 
-  m_device->callMethodAsync("Claim")
-      .onInterface(kDeviceInterface)
-      .withArguments(std::string{})
-      .uponReplyInvoke([this](std::optional<sdbus::Error> e) {
-        m_claiming = false;
-        if (e.has_value()) {
-          kLog.info("could not claim fingerprint device: {}", e->what());
-          m_verifying = false;
-          return;
-        }
-        kLog.info("claimed fingerprint device");
-        if (m_active && !m_sleeping) {
-          startVerify(false);
-        }
-      });
+  try {
+    m_device->callMethodAsync("Claim")
+        .onInterface(kDeviceInterface)
+        .withArguments(std::string{})
+        .uponReplyInvoke([this](std::optional<sdbus::Error> e) {
+          m_claiming = false;
+          if (e.has_value()) {
+            kLog.info("could not claim fingerprint device: {}", e->what());
+            m_verifying = false;
+            return;
+          }
+          kLog.info("claimed fingerprint device");
+          if (m_active && !m_sleeping) {
+            startVerify(false);
+          }
+        });
+  } catch (const sdbus::Error& e) {
+    kLog.warn("could not dispatch fingerprint claim: {}", e.what());
+    m_claiming = false;
+    m_verifying = false;
+  }
 }
 
 void FingerprintAuthenticator::startVerify(bool isRetry) {
-  if (!m_active || m_sleeping || m_abort) {
+  if (!m_active || m_sleeping || m_abort || !m_bus.connected()) {
     return;
   }
   m_verifying = true;
@@ -243,34 +257,39 @@ void FingerprintAuthenticator::startVerify(bool isRetry) {
     return;
   }
 
-  m_device->callMethodAsync("VerifyStart")
-      .onInterface(kDeviceInterface)
-      .withArguments(std::string{"any"})
-      .uponReplyInvoke([this, isRetry](std::optional<sdbus::Error> e) {
-        if (e.has_value()) {
-          kLog.info("could not start fingerprint verification: {}", e->what());
-          m_verifying = false;
-          // A claim dropped across suspend/resume makes VerifyStart fail with ClaimDevice; drop the
-          // stale proxy and recreate+reclaim once. Destroying the proxy here would use-after-free
-          // the async reply handler, so defer the reset until after it returns.
-          if (!m_reclaimAttempted && m_active && !m_sleeping && !m_abort && isRecoverableVerifyStartError(*e)) {
-            m_reclaimAttempted = true;
-            m_retryTimer.start(kRetryDelay, [this] {
-              m_device.reset();
-              startVerify(false);
-            });
+  try {
+    m_device->callMethodAsync("VerifyStart")
+        .onInterface(kDeviceInterface)
+        .withArguments(std::string{"any"})
+        .uponReplyInvoke([this, isRetry](std::optional<sdbus::Error> e) {
+          if (e.has_value()) {
+            kLog.info("could not start fingerprint verification: {}", e->what());
+            m_verifying = false;
+            // A claim dropped across suspend/resume makes VerifyStart fail with ClaimDevice; drop the
+            // stale proxy and recreate+reclaim once. Destroying the proxy here would use-after-free
+            // the async reply handler, so defer the reset until after it returns.
+            if (!m_reclaimAttempted && m_active && !m_sleeping && !m_abort && isRecoverableVerifyStartError(*e)) {
+              m_reclaimAttempted = true;
+              m_retryTimer.start(kRetryDelay, [this] {
+                m_device.reset();
+                startVerify(false);
+              });
+              return;
+            }
+            emitStatus({}, false); // issue loading: drop the status message
             return;
           }
-          emitStatus({}, false); // issue loading: drop the status message
-          return;
-        }
-        kLog.debug("fingerprint verification started");
-        m_reclaimAttempted = false;
-        if (isRetry) {
-          m_retries++;
-        }
-        emitStatus(i18n::tr("auth.fingerprint.ready"), false);
-      });
+          kLog.debug("fingerprint verification started");
+          m_reclaimAttempted = false;
+          if (isRetry) {
+            m_retries++;
+          }
+          emitStatus(i18n::tr("auth.fingerprint.ready"), false);
+        });
+  } catch (const sdbus::Error& e) {
+    kLog.warn("could not dispatch fingerprint verification: {}", e.what());
+    m_verifying = false;
+  }
 }
 
 void FingerprintAuthenticator::stopVerify() {

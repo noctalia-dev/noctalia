@@ -338,7 +338,7 @@ struct NetworkSecretAgent::Impl {
     if (!pendingResult.has_value()) {
       return;
     }
-    pendingResult->returnError(sdbus::Error{sdbus::Error::Name{errorName}, reason});
+    sendReply([&] { pendingResult->returnError(sdbus::Error{sdbus::Error::Name{errorName}, reason}); });
     clearPending();
   }
 
@@ -348,7 +348,7 @@ struct NetworkSecretAgent::Impl {
     if (remember) {
       keyring.apply(connectionUuid(), connectionId(), nm_keyring::secretChanges(pendingConnection, secrets));
     }
-    pendingResult->returnResults(secrets);
+    sendReply([&] { pendingResult->returnResults(secrets); });
     clearPending();
   }
 
@@ -385,7 +385,16 @@ struct NetworkSecretAgent::Impl {
   }
 };
 
-NetworkSecretAgent::NetworkSecretAgent(SystemBus& bus) : m_impl(std::make_unique<Impl>(bus)) {
+NetworkSecretAgent::NetworkSecretAgent(SystemBus& bus) : m_impl(std::make_unique<Impl>(bus)) { reconnectBus(); }
+
+void NetworkSecretAgent::reconnectBus() {
+  auto& bus = m_impl->bus;
+  if (m_impl->authDialogCancel) {
+    m_impl->authDialogCancel->store(true);
+    m_impl->authDialogCancel.reset();
+  }
+  m_impl->clearPending();
+  m_impl->registered = false;
   m_impl->object = sdbus::createObject(bus.connection(), kAgentObjectPath);
 
   m_impl->object

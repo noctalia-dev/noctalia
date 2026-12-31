@@ -21,6 +21,7 @@ public:
 
   virtual ~INetworkService() = default;
 
+  virtual void reconnectBus() = 0;
   virtual void setChangeCallback(ChangeCallback callback) = 0;
   virtual void refresh() = 0;
 

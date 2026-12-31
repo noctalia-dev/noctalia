@@ -101,10 +101,13 @@
 #include "wayland/wayland_connection.h"
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace sdbus {
@@ -144,6 +147,7 @@ class ScreenSaverPollSource;
 class ScreenSaverService;
 class SessionBus;
 class SessionBusPollSource;
+struct _GDBusConnection;
 class SoundPlayer;
 class SystemBus;
 class SystemBusPollSource;
@@ -180,6 +184,11 @@ private:
   void initWaylandCallbacks();
   void initAuxServicesAndHooks();
   void initSystemBusServices();
+  void onSystemBusDisconnected();
+  void scheduleSystemBusReconnect();
+  void adoptGlibSystemBus();
+  void reconnectSystemBus();
+  void reconnectSystemBusServices();
   void initBrightnessAndPipewire();
   void initEarlySessionBusAndTray();
   void initSessionBusServices();
@@ -290,6 +299,11 @@ private:
   // initialized in initStyleThemeAndWayland().
   std::optional<std::string> m_earlySessionBusError;
   std::unique_ptr<SystemBus> m_systemBus;
+  std::shared_ptr<_GDBusConnection> m_glibSystemBus;
+  Timer m_systemBusReconnectTimer;
+  std::chrono::steady_clock::time_point m_systemBusConnectedAt;
+  std::chrono::seconds m_systemBusReconnectDelay{1};
+  std::vector<std::pair<std::string_view, std::function<void()>>> m_pendingSystemBusReconnects;
   std::unique_ptr<LogindService> m_logindService;
   // Set on PrepareForSleep(true); cleared when the session lock engages (or the lock aborts).
   bool m_releaseSleepDelayWhenLocked = false;

@@ -41,6 +41,8 @@ public:
   explicit BluetoothAgent(SystemBus& bus);
   ~BluetoothAgent();
 
+  void reconnectBus();
+
   BluetoothAgent(const BluetoothAgent&) = delete;
   BluetoothAgent& operator=(const BluetoothAgent&) = delete;
 

@@ -1576,6 +1576,12 @@ void LockScreen::startFingerprint() {
   m_fingerprint->start();
 }
 
+void LockScreen::reconnectBus() {
+  if (m_fingerprint != nullptr) {
+    m_fingerprint->reconnectBus();
+  }
+}
+
 void LockScreen::stopFingerprint() {
   if (m_fingerprint != nullptr) {
     m_fingerprint->stop();
