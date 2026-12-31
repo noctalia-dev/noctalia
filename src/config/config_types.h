@@ -1387,6 +1387,8 @@ struct ShellConfig {
   /// When true, the shell takes over the selection once the application that copied it exits, so the last copied item
   /// stays pasteable. Independent of history retention: this keeps the live clipboard, not the stored history.
   bool clipboardKeepFromClosedApps = true;
+  /// When false, history is not saved between sessions and any stored history is deleted.
+  bool clipboardPersistHistory = true;
   /// Maximum unpinned clipboard history entries retained (pinned entries are exempt).
   int clipboardHistoryMaxEntries = static_cast<int>(noctalia::config::kClipboardHistoryDefaultEntries);
   /// When true, clearing clipboard history or deleting unpinned entries from the panel asks for confirmation first.

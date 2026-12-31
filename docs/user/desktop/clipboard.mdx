@@ -13,6 +13,7 @@ Noctalia keeps a clipboard history you open from the clipboard panel, bar widget
 clipboard_enabled               = true
 clipboard_keep_from_closed_apps = true
 clipboard_history_max_entries   = 100
+clipboard_persist_history       = true
 clipboard_confirm_clear_history = true
 clipboard_auto_paste            = "auto"
 clipboard_image_action_command  = ""   # e.g. "gimp {path}" or "satty -f -"
@@ -25,6 +26,7 @@ clipboard_image_action_command  = ""   # e.g. "gimp {path}" or "satty -f -"
 | `clipboard_enabled`               | `true`   | `false` disables history only: nothing is recorded and the panel and shortcuts are unavailable. Copy, cut and paste in text fields and launcher copy actions keep working.                    |
 | `clipboard_keep_from_closed_apps` | `true`   | Keep the last copied value pasteable after the app that supplied it closes. Independent of history.                                                                                           |
 | `clipboard_history_max_entries`   | `100`    | Maximum **unpinned** entries (`10` to `10000`). Pinned entries are exempt. Lowering it trims older rows on reload.                                                                            |
+| `clipboard_persist_history`       | `true`   | `false` keeps history for the current session only and deletes any already saved, pinned entries included.                                                                                    |
 | `clipboard_confirm_clear_history` | `true`   | Ask before **Clear history** and before deleting an unpinned entry. Pinned entries always ask.                                                                                                |
 | `clipboard_auto_paste`            | `"auto"` | Paste after activating an entry (Enter or clicking the selected row): `off`, `auto`, `ctrl_v`, `ctrl_shift_v` or `shift_insert`. `auto` uses `Ctrl+V` for images and `Ctrl+Shift+V` for text. |
 | `clipboard_image_action_command`  | `""`     | Adds an action button to image previews. `{path}` receives a private plaintext export; `{stdin}` (expanded to `-`) or no `{path}` sends the image on stdin (`satty -f -`, `gradia`).          |

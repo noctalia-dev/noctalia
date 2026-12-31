@@ -37,6 +37,7 @@ clipboard_history_max_entries = 100 # unpinned history cap (10–10000); pinned 
 # so its secret can be kept alive too. Apps advertising x-kde-passwordManagerHint are
 # already excluded; set this to false if you rely on one that does not.
 clipboard_keep_from_closed_apps = true # keep the last copied item pasteable after the app you copied it from closes
+clipboard_persist_history = true   # false discards history when Noctalia exits and deletes any stored history
 clipboard_auto_paste  = "auto"       # off | auto | ctrl_v | ctrl_shift_v | shift_insert
 clipboard_image_action_command = ""  # image preview action: gimp {path}, or satty -f - via stdin
 # IPC example:

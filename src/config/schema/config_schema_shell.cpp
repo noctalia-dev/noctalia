@@ -465,6 +465,7 @@ namespace noctalia::config::schema {
         field(
             &ShellConfig::clipboardHistoryMaxEntries, "clipboard_history_max_entries", kClipboardHistoryMaxEntriesRange
         ),
+        field(&ShellConfig::clipboardPersistHistory, "clipboard_persist_history"),
         field(&ShellConfig::clipboardConfirmClearHistory, "clipboard_confirm_clear_history"),
         field(&ShellConfig::screenTimeEnabled, "screen_time_enabled"),
         field(&ShellConfig::screenTimeColorizeIcons, "screen_time_colorize_icons"),

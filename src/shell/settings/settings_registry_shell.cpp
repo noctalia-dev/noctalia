@@ -134,6 +134,15 @@ namespace settings::registry {
     }
     {
       auto e = makeEntry(
+          SettingsSection::Shell, "clipboard", tr("settings.schema.shell.clipboard-persist-history.label"),
+          tr("settings.schema.shell.clipboard-persist-history.description"), {"shell", "clipboard_persist_history"},
+          ToggleSetting{cfg.shell.clipboardPersistHistory}, "clipboard history persist save session restart disk"
+      );
+      e.visibleWhen = clipboardOn;
+      entries.push_back(std::move(e));
+    }
+    {
+      auto e = makeEntry(
           SettingsSection::Shell, "clipboard", tr("settings.schema.shell.clipboard-confirm-clear-history.label"),
           tr("settings.schema.shell.clipboard-confirm-clear-history.description"),
           {"shell", "clipboard_confirm_clear_history"}, ToggleSetting{cfg.shell.clipboardConfirmClearHistory},
