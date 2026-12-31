@@ -12,6 +12,7 @@
 // Abstract interface shared by the NetworkManager, wpa_supplicant, and iwd
 // backends. UI code should use this type so it works with any backend.
 class IpcService;
+class PollSource;
 
 class INetworkService {
 public:
@@ -56,6 +57,12 @@ public:
   virtual bool activateCellularConnection() { return false; }
   virtual bool deactivateCellularConnection() { return false; }
   virtual void setWirelessEnabled(bool enabled, WirelessEnabledCompletion onComplete = {}) = 0;
+  // False when the active connection is one this backend cannot take down, so
+  // callers can hide the control rather than offer an action that does nothing.
+  [[nodiscard]] virtual bool canDisconnect() const noexcept { return true; }
+  // A source of file descriptors for the main loop to poll, or null when the
+  // backend gets all of its events from D-Bus.
+  [[nodiscard]] virtual PollSource* pollSource() noexcept { return nullptr; }
   virtual void disconnect() = 0;
   virtual void forgetSsid(const std::string& ssid) = 0;
   virtual bool hasSavedConnection(const std::string& ssid) const = 0;

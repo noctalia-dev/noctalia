@@ -9,6 +9,7 @@
 #include <unordered_map>
 #include <vector>
 
+class LinkMonitor;
 class SystemBus;
 
 namespace sdbus {
@@ -37,6 +38,8 @@ public:
   bool activateAccessPoint(const AccessPointInfo& ap, const std::string& psk) override;
   bool activateVpnConnection(const VpnConnectionInfo& /*vpn*/) override { return false; }
   bool deactivateVpnConnection(const VpnConnectionInfo& /*vpn*/) override { return false; }
+  [[nodiscard]] bool canDisconnect() const noexcept override;
+  [[nodiscard]] PollSource* pollSource() noexcept override;
   void setWirelessEnabled(bool enabled, WirelessEnabledCompletion onComplete = {}) override;
   void disconnect() override;
   void forgetSsid(const std::string& ssid) override;
@@ -49,10 +52,16 @@ private:
       const std::string& path, const std::map<std::string, std::map<std::string, sdbus::Variant>>& interfaces
   );
   void emitChangedIfNeeded(NetworkState next);
+  void applyLinkState(NetworkState& next) const;
+  void reapplyLinkState();
 
   SystemBus& m_bus;
   std::unique_ptr<sdbus::IProxy> m_iwd;
+  // iwd knows only 802.11, so wired links and addresses come from the kernel.
+  // Null when the rtnetlink socket cannot be opened.
+  std::unique_ptr<LinkMonitor> m_links;
   NetworkState m_state;
+  NetworkState m_iwdState; // m_state before the link overlay
   std::vector<AccessPointInfo> m_accessPoints;
   const std::vector<VpnConnectionInfo> m_vpnConnections; // always empty
   // ssid -> known network object path.
