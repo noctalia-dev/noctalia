@@ -97,6 +97,9 @@ namespace scripting {
       if (src.glyphColor.has_value()) {
         dest.glyphColor = src.glyphColor;
       }
+      if (src.capsuleFill.has_value()) {
+        dest.capsuleFill = src.capsuleFill;
+      }
       if (src.visible.has_value()) {
         dest.visible = src.visible;
       }

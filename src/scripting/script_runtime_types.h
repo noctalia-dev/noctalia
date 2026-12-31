@@ -154,6 +154,8 @@ namespace scripting {
     std::optional<std::string> fontBaseline;
     std::optional<ScriptColorPatch> textColor;
     std::optional<ScriptColorPatch> glyphColor;
+    // Bar-widget capsule fill token; an empty string restores the configured `capsule_fill`.
+    std::optional<std::string> capsuleFill;
     std::optional<bool> visible;
     std::optional<int> updateIntervalMs;
 
@@ -186,6 +188,7 @@ namespace scripting {
           && !fontBaseline.has_value()
           && !textColor.has_value()
           && !glyphColor.has_value()
+          && !capsuleFill.has_value()
           && !visible.has_value()
           && !updateIntervalMs.has_value()
           && !label.has_value()
@@ -277,6 +280,8 @@ namespace scripting {
 
   struct ScriptSnapshot {
     bool isVertical = false;
+    // Bar widgets: the widget sits in a capsule of its own (capsule enabled, not merged into a capsule group).
+    bool hasCapsule = false;
     std::string outputName;
     std::string barName;
     std::string focusedOutputName;
