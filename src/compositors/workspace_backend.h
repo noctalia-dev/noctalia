@@ -36,6 +36,7 @@ struct WorkspaceWindow {
   std::int32_t y = 0;
   std::string outputName;
   std::optional<WindowMinimizeState> minimizeState;
+  std::optional<std::uint32_t> steamAppId = std::nullopt;
 };
 
 struct ToplevelIconPixels;
@@ -50,6 +51,7 @@ struct WorkspaceWindowAssignment {
   std::string iconName;
   std::shared_ptr<const ToplevelIconPixels> iconPixels;
   std::optional<WindowMinimizeState> minimizeState;
+  std::optional<std::uint32_t> steamAppId = std::nullopt;
 };
 
 struct TaskbarWindowCandidate {

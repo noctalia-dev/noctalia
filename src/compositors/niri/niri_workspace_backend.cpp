@@ -1,11 +1,13 @@
 #include "compositors/niri/niri_workspace_backend.h"
 
 #include "compositors/niri/niri_runtime.h"
+#include "system/app_identity.h"
 #include "util/string_utils.h"
 
 #include <algorithm>
 #include <cctype>
 #include <charconv>
+#include <fstream>
 #include <limits>
 #include <nlohmann/json.hpp>
 #include <unordered_set>
@@ -293,6 +295,7 @@ std::vector<WorkspaceWindow> NiriWorkspaceBackend::workspaceWindows(const std::s
             .x = window.x,
             .y = window.y,
             .outputName = {},
+            .steamAppId = window.steamAppId,
         }
     );
   }
@@ -659,6 +662,7 @@ bool NiriWorkspaceBackend::applyWindowFields(const nlohmann::json& json, WindowS
     // last known workspace so shell consumers do not treat the window as unassigned.
   }
 
+  const auto previousAppId = state.appId;
   if (json.contains("app_id") || json.contains("class")) {
     auto appId = jsonOptionalString(json, "app_id");
     if (appId.empty()) {
@@ -666,6 +670,22 @@ bool NiriWorkspaceBackend::applyWindowFields(const nlohmann::json& json, WindowS
     }
     state.appId = std::move(appId);
     changed = true;
+  }
+
+  const auto previousPid = state.pid;
+  if (json.contains("pid")) {
+    state.pid = jsonOptionalUnsigned(json, "pid");
+    changed = true;
+  }
+  if (state.pid != previousPid || state.appId != previousAppId) {
+    state.steamAppId.reset();
+    if (state.appId == "gamescope"
+        && state.pid
+        && *state.pid > 0
+        && *state.pid <= static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max())) {
+      std::ifstream environment("/proc/" + std::to_string(*state.pid) + "/environ", std::ios::binary);
+      state.steamAppId = app_identity::steamAppIdFromEnvironment(environment);
+    }
   }
 
   if (json.contains("title")) {
@@ -689,7 +709,7 @@ bool NiriWorkspaceBackend::applyWindowFields(const nlohmann::json& json, WindowS
 }
 
 bool NiriWorkspaceBackend::sameWindowMembership(const WindowState& lhs, const WindowState& rhs) noexcept {
-  return lhs.workspaceId == rhs.workspaceId && lhs.appId == rhs.appId;
+  return lhs.workspaceId == rhs.workspaceId && lhs.appId == rhs.appId && lhs.steamAppId == rhs.steamAppId;
 }
 
 bool NiriWorkspaceBackend::sameWindowMembership(

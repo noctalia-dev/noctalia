@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <sys/stat.h>
@@ -408,6 +409,18 @@ int main() {
       app_identity::resolveRunningDesktopEntry("steam_app_105600", std::array<DesktopEntry, 2>{steam, steamGame});
   TEST_CHECK(resolvedSteamGame.id == "terraria");
   TEST_CHECK(resolvedSteamGame.startupWmClass == "steam_app_105600");
+
+  using namespace std::string_literals;
+  std::istringstream windblown("DISPLAY=:1\0SteamAppId=1911610\0"s);
+  std::istringstream cuphead("SteamAppId=268910\0SteamGameId=0\0"s);
+  std::istringstream missing("SteamGameId=268910\0"s);
+  std::istringstream invalid("SteamAppId=268910.invalid\0"s);
+  std::istringstream incomplete("SteamAppId=268910");
+  TEST_CHECK(app_identity::steamAppIdFromEnvironment(windblown) == 1911610);
+  TEST_CHECK(app_identity::steamAppIdFromEnvironment(cuphead) == 268910);
+  TEST_CHECK(!app_identity::steamAppIdFromEnvironment(missing));
+  TEST_CHECK(!app_identity::steamAppIdFromEnvironment(invalid));
+  TEST_CHECK(!app_identity::steamAppIdFromEnvironment(incomplete));
 
   testSharedNamespaceDoesNotIdentifyApplication();
   testAppImageOriginDetection();
