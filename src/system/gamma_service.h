@@ -2,6 +2,7 @@
 
 #include "config/config_service.h"
 #include "core/timer_manager.h"
+#include "system/color_temperature.h"
 #include "system/night_light_temperature_override.h"
 
 #include <chrono>
@@ -78,8 +79,9 @@ private:
   void apply();
 
   struct GammaTarget {
-    int kelvin = -1;            // instantaneous clock-anchored target, -1 when no schedule applies
-    bool transitioning = false; // true while inside the fade ramp window (target still drifting)
+    int kelvin = -1;                           // instantaneous clock-anchored target, -1 when no schedule applies
+    bool transitioning = false;                // true while inside the fade ramp window (target still drifting)
+    std::chrono::milliseconds rampDuration{0}; // length of that window, to pace the uploads across it
   };
   GammaTarget computeTarget() const;
 
@@ -98,20 +100,14 @@ private:
   void restoreAll();
 
   void applyTarget(int kelvin);
-  std::chrono::milliseconds transitionTickInterval() const;
-  void ensureTick();
+  std::chrono::milliseconds transitionTickInterval(std::chrono::milliseconds ramp) const;
+  void ensureTick(std::chrono::milliseconds ramp);
   void tickGamma();
 
   void notifyStateFeedback();
   void notifyStateSnapshot();
 
-  struct RgbMultipliers {
-    double r = 1.0;
-    double g = 1.0;
-    double b = 1.0;
-  };
-  static RgbMultipliers kelvinToRgb(int kelvin);
-  static void fillGammaRamp(std::uint16_t* ramp, std::uint32_t size, const RgbMultipliers& mul);
+  static void fillGammaRamp(std::uint16_t* ramp, std::uint32_t size, const color_temperature::Rgb& mul);
 
   WaylandConnection& m_wayland;
   ShellGlobals& m_shellGlobals;

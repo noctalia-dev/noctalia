@@ -54,6 +54,10 @@ Bundled in `third_party/` and built from source:
 
 - Material Design 3 color system (HCT, dynamic color roles) by Google; Noctalia's implementation in `src/theme/material/` is written from the published specification.
 
+## Ported Code
+
+- **[wlsunset](https://sr.ht/~kennylevinsen/wlsunset/)** — Night light whitepoint color math and solar elevation fade, adapted in `src/system/color_temperature.cpp` and `src/system/day_night_schedule.cpp` (MIT, © 2020 Kenny Levinsen)
+
 ## System Integration
 
 External tools Noctalia integrates with at runtime when present:

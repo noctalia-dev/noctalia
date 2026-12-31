@@ -18,9 +18,13 @@ temperature_night = 4000       # Kelvin
 
 ## How the fade works
 
-Day and night are separated by a **one-hour fade** centered on sunrise and sunset, so the temperature starts moving 30 minutes before the boundary and settles 30 minutes after it. The scheduled time is the midpoint of the fade, not its start.
+With a location (auto-locate, an address, or latitude/longitude), the fade follows the sun the way [wlsunset](https://sr.ht/~kennylevinsen/wlsunset/) does. In the evening the temperature starts moving when the sun drops to **3° above the horizon** and reaches the night temperature at civil dusk, when the sun is **6° below** it. The morning runs the same way in reverse. The fade therefore lasts as long as twilight does where you are: roughly 40 minutes near the equator, an hour or more at higher latitudes, and longer around the solstices.
+
+With the [custom schedule](/noctalia/services/location/), or where the sun never reaches both elevations (polar day or night, white nights), day and night are separated by a **one-hour fade** centered on the configured times. It starts 30 minutes before the boundary and settles 30 minutes after it.
 
 The fade is anchored to the wall clock, not to when Noctalia started. The temperature you get is a function of how far into the fade window the current time is, so starting the shell in the middle of a sunset lands on the right temperature immediately rather than beginning a fresh fade.
+
+Colors are computed from the temperature as wlsunset does. Warm temperatures follow the black-body (Planckian) locus and cool ones the daylight locus, blending between 2500K and 4000K. 6500K leaves the display untouched. Blue is gone entirely below about 1950K.
 
 **Only the schedule fades.** Anything else applies at once:
 
@@ -41,7 +45,7 @@ scheduled_night_brightness  = 0.5   # target brightness during night phase (0.0�
 
 ### Gradient fade behavior
 
-Unlike the one-hour, boundary-centred fade of night light, scheduled brightness fades only in the **30 minutes before** each boundary:
+Unlike night light's fade, which spans the boundary, scheduled brightness fades only in the **30 minutes before** each boundary:
 
 - Fade begins 30 minutes before the boundary (sunrise or sunset).
 - At the boundary, brightness reaches the target phase value (`scheduled_day_brightness` at sunrise, `scheduled_night_brightness` at sunset) and stays there until the next fade window.
