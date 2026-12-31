@@ -17,6 +17,8 @@ Box::Box() {
 const RoundedRectStyle& Box::style() const noexcept { return m_style; }
 
 void Box::setStyle(const RoundedRectStyle& style) {
+  m_borderOpacityConn.disconnect();
+  m_borderOpacityKind = Style::BorderKind::Fixed;
   m_styleRadii.reset();
   m_radiusConn.reset();
   m_style = style;
@@ -48,6 +50,24 @@ void Box::setBorder(const ColorSpec& color, float width) {
 }
 
 void Box::setBorder(const Color& color, float width) { setBorder(fixedColorSpec(color), width); }
+
+void Box::setBorderOpacityKind(Style::BorderKind kind) {
+  if (m_borderOpacityKind == kind) {
+    return;
+  }
+  if (!m_resolveBorder) {
+    // An explicit RoundedRectStyle remains fixed until the caller opts in.
+    // Once bound, retain its authored color rather than scaling the already painted alpha.
+    m_border = fixedColorSpec(m_style.border);
+    m_resolveBorder = true;
+  }
+  m_borderOpacityKind = kind;
+  m_borderOpacityConn.disconnect();
+  if (kind != Style::BorderKind::Fixed) {
+    m_borderOpacityConn = Style::borderOpacityChanged(kind).connect([this] { applyPalette(); });
+  }
+  applyPalette();
+}
 
 void Box::clearBorder() {
   m_border = clearColorSpec();
@@ -125,13 +145,14 @@ void Box::applyPalette() {
     m_style.fillMode = FillMode::Solid;
   }
   if (m_resolveBorder) {
-    m_style.border = resolveColorSpec(m_border);
+    m_style.border = Style::applyBorderOpacity(resolveColorSpec(m_border), m_borderOpacityKind);
     m_style.borderWidth = m_borderWidth;
   }
   syncStyle();
 }
 
 void Box::setFlatStyle() {
+  setBorderOpacityKind(Style::BorderKind::Fixed);
   m_styleRadii.reset();
   m_radiusConn.reset();
   m_fill = colorSpecFromRole(ColorRole::Surface);
@@ -151,6 +172,7 @@ void Box::setFlatStyle() {
 }
 
 void Box::setPanelStyle(bool showBorder) {
+  setBorderOpacityKind(Style::BorderKind::Fixed);
   m_fill = colorSpecFromRole(ColorRole::Surface);
   if (showBorder) {
     m_border = colorSpecFromRole(ColorRole::OutlineVariant);
@@ -174,6 +196,7 @@ void Box::setPanelStyle(bool showBorder) {
 void Box::setDialogStyle() { setPanelStyle(true); }
 
 void Box::setCardStyle(float scale, float fillOpacity, bool showBorder) {
+  setBorderOpacityKind(Style::BorderKind::Card);
   setFill(colorSpecFromRole(ColorRole::SurfaceContainer, fillOpacity));
   if (showBorder) {
     setBorder(colorSpecFromRole(ColorRole::OutlineVariant), Style::borderWidth);

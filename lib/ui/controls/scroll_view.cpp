@@ -301,6 +301,18 @@ void ScrollView::setBorder(const ColorSpec& border, float width) {
 
 void ScrollView::setBorder(const Color& border, float width) { setBorder(fixedColorSpec(border), width); }
 
+void ScrollView::setBorderOpacityKind(Style::BorderKind kind) {
+  if (m_borderOpacityKind == kind) {
+    return;
+  }
+  m_borderOpacityKind = kind;
+  m_borderOpacityConn.disconnect();
+  if (kind != Style::BorderKind::Fixed) {
+    m_borderOpacityConn = Style::borderOpacityChanged(kind).connect([this] { applyPalette(); });
+  }
+  applyPalette();
+}
+
 void ScrollView::clearBorder() {
   if (m_backgroundBorderWidth != 0.0F) {
     markLayoutDirty();
@@ -346,6 +358,7 @@ void ScrollView::setSoftness(float softness) {
 }
 
 void ScrollView::setCardStyle(float scale, float fillOpacity, bool showBorder) {
+  setBorderOpacityKind(Style::BorderKind::Card);
   setFill(colorSpecFromRole(ColorRole::SurfaceContainer, fillOpacity));
   if (showBorder) {
     setBorder(colorSpecFromRole(ColorRole::OutlineVariant), Style::borderWidth);
@@ -465,7 +478,7 @@ void ScrollView::applyPalette() {
     m_background->setStyle(
         RoundedRectStyle{
             .fill = resolveColorSpec(m_backgroundFill),
-            .border = resolveColorSpec(m_backgroundBorder),
+            .border = Style::applyBorderOpacity(resolveColorSpec(m_backgroundBorder), m_borderOpacityKind),
             .fillMode = FillMode::Solid,
             .radius = m_backgroundRadius,
             .softness = m_backgroundSoftness,

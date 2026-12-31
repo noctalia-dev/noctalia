@@ -414,10 +414,14 @@ namespace noctalia::config::schema {
     static const Schema<ShellConfig> s = {
         field(&ShellConfig::cornerRadiusScale, "corner_radius_scale", kCornerRadiusScaleRange),
         field(&ShellConfig::buttonBorders, "button_borders"),
+        field(&ShellConfig::buttonBorderOpacity, "button_border_opacity", kUnitRange),
         field(&ShellConfig::inputBorders, "input_borders"),
+        field(&ShellConfig::inputBorderOpacity, "input_border_opacity", kUnitRange),
         field(&ShellConfig::popupBorders, "popup_borders"),
+        field(&ShellConfig::popupBorderOpacity, "popup_border_opacity", kUnitRange),
         field(&ShellConfig::popupShadows, "popup_shadows"),
         field(&ShellConfig::cardBorders, "card_borders"),
+        field(&ShellConfig::cardBorderOpacity, "card_border_opacity", kUnitRange),
         field(&ShellConfig::showCloseButtons, "show_close_buttons"),
         // font_family is trimmed; empty follows the system font (text::resolveFontFamily).
         custom<ShellConfig>(

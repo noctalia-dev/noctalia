@@ -16,15 +16,19 @@ button_borders      = false
 
 ## Shape and borders
 
-| Key                   | Default | Description                                                                                                                                                   |
-| --------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `corner_radius_scale` | `1.0`   | Rounded corner scale: `0` square, `1` default, `2` extra rounded.                                                                                             |
-| `button_borders`      | `true`  | Outline buttons as their style defines. `false` gives borderless buttons; other controls are unaffected.                                                      |
-| `input_borders`       | `true`  | Resting outline on text fields and select triggers. The focus ring still shows when `false`.                                                                  |
-| `popup_borders`       | `true`  | Outline context menus, select dropdowns and tray or dock menus. Centered dialogs always keep their outline.                                                   |
-| `card_borders`        | `true`  | Outline section cards in Control Center tabs, launcher and clipboard previews, the setup wizard and Settings. A panel's own outline is `shell.panel.borders`. |
-| `show_close_buttons`  | `true`  | Show close buttons on panels, toasts, popups, dialogs, sheets and the Settings window.                                                                        |
-| `popup_shadows`       | `true`  | Cast the global `[shell.shadow]` behind popups and dropdowns. Other surfaces keep their own `shadow` toggles.                                                 |
+| Key                     | Default | Description                                                                                                                                                    |
+| ----------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `corner_radius_scale`   | `1.0`   | Rounded corner scale: `0` square, `1` default, `2` extra rounded.                                                                                              |
+| `button_borders`        | `true`  | Outline buttons as their style defines. `false` gives borderless buttons; other controls are unaffected.                                                       |
+| `button_border_opacity` | `1.0`   | Multiply the opacity of ordinary button outlines without changing their focus or selected appearance. `0` is transparent; `1` keeps the original outline.      |
+| `input_borders`         | `true`  | Resting outline on text fields and select triggers. The focus ring still shows when `false`.                                                                   |
+| `input_border_opacity`  | `1.0`   | Multiply the opacity of text field and select trigger outlines without changing focus or error indicators. `0` is transparent; `1` keeps the original outline. |
+| `popup_borders`         | `true`  | Outline context menus, select dropdowns and tray or dock menus. Centered dialogs always keep their outline.                                                    |
+| `popup_border_opacity`  | `1.0`   | Multiply the opacity of popup and dropdown outlines. `0` is transparent; `1` keeps the original outline.                                                       |
+| `card_borders`          | `true`  | Outline section cards in Control Center tabs, launcher and clipboard previews, the setup wizard and Settings. A panel's own outline is `shell.panel.borders`.  |
+| `card_border_opacity`   | `1.0`   | Multiply the opacity of section card outlines without changing their backgrounds. `0` is transparent; `1` keeps the original outline.                          |
+| `show_close_buttons`    | `true`  | Show close buttons on panels, toasts, popups, dialogs, sheets and the Settings window.                                                                         |
+| `popup_shadows`         | `true`  | Cast the global `[shell.shadow]` behind popups and dropdowns. Other surfaces keep their own `shadow` toggles.                                                  |
 
 Settings → Appearance → Borders holds the border toggles; **Interface** holds close buttons and **Effects** holds popup shadows.
 

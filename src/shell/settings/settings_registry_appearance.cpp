@@ -257,9 +257,21 @@ namespace settings::registry {
         ToggleSetting{cfg.shell.buttonBorders}, "button outline border flat minimal"
     ));
     entries.push_back(makeEntry(
+        SettingsSection::Appearance, "borders", tr("settings.schema.appearance.button-border-opacity.label"),
+        tr("settings.schema.appearance.button-border-opacity.description"), {"shell", "button_border_opacity"},
+        sliderFor(cfg.shell.buttonBorderOpacity, noctalia::config::schema::kUnitRange, false),
+        "button outline alpha opacity"
+    ));
+    entries.push_back(makeEntry(
         SettingsSection::Appearance, "borders", tr("settings.schema.appearance.input-borders.label"),
         tr("settings.schema.appearance.input-borders.description"), {"shell", "input_borders"},
         ToggleSetting{cfg.shell.inputBorders}, "input text box field outline border flat minimal"
+    ));
+    entries.push_back(makeEntry(
+        SettingsSection::Appearance, "borders", tr("settings.schema.appearance.input-border-opacity.label"),
+        tr("settings.schema.appearance.input-border-opacity.description"), {"shell", "input_border_opacity"},
+        sliderFor(cfg.shell.inputBorderOpacity, noctalia::config::schema::kUnitRange, false),
+        "input outline alpha opacity"
     ));
     entries.push_back(makeEntry(
         SettingsSection::Appearance, "borders", tr("settings.schema.appearance.popup-borders.label"),
@@ -267,9 +279,21 @@ namespace settings::registry {
         ToggleSetting{cfg.shell.popupBorders}, "popup menu dropdown outline border flat minimal"
     ));
     entries.push_back(makeEntry(
+        SettingsSection::Appearance, "borders", tr("settings.schema.appearance.popup-border-opacity.label"),
+        tr("settings.schema.appearance.popup-border-opacity.description"), {"shell", "popup_border_opacity"},
+        sliderFor(cfg.shell.popupBorderOpacity, noctalia::config::schema::kUnitRange, false),
+        "popup outline alpha opacity"
+    ));
+    entries.push_back(makeEntry(
         SettingsSection::Appearance, "borders", tr("settings.schema.appearance.card-borders.label"),
         tr("settings.schema.appearance.card-borders.description"), {"shell", "card_borders"},
         ToggleSetting{cfg.shell.cardBorders}, "card section outline border flat minimal"
+    ));
+    entries.push_back(makeEntry(
+        SettingsSection::Appearance, "borders", tr("settings.schema.appearance.card-border-opacity.label"),
+        tr("settings.schema.appearance.card-border-opacity.description"), {"shell", "card_border_opacity"},
+        sliderFor(cfg.shell.cardBorderOpacity, noctalia::config::schema::kUnitRange, false),
+        "card outline alpha opacity"
     ));
     entries.push_back(makeEntry(
         SettingsSection::Appearance, "effects", tr("settings.schema.shared.shadow-direction.label"),

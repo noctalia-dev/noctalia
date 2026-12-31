@@ -11,6 +11,10 @@ high_contrast         = false
 
 [shell]
 corner_radius_scale   = 1.0          # 0 = square, 1 = default, 2 = extra rounded
+button_border_opacity = 1.0         # 0 transparent, 1 original outline opacity
+input_border_opacity  = 1.0         # 0 transparent, 1 original outline opacity
+popup_border_opacity  = 1.0         # 0 transparent, 1 original outline opacity
+card_border_opacity   = 1.0         # 0 transparent, 1 original outline opacity
 font_family           = ""           # empty = system font (GTK font-name), else sans-serif
 time_format           = "{:%H:%M}"  # default shell UI time format
 date_format           = "%A, %x"    # default shell UI date format

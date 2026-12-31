@@ -130,6 +130,7 @@ void ControlCenterPanel::create() {
         .configure = [this, scale](Flex& column) {
           column.setFill(colorSpecFromRole(ColorRole::SurfaceContainer, panelCardOpacity()));
           column.setStyleRadius(Style::radiusXl, scale);
+          column.setBorderOpacityKind(Style::BorderKind::Card);
           if (Style::cardBordersEnabled()) {
             column.setBorder(colorSpecFromRole(ColorRole::OutlineVariant), Style::borderWidth);
           }

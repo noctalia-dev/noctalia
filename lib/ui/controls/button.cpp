@@ -261,6 +261,7 @@ Button::Button() {
   });
   m_buttonBordersConn =
       Style::buttonBordersChanged().connect([this] { setBorder(m_targetBorder, effectiveBorderWidth()); });
+  m_borderOpacityConn = Style::borderOpacityChanged(Style::BorderKind::Button).connect([this] { applyVisualState(); });
 }
 
 Button::~Button() {
@@ -745,6 +746,8 @@ void Button::resolveVisualStateColors(Color& targetBg, Color& targetBorder, Colo
     targetLabel = resolveColorSpec(colorSpecFromRole(ColorRole::OnSecondary));
   } else if (keyboardFocused) {
     targetBorder = resolveColorSpec(focusRingColorSpec());
+  } else if (!isSelected && !isPressed) {
+    targetBorder = Style::applyBorderOpacity(targetBorder, Style::BorderKind::Button);
   }
 }
 

@@ -1999,9 +1999,17 @@
           "description": "Choose a palette from the bundled catalog",
           "label": "Built-In Palette"
         },
+        "button-border-opacity": {
+          "description": "Multiply the opacity of ordinary button outlines without changing their focus or selected appearance",
+          "label": "Button Border Opacity"
+        },
         "button-borders": {
           "description": "Draw outlines around buttons throughout the shell",
           "label": "Button Borders"
+        },
+        "card-border-opacity": {
+          "description": "Multiply the opacity of section card outlines without changing their backgrounds",
+          "label": "Card Border Opacity"
         },
         "card-borders": {
           "description": "Draw outlines around section cards inside panels and the settings window",
@@ -2040,6 +2048,10 @@
         "global-shadow-direction": {
           "description": "Direction the shadow is cast from surfaces"
         },
+        "input-border-opacity": {
+          "description": "Multiply the opacity of text field and select trigger outlines without changing focus or error indicators",
+          "label": "Input Border Opacity"
+        },
         "input-borders": {
           "description": "Draw outlines around text fields and other inputs throughout the shell",
           "label": "Input Borders"
@@ -2056,6 +2068,10 @@
         "palette-source": {
           "description": "Where to derive the color palette from",
           "label": "Palette Source"
+        },
+        "popup-border-opacity": {
+          "description": "Multiply the opacity of popup and dropdown outlines",
+          "label": "Popup Border Opacity"
         },
         "popup-borders": {
           "description": "Draw outlines around popups and dropdowns",

@@ -423,6 +423,7 @@ Input::Input() {
     applyVisualState();
   });
   m_inputBordersConn = Style::inputBordersChanged().connect([this] { applyVisualState(); });
+  m_borderOpacityConn = Style::borderOpacityChanged(Style::BorderKind::Input).connect([this] { applyVisualState(); });
   m_radiusConn = Style::cornerRadiusChanged().connect([this] { applyVisualState(); });
 }
 
@@ -1824,7 +1825,7 @@ void Input::applyVisualState() {
     m_background->setStyle(
         RoundedRectStyle{
             .fill = fill,
-            .border = border,
+            .border = (m_invalid || focused) ? border : Style::applyBorderOpacity(border, Style::BorderKind::Input),
             .fillMode = FillMode::Solid,
             .radius = Style::scaledRadius(m_frameRadius, chromeScale),
             .softness = 1.0F,
