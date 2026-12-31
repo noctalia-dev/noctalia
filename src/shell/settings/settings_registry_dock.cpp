@@ -65,6 +65,15 @@ namespace settings::registry {
         e.visibleWhen = [currentDock](const Config& c) { return currentDock(c).isAutoHideEnabled(); };
         entries.push_back(std::move(e));
       }
+      {
+        auto e = makeEntry(
+            SettingsSection::Dock, "behavior", tr("settings.schema.dock.auto-hide-full-edge.label"),
+            tr("settings.schema.dock.auto-hide-full-edge.description"), path("auto_hide_full_edge"),
+            ToggleSetting{dock.autoHideFullEdge}, "autohide reveal trigger edge width anywhere"
+        );
+        e.visibleWhen = [currentDock](const Config& c) { return currentDock(c).isAutoHideEnabled(); };
+        entries.push_back(std::move(e));
+      }
       entries.push_back(makeEntry(
           SettingsSection::Dock, "behavior", tr("settings.schema.shared.reserve-space.label"),
           tr("settings.schema.dock.reserve-space.description"), path("reserve_space"), ToggleSetting{dock.reserveSpace},

@@ -128,6 +128,29 @@ int main() {
     );
   }
 
+  // auto_hide_full_edge: the trigger strip and the hovered dock span the whole edge, or the pointer
+  // leaves before it reaches the panel and the dock hides again. Unhovered, only the panel counts.
+  for (const DockEdge edge : kEdges) {
+    DockConfig cfg = flushDock(edge);
+    cfg.autoHide = true;
+    cfg.autoHideFullEdge = true;
+    const ShadowStyle shadow;
+    const auto geo = geometryFor(cfg, false);
+    const auto panel = shell::dock::computePanelGeometry(cfg, shadow, geo.surfaceW, geo.surfaceH, kItemCount);
+    const bool vertical = shell::dock::isVerticalEdge(edge);
+    const int edgeLength = static_cast<int>(vertical ? geo.surfaceH : geo.surfaceW);
+    const auto spansEdge = [&](const std::vector<InputRect>& region) {
+      return region.size() == 1
+          && (vertical ? region[0].y : region[0].x) == 0
+          && (vertical ? region[0].height : region[0].width) == edgeLength;
+    };
+    TEST_CHECK(spansEdge(shell::dock::computeInputRegion(cfg, panel, geo.surfaceW, geo.surfaceH, true, false)));
+    TEST_CHECK(spansEdge(
+        shell::dock::computeInputRegion(cfg, panel, geo.surfaceW, geo.surfaceH, false, false, /*pointerInside=*/true)
+    ));
+    TEST_CHECK(!spansEdge(shell::dock::computeInputRegion(cfg, panel, geo.surfaceW, geo.surfaceH, false, false)));
+  }
+
   // A dock held off the edge by a margin is already clear of the rounding, so it never overlaps.
   for (const DockEdge edge : kEdges) {
     DockConfig cfg = flushDock(edge);

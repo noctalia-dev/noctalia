@@ -754,6 +754,9 @@ DockConfig resolveDockMonitorOverride(const DockConfig& base, const DockMonitorO
   if (override.autoHideRevealDelayMs) {
     resolved.autoHideRevealDelayMs = *override.autoHideRevealDelayMs;
   }
+  if (override.autoHideFullEdge) {
+    resolved.autoHideFullEdge = *override.autoHideFullEdge;
+  }
   if (override.layer) {
     resolved.layer = *override.layer;
   }

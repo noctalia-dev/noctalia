@@ -731,6 +731,7 @@ struct DockMonitorOverride {
   std::optional<bool> autoHide;
   std::optional<bool> smartAutoHide;
   std::optional<std::int32_t> autoHideRevealDelayMs;
+  std::optional<bool> autoHideFullEdge;
   std::optional<std::string> layer;
   std::optional<bool> reserveSpace;
   std::optional<float> activeScale;
@@ -777,6 +778,7 @@ struct DockConfig {
   bool autoHide = false;                    // slide out when not hovered (overlay mode)
   bool smartAutoHide = false;               // hide while the active workspace has windows; show when it is empty
   std::int32_t autoHideRevealDelayMs = 250; // pointer dwell on the edge strip before revealing; 0 reveals immediately
+  bool autoHideFullEdge = false;            // reveal from anywhere along the screen edge, not only beside the dock
   std::string layer = "top";                // top | overlay
 
   constexpr bool isAutoHideEnabled() const noexcept { return autoHide || smartAutoHide; }

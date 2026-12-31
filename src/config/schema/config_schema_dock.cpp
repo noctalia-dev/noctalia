@@ -42,6 +42,7 @@ namespace noctalia::config::schema {
           optionalIntField(
               &DockMonitorOverride::autoHideRevealDelayMs, "auto_hide_reveal_delay_ms", kDockAutoHideRevealDelayMsRange
           ),
+          optionalBoolField(&DockMonitorOverride::autoHideFullEdge, "auto_hide_full_edge"),
           custom<DockMonitorOverride>(
               "layer",
               [](const toml::table& tbl, DockMonitorOverride& out, std::string_view parentPath, Diagnostics& diag) {
@@ -128,6 +129,7 @@ namespace noctalia::config::schema {
         field(&DockConfig::autoHide, "auto_hide"),
         field(&DockConfig::smartAutoHide, "smart_auto_hide"),
         field(&DockConfig::autoHideRevealDelayMs, "auto_hide_reveal_delay_ms", kDockAutoHideRevealDelayMsRange),
+        field(&DockConfig::autoHideFullEdge, "auto_hide_full_edge"),
         custom<DockConfig>(
             "layer",
             [](const toml::table& tbl, DockConfig& out, std::string_view parentPath, Diagnostics& diag) {

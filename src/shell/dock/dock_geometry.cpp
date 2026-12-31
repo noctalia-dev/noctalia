@@ -407,15 +407,17 @@ namespace shell::dock {
       const int trigger = kAutoHideTriggerPx + dockScreenEdgeOverlap(cfg, fractionalScale);
       const bool vertical = isVerticalEdge(edge);
       if (!vertical) {
-        const int px = static_cast<int>(std::lround(panel.panelW > 0.0F ? panel.panelX : 0.0F));
-        const int pw = static_cast<int>(std::lround(panel.panelW > 0.0F ? panel.panelW : static_cast<float>(surfaceW)));
+        const bool spanEdge = cfg.autoHideFullEdge || panel.panelW <= 0.0F;
+        const int px = spanEdge ? 0 : static_cast<int>(std::lround(panel.panelX));
+        const int pw = spanEdge ? surfaceW : static_cast<int>(std::lround(panel.panelW));
         if (edge == DockEdge::Bottom) {
           return {InputRect{px, surfaceH - trigger, pw, trigger}};
         }
         return {InputRect{px, 0, pw, trigger}};
       }
-      const int py = static_cast<int>(std::lround(panel.panelH > 0.0F ? panel.panelY : 0.0F));
-      const int ph = static_cast<int>(std::lround(panel.panelH > 0.0F ? panel.panelH : static_cast<float>(surfaceH)));
+      const bool spanEdge = cfg.autoHideFullEdge || panel.panelH <= 0.0F;
+      const int py = spanEdge ? 0 : static_cast<int>(std::lround(panel.panelY));
+      const int ph = spanEdge ? surfaceH : static_cast<int>(std::lround(panel.panelH));
       if (edge == DockEdge::Left) {
         return {InputRect{0, py, trigger, ph}};
       }
@@ -425,12 +427,15 @@ namespace shell::dock {
     const int zoomPad = pointerInside ? dockHoverZoomCrossPad(cfg) : 0;
     const int mainPad = pointerInside ? dockHoverZoomMainPad(cfg) : 0;
     const bool vertical = isVerticalEdge(cfg.position);
+    // Hovered, a dock revealed from the whole edge keeps it, so the pointer can reach the panel.
+    const bool spanEdge = cfg.autoHideFullEdge && cfg.isAutoHideEnabled() && pointerInside;
     if (!vertical) {
       if (panel.panelW <= 0.0F) {
         return {InputRect{0, 0, surfaceW, surfaceH}};
       }
-      const int px = std::max(0, static_cast<int>(std::lround(panel.panelX)) - mainPad);
-      const int pw = std::min(surfaceW - px, static_cast<int>(std::lround(panel.panelW)) + mainPad * 2);
+      const int px = spanEdge ? 0 : std::max(0, static_cast<int>(std::lround(panel.panelX)) - mainPad);
+      const int pw =
+          spanEdge ? surfaceW : std::min(surfaceW - px, static_cast<int>(std::lround(panel.panelW)) + mainPad * 2);
       if (cfg.position == DockEdge::Bottom) {
         const int py = std::max(0, static_cast<int>(std::lround(panel.panelY)) - zoomPad);
         const int ph = surfaceH - py;
@@ -444,8 +449,9 @@ namespace shell::dock {
     if (panel.panelH <= 0.0F) {
       return {InputRect{0, 0, surfaceW, surfaceH}};
     }
-    const int py = std::max(0, static_cast<int>(std::lround(panel.panelY)) - mainPad);
-    const int ph = std::min(surfaceH - py, static_cast<int>(std::lround(panel.panelH)) + mainPad * 2);
+    const int py = spanEdge ? 0 : std::max(0, static_cast<int>(std::lround(panel.panelY)) - mainPad);
+    const int ph =
+        spanEdge ? surfaceH : std::min(surfaceH - py, static_cast<int>(std::lround(panel.panelH)) + mainPad * 2);
     if (cfg.position == DockEdge::Right) {
       const int px = std::max(0, static_cast<int>(std::lround(panel.panelX)) - zoomPad);
       const int pw = surfaceW - px;
