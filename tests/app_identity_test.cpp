@@ -296,6 +296,54 @@ namespace {
     TEST_CHECK(firefox.icon == "firefox");
   }
 
+  void testProgressiveSuffixMatching() {
+    const DesktopEntry grayjay = issueEntry("grayjay", "Grayjay", "grayjay");
+    const auto grayjayMatch =
+        app_identity::findDesktopEntry("com.futo.grayjay.desktop", std::array<DesktopEntry, 1>{grayjay});
+    TEST_CHECK(grayjayMatch && grayjayMatch->id == "grayjay");
+    TEST_CHECK(grayjayMatch && grayjayMatch->icon == "grayjay");
+
+    const auto calculators = std::array<DesktopEntry, 2>{
+        issueEntry("io.elementary.calculator", "Calculator", "calculator"),
+        issueEntry("com.expidusos.calculator", "Calculator", "calculator"),
+    };
+    const auto elementaryCalculator = app_identity::findDesktopEntry("org.elementary.calculator", calculators);
+    TEST_CHECK(elementaryCalculator && elementaryCalculator->id == "io.elementary.calculator");
+
+    const auto ambiguousCalculators = std::array<DesktopEntry, 2>{
+        issueEntry("a.calculator", "A Calculator", "a-calculator"),
+        issueEntry("b.calculator", "B Calculator", "b-calculator"),
+    };
+    TEST_CHECK(!app_identity::findDesktopEntry("foo.calculator", ambiguousCalculators));
+
+    // Generic components are filtered individually: the id tail "calculator" is ambiguous, and the
+    // "desktop" component is dropped so the "kde.calculator" suffix uniquely resolves the entry.
+    const DesktopEntry kdeCalculator = issueEntry("org.kde.calculator", "Calculator", "calculator");
+    const DesktopEntry gnomeCalculator = issueEntry("org.gnome.calculator", "Calculator", "calculator");
+    const auto kdeGnomeCalculators = std::array<DesktopEntry, 2>{kdeCalculator, gnomeCalculator};
+    const auto kdeCalculatorMatch = app_identity::findDesktopEntry("kde.desktop.calculator", kdeGnomeCalculators);
+    TEST_CHECK(kdeCalculatorMatch && kdeCalculatorMatch->id == "org.kde.calculator");
+
+    TEST_CHECK(!app_identity::findDesktopEntry("app.application", std::array<DesktopEntry, 1>{kdeCalculator}));
+
+    // Ambiguous at every suffix length must not fall back to an earlier ambiguous or token match.
+    const auto ambiguousSuffixCalculators = std::array<DesktopEntry, 2>{
+        issueEntry("a.foo.calculator", "A Foo Calculator", "a-foo-calculator"),
+        issueEntry("b.foo.calculator", "B Foo Calculator", "b-foo-calculator"),
+    };
+    TEST_CHECK(!app_identity::findDesktopEntry("foo.calculator", ambiguousSuffixCalculators));
+
+    // No progressive candidates lets the token fallback resolve the entry.
+    const DesktopEntry calculatorFoo = issueEntry("calculator-foo", "Calculator Foo", "calculator-foo");
+    const auto tokenFallbackMatch =
+        app_identity::findDesktopEntry("foo.calculator", std::array<DesktopEntry, 1>{calculatorFoo});
+    TEST_CHECK(tokenFallbackMatch && tokenFallbackMatch->id == "calculator-foo");
+
+    const auto grayjayMixedCase =
+        app_identity::findDesktopEntry("COM.Futo.GrayJay.Desktop", std::array<DesktopEntry, 1>{grayjay});
+    TEST_CHECK(grayjayMixedCase && grayjayMixedCase->id == "grayjay");
+  }
+
 } // namespace
 
 int main() {
@@ -410,6 +458,7 @@ int main() {
   TEST_CHECK(resolvedSteamGame.startupWmClass == "steam_app_105600");
 
   testSharedNamespaceDoesNotIdentifyApplication();
+  testProgressiveSuffixMatching();
   testAppImageOriginDetection();
 
   return 0;
