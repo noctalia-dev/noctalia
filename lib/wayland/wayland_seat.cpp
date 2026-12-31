@@ -55,6 +55,21 @@ namespace {
       .orientation = [](void*, wl_touch*, std::int32_t, std::int32_t) {},
   };
 
+  const wl_data_offer_listener kDataOfferListener = {
+      .offer = [](void*, wl_data_offer*, const char*) {},
+      .source_actions = [](void*, wl_data_offer*, std::uint32_t) {},
+      .action = [](void*, wl_data_offer*, std::uint32_t) {},
+  };
+
+  const wl_data_device_listener kDataDeviceListener = {
+      .data_offer = &WaylandSeat::handleDataDeviceDataOffer,
+      .enter = &WaylandSeat::handleDataDeviceEnter,
+      .leave = &WaylandSeat::handleDataDeviceLeave,
+      .motion = &WaylandSeat::handleDataDeviceMotion,
+      .drop = &WaylandSeat::handleDataDeviceDrop,
+      .selection = &WaylandSeat::handleDataDeviceSelection,
+  };
+
   constexpr Logger kLog("seat");
 
   constexpr float kAxisValue120PerStep = 120.0F;
@@ -67,6 +82,7 @@ void WaylandSeat::bind(wl_seat* seat) {
   m_seat = seat;
   m_lastUserActivitySteady = SteadyClock::now();
   wl_seat_add_listener(seat, &kSeatListener, this);
+  ensureDataDevice();
 }
 
 void WaylandSeat::bumpUserActivity() noexcept { m_lastUserActivitySteady = SteadyClock::now(); }
@@ -79,8 +95,112 @@ double WaylandSeat::userIdleSeconds() const noexcept {
 
 void WaylandSeat::setCursorShapeManager(wp_cursor_shape_manager_v1* manager) { m_cursorShapeManager = manager; }
 
+void WaylandSeat::setDataDeviceManager(wl_data_device_manager* manager) {
+  m_dataDeviceManager = manager;
+  ensureDataDevice();
+}
+
 void WaylandSeat::setPointerEventCallback(PointerEventCallback callback) {
   m_pointerEventCallback = std::move(callback);
+}
+
+void WaylandSeat::setDragEventCallback(DragEventCallback callback) { m_dragEventCallback = std::move(callback); }
+
+void WaylandSeat::ensureDataDevice() {
+  if (m_dataDevice != nullptr || m_dataDeviceManager == nullptr || m_seat == nullptr) {
+    return;
+  }
+  m_dataDevice = wl_data_device_manager_get_data_device(m_dataDeviceManager, m_seat);
+  if (m_dataDevice != nullptr) {
+    wl_data_device_add_listener(m_dataDevice, &kDataDeviceListener, this);
+    kLog.info("data_device: bound");
+  }
+}
+
+void WaylandSeat::clearActiveDrag(DragEvent::Type notifyType, bool notify) {
+  if (m_activeDragOffer != nullptr) {
+    wl_data_offer_destroy(m_activeDragOffer);
+    m_activeDragOffer = nullptr;
+  }
+  wl_surface* const prevSurface = m_activeDragSurface;
+  m_activeDragSurface = nullptr;
+  if (notify && prevSurface != nullptr && m_dragEventCallback) {
+    DragEvent event{};
+    event.type = notifyType;
+    event.surface = prevSurface;
+    m_dragEventCallback(event);
+  }
+}
+
+void WaylandSeat::handleDataDeviceDataOffer(void* data, wl_data_device*, wl_data_offer* offer) {
+  auto* self = static_cast<WaylandSeat*>(data);
+  if (self->m_pendingDataOffer != nullptr && self->m_pendingDataOffer != offer) {
+    wl_data_offer_destroy(self->m_pendingDataOffer);
+  }
+  self->m_pendingDataOffer = offer;
+  if (offer != nullptr) {
+    wl_data_offer_add_listener(offer, &kDataOfferListener, self);
+  }
+}
+
+void WaylandSeat::handleDataDeviceEnter(
+    void* data, wl_data_device*, std::uint32_t, wl_surface* surface, std::int32_t sx, std::int32_t sy,
+    wl_data_offer* offer
+) {
+  auto* self = static_cast<WaylandSeat*>(data);
+  if (self->m_activeDragOffer != nullptr && self->m_activeDragOffer != offer) {
+    wl_data_offer_destroy(self->m_activeDragOffer);
+  }
+  if (self->m_pendingDataOffer == offer) {
+    self->m_pendingDataOffer = nullptr;
+  }
+  self->m_activeDragOffer = offer;
+  self->m_activeDragSurface = surface;
+  if (self->m_dragEventCallback) {
+    DragEvent event{};
+    event.type = DragEvent::Type::Enter;
+    event.surface = surface;
+    event.sx = wl_fixed_to_double(sx);
+    event.sy = wl_fixed_to_double(sy);
+    self->m_dragEventCallback(event);
+  }
+}
+
+void WaylandSeat::handleDataDeviceLeave(void* data, wl_data_device*) {
+  auto* self = static_cast<WaylandSeat*>(data);
+  self->clearActiveDrag(DragEvent::Type::Leave, true);
+}
+
+void WaylandSeat::handleDataDeviceMotion(
+    void* data, wl_data_device*, std::uint32_t time, std::int32_t sx, std::int32_t sy
+) {
+  auto* self = static_cast<WaylandSeat*>(data);
+  if (self->m_activeDragSurface == nullptr || !self->m_dragEventCallback) {
+    return;
+  }
+  DragEvent event{};
+  event.type = DragEvent::Type::Motion;
+  event.surface = self->m_activeDragSurface;
+  event.sx = wl_fixed_to_double(sx);
+  event.sy = wl_fixed_to_double(sy);
+  event.time = time;
+  self->m_dragEventCallback(event);
+}
+
+void WaylandSeat::handleDataDeviceDrop(void* data, wl_data_device*) {
+  auto* self = static_cast<WaylandSeat*>(data);
+  self->clearActiveDrag(DragEvent::Type::Drop, true);
+}
+
+void WaylandSeat::handleDataDeviceSelection(void* data, wl_data_device*, wl_data_offer* offer) {
+  auto* self = static_cast<WaylandSeat*>(data);
+  if (self->m_pendingDataOffer == offer) {
+    self->m_pendingDataOffer = nullptr;
+  }
+  // Clipboard is handled via ext/wlr-data-control; immediately destroy wl_data_device selection offers.
+  if (offer != nullptr && offer != self->m_activeDragOffer) {
+    wl_data_offer_destroy(offer);
+  }
 }
 
 void WaylandSeat::setKeyboardEventCallback(KeyboardEventCallback callback) {
@@ -174,9 +294,27 @@ void WaylandSeat::forgetSurface(wl_surface* surface) noexcept {
     m_activeTouchId = -1;
   }
   std::erase_if(m_pendingTouchEvents, [surface](const PointerEvent& event) { return event.surface == surface; });
+  if (m_activeDragSurface == surface) {
+    clearActiveDrag(DragEvent::Type::Leave, true);
+  }
 }
 
 void WaylandSeat::cleanup() {
+  if (m_pendingDataOffer != nullptr) {
+    wl_data_offer_destroy(m_pendingDataOffer);
+    m_pendingDataOffer = nullptr;
+  }
+  clearActiveDrag(DragEvent::Type::Leave, false);
+  if (m_dataDevice != nullptr) {
+    if (wl_data_device_get_version(m_dataDevice) >= WL_DATA_DEVICE_RELEASE_SINCE_VERSION) {
+      wl_data_device_release(m_dataDevice);
+    } else {
+      wl_data_device_destroy(m_dataDevice);
+    }
+    m_dataDevice = nullptr;
+  }
+  m_dataDeviceManager = nullptr;
+
   if (m_cursorShapeDevice != nullptr) {
     wp_cursor_shape_device_v1_destroy(m_cursorShapeDevice);
     m_cursorShapeDevice = nullptr;

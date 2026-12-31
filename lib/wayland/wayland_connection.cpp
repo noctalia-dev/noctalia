@@ -35,6 +35,7 @@ namespace {
   constexpr std::uint32_t kXdgOutputManagerVersion = 3;
   constexpr std::uint32_t kXdgWmBaseVersion = 6;
   constexpr std::uint32_t kCursorShapeManagerVersion = 1;
+  constexpr std::uint32_t kDataDeviceManagerVersion = 3;
   constexpr std::uint32_t kXdgActivationVersion = 1;
   constexpr std::uint32_t kFractionalScaleManagerVersion = 1;
   constexpr std::uint32_t kViewporterVersion = 1;
@@ -678,6 +679,10 @@ void WaylandConnection::setPointerEventCallback(WaylandSeat::PointerEventCallbac
   });
 }
 
+void WaylandConnection::setDragEventCallback(WaylandSeat::DragEventCallback callback) {
+  m_seatHandler.setDragEventCallback(std::move(callback));
+}
+
 void WaylandConnection::registerSurfaceOutput(wl_surface* surface, wl_output* output) {
   if (surface == nullptr || output == nullptr) {
     return;
@@ -1115,6 +1120,15 @@ void WaylandConnection::bindGlobal(
     return;
   }
 
+  if (interfaceName == wl_data_device_manager_interface.name) {
+    const auto bindVersion = std::min(version, kDataDeviceManagerVersion);
+    m_dataDeviceManager = static_cast<wl_data_device_manager*>(
+        wl_registry_bind(registry, name, &wl_data_device_manager_interface, bindVersion)
+    );
+    m_seatHandler.setDataDeviceManager(m_dataDeviceManager);
+    return;
+  }
+
   if (interfaceName == xdg_activation_v1_interface.name) {
     const auto bindVersion = std::min(version, kXdgActivationVersion);
     m_xdgActivation =
@@ -1233,6 +1247,11 @@ void WaylandConnection::cleanup() {
   if (m_cursorShapeManager != nullptr) {
     wp_cursor_shape_manager_v1_destroy(m_cursorShapeManager);
     m_cursorShapeManager = nullptr;
+  }
+
+  if (m_dataDeviceManager != nullptr) {
+    wl_data_device_manager_destroy(m_dataDeviceManager);
+    m_dataDeviceManager = nullptr;
   }
 
   if (m_seat != nullptr) {

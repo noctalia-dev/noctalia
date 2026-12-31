@@ -494,6 +494,8 @@ void Application::initInputDispatch() {
     m_notificationToast.onPointerEvent(event);
   });
 
+  m_wayland.setDragEventCallback([this](const DragEvent& event) { m_bar.onDragEvent(event); });
+
   m_wayland.setLockKeysChangeCallback([this] {
     if (m_lockScreen.isActive()) {
       m_lockScreen.onLockKeysChanged();

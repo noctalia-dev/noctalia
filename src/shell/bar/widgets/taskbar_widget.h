@@ -2,6 +2,7 @@
 
 #include "compositors/compositor_platform.h"
 #include "core/timer_manager.h"
+#include "shell/bar/drag_hover_dwell.h"
 #include "shell/bar/widget.h"
 #include "system/desktop_entry.h"
 #include "system/icon_resolver.h"
@@ -79,6 +80,8 @@ struct TaskbarWidgetOptions {
   bool showWindowTitle = false;
   int windowTitleMaxWidth = 100;
   int taskbarMaxWidth = 8192;
+  bool dragHoverFocus = true;
+  int dragHoverDelayMs = 500;
 };
 
 struct TaskbarWidgetContext {
@@ -98,6 +101,8 @@ public:
 
   void create() override;
   bool onPointerEvent(const PointerEvent& event) override;
+  void onDragEvent(const DragEvent& event) override;
+  bool wantsDragHover() const noexcept override { return m_configOptions.dragHoverFocus; }
   bool wantsBarHoverHighlight() const noexcept override { return false; }
   // Steps through whatever this taskbar shows: workspace groups when grouping, else tasks.
   void cycleAdjacent(int direction);
@@ -165,12 +170,25 @@ private:
 
   struct TaskTile {
     std::size_t taskIndex = 0;
+    std::uint64_t generation = 0;
     InputArea* area = nullptr;
     // Flat mode with visible titles; null otherwise.
     Label* titleLabel = nullptr;
     // Present when m_showActiveIndicator; visibility tracks task.active.
     Box* activeIndicator = nullptr;
     Box* minimizeIndicator = nullptr;
+    std::vector<TaskRef> cycleCandidates;
+    std::string cycleKey;
+    // Identifies the tile's window or app group across rebuilds.
+    std::string dragHoverKey;
+  };
+
+  struct DragHoverState {
+    DragHoverDwell dwell;
+    // The bar repeats the resting position after every layout: an unchanged one means the tiles moved, not the drag.
+    double lastSx = 0.0;
+    double lastSy = 0.0;
+    Timer dwellTimer;
   };
 
   // Gesture state for drag-to-reorder of pinned tiles in the flat strip. Holds no obligation to
@@ -243,6 +261,9 @@ private:
   static bool allWindowsMinimized(const TaskModel& task);
   static std::string taskTooltip(const TaskModel& task, std::size_t minimizedCount, std::size_t windowCount);
   void activateTaskModel(const TaskModel& task, bool primaryClick = false);
+  void cancelDragHover();
+  void activateDragHoverTarget();
+  const TaskTile* taskTileAt(double surfaceX, double surfaceY) const;
   void closeTaskModel(const TaskModel& task);
   void applyPinnedMerge(std::vector<TaskModel>& tasks);
   static void dropUnpinnedTasks(std::vector<TaskModel>& tasks, bool showRunning);
@@ -297,6 +318,7 @@ private:
   std::string m_barName;
   std::string m_widgetName;
   DragState m_drag;
+  DragHoverState m_dragHover;
   // Drag visuals, owned by the Layout phase and outliving the gesture: the tile currently lifted
   // out of the flow, and the placeholder holding its drop gap open (the strip owns the node).
   InputArea* m_dragFloatTile = nullptr;

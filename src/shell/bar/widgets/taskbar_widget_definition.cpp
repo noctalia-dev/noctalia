@@ -150,6 +150,17 @@ const noctalia::bar::WidgetDefinition<TaskbarWidgetOptions>& taskbarWidgetDefini
                           .key = "show_running",
                           .presentation = presentation("taskbar.windows", matches("group_by_workspace", {"false"})),
                       }),
+                      field<&Options::dragHoverFocus>({
+                          .key = "drag_hover_focus",
+                          .presentation = presentation("taskbar.windows"),
+                      }),
+                      field<&Options::dragHoverDelayMs>({
+                          .key = "drag_hover_delay_ms",
+                          .minValue = 100.0,
+                          .maxValue = 2000.0,
+                          .step = 50.0,
+                          .presentation = presentation("taskbar.windows", matches("drag_hover_focus", {"true"})),
+                      }),
                       field<&Options::onlyActiveWorkspace>({
                           .key = "only_active_workspace",
                           .presentation = presentation("taskbar.grouping", std::nullopt, true),
