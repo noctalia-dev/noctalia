@@ -1,4 +1,8 @@
+#include "config/config_service.h"
 #include "core/deferred_call.h"
+#include "core/input/key_chord.h"
+#include "core/input/key_symbols.h"
+#include "core/input/keybind_matcher.h"
 #include "launcher/app_provider.h"
 #include "launcher/emoji_provider.h"
 #include "shell/launcher/launcher_panel.h"
@@ -7,9 +11,13 @@
 #include "ui/controls/segmented.h"
 
 #include <algorithm>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <string_view>
+#include <unistd.h>
 #include <vector>
 
 namespace {
@@ -121,6 +129,21 @@ public:
     TEST_CHECK(panel.supportsResultGrid());
   }
 
+  static std::size_t selectedIndex(const LauncherPanel& panel) { return panel.m_selectedIndex; }
+
+  static void installArrowKeybinds() {
+    const KeyChord up = *parseKeyChordSpec("Up");
+    const KeyChord down = *parseKeyChordSpec("Down");
+    KeybindMatcher::setMatcher(KeybindAction::Up, [up](std::uint32_t sym, std::uint32_t mods) {
+      return keyChordMatches(up, sym, mods);
+    });
+    KeybindMatcher::setMatcher(KeybindAction::Down, [down](std::uint32_t sym, std::uint32_t mods) {
+      return keyChordMatches(down, sym, mods);
+    });
+  }
+
+  static bool pressKey(LauncherPanel& panel, std::uint32_t sym) { return panel.handleKeyEvent(sym, 0); }
+
   static void initialize(LauncherPanel& panel, Segmented& navigation, Segmented& categories) {
     panel.m_browserMode = true;
     panel.m_launcherNavigation = &navigation;
@@ -156,6 +179,32 @@ public:
 };
 
 namespace {
+  struct SelectionWrapFixture {
+    std::filesystem::path root;
+    std::string configHome;
+    std::string stateHome;
+    std::string dataHome;
+
+    SelectionWrapFixture()
+        : root(std::filesystem::temp_directory_path() / ("noctalia-launcher-wrap-" + std::to_string(::getpid()))) {
+      std::filesystem::remove_all(root);
+      std::filesystem::create_directories(root / "config" / "noctalia");
+      std::ofstream out(root / "config" / "noctalia" / "config.toml", std::ios::trunc);
+      out << "[shell.launcher]\nlayout = \"simple\"\n";
+      configHome = (root / "config").string();
+      stateHome = (root / "state").string();
+      dataHome = (root / "data").string();
+      ::setenv("NOCTALIA_CONFIG_HOME", configHome.c_str(), 1);
+      ::setenv("XDG_STATE_HOME", stateHome.c_str(), 1);
+      ::setenv("NOCTALIA_DATA_HOME", dataHome.c_str(), 1);
+    }
+
+    ~SelectionWrapFixture() {
+      std::error_code ec;
+      std::filesystem::remove_all(root, ec);
+    }
+  };
+
   void selectTab(Segmented& navigation, std::size_t index) {
     navigation.setSelectedIndex(index);
     for (auto& callback : DeferredCall::takePending()) {
@@ -186,6 +235,37 @@ int main() {
   selectTab(navigation, LauncherPanelTestAccess::categoriesSlot(panel));
   TEST_CHECK(categories.selectedIndex() == 1);
   LauncherPanelTestAccess::expectResults(panel, {"editor", "terminal"});
+
+  // Arrow-key selection stops at the list ends by default and wraps when enabled.
+  {
+    SelectionWrapFixture fixture;
+    LauncherPanelTestAccess::installArrowKeybinds();
+    ConfigService config;
+    TEST_CHECK(config.setOverride({"shell", "launcher", "wrap_selection"}, true));
+
+    Segmented nav;
+    Segmented cats;
+    LauncherPanel wrapPanel(&config, nullptr, nullptr);
+    LauncherPanelTestAccess::initialize(wrapPanel, nav, cats);
+    selectTab(nav, LauncherPanelTestAccess::categoriesSlot(wrapPanel));
+    selectTab(nav, LauncherPanelTestAccess::allSlot(wrapPanel));
+    TEST_CHECK(LauncherPanelTestAccess::selectedIndex(wrapPanel) == 0);
+    LauncherPanelTestAccess::pressKey(wrapPanel, XKB_KEY_Up);
+    TEST_CHECK(LauncherPanelTestAccess::selectedIndex(wrapPanel) == 2);
+    LauncherPanelTestAccess::pressKey(wrapPanel, XKB_KEY_Down);
+    TEST_CHECK(LauncherPanelTestAccess::selectedIndex(wrapPanel) == 0);
+
+    Segmented plainNav;
+    Segmented plainCats;
+    LauncherPanel plainPanel(nullptr, nullptr, nullptr);
+    LauncherPanelTestAccess::initialize(plainPanel, plainNav, plainCats);
+    selectTab(plainNav, LauncherPanelTestAccess::categoriesSlot(plainPanel));
+    selectTab(plainNav, LauncherPanelTestAccess::allSlot(plainPanel));
+    LauncherPanelTestAccess::pressKey(plainPanel, XKB_KEY_Up);
+    TEST_CHECK(LauncherPanelTestAccess::selectedIndex(plainPanel) == 0);
+    LauncherPanelTestAccess::pressKey(plainPanel, XKB_KEY_Down);
+    TEST_CHECK(LauncherPanelTestAccess::selectedIndex(plainPanel) == 1);
+  }
 
   return 0;
 }

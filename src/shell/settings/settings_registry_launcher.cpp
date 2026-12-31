@@ -184,6 +184,11 @@ namespace settings::registry {
         ToggleSetting{cfg.shell.launcher.ignoreMouse}, "launcher ignore disable mouse input pointer keyboard only"
     ));
     entries.push_back(makeEntry(
+        SettingsSection::Launcher, "behavior", tr("settings.schema.panels.launcher-wrap-selection.label"),
+        tr("settings.schema.panels.launcher-wrap-selection.description"), {"shell", "launcher", "wrap_selection"},
+        ToggleSetting{cfg.shell.launcher.wrapSelection}, "launcher wrap selection cycle loop first last arrow"
+    ));
+    entries.push_back(makeEntry(
         SettingsSection::Launcher, "behavior", tr("settings.schema.panels.launcher-currency-exchange.label"),
         tr("settings.schema.panels.launcher-currency-exchange.description"),
         {"shell", "launcher", "fetch_exchange_rates"}, ToggleSetting{cfg.shell.launcher.fetchExchangeRates},
