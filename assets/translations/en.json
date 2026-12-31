@@ -4595,6 +4595,7 @@
         "focus-hint": "Focus Hint",
         "full": "Full",
         "gauge": "Gauge",
+        "global": "Global",
         "glyph": "Glyph",
         "gpu-temp": "GPU Temperature",
         "gpu-usage": "GPU Usage",
@@ -4610,6 +4611,7 @@
         "input": "Input",
         "instance": "Per Placement",
         "kilobytes": "kB/s",
+        "local": "Local",
         "megabytes": "MB/s",
         "minimal": "Minimal",
         "name": "Name",
@@ -4659,6 +4661,10 @@
           "description": "Minimum active workspace pill length along the bar, as a multiple of pill thickness",
           "label": "Active Pill Size",
           "workspaces-description": "Minimum active workspace pill length along the bar, as a multiple of pill thickness; labels may expand beyond this"
+        },
+        "active-workspace-scope": {
+          "description": "Global highlights active workspaces across selected monitors, subject to Highlight Focused Monitor Only. Local highlights only the active workspace on the monitor hosting this bar.",
+          "label": "Active Workspace Scope"
         },
         "album-art-only": {
           "description": "Show only the album artwork without the track title",
@@ -4820,7 +4826,7 @@
           "description": "Only highlight the active workspace on the focused monitor",
           "label": "Highlight Focused Monitor Only",
           "taskbar-description": "Only highlight the active workspace on the monitor that has keyboard or pointer focus; active workspaces on other monitors use the occupied color and the inactive capsule style",
-          "workspaces-description": "Only highlight the active workspace on the monitor that has keyboard or pointer focus; other monitors show their active workspace as occupied instead"
+          "workspaces-description": "Only highlight the active workspace on the monitor that has keyboard or pointer focus; active workspaces on other monitors use the occupied color and inactive indicator sizing"
         },
         "font-family": {
           "description": "Typeface for this widget; leave empty to inherit the bar font",

@@ -80,9 +80,10 @@ WorkspacesWidget::WorkspacesWidget(
       m_monitors(std::move(options.monitors)), m_separator(std::move(options.separator)),
       m_pillScale(options.pillScale), m_activePillSize(std::clamp(options.activePillSize, 0.25F, 8.0F)),
       m_inactivePillSize(std::clamp(options.inactivePillSize, 0.25F, 8.0F)), m_style(options.style),
-      m_focusedOutputOnly(options.focusedOutputOnly), m_changeColorOnHover(options.changeColorOnHover),
-      m_focusedColor(options.focusedColor), m_occupiedColor(options.occupiedColor), m_emptyColor(options.emptyColor),
-      m_urgentColor(options.urgentColor), m_separatorColor(options.separatorColor) {
+      m_focusedOutputOnly(options.focusedOutputOnly), m_activeWorkspaceScope(options.activeWorkspaceScope),
+      m_changeColorOnHover(options.changeColorOnHover), m_focusedColor(options.focusedColor),
+      m_occupiedColor(options.occupiedColor), m_emptyColor(options.emptyColor), m_urgentColor(options.urgentColor),
+      m_separatorColor(options.separatorColor) {
   buildDesktopIconIndex();
 }
 
@@ -90,12 +91,15 @@ WorkspacesWidget::WorkspacesWidget(
 // rule, then label content, then the occupied filter. FocusHint annotates only the
 // focused workspace, so the occupied filter never applies to it.
 // An empty label still annotates when the focused app icon fills the pill.
-bool WorkspacesWidget::shouldShowWorkspaceLabel(const Workspace& workspace, std::string_view label) const noexcept {
+bool WorkspacesWidget::shouldShowWorkspaceLabel(
+    const Workspace& workspace, wl_output* output, std::string_view label
+) const noexcept {
   if (!m_showLabels) {
     return false;
   }
   if (isFocusHint()) {
-    return workspace.active && (!label.empty() || (m_showIcons && !activeWindowAppId().empty()));
+    return workspaceUsesFocusedStyle(workspace, output)
+        && (!label.empty() || (m_showIcons && !activeWindowAppId().empty()));
   }
   if (label.empty()) {
     return false;
@@ -319,7 +323,7 @@ void WorkspacesWidget::doUpdate(Renderer& renderer) {
   }
 
   if (!structuralChange && !activeChange && !hideWhenEmptyTransition) {
-    if (m_focusedOutputOnly) {
+    if (m_focusedOutputOnly && m_activeWorkspaceScope == WorkspacesActiveWorkspaceScope::Global) {
       // Focus moving between two other outputs changes which workspace is styled as focused.
       wl_output* focusedOutput = m_platform.preferredInteractiveOutput();
       if (focusedOutput != m_lastFocusedOutput) {
@@ -429,7 +433,7 @@ void WorkspacesWidget::rebuild(Renderer& renderer) {
               .output = state.output,
               .key = key,
               .label = label,
-              .showLabel = shouldShowWorkspaceLabel(workspace, label),
+              .showLabel = shouldShowWorkspaceLabel(workspace, state.output, label),
               .exiting = false,
               .snapshot = snapshotIndex.has_value() ? &m_rebuildSnapshot[*snapshotIndex] : nullptr,
           }
@@ -451,7 +455,7 @@ void WorkspacesWidget::rebuild(Renderer& renderer) {
               .output = state.output,
               .key = workspaceIdentityKey(workspace, state.output),
               .label = label,
-              .showLabel = shouldShowWorkspaceLabel(workspace, label),
+              .showLabel = shouldShowWorkspaceLabel(workspace, state.output, label),
           }
       );
     }
@@ -522,8 +526,9 @@ void WorkspacesWidget::rebuild(Renderer& renderer) {
 
     if (isFocusHint()) {
       const float dotSize = focusedPillDotSize();
-      const bool hasIcon = m_showIcons && entry.workspace.active && !activeWindowAppId().empty();
-      if (!entry.workspace.active) {
+      const bool focused = workspaceUsesFocusedStyle(entry.workspace, entry.output);
+      const bool hasIcon = m_showIcons && focused && !activeWindowAppId().empty();
+      if (!focused) {
         slot.inactiveWidth = dotSize;
         slot.activeWidth = dotSize;
       } else {
@@ -559,7 +564,7 @@ void WorkspacesWidget::rebuild(Renderer& renderer) {
     auto area = ui::inputArea({});
     area->setClipChildren(true);
     const float w = entry.exiting && entry.snapshot != nullptr ? entry.snapshot->width
-        : ws.active                                            ? slot.activeWidth
+        : workspaceUsesFocusedStyle(ws, entry.output)          ? slot.activeWidth
                                                                : slot.inactiveWidth;
     area->setFrameSize(w, m_indicatorHeight);
 
@@ -789,7 +794,9 @@ void WorkspacesWidget::computeTargets() {
   float cursor = 0.0F;
   for (auto& it : m_items) {
     const bool hidden = isWorkspaceHidden(it.workspace);
-    const float w = (it.exiting || hidden) ? 0.0F : (it.workspace.active ? it.activeWidth : it.inactiveWidth);
+    const float w = (it.exiting || hidden)
+        ? 0.0F
+        : (workspaceUsesFocusedStyle(it.workspace, it.output) ? it.activeWidth : it.inactiveWidth);
     it.targetX = cursor;
     it.targetWidth = w;
     it.targetOpacity = (it.exiting || hidden) ? 0.0F : 1.0F;
@@ -881,7 +888,7 @@ void WorkspacesWidget::recalculateItemMetrics(
   const FontWeight configuredFontWeight = labelFontWeight();
 
   item.label = label;
-  item.showLabel = shouldShowWorkspaceLabel(workspace, label);
+  item.showLabel = shouldShowWorkspaceLabel(workspace, item.output, label);
   syncItemTooltip(item, workspace);
 
   if (isWorkspaceHidden(workspace)) {
@@ -915,8 +922,9 @@ void WorkspacesWidget::recalculateItemMetrics(
     }
   } else if (isFocusHint()) {
     const float dotSize = focusedPillDotSize();
-    const bool hasIcon = m_showIcons && workspace.active && !activeWindowAppId().empty();
-    if (!workspace.active) {
+    const bool focused = workspaceUsesFocusedStyle(workspace, item.output);
+    const bool hasIcon = m_showIcons && focused && !activeWindowAppId().empty();
+    if (!focused) {
       item.inactiveWidth = dotSize;
       item.activeWidth = dotSize;
     } else {
@@ -938,7 +946,10 @@ void WorkspacesWidget::recalculateItemMetrics(
   }
 
   ensureItemLabel(renderer, item, workspace);
-  if (showsActiveIcon() && workspace.active && item.icon == nullptr && item.area != nullptr) {
+  if (showsActiveIcon()
+      && workspaceUsesFocusedStyle(workspace, item.output)
+      && item.icon == nullptr
+      && item.area != nullptr) {
     item.showIcon = true;
     item.icon = static_cast<Image*>(item.area->addChild(
         ui::image({
@@ -1174,7 +1185,7 @@ void WorkspacesWidget::applyItemLayout(Item& it) {
   it.area->setPosition(m_isVertical ? crossPosition : position, m_isVertical ? position : crossPosition);
   it.area->setFrameSize(itemW, itemH);
   if (it.indicator != nullptr) {
-    if (isFocusHint() && !it.workspace.active) {
+    if (isFocusHint() && !workspaceUsesFocusedStyle(it.workspace, it.output)) {
       const float dotSize = focusedPillDotSize();
       const float dotX = (itemW - dotSize) * 0.5F;
       const float dotY = (itemH - dotSize) * 0.5F;
@@ -1200,9 +1211,12 @@ void WorkspacesWidget::applyItemLayout(Item& it) {
       && it.text != nullptr
       && !it.label.empty()
       && it.currentWidth + 0.5F >= it.inactiveWidth
-      && (!isFocusHint() || it.workspace.active);
-  const bool showIcon =
-      showsActiveIcon() && it.workspace.active && it.showIcon && it.icon != nullptr && it.icon->hasImage();
+      && (!isFocusHint() || workspaceUsesFocusedStyle(it.workspace, it.output));
+  const bool showIcon = showsActiveIcon()
+      && workspaceUsesFocusedStyle(it.workspace, it.output)
+      && it.showIcon
+      && it.icon != nullptr
+      && it.icon->hasImage();
   if (it.text != nullptr) {
     it.text->setVisible(showText);
   }
@@ -1440,7 +1454,7 @@ void WorkspacesWidget::syncActiveWindowIcon(Renderer& renderer, Item& item) {
     return;
   }
 
-  if (!item.workspace.active) {
+  if (!workspaceUsesFocusedStyle(item.workspace, item.output)) {
     item.showIcon = false;
     if (!item.iconPath.empty() || item.icon->hasImage()) {
       item.iconPath.clear();
@@ -1568,7 +1582,13 @@ std::optional<std::size_t> WorkspacesWidget::numericWorkspaceId(const Workspace&
 }
 
 bool WorkspacesWidget::workspaceUsesFocusedStyle(const Workspace& workspace, wl_output* output) const {
-  return workspace.active && (!m_focusedOutputOnly || m_platform.preferredInteractiveOutput() == output);
+  if (!workspace.active) {
+    return false;
+  }
+  if (m_activeWorkspaceScope == WorkspacesActiveWorkspaceScope::Local) {
+    return output == m_output;
+  }
+  return !m_focusedOutputOnly || m_platform.preferredInteractiveOutput() == output;
 }
 
 ColorSpec WorkspacesWidget::workspaceFillColor(const Workspace& workspace, wl_output* output) const {
