@@ -431,7 +431,21 @@ namespace noctalia::cli {
     inline constexpr Command caffeineToggle{
         "caffeine-toggle", "Toggle caffeine (idle inhibitor)", {}, {}, {}, {}, {}, false
     };
-    inline constexpr Command clipboardClear{"clipboard-clear", "Clear clipboard history", {}, {}, {}, {}, {}, false};
+    inline constexpr std::array kMsgClipboardClearFlags{
+        Flag{
+            "--saved",
+            {},
+            {},
+            "Delete history saved on disk (only while clipboard_enabled = false)",
+            {},
+            {},
+            false,
+            false
+        },
+    };
+    inline constexpr Command clipboardClear{
+        "clipboard-clear", "Clear clipboard history", {}, {}, kMsgClipboardClearFlags, {}, {}, false
+    };
     inline constexpr Command clipboardCopy{
         "clipboard-copy", "Copy text to the clipboard", {}, {}, {}, kMsgClipboardCopyPositionals, {}, false
     };

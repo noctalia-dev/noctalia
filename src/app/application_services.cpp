@@ -507,7 +507,11 @@ void Application::syncClipboardService() {
   // and the history UI.
   m_wayland.extension<ClipboardGlobals>().setClipboardService(&m_clipboardService);
   Input::setTextClipboard(&m_clipboardService);
+  const bool wasEnabled = m_clipboardService.historyRetentionEnabled();
   m_clipboardService.setHistoryRetentionEnabled(enabled);
+  if (wasEnabled && !enabled && m_clipboardService.hasStoredHistory()) {
+    m_settingsWindow.promptClipboardHistoryDelete();
+  }
   // Taking the selection over when its owner exits belongs to that same live
   // transport, so it follows its own setting rather than history retention.
   m_clipboardService.setKeepFromClosedApps(m_configService.config().shell.clipboardKeepFromClosedApps);

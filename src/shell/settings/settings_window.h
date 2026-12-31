@@ -158,6 +158,7 @@ public:
   void markSettingsWriteError(std::string message);
   void warnOnUnusableCustomSchedule(const std::vector<std::string>& path);
   void showTransientStatus(std::string message, bool isError = false);
+  void promptClipboardHistoryDelete();
 
 private:
   void destroyWindow();
@@ -400,6 +401,7 @@ private:
   bool m_showOverriddenOnly = false;
   bool m_statusIsError = false;
   bool m_pendingEncryptedStorageReset = false;
+  bool m_pendingClipboardHistoryDelete = false;
   std::function<void()> m_openDesktopWidgetEditor;
   std::function<void()> m_openLockscreenWidgetEditor;
   std::function<void(std::string_view)> m_openWallpaperPanel;

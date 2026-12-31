@@ -102,6 +102,14 @@ void SettingsWindow::finishSettingsWrite(
   }
 }
 
+void SettingsWindow::promptClipboardHistoryDelete() {
+  if (!isOpen()) {
+    return;
+  }
+  m_pendingClipboardHistoryDelete = true;
+  onExternalOptionsChanged();
+}
+
 void SettingsWindow::showTransientStatus(std::string message, bool isError) {
   m_statusMessage = std::move(message);
   m_statusIsError = isError;
