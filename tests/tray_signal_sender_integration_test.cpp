@@ -6,15 +6,10 @@
 
 #include <atomic>
 #include <chrono>
-#include <csignal>
 #include <functional>
-#include <memory>
-#include <mutex>
 #include <sdbus-c++/sdbus-c++.h>
 #include <string>
-#include <sys/wait.h>
 #include <thread>
-#include <unistd.h>
 
 namespace {
   constexpr auto kItemInterface = "org.kde.StatusNotifierItem";
@@ -59,49 +54,23 @@ namespace {
     }
     return {};
   }
-
-  // Serves an item that switches its icon and emits NewIcon for every byte read from `commands`.
-  // The tray drops same-process items on the same path as duplicates, so it runs in its own process.
-  [[noreturn]] void runEmittingItem(const std::string& busName, int commands) {
-    auto connection = sdbus::createSessionBusConnection();
-    connection->requestName(sdbus::ServiceName{busName});
-    auto object = sdbus::createObject(*connection, sdbus::ObjectPath{kItemPath});
-    std::mutex iconMutex;
-    std::string iconName = "emitter-icon";
-    object
-        ->addVTable(sdbus::registerProperty("IconName").withGetter([&] {
-          const std::scoped_lock lock(iconMutex);
-          return iconName;
-        }))
-        .forInterface(kItemInterface);
-    connection->enterEventLoopAsync();
-
-    char command = 0;
-    while (read(commands, &command, 1) == 1) {
-      {
-        const std::scoped_lock lock(iconMutex);
-        iconName = "emitter-icon-changed";
-      }
-      object->emitSignal("NewIcon").onInterface(kItemInterface);
-    }
-    connection->leaveEventLoop();
-    _exit(0);
-  }
 } // namespace
 
 int main() {
   const std::string emitterName = "org.kde.StatusNotifierItem-1001-1";
   const std::string observerName = "org.kde.StatusNotifierItem-1002-1";
 
-  int commandPipe[2];
-  TEST_CHECK(pipe(commandPipe) == 0);
-  const pid_t emitter = fork();
-  TEST_CHECK(emitter >= 0);
-  if (emitter == 0) {
-    close(commandPipe[1]);
-    runEmittingItem(emitterName, commandPipe[0]);
-  }
-  close(commandPipe[0]);
+  // A bridge can export the same object path on two connections in one process.
+  auto emitterConnection = sdbus::createSessionBusConnection();
+  emitterConnection->requestName(sdbus::ServiceName{emitterName});
+  auto emitter = sdbus::createObject(*emitterConnection, sdbus::ObjectPath{kItemPath});
+  std::atomic<bool> changed = false;
+  emitter
+      ->addVTable(sdbus::registerProperty("IconName").withGetter([&] {
+        return std::string{changed ? "emitter-icon-changed" : "emitter-icon"};
+      }))
+      .forInterface(kItemInterface);
+  emitterConnection->enterEventLoopAsync();
 
   // Items share the default object path and register by well-known name, as Electron and
   // libappindicator items do.
@@ -129,13 +98,12 @@ int main() {
   drainFor(bus, std::chrono::milliseconds(1500));
 
   observerReads = 0;
-  TEST_CHECK(write(commandPipe[1], "x", 1) == 1);
+  changed = true;
+  emitter->emitSignal("NewIcon").onInterface(kItemInterface);
   TEST_CHECK(drainUntil(bus, [&]() { return iconNameOf(tray, emitterName) == "emitter-icon-changed"; }));
   drainFor(bus, std::chrono::milliseconds(300));
   TEST_CHECK(observerReads == 0);
 
-  close(commandPipe[1]);
-  int status = 0;
-  TEST_CHECK(waitpid(emitter, &status, 0) == emitter);
+  emitterConnection->leaveEventLoop();
   observerConnection->leaveEventLoop();
 }

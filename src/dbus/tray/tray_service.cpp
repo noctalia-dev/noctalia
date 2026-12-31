@@ -1858,22 +1858,25 @@ void TrayService::requestProcessNameForItem(const std::string& itemId, const std
   }
 }
 
-std::uint32_t TrayService::connectionPidForBusName(const std::string& busName) const {
-  if (busName.empty() || m_dbusProxy == nullptr || !looks_like_dbus_name(busName)) {
-    return 0;
+std::string TrayService::uniqueOwnerForBusName(const std::string& busName) const {
+  if (busName.starts_with(':')) {
+    return busName;
+  }
+  if (m_dbusProxy == nullptr || !looks_like_dbus_name(busName)) {
+    return {};
   }
 
   try {
-    std::uint32_t pid = 0;
-    m_dbusProxy->callMethod("GetConnectionUnixProcessID")
+    std::string owner;
+    m_dbusProxy->callMethod("GetNameOwner")
         .onInterface(kDbusInterface)
         .withTimeout(std::chrono::milliseconds(200))
         .withArguments(busName)
-        .storeResultsTo(pid);
-    return pid;
+        .storeResultsTo(owner);
+    return owner;
   } catch (const sdbus::Error& e) {
-    kLog.debug("pid lookup failed bus={} err={}", busName, e.what());
-    return 0;
+    kLog.debug("tray owner lookup failed bus={} err={}", busName, e.what());
+    return {};
   }
 }
 
@@ -1907,10 +1910,15 @@ void TrayService::registerOrRefreshItem(const std::string& busName, const std::s
   }
 
   if (!m_items.contains(itemId)) {
-    const auto pid = connectionPidForBusName(busName);
-    if (pid != 0) {
+    // One process can export the same object path on separate D-Bus connections.
+    const auto owner = uniqueOwnerForBusName(busName);
+    if (!owner.empty()) {
       for (const auto& [existingId, existingItem] : m_items) {
-        if (existingItem.objectPath == objectPath && connectionPidForBusName(existingItem.busName) == pid) {
+        if (existingItem.objectPath != objectPath) {
+          continue;
+        }
+        const auto existingOwner = m_itemOwners.find(existingId);
+        if (existingOwner != m_itemOwners.end() && existingOwner->second == owner) {
           kLog.debug(
               "tray item duplicate ignored id={} existing={} bus='{}' path='{}'", itemId, existingId, busName,
               objectPath
@@ -1918,6 +1926,7 @@ void TrayService::registerOrRefreshItem(const std::string& busName, const std::s
           return;
         }
       }
+      m_itemOwners[itemId] = owner;
     }
 
     kLog.debug("tray item registered id={} bus='{}' path='{}'", itemId, busName, objectPath);
@@ -1970,7 +1979,7 @@ void TrayService::registerOrRefreshItem(const std::string& busName, const std::s
 }
 
 void TrayService::attachItemProxySignals(const std::string& itemId, sdbus::IProxy& proxy) {
-  if (const auto itemIt = m_items.find(itemId); itemIt != m_items.end()) {
+  if (const auto itemIt = m_items.find(itemId); itemIt != m_items.end() && !m_itemOwners.contains(itemId)) {
     resolveItemOwner(itemId, itemIt->second.busName);
   }
 
@@ -2002,7 +2011,6 @@ void TrayService::attachItemProxySignals(const std::string& itemId, sdbus::IProx
 }
 
 void TrayService::resolveItemOwner(const std::string& itemId, const std::string& busName) {
-  m_itemOwners.erase(itemId);
   if (busName.starts_with(':')) {
     m_itemOwners[itemId] = busName;
     return;

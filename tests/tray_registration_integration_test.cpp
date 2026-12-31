@@ -85,6 +85,8 @@ int main(int argc, char** argv) {
               std::vector<std::string> items;
               if (scenario != "ayatana") {
                 items.push_back(std::string{itemName} + "/StatusNotifierItem");
+                // The same object can also be listed under its connection's unique name.
+                items.push_back(std::string{itemConnection->getUniqueName()} + "/StatusNotifierItem");
               }
               if (scenario != "default") {
                 items.push_back(std::string{itemName} + "/org/ayatana/NotificationItem");
