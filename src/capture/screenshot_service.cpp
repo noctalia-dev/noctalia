@@ -27,6 +27,8 @@
 #include "render/core/image_decoder.h"
 #include "render/core/image_resize.h"
 #include "render/render_context.h"
+#include "shell/bar/bar_reserved_zone.h"
+#include "shell/dock/dock_geometry.h"
 #include "shell/panel/panel_manager.h"
 #include "shell/wayland/clipboard_service.h"
 #include "shell/wayland/foreign_toplevels.h"
@@ -391,6 +393,59 @@ namespace {
       }
     }
     return outputs;
+  }
+
+  // Outputs whose bottom edge holds an enabled bar or dock while the top edge is free: the picker's
+  // mode bar goes to the top there so it does not cover them.
+  // The mode bar follows the bar like an attached panel: on the edge of a horizontal bar (top wins only
+  // when no bar sits at the bottom), just inside it; with no horizontal bar, on a horizontal dock's edge;
+  // else at the bottom.
+  std::vector<capture::ModeBarPlacement> modeBarPlacements(const WaylandConnection& wayland, const Config& config) {
+    std::vector<capture::ModeBarPlacement> placements;
+    for (const auto& output : wayland.outputs()) {
+      if (output.output == nullptr) {
+        continue;
+      }
+      float topInset = 0.0F;
+      float bottomInset = 0.0F;
+      // Space a bar reserves on its edge; layer-shell places a dock on the same edge beyond it.
+      float topReserved = 0.0F;
+      float bottomReserved = 0.0F;
+      bool topBar = false;
+      bool bottomBar = false;
+      for (const auto& base : config.bars) {
+        const BarConfig bar = ConfigService::resolveForOutput(base, output);
+        if (!bar.enabled || (bar.position != "top" && bar.position != "bottom")) {
+          continue;
+        }
+        const auto distance = static_cast<float>(reservedBarEdgeDistance(bar, config.shell.shadow));
+        const float reserved = bar.reserveSpace ? distance : 0.0F;
+        if (bar.position == "top") {
+          topBar = true;
+          topInset = std::max(topInset, distance);
+          topReserved = std::max(topReserved, reserved);
+        } else {
+          bottomBar = true;
+          bottomInset = std::max(bottomInset, distance);
+          bottomReserved = std::max(bottomReserved, reserved);
+        }
+      }
+      bool topDock = false;
+      const DockConfig dock = ConfigService::resolveForOutput(config.dock, output);
+      if (dock.enabled && (dock.position == DockEdge::Top || dock.position == DockEdge::Bottom)) {
+        const auto distance =
+            static_cast<float>(shell::dock::dockThickness(dock) + std::max<std::int32_t>(0, dock.marginEdge));
+        if (dock.position == DockEdge::Top) {
+          topDock = true;
+          topInset = std::max(topInset, topReserved + distance);
+        } else {
+          bottomInset = std::max(bottomInset, bottomReserved + distance);
+        }
+      }
+      const bool top = (topBar && !bottomBar) || (!topBar && !bottomBar && topDock);
+      placements.push_back({.output = output.output, .top = top, .edgeInset = top ? topInset : bottomInset});
+    }
+    return placements;
   }
 
   std::expected<wl_output*, std::string>
@@ -766,6 +821,29 @@ namespace {
       },
   };
 
+  capture::PickMode pickModeFromConfig(ScreenshotPickMode mode) {
+    switch (mode) {
+    case ScreenshotPickMode::Screen:
+      return capture::PickMode::Screen;
+    case ScreenshotPickMode::Window:
+      return capture::PickMode::Window;
+    case ScreenshotPickMode::Region:
+      return capture::PickMode::Region;
+    case ScreenshotPickMode::Auto:
+    default:
+      return capture::PickMode::Auto;
+    }
+  }
+
+  std::optional<capture::PickMode> pickModeFromName(std::string_view name) {
+    for (const auto& option : kScreenshotPickModes) {
+      if (option.key == name) {
+        return pickModeFromConfig(option.value);
+      }
+    }
+    return std::nullopt;
+  }
+
 } // namespace
 
 std::expected<ScreenshotIpcRequest, std::string> parseScreenshotIpcRequest(
@@ -827,7 +905,12 @@ std::expected<ScreenshotIpcRequest, std::string> parseScreenshotIpcRequest(
     base.quality = *value;
   }
 
-  return ScreenshotIpcRequest{.options = std::move(base), .target = parsed->joinedRemaining};
+  // A single-word target (screenshot-pick's mode) is a plain positional, so options may follow it.
+  std::string target = parsed->joinedRemaining;
+  if (target.empty() && !parsed->positionals.empty()) {
+    target = std::string(parsed->positionals.front());
+  }
+  return ScreenshotIpcRequest{.options = std::move(base), .target = std::move(target)};
 }
 
 struct ScreenshotService::CaptureBatch {
@@ -1129,6 +1212,35 @@ void ScreenshotService::registerIpc(IpcService& ipc, const ConfigService& config
     return "ok\n";
   });
 
+  ipc.bind(noctalia::cli::msg::screenshotPick, [this, &ipc, &configService](const std::string& args) -> std::string {
+    auto request = parseScreenshotIpcRequest(
+        noctalia::cli::msg::screenshotPick, args, outputOptionsFromConfig(configService.config()), callerCwdOf(ipc)
+    );
+    if (!request) {
+      return request.error();
+    }
+    if (!available()) {
+      return "error: screen capture is not available on this compositor\n";
+    }
+    if (overlayBusy()) {
+      return "error: a screenshot overlay is already active\n";
+    }
+    auto* renderContext = PanelManager::instance().renderContext();
+    if (renderContext == nullptr) {
+      return "error: render context unavailable\n";
+    }
+    capture::PickMode mode = pickModeFromConfig(configService.config().shell.screenshot.pickMode);
+    if (!request->target.empty()) {
+      const auto parsed = pickModeFromName(request->target);
+      if (!parsed.has_value()) {
+        return "error: unknown pick mode: " + request->target + "\n";
+      }
+      mode = *parsed;
+    }
+    beginRegionCapture(*renderContext, request->options, true, mode);
+    return "ok\n";
+  });
+
   ipc.bind(
       noctalia::cli::msg::screenshotFullscreen, [this, &ipc, &configService](const std::string& args) -> std::string {
         auto request = parseScreenshotIpcRequest(
@@ -1427,7 +1539,8 @@ void ScreenshotService::captureFullscreenInteractive(RenderContext& renderContex
 }
 
 void ScreenshotService::beginRegionCapture(
-    RenderContext& renderContext, const OutputOptions& options, bool rememberTarget
+    RenderContext& renderContext, const OutputOptions& options, bool rememberTarget,
+    std::optional<capture::PickMode> pickMode
 ) {
   // Repeated shortcuts must not cancel or queue behind the current capture.
   if (captureBusy()) {
@@ -1445,11 +1558,35 @@ void ScreenshotService::beginRegionCapture(
   m_regionOutputOptions = options;
   m_regionRenderContext = &renderContext;
   m_regionFullscreenPick = false;
+  m_regionPickMode = pickMode;
+  m_pickWindowPicking = false;
+  m_pickWindowUnavailableReason.clear();
+  m_pickWindows.clear();
+  m_pickWindowGeometries.clear();
+  // The mode bar shows on the output the picker was opened on.
+  m_pickModeBarOutput = pickMode.has_value() ? m_platform.preferredInteractiveOutput() : nullptr;
+  if (pickMode.has_value() && !m_toplevelCapture.available()) {
+    m_pickWindowUnavailableReason = i18n::tr("bar.screenshot.mode-window-no-capture");
+  } else if (pickMode.has_value() && !m_platform.providesWindowGeometry()) {
+    m_pickWindowUnavailableReason = i18n::tr("bar.screenshot.mode-window-no-positions");
+  } else if (pickMode.has_value()) {
+    m_pickWindowPicking = true;
+    m_pickWindowGeometries = m_platform.visibleWindowGeometries();
+    for (const auto& window : m_pickWindowGeometries) {
+      m_pickWindows.push_back(
+          capture::PickWindow{
+              .id = window.windowId,
+              .rect = LogicalRect{.x = window.x, .y = window.y, .width = window.width, .height = window.height},
+          }
+      );
+    }
+  }
   if (rememberTarget) {
     rememberAnnotationCaptureTarget();
   }
 
-  if (requestNativeCapture(UmbrielScreenshots::Kind::Region, options)) {
+  // The native selector only takes regions; the picker also needs windows, monitors and its mode bar.
+  if (!pickMode.has_value() && requestNativeCapture(UmbrielScreenshots::Kind::Region, options)) {
     return;
   }
   if (options.freezeScreen) {
@@ -1477,6 +1614,7 @@ void ScreenshotService::beginFullscreenCapture(RenderContext& renderContext, con
   m_regionOutputOptions = options;
   m_regionRenderContext = &renderContext;
   m_regionFullscreenPick = true;
+  m_regionPickMode.reset();
   rememberAnnotationCaptureTarget();
   if (requestNativeCapture(UmbrielScreenshots::Kind::PickOutput, options)) {
     return;
@@ -1516,6 +1654,24 @@ void ScreenshotService::ensureRegionOverlay() {
     m_regionFullscreenPick = false;
     notifyError(message);
   });
+  m_regionOverlay->setWindowPickCallback([this](const std::string& windowId) {
+    m_frozenScreenshots.clear();
+    if (m_regionOverlay != nullptr) {
+      m_regionOverlay->setFrozenScreenshots({});
+    }
+    m_regionPickMode.reset();
+    const auto picked = std::ranges::find(m_pickWindowGeometries, windowId, &WindowGeometry::windowId);
+    auto* handle = picked != m_pickWindowGeometries.end() ? m_platform.extHandleForWindowGeometry(*picked) : nullptr;
+    if (handle == nullptr) {
+      notifyError("Window is no longer available");
+      return;
+    }
+    if (m_toplevelCapture.busy()) {
+      notifyError("A window capture is already in progress");
+      return;
+    }
+    captureWindow(handle, m_regionOutputOptions);
+  });
 
   m_regionOverlay->setCompleteCallback(
       [this](std::optional<LogicalRect> region, wl_output* output, capture::ConfirmAction action) {
@@ -1532,7 +1688,7 @@ void ScreenshotService::ensureRegionOverlay() {
           return;
         }
 
-        if (m_regionFullscreenPick) {
+        if (m_regionFullscreenPick || output != nullptr) {
           if (output == nullptr) {
             m_frozenScreenshots.clear();
             if (m_regionOverlay != nullptr) {
@@ -1575,9 +1731,14 @@ void ScreenshotService::startRegionOverlay(RenderContext& renderContext) {
   m_regionFullscreenPick = false;
   ensureRegionOverlay();
   m_regionOverlay->setFrozenScreenshots({});
+  const bool picker = m_regionPickMode.has_value();
   const std::optional<LogicalRect> initial =
-      m_regionOutputOptions.rememberLastRegion ? loadRememberedRegion() : std::nullopt;
-  m_regionOverlay->begin(false, false, m_regionOutputOptions.confirmRegion, initial);
+      (!picker && m_regionOutputOptions.rememberLastRegion) ? loadRememberedRegion() : std::nullopt;
+  m_regionOverlay->setWindowPickUnavailableReason(m_pickWindowUnavailableReason);
+  m_regionOverlay->setPickMode(m_regionPickMode, m_pickWindowPicking, m_pickWindows);
+  m_regionOverlay->setModeBarPlacements(modeBarPlacements(m_wayland, m_configService.config()));
+  m_regionOverlay->setModeBarOutput(m_pickModeBarOutput);
+  m_regionOverlay->begin(false, false, !picker && m_regionOutputOptions.confirmRegion, initial);
 }
 
 void ScreenshotService::startFullscreenOverlay(RenderContext& renderContext) {
@@ -1585,6 +1746,7 @@ void ScreenshotService::startFullscreenOverlay(RenderContext& renderContext) {
   m_regionFullscreenPick = true;
   ensureRegionOverlay();
   m_regionOverlay->setFrozenScreenshots({});
+  m_regionOverlay->setPickMode(std::nullopt, false, {});
   m_regionOverlay->begin(false, true, false);
 }
 
@@ -1746,11 +1908,14 @@ void ScreenshotService::finishFreezeCapture() {
 
   ensureRegionOverlay();
   m_regionOverlay->setFrozenScreenshots(std::move(m_frozenScreenshots));
+  const bool plainRegion = !m_regionFullscreenPick && !m_regionPickMode.has_value();
   const std::optional<LogicalRect> initial =
-      (!m_regionFullscreenPick && m_regionOutputOptions.rememberLastRegion) ? loadRememberedRegion() : std::nullopt;
-  m_regionOverlay->begin(
-      true, m_regionFullscreenPick, !m_regionFullscreenPick && m_regionOutputOptions.confirmRegion, initial
-  );
+      (plainRegion && m_regionOutputOptions.rememberLastRegion) ? loadRememberedRegion() : std::nullopt;
+  m_regionOverlay->setWindowPickUnavailableReason(m_pickWindowUnavailableReason);
+  m_regionOverlay->setPickMode(m_regionPickMode, m_pickWindowPicking, m_pickWindows);
+  m_regionOverlay->setModeBarPlacements(modeBarPlacements(m_wayland, m_configService.config()));
+  m_regionOverlay->setModeBarOutput(m_pickModeBarOutput);
+  m_regionOverlay->begin(true, m_regionFullscreenPick, plainRegion && m_regionOutputOptions.confirmRegion, initial);
 }
 
 void ScreenshotService::abortFreezeCapture(const std::string& message) {

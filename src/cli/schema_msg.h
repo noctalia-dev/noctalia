@@ -69,6 +69,7 @@ namespace noctalia::cli {
   inline constexpr std::array<std::string_view, 3> kMsgBarLayerSetLayerChoices{"top", "overlay", "auto"};
   inline constexpr std::array<std::string_view, 2> kMsgEffectsProfileSetKindChoices{"output", "input"};
   inline constexpr std::array<std::string_view, 4> kMsgLogLevelSetLevelChoices{"debug", "info", "warn", "error"};
+  inline constexpr std::array<std::string_view, 4> kMsgScreenshotPickModeChoices{"auto", "screen", "window", "region"};
   inline constexpr std::array<std::string_view, 11> kMsgMediaActionChoices{
       "next",        "previous",        "toggle",    "play",        "pause",     "stop",
       "next-player", "previous-player", "volume-up", "volume-down", "volume-set"
@@ -211,6 +212,11 @@ namespace noctalia::cli {
           false,
           false,
           true
+      },
+  };
+  inline constexpr std::array kMsgScreenshotPickPositionals{
+      Positional{
+          "mode", "[shell.screenshot] pick_mode when omitted", kMsgScreenshotPickModeChoices, false, false, false
       },
   };
   inline constexpr std::array kMsgSessionPositionals{
@@ -760,6 +766,16 @@ namespace noctalia::cli {
         {},
         false
     };
+    inline constexpr Command screenshotPick{
+        "screenshot-pick",
+        "Pick a region, window or monitor interactively, with a mode bar",
+        {},
+        {},
+        kMsgScreenshotFlags,
+        kMsgScreenshotPickPositionals,
+        {},
+        false
+    };
     inline constexpr Command screenshotRegion{
         "screenshot-region", "Start an interactive region screenshot", {}, {}, kMsgScreenshotFlags, {}, {}, false
     };
@@ -1037,6 +1053,7 @@ namespace noctalia::cli {
       msg::powerSet,
       msg::screenshotAnnotate,
       msg::screenshotFullscreen,
+      msg::screenshotPick,
       msg::screenshotRegion,
       msg::screenshotWindow,
       msg::session,

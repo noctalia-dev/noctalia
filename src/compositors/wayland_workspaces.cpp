@@ -320,6 +320,14 @@ bool WaylandWorkspaces::publishesExtToplevelIdentity() const noexcept {
   return m_swayBackend->publishesExtToplevelIdentity();
 }
 
+std::vector<WindowGeometry> WaylandWorkspaces::visibleWindowGeometries() const {
+  return m_activeBackend != nullptr ? m_activeBackend->visibleWindowGeometries() : std::vector<WindowGeometry>{};
+}
+
+bool WaylandWorkspaces::providesWindowGeometry() const noexcept {
+  return m_activeBackend != nullptr && m_activeBackend->providesWindowGeometry();
+}
+
 std::vector<Workspace> WaylandWorkspaces::all() const {
   return m_activeBackend != nullptr ? m_activeBackend->all() : std::vector<Workspace>{};
 }

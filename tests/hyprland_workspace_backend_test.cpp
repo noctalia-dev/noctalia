@@ -24,6 +24,7 @@ namespace {
     TypedIdentity,
     TypedSpecialOverlay,
     TypedSpecialOverlayClosed,
+    TypedGeometry,
     NormalIdentity,
     Mixed,
     Malformed,
@@ -247,6 +248,26 @@ namespace {
     }
   ])";
 
+  // Listed bottom to top, as Hyprland does. Workspace 3 is not shown; 0x205 is unmapped and 0x206
+  // hidden (a background group tab).
+  constexpr std::string_view kTypedGeometryClientsJson = R"([
+    {"address": "0x201", "mapped": true, "hidden": false, "floating": false, "fullscreen": 0,
+     "workspace": {"address": "8", "type": "numbered", "name": "Eight"}, "at": [0, 0], "size": [960, 1080]},
+    {"address": "0x202", "mapped": true, "hidden": false, "floating": true, "fullscreen": 0,
+     "workspace": {"address": "8", "type": "numbered", "name": "Eight"}, "at": [100, 100], "size": [400, 300]},
+    {"address": "0x203", "mapped": true, "hidden": false, "floating": false, "fullscreen": 0,
+     "workspace": {"address": "special:magic", "type": "special", "name": "Scratch"}, "at": [200, 200],
+     "size": [800, 600]},
+    {"address": "0x204", "mapped": true, "hidden": false, "floating": false, "fullscreen": 0,
+     "workspace": {"address": "10", "type": "numbered", "name": "Ten"}, "at": [1920, 0], "size": [1920, 1080]},
+    {"address": "0x205", "mapped": false, "hidden": false, "floating": false, "fullscreen": 0,
+     "workspace": {"address": "8", "type": "numbered", "name": "Eight"}, "at": [960, 0], "size": [960, 1080]},
+    {"address": "0x206", "mapped": true, "hidden": true, "floating": false, "fullscreen": 0,
+     "workspace": {"address": "8", "type": "numbered", "name": "Eight"}, "at": [960, 0], "size": [960, 1080]},
+    {"address": "0x207", "mapped": true, "hidden": false, "floating": false, "fullscreen": 0,
+     "workspace": {"address": "3", "type": "numbered", "name": "Three"}, "at": [0, 0], "size": [1920, 1080]}
+  ])";
+
   constexpr std::string_view kMixedWorkspacesJson = R"([
     {"address": "8", "type": "named", "name": "Named Eight", "monitor": "WAYLAND-1"},
     {"id": 2, "name": "Two", "monitor": "WAYLAND-1"}
@@ -279,6 +300,7 @@ namespace {
       case SnapshotSchema::TypedSpecialOverlay:
         return std::string(kTypedSpecialOverlayWorkspacesJson);
       case SnapshotSchema::TypedSpecialOverlayClosed:
+      case SnapshotSchema::TypedGeometry:
         return std::string(kTypedSpecialOverlayWorkspacesJson);
       case SnapshotSchema::NormalIdentity:
         return std::string(kNormalWorkspacesJson);
@@ -298,7 +320,7 @@ namespace {
       if (schema == SnapshotSchema::TypedIdentity) {
         return std::string(kTypedMonitorsJson);
       }
-      if (schema == SnapshotSchema::TypedSpecialOverlay) {
+      if (schema == SnapshotSchema::TypedSpecialOverlay || schema == SnapshotSchema::TypedGeometry) {
         return std::string(kTypedSpecialOverlayMonitorsJson);
       }
       if (schema == SnapshotSchema::TypedSpecialOverlayClosed) {
@@ -321,6 +343,9 @@ namespace {
       }
       if (schema == SnapshotSchema::TypedSpecialOverlayClosed) {
         return std::string(kTypedSpecialOverlayClientsJson);
+      }
+      if (schema == SnapshotSchema::TypedGeometry) {
+        return std::string(kTypedGeometryClientsJson);
       }
       return schema == SnapshotSchema::NormalIdentity ? std::string(kNormalClientsJson) : "[]";
     }
@@ -657,6 +682,32 @@ int main() {
 
     checkPerOutputSpecialWorkspace(backend);
     checkSpecialWorkspaceToggle(backend, schema);
+  }
+
+  schema.store(SnapshotSchema::TypedGeometry);
+  {
+    compositors::hyprland::HyprlandRuntime runtime;
+    HyprlandWorkspaceBackend backend([](wl_output*) { return std::string("WAYLAND-1"); }, runtime);
+    backend.syncFromCompositor();
+    TEST_CHECK(backend.providesWindowGeometry());
+
+    // Topmost first: the open special workspace, then floating over tiles; hidden, unmapped and
+    // off-screen windows are left out.
+    const auto windows = backend.visibleWindowGeometries();
+    std::vector<std::string> ids;
+    ids.reserve(windows.size());
+    for (const auto& window : windows) {
+      ids.push_back(window.windowId);
+    }
+    TEST_CHECK(ids == std::vector<std::string>({"203", "202", "204", "201"}));
+    TEST_CHECK(
+        windows.size() == 4
+        && windows[1].x == 100
+        && windows[1].y == 100
+        && windows[1].width == 400
+        && windows[1].height == 300
+        && windows[1].extIdentifier.empty()
+    );
   }
 
   stop.store(true);

@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <nlohmann/json_fwd.hpp>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -40,6 +41,13 @@ public:
   // Public for tests: feed a sway GET_TREE payload and inspect the parsed state. Production
   // code reaches this only through requestTree() on the IPC socket.
   void parseTree(std::string_view payload);
+  // Public for tests: the on-screen views of a GET_TREE reply, topmost first. Views without an
+  // ext-foreign-toplevel identifier are left out, since window capture finds windows by it.
+  // skipWorkspace names a workspace whose views are left out (Scroll: scaled or in overview).
+  static std::vector<WindowGeometry>
+  windowGeometriesFromTree(const nlohmann::json& tree, std::string_view skipWorkspace = {});
+  std::vector<WindowGeometry> visibleWindowGeometries() const override;
+  bool providesWindowGeometry() const noexcept override { return isAvailable(); }
   std::vector<WorkspaceWindow> workspaceWindows(wl_output* output) const override;
   void focusWindow(const std::string& windowId) override;
   std::optional<std::string> focusedExtToplevelIdentifier() const override {
@@ -90,5 +98,9 @@ private:
   // was seen.
   std::string m_focusedExtToplevelIdentifier;
   bool m_publishesExtToplevelIdentity = false;
+  // Whether the compositor is Scroll, asked once on the first window geometry request.
+  mutable std::optional<bool> m_isScroll;
+  // Scroll: the focused workspace when it is scaled or in overview, else empty.
+  std::string scaledScrollWorkspace() const;
   ChangeCallback m_changeCallback;
 };
