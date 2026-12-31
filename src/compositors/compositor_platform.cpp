@@ -750,7 +750,7 @@ std::string CompositorPlatform::requestActivationToken(wl_surface* surface, std:
   return m_wayland.requestActivationToken(surface, serial);
 }
 
-bool CompositorPlatform::hasGammaControl() const noexcept { return m_shellGlobals.gammaControlManager() != nullptr; }
+bool CompositorPlatform::hasNightLight() const noexcept { return m_shellGlobals.hasNightLight(); }
 
 const std::vector<WaylandOutput>& CompositorPlatform::outputs() const noexcept { return m_wayland.outputs(); }
 

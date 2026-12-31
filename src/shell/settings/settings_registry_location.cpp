@@ -143,7 +143,7 @@ namespace settings::registry {
       entries.push_back(std::move(e));
     }
 
-    if (!env.gammaControlAvailable) {
+    if (!env.nightLightAvailable) {
       entries.push_back(makeEntry(
           SettingsSection::Location, "night-light", tr("settings.schema.services.night-light.label"),
           tr("settings.schema.services.night-light.requires-gamma-control"), {"nightlight", "enabled"},

@@ -3278,7 +3278,7 @@
         "night-light": {
           "description": "Shift screen colors warmer at night",
           "label": "Night Light",
-          "requires-gamma-control": "Compositor does not support gamma control"
+          "requires-gamma-control": "Compositor supports neither Hyprland CTM v2 nor gamma control"
         },
         "night-temperature": {
           "description": "Color temperature at night (Kelvin)",

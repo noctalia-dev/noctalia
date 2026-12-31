@@ -5,7 +5,13 @@ sidebar:
   order: 8
 ---
 
-Applies color temperature shifts using the Wayland `wlr-gamma-control` protocol. Supported on compositors that implement gamma control (Hyprland, Sway, niri, etc.). Follows the [`[location]`](/noctalia/services/location/) schedule when enabled; use `force` to ignore the schedule.
+Night light follows the [`[location]`](/noctalia/services/location/) schedule when enabled. Set `force` to keep the night temperature throughout the day.
+
+On Hyprland with `hyprland-ctm-control-v1` version 2 or later, Noctalia adjusts colors using a color transformation matrix (CTM). This leaves the gamma tables available for ICC calibration. At 6500 K Noctalia releases the matrix. A custom daytime temperature still applies.
+
+Only one application can control the matrix. If another client owns it, Noctalia logs a warning and leaves the display alone. Stop the other client and toggle night light off and on to retry.
+
+On compositors without CTM v2, including Sway and niri, night light requires `wlr-gamma-control`.
 
 ```toml
 [nightlight]
@@ -26,11 +32,11 @@ The fade is anchored to the wall clock, not to when Noctalia started. The temper
 
 - Startup applies the current scheduled (or forced) temperature immediately.
 - Enabling, disabling, or toggling `force` (from settings or [IPC](/noctalia/ipc/system-controls/#night-light)) snaps straight to the new temperature.
-- Disabling night light releases gamma control, which restores the compositor's native output instantly.
+- Disabling night light releases the matrix or gamma control, which restores the compositor's native output instantly.
 
 ## Scheduled Brightness
 
-Scheduled brightness adjusts screen brightness using the same day/night schedule from [`[location]`](/noctalia/services/location/) (sunrise/sunset or custom times). It is independent of night light and works on DDC and backlight displays even where gamma control is unavailable.
+Scheduled brightness adjusts screen brightness using the same day/night schedule from [`[location]`](/noctalia/services/location/) (sunrise/sunset or custom times). It is independent of night light and works on DDC and backlight displays even where night light is unavailable.
 
 ```toml
 [brightness]

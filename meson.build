@@ -302,6 +302,8 @@ foreach _p : [
     'protocols/wlr-foreign-toplevel-management-unstable-v1.xml'],
   ['wlr-data-control-unstable-v1',
     'protocols/wlr-data-control-unstable-v1.xml'],
+  ['hyprland-ctm-control-v1',
+    'protocols/hyprland-ctm-control-v1.xml'],
   ['hyprland-focus-grab-v1',
     'protocols/hyprland-focus-grab-v1.xml'],
   ['hyprland-toplevel-mapping-v1',
@@ -816,6 +818,7 @@ _noctalia_sources = files(
   'src/system/easyeffects_service.cpp',
   'src/system/day_night_schedule.cpp',
   'src/system/gamma_service.cpp',
+  'src/system/night_light_backend.cpp',
   'src/system/location_service.cpp',
   'src/capture/screencopy_capture.cpp',
   'src/capture/pointer_cursor_capture.cpp',
@@ -1121,6 +1124,16 @@ if build_tests
     command: [wayland_scanner, 'server-header', '@INPUT@', '@OUTPUT@'],
   )
 
+  _night_light_test_headers = []
+  foreach protocol : ['hyprland-ctm-control-v1', 'wlr-gamma-control-unstable-v1']
+    _night_light_test_headers += custom_target(protocol + '-test-server-header',
+      input: 'protocols/' + protocol + '.xml',
+      output: protocol + '-test-server-protocol.h',
+      command: [wayland_scanner, 'server-header', '@INPUT@', '@OUTPUT@'],
+    )
+  endforeach
+  _generated_headers += _night_light_test_headers
+
   _idle_test_server_h = custom_target('ext-idle-notify-v1-test-server-header',
     input: wayland_protos_dir / 'staging/ext-idle-notify/ext-idle-notify-v1.xml',
     output: 'ext-idle-notify-v1-test-server-protocol.h',
@@ -1258,6 +1271,7 @@ if build_tests
     'network_display',
     'network_manager_security',
     'network_secret_keyring',
+    'night_light_backend',
     'night_light_temperature_override',
     'niri_workspace_backend',
     'notification_dnd',
@@ -1389,6 +1403,13 @@ if build_tests
     override_options: ['b_ndebug=false'],
   )
   test('screencopy_connection_isolation', screencopy_connection_isolation_exe)
+
+  night_light_lifecycle_exe = executable('night_light_lifecycle_test',
+    sources: files('tests/night_light_lifecycle_test.cpp') + _night_light_test_headers,
+    dependencies: [noctalia_core_dep, wayland_server_dep],
+    override_options: ['b_ndebug=false'],
+  )
+  test('night_light_lifecycle', night_light_lifecycle_exe)
 
   idle_manager_exe = executable('idle_manager_test',
     sources: files('tests/idle_manager_test.cpp') + [_idle_test_server_h],

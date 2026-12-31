@@ -2,12 +2,13 @@
 
 #include "config/config_service.h"
 #include "core/timer_manager.h"
+#include "system/night_light_backend.h"
 #include "system/night_light_temperature_override.h"
 
 #include <chrono>
 #include <cstdint>
 #include <functional>
-#include <list>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -15,8 +16,6 @@
 class IpcService;
 class ShellGlobals;
 class WaylandConnection;
-struct wl_output;
-struct zwlr_gamma_control_v1;
 
 class GammaService {
 public:
@@ -63,9 +62,6 @@ public:
 
   void registerIpc(IpcService& ipc);
 
-  static void onGammaSize(void* data, zwlr_gamma_control_v1* ctrl, std::uint32_t size);
-  static void onGammaFailed(void* data, zwlr_gamma_control_v1* ctrl);
-
 private:
   bool effectiveConfiguredEnabled() const;
   bool effectiveEnabled() const;
@@ -83,18 +79,6 @@ private:
   };
   GammaTarget computeTarget() const;
 
-  struct OutputGamma {
-    wl_output* wlOutput = nullptr;
-    zwlr_gamma_control_v1* control = nullptr;
-    std::uint32_t gammaSize = 0;
-    bool ready = false;
-    GammaService* owner = nullptr;
-  };
-
-  void syncOutputs();
-  void destroyOutputGamma(OutputGamma& og);
-  void applyGammaToOutput(OutputGamma& og, int kelvin);
-  void applyGammaToAll(int kelvin);
   void restoreAll();
 
   void applyTarget(int kelvin);
@@ -105,16 +89,9 @@ private:
   void notifyStateFeedback();
   void notifyStateSnapshot();
 
-  struct RgbMultipliers {
-    double r = 1.0;
-    double g = 1.0;
-    double b = 1.0;
-  };
-  static RgbMultipliers kelvinToRgb(int kelvin);
-  static void fillGammaRamp(std::uint16_t* ramp, std::uint32_t size, const RgbMultipliers& mul);
-
   WaylandConnection& m_wayland;
   ShellGlobals& m_shellGlobals;
+  std::unique_ptr<NightLightBackend> m_backend;
   NightLightConfig m_config;
   LocationConfig m_location;
   std::optional<bool> m_enabledOverride;
@@ -127,12 +104,11 @@ private:
   StateFeedbackCallback m_stateFeedback;
   StateSnapshotCallback m_stateSnapshot;
 
-  std::list<OutputGamma> m_outputs;
+  bool m_outputsChanged = false;
 
   bool m_transitioning = false;
   int m_currentKelvin = -1;
   int m_targetKelvin = -1;
-  int m_lastProfiledKelvin = -1; // probe only: previous upload's Kelvin, to report the step size
   Timer m_transitionTimer;
 
   Timer m_scheduleTimer;
