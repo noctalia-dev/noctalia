@@ -497,6 +497,12 @@ void Application::syncScreenTimeService() {
   m_screenTimeService.setEnabled(m_configService.config().shell.screenTimeEnabled);
 }
 
+void Application::syncClipboardHistoryLimit() {
+  m_clipboardService.setMaxHistoryEntries(
+      static_cast<std::size_t>(m_configService.config().shell.clipboardHistoryMaxEntries)
+  );
+}
+
 void Application::syncClipboardService() {
   const bool enabled = m_configService.config().shell.clipboardEnabled;
   const auto shouldRefreshControlCenter = [this] { return m_panelManager.isOpenPanel("control-center"); };
@@ -507,13 +513,12 @@ void Application::syncClipboardService() {
   // and the history UI.
   m_wayland.extension<ClipboardGlobals>().setClipboardService(&m_clipboardService);
   Input::setTextClipboard(&m_clipboardService);
+  // Enabling retention can load saved history, which is trimmed to the current limit.
+  syncClipboardHistoryLimit();
   m_clipboardService.setHistoryRetentionEnabled(enabled);
   // Taking the selection over when its owner exits belongs to that same live
   // transport, so it follows its own setting rather than history retention.
   m_clipboardService.setKeepFromClosedApps(m_configService.config().shell.clipboardKeepFromClosedApps);
-  m_clipboardService.setMaxHistoryEntries(
-      static_cast<std::size_t>(m_configService.config().shell.clipboardHistoryMaxEntries)
-  );
 
   if (!enabled) {
     if (m_panelManager.isOpenPanel("clipboard")) {
@@ -529,6 +534,8 @@ void Application::syncClipboardService() {
 }
 
 void Application::syncStorageKeyProvider() {
+  // A file key is read synchronously and loads saved history right away, so the limit must already be set.
+  syncClipboardHistoryLimit();
   const StorageConfig& storage = m_configService.config().storage;
   const bool encryptedDataExists = m_clipboardService.hasEncryptedPersistence()
       || m_calendarService.hasEncryptedCache()
