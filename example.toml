@@ -399,13 +399,13 @@ enabled = false
 [keybinds]
 validate = ["return", "kp_enter", "space"]
 cancel   = ["escape"]
-left     = ["left"]
-right    = ["right"]
-up       = ["up"]
-down     = ["down"]
+left     = ["left", "kp_left"]
+right    = ["right", "kp_right"]
+up       = ["up", "kp_up"]
+down     = ["down", "kp_down"]
 tab_next = ["tab"]
 tab_previous = ["shift+iso_left_tab"]
-delete   = ["del"]
+delete   = ["del", "kp_delete"]
 
 # ── Bar ───────────────────────────────────────────────────────────────────────
 
