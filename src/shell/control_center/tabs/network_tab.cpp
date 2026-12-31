@@ -242,14 +242,14 @@ namespace {
 
 class AccessPointRow : public Collapsible {
 public:
+  // forgetButton is null for networks that are not saved.
   AccessPointRow(
-      float scale, AccessPointInfo ap, bool saved, std::optional<std::int32_t> priority,
+      float scale, AccessPointInfo ap, std::unique_ptr<Button> forgetButton, std::optional<std::int32_t> priority,
       std::function<void(const AccessPointInfo&)> onActivate, std::function<void()> onDisconnect,
-      std::function<void(const AccessPointInfo&)> onForget,
       std::function<void(const AccessPointInfo&, std::int32_t)> onPriority
   )
       : m_ap(std::move(ap)), m_onActivate(std::move(onActivate)), m_onDisconnect(std::move(onDisconnect)),
-        m_onForget(std::move(onForget)), m_onPriority(std::move(onPriority)) {
+        m_onPriority(std::move(onPriority)) {
     applyExpandableRowStyle(*this, scale);
 
     auto header = makeExpandableRowHeader(scale);
@@ -301,12 +301,8 @@ public:
         }
       }));
     }
-    if (saved) {
-      header->addChild(makeRowActionButton("trash", ButtonVariant::Ghost, scale, [this] {
-        if (m_onForget) {
-          m_onForget(m_ap);
-        }
-      }));
+    if (forgetButton != nullptr) {
+      header->addChild(std::move(forgetButton));
     }
     setHeader(std::move(header));
 
@@ -356,7 +352,6 @@ private:
   AccessPointInfo m_ap;
   std::function<void(const AccessPointInfo&)> m_onActivate;
   std::function<void()> m_onDisconnect;
-  std::function<void(const AccessPointInfo&)> m_onForget;
   std::function<void(const AccessPointInfo&, std::int32_t)> m_onPriority;
   Glyph* m_signalGlyph = nullptr;
   Label* m_signalValue = nullptr;
@@ -894,6 +889,7 @@ void NetworkTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeig
   syncCellularCard();
   syncCurrentCard();
   m_rootLayout->layout(renderer);
+  m_forgetPrompts.focusOpenedPrompt();
 }
 
 void NetworkTab::doUpdate(Renderer& renderer) {
@@ -941,6 +937,7 @@ void NetworkTab::onClose() {
   m_cellularTogglePending = false;
   m_cellularTogglePendingTimer.stop();
   m_apRows.clear();
+  m_forgetPrompts.reset();
   m_lastStructureKey.clear();
   m_lastListWidth = -1.0F;
   m_pendingAccessPoint.reset();
@@ -1448,7 +1445,8 @@ void NetworkTab::rebuildApList(Renderer& renderer) {
         for (const auto& ap : bucket) {
           const bool saved = m_network != nullptr && m_network->hasSavedConnection(ap.ssid);
           auto row = std::make_unique<AccessPointRow>(
-              scale, ap, saved, m_network != nullptr ? m_network->connectionPriority(ap.ssid) : std::nullopt,
+              scale, ap, saved ? m_forgetPrompts.makeButton(ap.ssid, scale) : nullptr,
+              m_network != nullptr ? m_network->connectionPriority(ap.ssid) : std::nullopt,
               [this](const AccessPointInfo& clicked) {
                 if (clicked.active || m_network == nullptr) {
                   return;
@@ -1468,12 +1466,6 @@ void NetworkTab::rebuildApList(Renderer& renderer) {
                 beginPendingAction(true);
                 PanelManager::instance().refresh();
               },
-              [this](const AccessPointInfo& clicked) {
-                if (m_network != nullptr) {
-                  m_network->forgetSsid(clicked.ssid);
-                }
-                PanelManager::instance().refresh();
-              },
               [this](const AccessPointInfo& clicked, std::int32_t priority) {
                 if (m_network != nullptr) {
                   m_network->setConnectionPriority(clicked.ssid, priority);
@@ -1484,6 +1476,16 @@ void NetworkTab::rebuildApList(Renderer& renderer) {
           parent.addChild(std::move(row));
           rowPtr->setExpandedImmediate(expandedSsids.contains(ap.ssid));
           m_apRows.emplace(rowPtr->ssid(), rowPtr);
+          if (saved) {
+            parent.addChild(m_forgetPrompts.makePrompt(
+                ap.ssid, ap.ssid, i18n::tr("control-center.network.forget-desc"), scale, [this, ssid = ap.ssid] {
+                  if (m_network != nullptr) {
+                    m_network->forgetSsid(ssid);
+                  }
+                  PanelManager::instance().refresh();
+                }
+            ));
+          }
         }
       };
 
@@ -1514,6 +1516,7 @@ void NetworkTab::rebuildApList(Renderer& renderer) {
   m_cellularToggle = nullptr;
   m_cellularRows.clear();
   m_apRows.clear();
+  m_forgetPrompts.clearNodes();
 
   while (!m_list->children().empty()) {
     m_list->removeChild(m_list->children().front().get());

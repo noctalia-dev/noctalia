@@ -4,6 +4,7 @@
 #include "dbus/network/enterprise_credentials.h"
 #include "dbus/network/network_secret_agent.h"
 #include "dbus/network/network_types.h"
+#include "shell/control_center/forget_prompts.h"
 #include "shell/control_center/tab.h"
 
 #include <chrono>
@@ -119,6 +120,7 @@ private:
   bool m_vpnVisible = true;
 
   std::unordered_map<std::string, AccessPointRow*> m_apRows;
+  ForgetPrompts m_forgetPrompts;
 
   Toggle* m_cellularToggle = nullptr;
   std::vector<CellularRow*> m_cellularRows;

@@ -3,6 +3,7 @@
 #include "core/timer_manager.h"
 #include "dbus/bluetooth/bluetooth_agent.h"
 #include "dbus/bluetooth/bluetooth_service.h"
+#include "shell/control_center/forget_prompts.h"
 #include "shell/control_center/tab.h"
 
 #include <chrono>
@@ -87,6 +88,7 @@ private:
   DiscoveryLease m_discoveryLease = DiscoveryLease::None;
 
   std::unordered_map<std::string, BluetoothDeviceRow*> m_deviceRows;
+  ForgetPrompts m_forgetPrompts;
 
   // Order in which Available devices were first listed; new ones append so rows never move.
   std::unordered_map<std::string, std::uint64_t> m_firstSeen;
