@@ -734,6 +734,15 @@ void WaylandConnection::unregisterSurface(wl_surface* surface) {
 }
 
 void WaylandConnection::notifyOutputReady(wl_output* output) {
+  // Hyprland sends a head's new scale and transform without the manager's done event, so take them with the output's.
+  if (auto* out = findOutputByWl(output); out != nullptr && !out->connectorName.empty() && m_outputMetadataSource) {
+    for (const WaylandOutputMetadata& info : m_outputMetadataSource()) {
+      if (info.connectorName == out->connectorName) {
+        applyHeadGeometry(*out, info);
+        break;
+      }
+    }
+  }
   if (output == nullptr || m_outputChangeCallback == nullptr) {
     return;
   }
@@ -939,18 +948,20 @@ void WaylandConnection::applyOutputMetadata() {
       it->serialNumber = info.serialNumber;
       changed = true;
     }
-    it->headScaleFactor = info.scaleFactor;
-    if (it->headTransform != info.transform) {
-      it->headTransform = info.transform;
-      changed = true;
-    }
-    if (recomputeConfiguredScale(*it)) {
+    if (applyHeadGeometry(*it, info)) {
       changed = true;
     }
   }
   if (changed && m_outputChangeCallback) {
     m_outputChangeCallback();
   }
+}
+
+bool WaylandConnection::applyHeadGeometry(WaylandOutput& out, const WaylandOutputMetadata& info) {
+  const bool transformChanged = out.headTransform != info.transform;
+  out.headTransform = info.transform;
+  out.headScaleFactor = info.scaleFactor;
+  return recomputeConfiguredScale(out) || transformChanged;
 }
 
 bool WaylandConnection::recomputeConfiguredScale(WaylandOutput& out) {

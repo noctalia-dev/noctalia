@@ -157,7 +157,8 @@ public:
   void hideCursor(std::uint32_t serial);
 
   // Installs an extension's live output metadata; pass {} to remove it. Entries apply to the output with the same
-  // connector name when that output reports its name and on applyOutputMetadata().
+  // connector name when that output reports its name and on applyOutputMetadata(); scale and transform also when it
+  // reports done.
   void setOutputMetadataSource(OutputMetadataSource source);
   // Applies the source's entries to matching outputs, recomputing their configured scale, and fires the output change
   // callback once if anything changed.
@@ -257,6 +258,8 @@ private:
 
   void bindGlobal(wl_registry* registry, std::uint32_t name, const char* interface, std::uint32_t version);
   void replayGlobals(WaylandExtension& extension);
+  // Takes the scale and transform an output metadata extension reports. Returns true when the published ones changed.
+  bool applyHeadGeometry(WaylandOutput& out, const WaylandOutputMetadata& info);
   void bindTextInputService();
   void cleanup();
   [[nodiscard]] bool setupDisplay(wl_display* display, std::string& error);
