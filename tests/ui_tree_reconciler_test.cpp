@@ -382,6 +382,19 @@ int main() {
 
     Style::setButtonBordersEnabled(true);
     TEST_CHECK(backgroundBorderWidth() == 4.0F);
+
+    // Focus outlines respond in place, independently of the resting custom border.
+    button.setKeyboardFocusHint(true);
+    TEST_CHECK(backgroundBorderWidth() == Style::defaultFocusRingWidth);
+    Style::setFocusRingWidth(1.0F);
+    TEST_CHECK(backgroundBorderWidth() == 1.0F);
+    Style::setButtonBordersEnabled(false);
+    TEST_CHECK(backgroundBorderWidth() == 1.0F);
+    button.setKeyboardFocusHint(false);
+    TEST_CHECK(backgroundBorderWidth() == 0.0F);
+    Style::setButtonBordersEnabled(true);
+    TEST_CHECK(backgroundBorderWidth() == 4.0F);
+    Style::setFocusRingWidth(Style::defaultFocusRingWidth);
   }
 
   // Toggling a box's onClick across reconciles rebuilds it: a clickable box is

@@ -464,4 +464,5 @@ private:
 
   // Kept last so it disconnects before the surfaces it refreshes are destroyed.
   Signal<>::ScopedConnection m_cornerRadiusConn;
+  Signal<>::ScopedConnection m_focusRingConn;
 };

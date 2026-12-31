@@ -253,7 +253,7 @@ namespace settings {
     m_addedGlyph->setParticipatesInLayout(onDisk);
 
     // A click opens the plugin's detail page, so the grid selection marks where Enter acts: focus.
-    setBorder(itemStateBorder(false, selected, hovered), selected ? Style::focusRingWidth : Style::borderWidth);
+    setBorder(itemStateBorder(false, selected, hovered), selected ? Style::focusRingWidth() : Style::borderWidth);
   }
 
 } // namespace settings

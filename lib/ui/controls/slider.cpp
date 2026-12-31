@@ -163,6 +163,10 @@ Slider::Slider() {
   m_inputArea->setCursorShape(WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER);
 
   applyVisualState();
+  m_focusRingConn = Style::focusRingWidthChanged().connect([this] {
+    applyVisualState();
+    markPaintDirty();
+  });
 }
 
 void Slider::setRange(double minValue, double maxValue) {
@@ -328,7 +332,7 @@ void Slider::applyVisualState() {
 
   auto thumbStyle = solidStyle(thumbColor, m_thumbSizePx * 0.5F);
   thumbStyle.border = thumbBorder;
-  thumbStyle.borderWidth = focused ? Style::focusRingWidth : Style::borderWidth;
+  thumbStyle.borderWidth = focused ? Style::focusRingWidth() : Style::borderWidth;
   m_thumb->setStyle(thumbStyle);
 }
 

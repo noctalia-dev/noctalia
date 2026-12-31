@@ -261,6 +261,7 @@ Button::Button() {
   });
   m_buttonBordersConn =
       Style::buttonBordersChanged().connect([this] { setBorder(m_targetBorder, effectiveBorderWidth()); });
+  m_focusRingConn = Style::focusRingWidthChanged().connect([this] { refreshFocusVisual(); });
 }
 
 Button::~Button() {
@@ -690,7 +691,7 @@ void Button::applyColors(const Color& bg, const Color& border, const Color& labe
 
 float Button::effectiveBorderWidth() const noexcept {
   if (showsFocusRing()) {
-    return Style::focusRingWidth;
+    return Style::focusRingWidth();
   }
   return Style::buttonBordersEnabled() ? m_palette.borderWidth : 0.0F;
 }

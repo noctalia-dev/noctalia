@@ -167,7 +167,7 @@ namespace settings {
 
     setFill(state.fill);
     if (focused) {
-      setBorder(focusRingColorSpec(), Style::focusRingWidth * m_scale);
+      setBorder(focusRingColorSpec(), Style::focusRingWidth() * m_scale);
     } else {
       setBorder(
           resting ? colorSpecFromRole(ColorRole::OutlineVariant, Style::disabledOutlineAlpha) : state.fill,

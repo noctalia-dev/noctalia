@@ -174,7 +174,7 @@ namespace {
           : itemStateColors(selected, hovered, {clearColorSpec(), restLabel});
       setFill(colors.fill);
       if (highlighted) {
-        setBorder(focusRingColorSpec(), Style::focusRingWidth);
+        setBorder(focusRingColorSpec(), Style::focusRingWidth());
       } else {
         clearBorder();
       }

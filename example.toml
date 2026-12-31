@@ -11,6 +11,7 @@ high_contrast         = false
 
 [shell]
 corner_radius_scale   = 1.0          # 0 = square, 1 = default, 2 = extra rounded
+focus_ring_width      = 2.0          # 1 to 4 logical px; 2 = default
 font_family           = ""           # empty = system font (GTK font-name), else sans-serif
 time_format           = "{:%H:%M}"  # default shell UI time format
 date_format           = "%A, %x"    # default shell UI date format

@@ -56,6 +56,7 @@ Checkbox::Checkbox() {
   m_inputArea = static_cast<InputArea*>(addChild(std::move(area)));
 
   applyState();
+  m_focusRingConn = Style::focusRingWidthChanged().connect([this] { applyState(); });
 }
 
 void Checkbox::setChecked(bool checked) {
@@ -146,7 +147,7 @@ void Checkbox::applyState() {
     glyph = m_checkedGlyph.value_or(colorSpecFromRole(ColorRole::OnPrimary));
   } else if (focused) {
     border = focusRingColorSpec();
-    borderWidth = Style::focusRingWidth * m_scale;
+    borderWidth = Style::focusRingWidth() * m_scale;
   } else if (hovered()) {
     border = colorSpecFromRole(ColorRole::Hover);
   }

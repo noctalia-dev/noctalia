@@ -584,6 +584,7 @@ void Application::initStyleThemeAndWayland() {
   };
   auto applyStyleConfig = [this] {
     Style::setCornerRadiusScale(m_configService.config().shell.cornerRadiusScale);
+    Style::setFocusRingWidth(m_configService.config().shell.focusRingWidth);
     Style::setButtonBordersEnabled(m_configService.config().shell.buttonBorders);
     Style::setInputBordersEnabled(m_configService.config().shell.inputBorders);
     Style::setPopupBordersEnabled(m_configService.config().shell.popupBorders);
@@ -613,6 +614,11 @@ void Application::initStyleThemeAndWayland() {
     m_osdOverlay.requestLayout();
     m_panelManager.requestLayout();
     m_panelManager.refresh();
+  });
+  m_focusRingConn = Style::focusRingWidthChanged().connect([this] {
+    m_bar.refresh();
+    m_panelManager.refresh();
+    m_desktopWidgetsController.requestLayout();
   });
   m_httpClient.setOfflineMode(m_configService.config().shell.offlineMode);
   m_scriptApi.setConfigSnapshot(m_configService.configTable());

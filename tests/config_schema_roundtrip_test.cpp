@@ -512,6 +512,7 @@ location = "https://example.invalid/bad"
     };
     c.accessibility.uiScale = 1.25F;
     c.shell.buttonBorders = false;
+    c.shell.focusRingWidth = 1.5F;
     c.shell.showCloseButtons = false;
     c.shell.fontFamily = "Inter";
     c.shell.lang = "en_US";
@@ -656,6 +657,16 @@ location = "https://example.invalid/bad"
       Diagnostics d;
       readInto(t, r, calendarRemindersSchema(), "calendar.reminders", d);
       TEST_CHECK(r.defaultLeadMinutes == 1440);
+    }
+    // Focus outlines stay visible and are bounded by the Settings slider.
+    {
+      ShellConfig shell{};
+      Diagnostics d;
+      TEST_CHECK(shell.focusRingWidth == 2.0F);
+      readInto(toml::parse("focus_ring_width = 0.0"), shell, shellSchema(), "shell", d);
+      TEST_CHECK(shell.focusRingWidth == 1.0F);
+      readInto(toml::parse("focus_ring_width = 9.0"), shell, shellSchema(), "shell", d);
+      TEST_CHECK(shell.focusRingWidth == 4.0F);
     }
     // sound_volume above the max clamps to 1.0.
     {

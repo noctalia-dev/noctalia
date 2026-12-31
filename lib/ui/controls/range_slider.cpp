@@ -203,6 +203,10 @@ RangeSlider::RangeSlider() {
   m_inputArea->setCursorShape(WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER);
 
   applyVisualState();
+  m_focusRingConn = Style::focusRingWidthChanged().connect([this] {
+    applyVisualState();
+    markPaintDirty();
+  });
 }
 
 void RangeSlider::setRange(double minValue, double maxValue) {
@@ -395,7 +399,7 @@ void RangeSlider::applyVisualState() {
   if (m_enabled && focused && m_activeThumb != ActiveThumb::None) {
     auto activeStyle = thumbStyle;
     activeStyle.border = resolveColorSpec(focusRingColorSpec());
-    activeStyle.borderWidth = Style::focusRingWidth;
+    activeStyle.borderWidth = Style::focusRingWidth();
     if (m_activeThumb == ActiveThumb::Low) {
       m_lowThumb->setStyle(activeStyle);
     } else {

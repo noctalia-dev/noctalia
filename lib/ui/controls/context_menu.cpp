@@ -119,7 +119,14 @@ namespace {
 
 } // namespace
 
-ContextMenuControl::ContextMenuControl() : Node(NodeType::Base) {}
+ContextMenuControl::ContextMenuControl() : Node(NodeType::Base) {
+  m_focusRingConn = Style::focusRingWidthChanged().connect([this] {
+    applyHighlightVisuals();
+    if (m_redrawCallback) {
+      m_redrawCallback();
+    }
+  });
+}
 
 void ContextMenuControl::setEntries(std::vector<ContextMenuControlEntry> entries) {
   m_entries = std::move(entries);
@@ -604,7 +611,7 @@ void ContextMenuControl::rebuildRows(Renderer& renderer) {
                       : itemStateColors(false, hovered, rest);
         rowBgPtr->setFill(state.fill);
         if (focused) {
-          rowBgPtr->setBorder(focusRingColorSpec(), Style::focusRingWidth);
+          rowBgPtr->setBorder(focusRingColorSpec(), Style::focusRingWidth());
         } else {
           rowBgPtr->clearBorder();
         }

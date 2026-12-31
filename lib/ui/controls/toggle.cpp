@@ -51,6 +51,7 @@ Toggle::Toggle() {
   applySize();
   applyState();
   m_paletteConn = paletteChanged().connect([this] { applyAnimatedState(m_animationProgress); });
+  m_focusRingConn = Style::focusRingWidthChanged().connect([this] { applyAnimatedState(m_animationProgress); });
 }
 
 void Toggle::setChecked(bool checked) {
@@ -195,7 +196,7 @@ void Toggle::applyAnimatedState(float t) {
       borderColor = colorSpecFromRole(ColorRole::Secondary);
     } else if (focused) {
       borderColor = focusRingColorSpec();
-      borderWidth = Style::focusRingWidth;
+      borderWidth = Style::focusRingWidth();
     } else if (m_checked) {
       borderColor = colorSpecFromRole(ColorRole::Primary);
     } else if (hovered()) {

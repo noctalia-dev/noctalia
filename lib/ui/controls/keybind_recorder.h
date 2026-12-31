@@ -2,6 +2,7 @@
 
 #include "core/input/key_chord.h"
 #include "ui/controls/flex.h"
+#include "ui/signal.h"
 
 #include <cstdint>
 #include <functional>
@@ -78,4 +79,5 @@ private:
   bool m_allowSuper = false;
   ModifierPolicy m_modifierPolicy = ModifierPolicy::Required;
   VisualState m_visualState = VisualState::Idle;
+  Signal<>::ScopedConnection m_focusRingConn;
 };

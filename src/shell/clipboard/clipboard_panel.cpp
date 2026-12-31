@@ -472,7 +472,7 @@ namespace {
             );
       m_background->setFill(colors.fill);
       if (m_selected) {
-        m_background->setBorder(focusRingColorSpec(), Style::focusRingWidth);
+        m_background->setBorder(focusRingColorSpec(), Style::focusRingWidth());
       } else {
         m_background->clearBorder();
       }

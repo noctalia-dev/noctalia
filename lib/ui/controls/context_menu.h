@@ -3,6 +3,7 @@
 #include "render/core/renderer.h"
 #include "render/scene/node.h"
 #include "ui/controls/color_swatch_preview.h"
+#include "ui/signal.h"
 
 #include <cstdint>
 #include <functional>
@@ -113,4 +114,5 @@ private:
   std::function<void(const ContextMenuControlEntry&)> m_onActivate;
   std::function<void(const ContextMenuControlEntry&, float rowCenterY)> m_onSubmenuOpen;
   std::function<void()> m_redrawCallback;
+  Signal<>::ScopedConnection m_focusRingConn;
 };
