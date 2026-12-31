@@ -273,7 +273,7 @@ bool InputDispatcher::pointerButton(
 
   if (target != nullptr) {
     if (pressed && m_capturedArea == nullptr) {
-      if (target != m_focusedArea && m_focusedArea != nullptr && target->focusable()) {
+      if (target != m_focusedArea && m_focusedArea != nullptr && target->focusableByPointer()) {
         setFocus(nullptr);
         pruneDetachedAreas();
         updateHover(x, y, m_lastSerial);
@@ -285,7 +285,7 @@ bool InputDispatcher::pointerButton(
           return false;
         }
       }
-      if (target->focusable()) {
+      if (target->focusableByPointer()) {
         setFocus(target);
       }
     }

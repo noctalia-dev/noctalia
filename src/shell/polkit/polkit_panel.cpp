@@ -12,7 +12,6 @@
 #include "shell/panel/panel_manager.h"
 #include "system/desktop_entry.h"
 #include "ui/builders.h"
-#include "ui/controls/glyph.h"
 #include "ui/controls/image.h"
 #include "ui/palette.h"
 #include "ui/style.h"
@@ -45,6 +44,8 @@ namespace {
     return out;
   }
 
+  using auth_prompt::BadgeState;
+
 } // namespace
 
 PolkitPanel::PolkitPanel(ConfigService* config, std::function<PolkitAgent*()> agentProvider)
@@ -70,7 +71,6 @@ float PolkitPanel::measureContentHeight(Renderer& renderer, float contentWidth) 
 
 void PolkitPanel::create() {
   const float scale = contentScale();
-  const float iconSize = scaled(48.0F);
   auto root = ui::column({
       .out = &m_rootLayout,
       .align = FlexAlign::Stretch,
@@ -83,54 +83,8 @@ void PolkitPanel::create() {
   focusArea->setVisible(false);
   m_focusArea = static_cast<InputArea*>(root->addChild(std::move(focusArea)));
 
-  auto iconContainer = ui::node({
-      .out = &m_iconContainer,
-      .width = iconSize,
-      .height = iconSize,
-  });
-  auto iconFallback = ui::glyph({
-      .out = &m_fallbackIcon,
-      .glyph = "shield-lock",
-      .glyphSize = iconSize * 0.65F,
-      .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-  });
-  iconContainer->addChild(std::move(iconFallback));
-  auto iconImage = ui::image({
-      .out = &m_icon,
-      .fit = ImageFit::Contain,
-      .visible = false,
-      .configure = [this](Image& image) {
-        image.setAsyncReadyCallback([this, &image] {
-          if (image.loadState() == ImageLoadState::Failed && m_fallbackIcon != nullptr) {
-            image.setVisible(false);
-            m_fallbackIcon->setVisible(true);
-          }
-          PanelManager::instance().requestLayout();
-        });
-      },
-  });
-  iconContainer->addChild(std::move(iconImage));
-
-  auto topContent = ui::row(
-      {.align = FlexAlign::Center, .gap = Style::spaceMd * scale}, std::move(iconContainer),
-      ui::column(
-          {.align = FlexAlign::Stretch, .flexGrow = 1.0F},
-          ui::label({
-              .out = &m_titleLabel,
-              .text = i18n::tr("auth.polkit.title"),
-              .fontSize = Style::fontSizeTitle * scale,
-              .fontWeight = FontWeight::Bold,
-              .color = colorSpecFromRole(ColorRole::Primary),
-          }),
-          ui::label({
-              .out = &m_messageLabel,
-              .fontSize = Style::fontSizeBody * scale,
-              .color = colorSpecFromRole(ColorRole::OnSurface),
-              .maxLines = 6,
-          })
-      )
-  );
-  root->addChild(std::move(topContent));
+  root->addChild(m_header.create(scale));
+  m_header.setTitle(i18n::tr("auth.polkit.title"));
 
   auto bottomContent = ui::column(
       {.align = FlexAlign::Stretch, .gap = Style::spaceSm * scale},
@@ -144,6 +98,7 @@ void PolkitPanel::create() {
           .out = &m_input,
           .placeholder = i18n::tr("auth.polkit.password-placeholder"),
           .passwordMode = true,
+          .revealButtonEnabled = true,
           .surfaceOpacity = panelCardOpacity(),
           .onChange =
               [this](const std::string& value) {
@@ -154,6 +109,13 @@ void PolkitPanel::create() {
           .onSubmit = [this](const std::string& value) { submit(value); },
           .onKeyEvent =
               [this](std::uint32_t sym, std::uint32_t modifiers) { return handleInputKeyEvent(sym, modifiers); },
+          // Typing goes on in the field after the eye, by pointer or keyboard.
+          .onRevealToggled =
+              [this](bool /*revealed*/) {
+                if (auto* manager = PanelManager::current(); manager != nullptr && m_input != nullptr) {
+                  manager->focusArea(m_input->inputArea());
+                }
+              },
       }),
       ui::label({
           .out = &m_supplementaryLabel,
@@ -203,6 +165,7 @@ void PolkitPanel::onOpen(std::string_view /*context*/) {
   }
   if (m_input != nullptr) {
     m_input->setValue("");
+    m_input->setPasswordRevealed(false);
   }
 }
 
@@ -222,16 +185,12 @@ void PolkitPanel::onClose() {
 
   m_rootLayout = nullptr;
   m_focusArea = nullptr;
-  m_titleLabel = nullptr;
-  m_messageLabel = nullptr;
+  m_header.reset();
   m_promptLabel = nullptr;
   m_supplementaryLabel = nullptr;
   m_input = nullptr;
   m_submitButton = nullptr;
   m_cancelButton = nullptr;
-  m_iconContainer = nullptr;
-  m_icon = nullptr;
-  m_fallbackIcon = nullptr;
 }
 
 void PolkitPanel::cancelAuth() {
@@ -266,59 +225,59 @@ void PolkitPanel::doLayout(Renderer& renderer, float width, float height) {
   }
   m_rootLayout->setSize(width, height);
   m_rootLayout->layout(renderer);
-  if (m_iconContainer != nullptr) {
-    if (m_icon != nullptr && m_icon->visible()) {
-      m_icon->setSize(m_iconContainer->width(), m_iconContainer->height());
-      m_icon->setPosition(0.0F, 0.0F);
-    }
-    if (m_fallbackIcon != nullptr && m_fallbackIcon->visible()) {
-      const float ox = std::round((m_iconContainer->width() - m_fallbackIcon->width()) * 0.5F);
-      const float oy = std::round((m_iconContainer->height() - m_fallbackIcon->height()) * 0.5F);
-      m_fallbackIcon->setPosition(ox, oy);
-    }
-  }
+  m_header.layoutOverlay();
 }
 
 void PolkitPanel::doUpdate(Renderer& renderer) {
   PolkitAgent* agent = m_agentProvider != nullptr ? m_agentProvider() : nullptr;
   if (agent == nullptr
-      || m_messageLabel == nullptr
+      || !m_header.ready()
       || m_promptLabel == nullptr
       || m_supplementaryLabel == nullptr
       || m_submitButton == nullptr
-      || m_input == nullptr
-      || m_icon == nullptr
-      || m_fallbackIcon == nullptr) {
+      || m_input == nullptr) {
     return;
   }
   const PolkitRequest request = agent->pendingRequest();
   if (agent->hasPendingRequest()) {
+    if (!m_hasTrackedRequest || m_trackedRequestCookie != request.cookie) {
+      m_input->setValue("");
+      m_lastResponseRequired = false;
+    }
     m_trackedRequestCookie = request.cookie;
     m_hasTrackedRequest = true;
   }
   const bool needsInput = agent->isResponseRequired();
   const std::string supplementaryRaw = agent->supplementaryMessage();
   const bool supplementaryError = agent->supplementaryIsError();
-  std::string promptText = wrapLongRuns(agent->inputPrompt());
+  // The status under the action's message: an error, "Authenticating…", or what PAM says while it
+  // asks for nothing. The field keeps PAM's own prompt ("Password:") over it.
+  std::string status;
+  const std::string promptText = wrapLongRuns(agent->inputPrompt());
   std::string supplementaryText = wrapLongRuns(supplementaryRaw);
   if (!supplementaryText.empty()
       && (!needsInput || supplementaryError || supplementaryText == i18n::tr("auth.polkit.authenticating"))) {
-    promptText = supplementaryText;
+    status = supplementaryText;
     supplementaryText.clear();
   }
-  m_messageLabel->setText(wrapLongRuns(request.message.empty() ? request.actionId : request.message));
+  m_header.setState(supplementaryError ? BadgeState::Error : BadgeState::Neutral);
+  m_header.setDetails(wrapLongRuns(request.message.empty() ? request.actionId : request.message));
+  m_header.setStatus(status, supplementaryError);
   m_promptLabel->setText(promptText);
-  m_promptLabel->setColor(
-      supplementaryError ? colorSpecFromRole(ColorRole::Error) : colorSpecFromRole(ColorRole::OnSurface)
-  );
-  m_promptLabel->setVisible(!promptText.empty());
+  m_promptLabel->setVisible(needsInput && !promptText.empty());
   m_supplementaryLabel->setText(supplementaryText);
   m_supplementaryLabel->setVisible(!supplementaryText.empty());
-  m_supplementaryLabel->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
   m_input->setVisible(needsInput);
+  if (needsInput) {
+    m_input->setPasswordMode(!agent->responseVisible());
+  } else {
+    m_input->setPasswordRevealed(false);
+  }
   m_submitButton->setVisible(needsInput);
   m_submitButton->setEnabled(needsInput && !m_input->value().empty());
   if (needsInput && !m_lastResponseRequired) {
+    // Only the current prompt may opt into showing its response.
+    m_input->setPasswordRevealed(false);
     if (auto* manager = PanelManager::current(); manager != nullptr && manager->isOpenPanel("polkit")) {
       manager->focusArea(m_input->inputArea());
     }
@@ -330,7 +289,7 @@ void PolkitPanel::doUpdate(Renderer& renderer) {
     m_iconResolved = true;
     resolveIcon(renderer, request);
   }
-  m_icon->setAppIconColorization(
+  m_header.emblem()->setAppIconColorization(
       m_config != nullptr
           ? effectiveShellAppIconColorizationTint(
                 m_config->config().shell, m_iconIsAppIcon && m_config->config().shell.polkitColorizeIcons
@@ -339,36 +298,20 @@ void PolkitPanel::doUpdate(Renderer& renderer) {
   );
 }
 
+// The requesting app's icon, when polkit names one, goes on the badge's corner.
 void PolkitPanel::resolveIcon(Renderer& renderer, const PolkitRequest& request) {
   m_iconIsAppIcon =
       !request.iconName.empty() && std::ranges::any_of(desktopEntries(), [&request](const DesktopEntry& entry) {
         return entry.icon == request.iconName;
       });
-  const float iconSize = scaled(48.0F);
-  if (m_iconContainer != nullptr) {
-    m_iconContainer->setSize(iconSize, iconSize);
-  }
-
   if (!request.iconName.empty()) {
-    const std::string& resolved = m_iconResolver.resolve(request.iconName, static_cast<int>(std::round(iconSize)));
-    if (!resolved.empty()) {
-      loadIcon(renderer, resolved, iconSize);
+    const int iconSize = static_cast<int>(std::round(scaled(auth_prompt::kEmblemSize)));
+    if (const std::string& resolved = m_iconResolver.resolve(request.iconName, iconSize); !resolved.empty()) {
+      m_header.setEmblem(renderer, resolved);
       return;
     }
   }
-
-  m_icon->clear(renderer);
-  m_icon->setVisible(false);
-  m_fallbackIcon->setVisible(true);
-}
-
-void PolkitPanel::loadIcon(Renderer& renderer, const std::string& path, float iconSize) {
-  m_icon->setSize(iconSize, iconSize);
-  m_icon->setSourceFile(renderer, path, {.targetSize = static_cast<int>(std::round(iconSize)), .mipmap = true});
-  // The shield fallback replaces the icon only once its decode has failed, not while it loads.
-  const bool failed = m_icon->loadState() == ImageLoadState::Failed;
-  m_icon->setVisible(!failed);
-  m_fallbackIcon->setVisible(failed);
+  m_header.clearEmblem(renderer);
 }
 
 void PolkitPanel::submit(std::string_view response) {
@@ -376,12 +319,20 @@ void PolkitPanel::submit(std::string_view response) {
   if (agent == nullptr || m_input == nullptr) {
     return;
   }
+  // The agent may have replaced the request before the next panel update.
+  if (!m_hasTrackedRequest
+      || !agent->isResponseRequired()
+      || !agent->hasPendingRequest()
+      || agent->pendingRequest().cookie != m_trackedRequestCookie) {
+    return;
+  }
   const std::string password = response.empty() ? m_input->value() : std::string(response);
   if (password.empty()) {
     return;
   }
-  agent->submitResponse(password);
   m_input->setValue("");
+  m_input->setPasswordRevealed(false);
+  agent->submitResponse(password);
 }
 
 bool PolkitPanel::handleInputKeyEvent(std::uint32_t sym, std::uint32_t modifiers) {

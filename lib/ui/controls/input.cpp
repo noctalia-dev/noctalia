@@ -4,6 +4,7 @@
 #include "core/input/key_chord.h"
 #include "core/input/key_modifiers.h"
 #include "core/input/key_symbols.h"
+#include "core/input/keybind_matcher.h"
 #include "core/text_clipboard.h"
 #include "cursor-shape-v1-client-protocol.h"
 #include "render/animation/animation.h"
@@ -47,6 +48,7 @@ namespace {
   constexpr float kCursorHeightRatio = 0.50F;
   constexpr float kCursorRevealPadding = 2.0F;
   constexpr float kClearGlyphScale = 0.85F;
+  constexpr float kRevealGlyphScale = 1.0F;
   constexpr auto kCursorBlinkInterval = std::chrono::milliseconds(530);
   constexpr auto kCursorBlinkResumeDelay = std::chrono::milliseconds(650);
   constexpr float kTextInnerInset = 3.0F;
@@ -400,13 +402,23 @@ Input::Input() {
   area->setOnKeyDown([this](const InputArea::KeyData& k) { handleKey(k.sym, k.utf32, k.modifiers, k.preedit); });
   m_inputArea = static_cast<InputArea*>(addChild(std::move(area)));
 
-  // Optional clear button, kept above the full-field input area for hit-testing.
+  // The trailing action sits above the full-field input area for hit-testing.
   auto clearButtonArea = std::make_unique<InputArea>();
   clearButtonArea->setOnEnter([this](const InputArea::PointerData& /*data*/) { applyVisualState(); });
   clearButtonArea->setOnLeave([this] { applyVisualState(); });
+  clearButtonArea->setFocusOnPointerPress(false);
+  clearButtonArea->setOnFocusGain([this] { applyVisualState(); });
+  clearButtonArea->setOnFocusLoss([this] { applyVisualState(); });
+  clearButtonArea->setOnKeyDown([this](const InputArea::KeyData& key) {
+    if (revealButtonVisible()
+        && !key.preedit
+        && KeybindMatcher::matches(KeybindAction::Validate, key.sym, key.modifiers)) {
+      activateTrailingButton();
+    }
+  });
   clearButtonArea->setOnClick([this](const InputArea::PointerData& data) {
     if (data.button == BTN_LEFT) {
-      clearFromButton();
+      activateTrailingButton();
     }
   });
   clearButtonArea->setVisible(false);
@@ -434,6 +446,10 @@ Input::~Input() {
 }
 
 void Input::setValue(std::string_view value) {
+  // A new prompt can reuse the field between pointer press and release.
+  if (m_revealButtonEnabled) {
+    m_clearButtonArea->dispatchCancel();
+  }
   m_value = std::string(value);
   m_cursorPos = m_value.size();
   m_selectionAnchor = m_cursorPos;
@@ -442,6 +458,7 @@ void Input::setValue(std::string_view value) {
   m_preeditReplaced.reset();
   m_goalCaretX = -1.0F;
   clearEditHistory();
+  syncClearButtonVisibility();
   updateDisplayText();
   notifyTextInputStateChanged(TextInputChangeCause::Other);
   markTextContentChanged();
@@ -495,6 +512,7 @@ void Input::setClearButtonEnabled(bool enabled) {
     return;
   }
   m_clearButtonEnabled = enabled;
+  syncClearButtonVisibility();
   markLayoutDirty();
 }
 
@@ -506,8 +524,10 @@ void Input::setPasswordMode(bool enabled) {
   if (m_passwordMode == enabled) {
     return;
   }
+  m_clearButtonArea->dispatchCancel();
   m_passwordMode = enabled;
   m_passwordRevealed = false;
+  syncClearButtonVisibility();
   if (m_passwordMode) {
     clearEditHistory();
   } else {
@@ -528,19 +548,34 @@ void Input::setPasswordRevealed(bool revealed) {
   }
   updateDisplayText();
   notifyTextInputStateChanged(TextInputChangeCause::Other);
+  // Also marks layout dirty so the eye swaps glyphs.
   markTextContentChanged();
 }
+
+void Input::setRevealButtonEnabled(bool enabled) {
+  if (m_revealButtonEnabled == enabled) {
+    return;
+  }
+  m_clearButtonArea->dispatchCancel();
+  m_revealButtonEnabled = enabled;
+  syncClearButtonVisibility();
+  markLayoutDirty();
+}
+
+void Input::setOnRevealToggled(std::function<void(bool revealed)> callback) { m_onRevealToggled = std::move(callback); }
 
 void Input::setMultiline(bool enabled) {
   if (m_multiline == enabled) {
     return;
   }
+  m_clearButtonArea->dispatchCancel();
   m_multiline = enabled;
   if (enabled && m_passwordMode) {
     m_passwordMode = false;
     m_passwordRevealed = false;
     syncPasswordGlyphNodes(0);
   }
+  syncClearButtonVisibility();
   if (m_label != nullptr) {
     m_label->setMaxLines(enabled ? 0 : 1);
     if (!enabled) {
@@ -1231,16 +1266,22 @@ void Input::doLayout(Renderer& renderer) {
 
   if (m_clearButtonArea != nullptr && m_clearButtonGlyph != nullptr) {
     const float buttonSize = clearButtonHitWidth();
+    m_clearButtonArea->setFocusable(revealButtonVisible());
     m_clearButtonArea->setVisible(showClearButton);
     m_clearButtonArea->setPosition(std::max(0.0F, w - buttonSize), 0.0F);
     m_clearButtonArea->setFrameSize(buttonSize, h);
 
-    const float clearGlyphSize = std::round(m_fontSize * kClearGlyphScale);
-    const auto metrics = renderer.measureGlyph(m_clearButtonGlyph->codepoint(), clearGlyphSize);
-    const float glyphCenterX = (metrics.left + metrics.right) * 0.5F;
-    const float glyphInkCenter = (metrics.top + metrics.bottom) * 0.5F;
-    m_clearButtonGlyph->setFontSize(clearGlyphSize);
-    m_clearButtonGlyph->setPosition(buttonSize * 0.5F - glyphCenterX, h * 0.5F - glyphInkCenter);
+    if (showClearButton) {
+      const bool reveal = revealButtonVisible();
+      const char* glyphName = reveal ? (m_passwordRevealed ? "eye-off" : "eye") : "close";
+      m_clearButtonGlyph->setCodepoint(GlyphRegistry::lookup(glyphName));
+      const float clearGlyphSize = std::round(m_fontSize * (reveal ? kRevealGlyphScale : kClearGlyphScale));
+      const auto metrics = renderer.measureGlyph(m_clearButtonGlyph->codepoint(), clearGlyphSize);
+      const float glyphCenterX = (metrics.left + metrics.right) * 0.5F;
+      const float glyphInkCenter = (metrics.top + metrics.bottom) * 0.5F;
+      m_clearButtonGlyph->setFontSize(clearGlyphSize);
+      m_clearButtonGlyph->setPosition(buttonSize * 0.5F - glyphCenterX, h * 0.5F - glyphInkCenter);
+    }
   }
 
   updateInteractiveGeometry();
@@ -1800,7 +1841,9 @@ bool Input::deleteSurroundingText(std::uint32_t beforeLength, std::uint32_t afte
 
 void Input::applyVisualState() {
   const bool focused = m_inputArea != nullptr && m_inputArea->focused();
-  const bool clearButtonHovered = m_clearButtonArea != nullptr && m_clearButtonArea->hovered();
+  const bool revealFocused = revealButtonVisible() && m_clearButtonArea->focused();
+  const bool clearButtonHovered =
+      m_clearButtonArea != nullptr && m_clearButtonArea->visible() && m_clearButtonArea->hovered();
   const bool inputHovered = (m_inputArea != nullptr && m_inputArea->hovered()) || clearButtonHovered;
   const bool readOnly = isReadOnlyVisual();
   const float chromeScale = chromeScaleForControlHeight(m_controlHeight);
@@ -1869,7 +1912,9 @@ void Input::applyVisualState() {
       glyph->setColor(passwordGlyphEmb);
     }
     if (m_clearButtonGlyph != nullptr) {
-      m_clearButtonGlyph->setColor(resolved(ColorRole::OnPrimary, clearButtonHovered ? 1.0F : 0.72F));
+      m_clearButtonGlyph->setColor(
+          resolved(ColorRole::OnPrimary, (clearButtonHovered || revealFocused) ? 1.0F : 0.72F)
+      );
     }
     return;
   }
@@ -1901,7 +1946,10 @@ void Input::applyVisualState() {
     glyph->setColor(passwordGlyphColor);
   }
   if (m_clearButtonGlyph != nullptr) {
-    m_clearButtonGlyph->setColor(resolved(clearButtonHovered ? ColorRole::OnSurface : ColorRole::OnSurfaceVariant));
+    m_clearButtonGlyph->setColor(
+        revealFocused ? resolveColorSpec(focusRingColorSpec())
+                      : resolved(clearButtonHovered ? ColorRole::OnSurface : ColorRole::OnSurfaceVariant)
+    );
   }
 }
 
@@ -1931,8 +1979,18 @@ bool Input::isReadOnlyVisual() const noexcept {
   return m_inputArea != nullptr && (!m_inputArea->focusable() || !m_inputArea->enabled());
 }
 
-void Input::clearFromButton() {
-  if (!m_inputArea->enabled()) {
+void Input::activateTrailingButton() {
+  // A stale area (hidden by a mode change before the next layout) does nothing.
+  if (m_inputArea == nullptr || !m_inputArea->enabled() || !clearButtonVisible()) {
+    return;
+  }
+  if (revealButtonVisible()) {
+    const bool nextRevealed = !m_passwordRevealed;
+    setPasswordRevealed(nextRevealed);
+    // A copy: the callback may replace itself.
+    if (const auto onRevealToggled = m_onRevealToggled) {
+      onRevealToggled(nextRevealed);
+    }
     return;
   }
   const bool removedPreedit = removePreeditText();
@@ -2492,7 +2550,18 @@ float Input::textViewportWidth() const noexcept {
   return std::max(0.0F, w - textInset - rightInset);
 }
 
-bool Input::clearButtonVisible() const noexcept { return m_clearButtonEnabled && !m_value.empty() && !m_multiline; }
+// The trailing button: the eye in a password field that has one, otherwise the clear button.
+bool Input::clearButtonVisible() const noexcept {
+  return revealButtonVisible() || (m_clearButtonEnabled && !m_value.empty() && !m_multiline);
+}
+
+bool Input::revealButtonVisible() const noexcept { return m_revealButtonEnabled && m_passwordMode && !m_multiline; }
+
+void Input::syncClearButtonVisibility() {
+  if (m_clearButtonArea != nullptr && !clearButtonVisible()) {
+    m_clearButtonArea->setVisible(false);
+  }
+}
 
 float Input::clearButtonHitWidth() const noexcept {
   if (!clearButtonVisible()) {
@@ -2506,7 +2575,7 @@ float Input::clearButtonTextReserveWidth() const noexcept {
   if (!clearButtonVisible()) {
     return 0.0F;
   }
-  const float clearGlyphSize = std::round(m_fontSize * kClearGlyphScale);
+  const float clearGlyphSize = std::round(m_fontSize * (revealButtonVisible() ? kRevealGlyphScale : kClearGlyphScale));
   return clearButtonHitWidth() * 0.5F + clearGlyphSize * 0.5F + kTextInnerInset;
 }
 
