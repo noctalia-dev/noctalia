@@ -232,6 +232,10 @@ void AudioSpectrumProgram::draw(
     // Half-device-pixel skirt with a per-vertex alpha ramp acts as edge antialiasing;
     // the rasterizer would otherwise stair-step the curved top.
     const float aa = 0.5F / crossPixelScale;
+    // Flip mirrors the wave across the cross axis: the baseline moves to the opposite
+    // edge, so the skirt's fade vertex follows the curve to the other side.
+    const float fadeOffset = style.flipped ? aa : -aa;
+    const float colorOffset = style.flipped ? -aa : aa;
     const float sliceWidth = mainAxisLen / static_cast<float>(totalSlices);
     // Taper the wave into the baseline at both ends instead of ending in a vertical cliff.
     constexpr float kWaveEdgeFade = 0.18F;
@@ -255,9 +259,14 @@ void AudioSpectrumProgram::draw(
         const float pos1 = static_cast<float>(s + 1) * static_cast<float>(pointCount) / static_cast<float>(totalSlices);
         const float x0 = static_cast<float>(s) * sliceWidth;
         const float x1 = static_cast<float>(s + 1) * sliceWidth;
-        const float topY0 = crossAxisLen - waveCross(pos0, offset, scale);
-        const float topY1 = crossAxisLen - waveCross(pos1, offset, scale);
-        const float bottomY = crossAxisLen;
+        float topY0 = crossAxisLen - waveCross(pos0, offset, scale);
+        float topY1 = crossAxisLen - waveCross(pos1, offset, scale);
+        float bottomY = crossAxisLen;
+        if (style.flipped) {
+          topY0 = crossAxisLen - topY0;
+          topY1 = crossAxisLen - topY1;
+          bottomY = 0.0F;
+        }
 
         const float t0 = pointCount <= 1 ? 0.0F : std::clamp(pos0 / static_cast<float>(pointCount - 1), 0.0F, 1.0F);
         const float t1 = pointCount <= 1 ? 0.0F : std::clamp(pos1 / static_cast<float>(pointCount - 1), 0.0F, 1.0F);
@@ -269,31 +278,31 @@ void AudioSpectrumProgram::draw(
         fade1.a = 0.0F;
 
         if (horizontal) {
-          pushVertex(m_vertices, x0, topY0 - aa, fade0);
-          pushVertex(m_vertices, x1, topY1 - aa, fade1);
-          pushVertex(m_vertices, x0, topY0 + aa, color0);
-          pushVertex(m_vertices, x0, topY0 + aa, color0);
-          pushVertex(m_vertices, x1, topY1 - aa, fade1);
-          pushVertex(m_vertices, x1, topY1 + aa, color1);
-          pushVertex(m_vertices, x0, topY0 + aa, color0);
+          pushVertex(m_vertices, x0, topY0 + fadeOffset, fade0);
+          pushVertex(m_vertices, x1, topY1 + fadeOffset, fade1);
+          pushVertex(m_vertices, x0, topY0 + colorOffset, color0);
+          pushVertex(m_vertices, x0, topY0 + colorOffset, color0);
+          pushVertex(m_vertices, x1, topY1 + fadeOffset, fade1);
+          pushVertex(m_vertices, x1, topY1 + colorOffset, color1);
+          pushVertex(m_vertices, x0, topY0 + colorOffset, color0);
           pushVertex(m_vertices, x0, bottomY, color0);
-          pushVertex(m_vertices, x1, topY1 + aa, color1);
+          pushVertex(m_vertices, x1, topY1 + colorOffset, color1);
           pushVertex(m_vertices, x0, bottomY, color0);
           pushVertex(m_vertices, x1, bottomY, color1);
-          pushVertex(m_vertices, x1, topY1 + aa, color1);
+          pushVertex(m_vertices, x1, topY1 + colorOffset, color1);
         } else {
-          pushVertex(m_vertices, topY0 - aa, x0, fade0);
-          pushVertex(m_vertices, topY1 - aa, x1, fade1);
-          pushVertex(m_vertices, topY0 + aa, x0, color0);
-          pushVertex(m_vertices, topY0 + aa, x0, color0);
-          pushVertex(m_vertices, topY1 - aa, x1, fade1);
-          pushVertex(m_vertices, topY1 + aa, x1, color1);
-          pushVertex(m_vertices, topY0 + aa, x0, color0);
+          pushVertex(m_vertices, topY0 + fadeOffset, x0, fade0);
+          pushVertex(m_vertices, topY1 + fadeOffset, x1, fade1);
+          pushVertex(m_vertices, topY0 + colorOffset, x0, color0);
+          pushVertex(m_vertices, topY0 + colorOffset, x0, color0);
+          pushVertex(m_vertices, topY1 + fadeOffset, x1, fade1);
+          pushVertex(m_vertices, topY1 + colorOffset, x1, color1);
+          pushVertex(m_vertices, topY0 + colorOffset, x0, color0);
           pushVertex(m_vertices, bottomY, x0, color0);
-          pushVertex(m_vertices, topY1 + aa, x1, color1);
+          pushVertex(m_vertices, topY1 + colorOffset, x1, color1);
           pushVertex(m_vertices, bottomY, x0, color0);
           pushVertex(m_vertices, bottomY, x1, color1);
-          pushVertex(m_vertices, topY1 + aa, x1, color1);
+          pushVertex(m_vertices, topY1 + colorOffset, x1, color1);
         }
       }
     };
@@ -328,8 +337,9 @@ void AudioSpectrumProgram::draw(
         mainStart = std::max(0.0F, mainStart - (mainEnd - mainAxisLen));
         mainEnd = mainAxisLen;
       }
-      float crossStart =
-          snapToPixel(style.centered ? (crossAxisLen - crossSize) * 0.5F : crossAxisLen - crossSize, crossPixelScale);
+      const float crossAnchor =
+          style.centered ? (crossAxisLen - crossSize) * 0.5F : (style.flipped ? 0.0F : crossAxisLen - crossSize);
+      float crossStart = snapToPixel(crossAnchor, crossPixelScale);
       float crossEnd = crossStart + crossSize;
       if (crossStart < 0.0F) {
         crossEnd -= crossStart;

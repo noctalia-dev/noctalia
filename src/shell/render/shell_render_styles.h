@@ -43,6 +43,7 @@ struct AudioSpectrumStyle {
   bool mirrored = false;
   bool reversed = false;
   bool centered = false;
+  bool flipped = false;
   bool wave = false;
 };
 
@@ -53,6 +54,7 @@ constexpr bool operator==(const AudioSpectrumStyle& lhs, const AudioSpectrumStyl
       && lhs.mirrored == rhs.mirrored
       && lhs.reversed == rhs.reversed
       && lhs.centered == rhs.centered
+      && lhs.flipped == rhs.flipped
       && lhs.wave == rhs.wave;
 }
 

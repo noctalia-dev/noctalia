@@ -16,6 +16,7 @@ public:
     bool mirrored = true;
     bool reversed = false;
     bool centered = true;
+    bool flip = false;
     bool wave = false;
     bool showWhenIdle = false;
     ColorSpec color1 = colorSpecFromRole(ColorRole::Primary);
@@ -45,6 +46,7 @@ private:
   bool m_mirrored = false;
   bool m_reversed = false;
   bool m_centered = true;
+  bool m_flip = false;
   bool m_wave = false;
   bool m_showWhenIdle = false;
   ColorSpec m_color1 = colorSpecFromRole(ColorRole::Primary);
