@@ -61,6 +61,17 @@ namespace settings::registry {
         ToggleSetting{cfg.system.monitor.enabled}, "system monitor cpu ram memory"
     ));
     {
+      auto entry = makeEntry(
+          SettingsSection::System, "monitor", tr("settings.schema.services.system-monitor.temperature-unit.label"),
+          tr("settings.schema.services.system-monitor.temperature-unit.description"),
+          {"system", "monitor", "temperature_unit"},
+          asSegmented(enumSelect(kTemperatureUnits, cfg.system.monitor.temperatureUnit)),
+          "system monitor cpu gpu temperature unit celsius fahrenheit"
+      );
+      entry.visibleWhen = monitorOn;
+      entries.push_back(std::move(entry));
+    }
+    {
       // The slider goes down to 0, which disables the metric (no polling, no dGPU wakeups).
       constexpr float kPollMin = SystemConfig::MonitorConfig::kDisabledPollSeconds;
       constexpr float kPollMax = SystemConfig::MonitorConfig::kMaxPollSeconds;
@@ -104,6 +115,9 @@ namespace settings::registry {
           mon.diskPollSeconds
       );
 
+      const bool fahrenheit = mon.temperatureUnit == TemperatureUnit::Fahrenheit;
+      const std::string temperatureSuffix = fahrenheit ? "°F" : "°C";
+
       // One dual-thumb range row per metric: low thumb = activity threshold, high thumb = critical.
       auto addThresholdPair = [&](std::string_view baseKey, std::string_view statLabelKey, double activityValue,
                                   double criticalValue, noctalia::sysmon::ThresholdProfile profile, bool integerValue,
@@ -124,6 +138,7 @@ namespace settings::registry {
         range.step = profile.step;
         range.integerValue = integerValue;
         range.valueSuffix = std::move(valueSuffix);
+        range.fahrenheit = fahrenheit && (baseKey == "cpu_temp" || baseKey == "gpu_temp");
         range.highPath = criticalPath;
 
         auto entry = makeEntry(
@@ -143,7 +158,7 @@ namespace settings::registry {
       );
       addThresholdPair(
           "cpu_temp", "settings.schema.services.system-monitor.stats.cpu-temp", mon.cpuTempActivityThreshold,
-          mon.cpuTempCriticalThreshold, noctalia::sysmon::thresholdProfile(Stat::CpuTemp), true, "°C"
+          mon.cpuTempCriticalThreshold, noctalia::sysmon::thresholdProfile(Stat::CpuTemp), true, temperatureSuffix
       );
       addThresholdPair(
           "cpu_freq", "settings.schema.services.system-monitor.stats.cpu-freq", mon.cpuFreqActivityThreshold,
@@ -155,7 +170,7 @@ namespace settings::registry {
       );
       addThresholdPair(
           "gpu_temp", "settings.schema.services.system-monitor.stats.gpu-temp", mon.gpuTempActivityThreshold,
-          mon.gpuTempCriticalThreshold, noctalia::sysmon::thresholdProfile(Stat::GpuTemp), true, "°C"
+          mon.gpuTempCriticalThreshold, noctalia::sysmon::thresholdProfile(Stat::GpuTemp), true, temperatureSuffix
       );
       addThresholdPair(
           "gpu_vram", "settings.schema.services.system-monitor.stats.gpu-vram", mon.gpuVramActivityThreshold,

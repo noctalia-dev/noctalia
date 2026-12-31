@@ -49,5 +49,7 @@ int main() {
       FormatUnits::formatDecimalBytesPerSecond(20300.0, DecimalByteRateUnit::Kilobytes, ByteRateLabelStyle::Full, 3)
       == std::string_view{"20.3 kB/s"}
   );
+  TEST_CHECK(FormatUnits::formatTemperature(65.0, false) == std::string_view{"65°C"});
+  TEST_CHECK(FormatUnits::formatTemperature(65.0, true) == std::string_view{"149°F"});
   return 0;
 }

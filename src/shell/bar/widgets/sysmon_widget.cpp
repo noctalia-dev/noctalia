@@ -1140,13 +1140,14 @@ std::optional<std::string> SysmonWidget::formatValueFor(SysmonStat stat, const S
     return FormatUnits::formatBinaryBytesAsGib(avail);
   }
 
+  const bool fahrenheit = m_configService.config().system.monitor.temperatureUnit == TemperatureUnit::Fahrenheit;
   switch (stat) {
   case SysmonStat::CpuUsage:
     return std::format("{:.0F}%", stats.cpuUsagePercent);
 
   case SysmonStat::CpuTemp:
     if (stats.cpuTempAvailable && stats.cpuTempC.has_value()) {
-      return std::format("{:.0F}°C", *stats.cpuTempC);
+      return FormatUnits::formatTemperature(*stats.cpuTempC, fahrenheit);
     }
     return std::nullopt;
   case SysmonStat::CpuFreq:
@@ -1156,7 +1157,7 @@ std::optional<std::string> SysmonWidget::formatValueFor(SysmonStat stat, const S
     return std::nullopt;
   case SysmonStat::GpuTemp:
     if (stats.gpuTempC.has_value()) {
-      return std::format("{:.0F}°C", *stats.gpuTempC);
+      return FormatUnits::formatTemperature(*stats.gpuTempC, fahrenheit);
     }
     return std::nullopt;
 

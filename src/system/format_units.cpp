@@ -32,6 +32,13 @@ namespace FormatUnits {
 
   } // namespace
 
+  std::string formatTemperature(double celsius, bool fahrenheit) {
+    if (fahrenheit) {
+      return std::format("{:.0F}°F", celsiusToFahrenheit(celsius));
+    }
+    return std::format("{:.0F}°C", celsius);
+  }
+
   std::string formatBinaryMib(std::uint64_t mib) {
     if (mib >= static_cast<std::uint64_t>(kMibPerGib)) {
       return formatBinaryMibAsGib(mib);

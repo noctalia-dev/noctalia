@@ -160,6 +160,7 @@ namespace settings {
     double step = 0.01;
     bool integerValue = false;
     std::string valueSuffix;
+    bool fahrenheit = false; // values are stored in °C; show and edit them in °F
     std::vector<std::string> highPath;
   };
 

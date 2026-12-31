@@ -9,6 +9,7 @@
 #include "shell/settings/color_spec_picker.h"
 #include "shell/settings/path_browse.h"
 #include "shell/settings/settings_content_common.h"
+#include "system/format_units.h"
 #include "ui/builders.h"
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"
@@ -610,6 +611,10 @@ namespace settings {
     auto& ctx = m_ctx;
     const float scale = m_scale;
     const bool integerValue = setting.integerValue;
+    const bool fahrenheit = setting.fahrenheit;
+    const auto shown = [fahrenheit](double stored) {
+      return fahrenheit ? FormatUnits::celsiusToFahrenheit(stored) : stored;
+    };
     const std::vector<std::string> highPath = setting.highPath;
     auto wrap = ui::row({.align = FlexAlign::Center, .gap = Style::spaceSm * scale});
 
@@ -627,17 +632,17 @@ namespace settings {
 
     Input* lowInputPtr = nullptr;
     Input* highInputPtr = nullptr;
-    auto lowInput = makeValueInput(setting.lowValue, &lowInputPtr);
-    auto highInput = makeValueInput(setting.highValue, &highInputPtr);
+    auto lowInput = makeValueInput(shown(setting.lowValue), &lowInputPtr);
+    auto highInput = makeValueInput(shown(setting.highValue), &highInputPtr);
 
     RangeSlider* sliderPtr = nullptr;
     auto slider = ui::rangeSlider({
         .out = &sliderPtr,
-        .minValue = setting.minValue,
-        .maxValue = setting.maxValue,
+        .minValue = shown(setting.minValue),
+        .maxValue = shown(setting.maxValue),
         .step = setting.step,
-        .lowValue = setting.lowValue,
-        .highValue = setting.highValue,
+        .lowValue = shown(setting.lowValue),
+        .highValue = shown(setting.highValue),
         .trackHeight = Style::sliderTrackHeight * scale,
         .thumbSize = Style::sliderThumbSize * scale,
         .controlHeight = Style::controlHeight * scale,
@@ -657,8 +662,13 @@ namespace settings {
     lowInputPtr->setValue(formatSliderValue(sliderPtr->lowValue(), integerValue));
     highInputPtr->setValue(formatSliderValue(sliderPtr->highValue(), integerValue));
 
-    const auto commitTo = [setOverride = ctx.setOverride,
-                           integerValue](const std::vector<std::string>& path, double v) {
+    const auto commitTo = [setOverride = ctx.setOverride, integerValue,
+                           fahrenheit](const std::vector<std::string>& path, double v) {
+      if (fahrenheit) {
+        // Rounding to 0.1 °C keeps the config chill and still converts back to the same °F.
+        setOverride(path, std::round(FormatUnits::fahrenheitToCelsius(v) * 10.0) / 10.0);
+        return;
+      }
       ConfigOverrideValue value =
           integerValue ? ConfigOverrideValue{static_cast<std::int64_t>(std::lround(v))} : ConfigOverrideValue{v};
       setOverride(path, std::move(value));
@@ -692,8 +702,8 @@ namespace settings {
       return true;
     };
 
-    const double minValue = setting.minValue;
-    const double maxValue = setting.maxValue;
+    const double minValue = shown(setting.minValue);
+    const double maxValue = shown(setting.maxValue);
     lowInput->setOnChange([lowInputPtr](const std::string& /*text*/) { lowInputPtr->setInvalid(false); });
     lowInput->setOnSubmit([commitInput, lowInputPtr, lowPath, minValue, maxValue](const std::string& /*text*/) {
       commitInput(lowInputPtr, lowPath, minValue, maxValue, true);

@@ -368,6 +368,7 @@ location = "https://example.invalid/bad"
     };
     c.system.monitor.enabled = false;
     c.system.monitor.cpuTempSensorPath = "/sys/class/hwmon/hwmon3/temp1_input";
+    c.system.monitor.temperatureUnit = TemperatureUnit::Fahrenheit;
     c.system.monitor.cpuPollSeconds = 5.0F;
     c.system.monitor.gpuPollSeconds = 4.0F;
     c.system.monitor.memoryPollSeconds = 6.0F;

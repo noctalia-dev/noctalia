@@ -1481,6 +1481,16 @@ struct CalendarConfig {
   bool operator==(const CalendarConfig&) const = default;
 };
 
+enum class TemperatureUnit : std::uint8_t {
+  Celsius = 0,
+  Fahrenheit = 1,
+};
+
+constexpr EnumOption<TemperatureUnit> kTemperatureUnits[] = {
+    {TemperatureUnit::Celsius, "celsius", "settings.options.system-monitor.temperature-unit.celsius"},
+    {TemperatureUnit::Fahrenheit, "fahrenheit", "settings.options.system-monitor.temperature-unit.fahrenheit"},
+};
+
 struct SystemConfig {
   struct MonitorConfig {
     // A poll value of 0 disables that metric entirely (no sampling, no wakeups);
@@ -1491,6 +1501,8 @@ struct SystemConfig {
 
     bool enabled = true;
     std::string cpuTempSensorPath;
+    // Display only: sensor readings and the temperature thresholds below are always °C.
+    TemperatureUnit temperatureUnit = TemperatureUnit::Celsius;
     float cpuPollSeconds = 2.0F;
     // GPU probes only run while something displays a GPU stat (SystemMonitorService retain counts),
     // so an idle machine never wakes a discrete GPU. Set to 0 to stop probing it entirely.

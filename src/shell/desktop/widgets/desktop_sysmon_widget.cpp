@@ -798,13 +798,16 @@ std::string DesktopSysmonWidget::formatValueFor(DesktopSysmonStat stat) const {
 
   const auto stats = m_monitor->latest();
 
+  const bool fahrenheit =
+      m_config != nullptr && m_config->config().system.monitor.temperatureUnit == TemperatureUnit::Fahrenheit;
+
   switch (stat) {
   case DesktopSysmonStat::CpuUsage:
     return std::format("{:.0F}%", stats.cpuUsagePercent);
 
   case DesktopSysmonStat::CpuTemp:
     if (stats.cpuTempC.has_value()) {
-      return std::format("{:.0F}°C", *stats.cpuTempC);
+      return FormatUnits::formatTemperature(*stats.cpuTempC, fahrenheit);
     }
     return "--";
 
@@ -816,7 +819,7 @@ std::string DesktopSysmonWidget::formatValueFor(DesktopSysmonStat stat) const {
 
   case DesktopSysmonStat::GpuTemp:
     if (stats.gpuTempC.has_value()) {
-      return std::format("{:.0F}°C", *stats.gpuTempC);
+      return FormatUnits::formatTemperature(*stats.gpuTempC, fahrenheit);
     }
     return "--";
 

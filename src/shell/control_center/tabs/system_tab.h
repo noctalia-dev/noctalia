@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+class ConfigService;
 class Flex;
 class Glyph;
 class Graph;
@@ -15,7 +16,7 @@ class SystemMonitorService;
 
 class SystemTab : public Tab {
 public:
-  explicit SystemTab(SystemMonitorService* monitor);
+  SystemTab(SystemMonitorService* monitor, ConfigService* config);
   ~SystemTab() override;
 
   std::unique_ptr<Flex> create() override;
@@ -34,6 +35,7 @@ private:
   float scrollProgressForSample(std::chrono::steady_clock::time_point sampledAt) const;
 
   SystemMonitorService* m_monitor;
+  ConfigService* m_config;
   bool m_active = false;
   bool m_statsRetained = false;
   bool m_graphInitialized = false;
