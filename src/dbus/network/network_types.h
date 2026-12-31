@@ -44,6 +44,17 @@ enum class NetworkConnectivity {
   Cellular = 4,
 };
 
+// NetworkManager's own connectivity *state* (how reachable the internet is),
+// distinct from NetworkConnectivity above which is connection *kind*
+// (Wired/Wireless/Cellular). Mirrors NM_CONNECTIVITY_* from NetworkManager.h.
+enum class NmConnectivityState {
+  Unknown = 0,
+  None = 1,
+  Portal = 2,
+  Limited = 3,
+  Full = 4,
+};
+
 struct NetworkState {
   NetworkConnectivity kind = NetworkConnectivity::Unknown;
   bool connected = false;
@@ -61,6 +72,11 @@ struct NetworkState {
   // Operating frequency of the associated BSS. Wi-Fi only; 0 when the backend
   // does not report one.
   std::uint32_t frequencyMhz = 0;
+  // NM's root-object `Connectivity` property and the probe URI it checked
+  // against (`ConnectivityCheckUri`). Only meaningful when the NixOS host has
+  // connectivity checking enabled; otherwise stays Unknown/empty.
+  NmConnectivityState connectivity = NmConnectivityState::Unknown;
+  std::string connectivityCheckUri;
 
   bool operator==(const NetworkState&) const = default;
 };

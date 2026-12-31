@@ -17,6 +17,7 @@
 class AccessPointRow;
 class Button;
 class CellularRow;
+class CompositorPlatform;
 class ExternalIpService;
 class Flex;
 class Input;
@@ -31,7 +32,8 @@ class INetworkService;
 class NetworkTab : public Tab {
 public:
   NetworkTab(
-      INetworkService* network, NetworkSecretAgent* secrets, ExternalIpService* externalIp, ModemManagerService* modem
+      INetworkService* network, NetworkSecretAgent* secrets, ExternalIpService* externalIp, ModemManagerService* modem,
+      CompositorPlatform* platform
   );
   ~NetworkTab() override;
 
@@ -84,6 +86,7 @@ private:
   NetworkSecretAgent* m_secrets = nullptr;
   ExternalIpService* m_externalIpService = nullptr;
   ModemManagerService* m_modem = nullptr;
+  CompositorPlatform* m_platform = nullptr;
 
   Flex* m_rootLayout = nullptr;
   Flex* m_currentCard = nullptr;
@@ -115,6 +118,8 @@ private:
   Toggle* m_wifiToggle = nullptr;
   Flex* m_currentRow = nullptr;
   Button* m_disconnectButton = nullptr;
+  Flex* m_portalRow = nullptr;
+  Button* m_portalButton = nullptr;
   Spinner* m_scanSpinner = nullptr;
   bool m_vpnVisible = true;
 
