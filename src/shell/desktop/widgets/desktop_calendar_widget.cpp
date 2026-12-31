@@ -382,6 +382,8 @@ void DesktopCalendarWidget::rebuildEventList() {
       .showEventsLocation = m_showEventsLocation,
       .dateFormat = calendarConfig.eventDateFormat,
       .timeFormat = calendarConfig.eventTimeFormat,
+      .endTimeFormat = calendarConfig.eventEndTimeFormat,
+      .timeSeparator = calendarConfig.eventTimeSeparator,
       .fontFamily = m_fontFamily,
       .state = &m_eventListState,
       .platform = m_platform,

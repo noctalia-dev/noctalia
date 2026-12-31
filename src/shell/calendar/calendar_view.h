@@ -79,7 +79,9 @@ namespace calendar_view {
     float scale = 1.0F;
     bool showEventsLocation = false;
     std::string_view dateFormat;
-    std::string_view timeFormat;
+    std::string_view timeFormat;    // timed event start time
+    std::string_view endTimeFormat; // timed event end time
+    std::string_view timeSeparator; // placed between start and end
     std::string fontFamily;
     EventListState* state = nullptr;
     CompositorPlatform* platform = nullptr;
@@ -93,6 +95,14 @@ namespace calendar_view {
   int dateKey(Date date) noexcept;
 
   bool eventPassed(const CalendarEvent& event, std::chrono::system_clock::time_point now);
+
+  // The event list's time line: a timed event's start and end, joined by a separator, e.g.
+  // "09:00 - 10:30". An empty end format falls back to the start format. All-day events keep
+  // their "All day" label.
+  std::string eventTimeText(
+      const CalendarEvent& event, std::string_view startTimeFormat, std::string_view endTimeFormat,
+      std::string_view separator
+  );
 
   // True when a finished event should be left out of today's list: only when hidePast is set, and then
   // only if it ended more than thresholdMinutes ago.

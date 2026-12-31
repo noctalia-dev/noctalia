@@ -1,9 +1,11 @@
 #include "calendar/calendar_types.h"
+#include "i18n/i18n_service.h"
 #include "shell/calendar/calendar_view.h"
 #include "tests/test_check.h"
 
 #include <chrono>
 #include <ctime>
+#include <string>
 
 namespace {
 
@@ -36,7 +38,21 @@ namespace {
 } // namespace
 
 int main() {
+  i18n::Service::instance().init("en");
+
   const auto now = localMidnight(2026, 8, 22) + hours{12};
+
+  {
+    const auto start = localMidnight(2026, 8, 22) + hours{9};
+    const auto end = start + hours{1} + minutes{30};
+    TEST_CHECK(calendar_view::eventTimeText(timedEvent(start, end), "%H:%M", "%H:%M", " - ") == "09:00 - 10:30");
+    TEST_CHECK(calendar_view::eventTimeText(timedEvent(start, start), "%H:%M", "%H:%M", " - ") == "09:00");
+    TEST_CHECK(calendar_view::eventTimeText(allDayEvent(start, start + days{1}), "%H:%M", "%H:%M", " - ") == "All day");
+    TEST_CHECK(
+        calendar_view::eventTimeText(timedEvent(start, end), "%H:%M:%S", "%H:%M", " until ") == "09:00:00 until 10:30"
+    );
+    TEST_CHECK(calendar_view::eventTimeText(timedEvent(start, end), "%H:%M", "", " - ") == "09:00 - 10:30");
+  }
 
   {
     TEST_CHECK(eventPassed(timedEvent(now - hours{2}, now - hours{1}), now));
