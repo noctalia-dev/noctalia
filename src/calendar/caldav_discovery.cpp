@@ -142,26 +142,36 @@ namespace calendar {
       return id;
     }
 
-    std::string firstPropertyText(xmlNode* response, std::string_view name) {
-      for (xmlNode* propstat : childElements(response, "propstat")) {
-        xmlNode* prop = firstChildElement(propstat, "prop");
-        if (xmlNode* item = firstChildElement(prop, name)) {
-          return nodeText(item);
-        }
-      }
-      return {};
-    }
-
     std::string firstChildText(xmlNode* node, std::string_view name) { return nodeText(firstChildElement(node, name)); }
+
+    // A propstat lists properties under one status line ("HTTP/1.1 200 OK"). Properties in a non-2xx
+    // propstat (typically 404 for an optional property) were not returned and count as absent.
+    bool propstatSucceeded(xmlNode* propstat) {
+      const std::string status = firstChildText(propstat, "status");
+      const std::size_t version = status.find_first_not_of(" \t\r\n");
+      if (version == std::string::npos) {
+        return true;
+      }
+      const std::size_t versionEnd = status.find_first_of(" \t", version);
+      const std::size_t code = status.find_first_not_of(" \t", versionEnd);
+      return code != std::string::npos && status[code] == '2';
+    }
 
     xmlNode* firstProperty(xmlNode* response, std::string_view name) {
       for (xmlNode* propstat : childElements(response, "propstat")) {
+        if (!propstatSucceeded(propstat)) {
+          continue;
+        }
         xmlNode* prop = firstChildElement(propstat, "prop");
         if (xmlNode* item = firstChildElement(prop, name)) {
           return item;
         }
       }
       return nullptr;
+    }
+
+    std::string firstPropertyText(xmlNode* response, std::string_view name) {
+      return nodeText(firstProperty(response, name));
     }
 
     bool propertyHasChild(xmlNode* response, std::string_view propertyName, std::string_view childName) {
