@@ -177,6 +177,7 @@ void ControlCenterPanel::create() {
     } else {
       sidebarNav->setAlign(FlexAlign::Start);
     }
+    sidebarNav->setJustify(FlexJustify::SpaceBetween);
     sidebarNav->setGap(Style::spaceXs * scale);
     m_sidebarNav = sidebarNav.get();
 
@@ -341,6 +342,9 @@ void ControlCenterPanel::doLayout(Renderer& renderer, float width, float height)
 
   if (!m_compact && m_showSidebar) {
     layoutFullSidebarWidth(renderer);
+  }
+  if (m_sidebarNav != nullptr && m_sidebar != nullptr) {
+    m_sidebarNav->setMinHeight(std::max(0.0F, height - m_sidebar->paddingTop() - m_sidebar->paddingBottom()));
   }
 
   m_rootLayout->setSize(width, height);
