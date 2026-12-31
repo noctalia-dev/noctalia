@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 class CompositorPlatform;
@@ -13,8 +14,17 @@ struct DockConfig;
 struct ToplevelIconPixels;
 struct ToplevelInfo;
 struct wl_output;
+struct zwlr_foreign_toplevel_handle_v1;
 
 namespace shell::dock {
+
+  struct DockWindowIdentity {
+    zwlr_foreign_toplevel_handle_v1* handle = nullptr;
+    std::string_view identifier;
+  };
+
+  const ToplevelInfo*
+  windowToClose(const std::vector<ToplevelInfo>& windows, DockWindowIdentity focused, DockWindowIdentity lastActive);
 
   struct DockItemModel {
     DesktopEntry entry;

@@ -742,6 +742,9 @@ DockConfig resolveDockMonitorOverride(const DockConfig& base, const DockMonitorO
   if (override.shadow) {
     resolved.shadow = *override.shadow;
   }
+  if (override.middleClickAction) {
+    resolved.middleClickAction = *override.middleClickAction;
+  }
   if (override.showRunning) {
     resolved.showRunning = *override.showRunning;
   }

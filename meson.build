@@ -1221,6 +1221,7 @@ if build_tests
     'dock_edge_overlap',
     'dock_icon_shadow',
     'dock_pinned_apps',
+    'dock_window_close',
     'enterprise_credentials',
     'event_link',
     'event_merge',

@@ -44,6 +44,11 @@ namespace settings::registry {
           ToggleSetting{dock.activeMonitorOnly}, "monitor"
       ));
       entries.push_back(makeEntry(
+          SettingsSection::Dock, "behavior", tr("settings.schema.dock.middle-click-action.label"),
+          tr("settings.schema.dock.middle-click-action.description"), path("middle_click_action"),
+          asSegmented(enumSelect(kDockMiddleClickActions, dock.middleClickAction)), "mouse close window"
+      ));
+      entries.push_back(makeEntry(
           SettingsSection::Dock, "behavior", tr("settings.schema.shared.auto-hide.label"),
           tr("settings.schema.dock.auto-hide.description"), path("auto_hide"),
           autoHideModeSelect(barAutoHideMode(dock.autoHide, dock.smartAutoHide), path("smart_auto_hide")),

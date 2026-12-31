@@ -65,6 +65,7 @@ namespace shell::dock {
 
   struct DockItemCallbacks {
     std::function<void(DockInstance&, const DockItemAction&)> activateOrLaunch;
+    std::function<void(DockInstance&, const DockItemAction&)> closeWindow;
     std::function<void(DockInstance&)> toggleLauncher;
     std::function<void(DockInstance&, const DockItemAction&)> openItemMenu;
     // Drag-to-reorder: only called when the source item is pinned.

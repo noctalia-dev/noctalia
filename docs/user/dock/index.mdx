@@ -14,6 +14,8 @@ enabled = true
 pinned  = ["firefox", "code", "kitty"]
 ```
 
+Set **Middle-click Action** to **Close window** to close a running app's window from its dock icon. If the app has several windows, the dock closes the focused one or the last one you used for that app. If it cannot identify the target, or the app is not running, nothing happens.
+
 ## Dock settings
 
 ```toml
@@ -43,6 +45,7 @@ margin_ends         = 0
 margin_edge         = 0
 
 show_running        = true
+middle_click_action = "none"
 auto_hide           = false
 smart_auto_hide     = false
 auto_hide_reveal_delay_ms = 250
@@ -75,6 +78,7 @@ pinned = ["firefox", "code", "kitty"]
 | `position`                  | string | `bottom` | `top`, `bottom`, `left` or `right`.                                                                 |
 | `active_monitor_only`       | bool   | `false`  | Only show apps and windows from the active monitor.                                                 |
 | `show_running`              | bool   | `true`   | Also show running apps that aren't pinned.                                                          |
+| `middle_click_action`       | string | `none`   | `none` or `close_window`.                                                                           |
 | `pinned`                    | list   | `[]`     | Desktop entry IDs, `StartupWMClass` values or app names. See [`pinned` matching](#pinned-matching). |
 | `margin_ends`               | int    | `0`      | Inset from each end along the main axis.                                                            |
 | `margin_edge`               | int    | `0`      | Distance from the screen edge. Positive values float the dock.                                      |

@@ -882,6 +882,9 @@ void Dock::rebuildItems(shell::dock::DockInstance& instance) {
           .activateOrLaunch = [this](
                                   shell::dock::DockInstance& inst, const shell::dock::DockItemAction& action
                               ) { activateOrLaunchItem(inst, action); },
+          .closeWindow = [this](
+                             shell::dock::DockInstance& inst, const shell::dock::DockItemAction& action
+                         ) { closeItemWindow(inst, action); },
           .toggleLauncher =
               [](shell::dock::DockInstance& inst) {
                 PanelManager::instance().togglePanel("launcher", PanelOpenRequest{.output = inst.output});
@@ -1116,6 +1119,33 @@ void Dock::tryFulfillPendingLaunchFocus() {
   m_platform->activateToplevelInfo(*window);
 }
 
+shell::dock::DockWindowIdentity Dock::lastActiveWindow(const std::string& idLower) const {
+  shell::dock::DockWindowIdentity result;
+  if (const auto it = m_lastActiveHandleByAppIdLower.find(idLower); it != m_lastActiveHandleByAppIdLower.end()) {
+    result.handle = it->second;
+  }
+  if (const auto it = m_lastActiveIdentifierByAppIdLower.find(idLower);
+      it != m_lastActiveIdentifierByAppIdLower.end()) {
+    result.identifier = it->second;
+  }
+  return result;
+}
+
+void Dock::closeItemWindow(shell::dock::DockInstance& instance, const shell::dock::DockItemAction& action) {
+  assertDockInitialized(m_platform, m_config, m_renderContext);
+  pruneCachedToplevelHandles();
+  const auto windows = shell::dock::windowsForDockItem(
+      *m_platform, action.windowLookupIdLower, action.windowLookupWmClassLower,
+      shell::dock::dockFilterOutput(instance.config, instance.output)
+  );
+  const auto active = m_platform->activeToplevel();
+  const auto focusedId = m_platform->focusedCompositorWindowId().value_or("");
+  const shell::dock::DockWindowIdentity focused{active ? active->handle : nullptr, focusedId};
+  if (const auto* window = shell::dock::windowToClose(windows, focused, lastActiveWindow(action.idLower))) {
+    m_platform->closeToplevelInfo(*window);
+  }
+}
+
 void Dock::activateOrLaunchItem(shell::dock::DockInstance& instance, const shell::dock::DockItemAction& action) {
   assertDockInitialized(m_platform, m_config, m_renderContext);
 
@@ -1145,22 +1175,12 @@ void Dock::activateOrLaunchItem(shell::dock::DockInstance& instance, const shell
   }
 
   const auto active = m_platform->activeToplevel();
-  std::string preferredIdentifier;
-  if (const auto it = m_lastActiveIdentifierByAppIdLower.find(action.idLower);
-      it != m_lastActiveIdentifierByAppIdLower.end()) {
-    preferredIdentifier = it->second;
-  }
-
-  auto* preferredHandle = [&] -> zwlr_foreign_toplevel_handle_v1* {
-    const auto it = m_lastActiveHandleByAppIdLower.find(action.idLower);
-    return it != m_lastActiveHandleByAppIdLower.end() ? it->second : nullptr;
-  }();
-
+  const auto preferred = lastActiveWindow(action.idLower);
   const auto focusedCompositorWindowId = m_platform->focusedCompositorWindowId();
   const std::string_view focusedCompositorWindowIdView =
       focusedCompositorWindowId.has_value() ? std::string_view(*focusedCompositorWindowId) : std::string_view{};
   if (const ToplevelInfo* nextWindow =
-          nextActivatableWindow(windows, active, focusedCompositorWindowIdView, preferredIdentifier, preferredHandle);
+          nextActivatableWindow(windows, active, focusedCompositorWindowIdView, preferred.identifier, preferred.handle);
       nextWindow != nullptr) {
     m_platform->activateToplevelInfo(*nextWindow);
   }

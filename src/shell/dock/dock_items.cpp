@@ -768,7 +768,11 @@ namespace shell::dock {
 
       item.tooltipText = dockItemTooltipText(model);
       configureDockTooltip(*areaNode, cfg, item.tooltipText);
-      areaNode->setAcceptedButtons(InputArea::buttonMask({BTN_LEFT, BTN_RIGHT}));
+      areaNode->setAcceptedButtons(
+          cfg.middleClickAction == DockMiddleClickAction::CloseWindow
+              ? InputArea::buttonMask({BTN_LEFT, BTN_RIGHT, BTN_MIDDLE})
+              : InputArea::buttonMask({BTN_LEFT, BTN_RIGHT})
+      );
       const bool itemPinned = itemIndex < pinnedCount;
       areaNode->setOnPress([instPtr, clickContext, itemIndex, itemPinned](const InputArea::PointerData& d) {
         if (d.button != BTN_LEFT) {
@@ -838,6 +842,15 @@ namespace shell::dock {
         if (d.button == BTN_RIGHT) {
           if (clickContext->callbacks.openItemMenu) {
             clickContext->callbacks.openItemMenu(*instPtr, action);
+          }
+          return;
+        }
+        if (d.button == BTN_MIDDLE) {
+          if (instPtr->config.middleClickAction == DockMiddleClickAction::CloseWindow
+              && !instPtr->drag.active
+              && !instPtr->drag.armed
+              && clickContext->callbacks.closeWindow) {
+            clickContext->callbacks.closeWindow(*instPtr, action);
           }
           return;
         }
