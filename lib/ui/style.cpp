@@ -3,6 +3,7 @@
 #include "render/core/render_styles.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace {
 
@@ -22,7 +23,10 @@ namespace Style {
   float cornerRadiusScale() noexcept { return g_cornerRadiusScale; }
 
   void setCornerRadiusScale(float scale) {
-    const float clamped = std::clamp(scale, 0.0F, 2.0F);
+    if (!std::isfinite(scale)) {
+      return;
+    }
+    const float clamped = std::clamp(scale, 0.0F, 4.0F);
     if (g_cornerRadiusScale == clamped) {
       return;
     }
