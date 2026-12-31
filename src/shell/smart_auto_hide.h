@@ -66,6 +66,18 @@ namespace shell::smart_auto_hide {
     return !outputHasContent(content, std::forward<AnyUnminimizedToplevel>(anyUnminimizedToplevel));
   }
 
+  // Maximized-only smart auto-hide keeps the surface visible unless the focused window on the active
+  // workspace is fullscreen, or maximized to the screen edges on compositors that report it. Empty
+  // workspaces, ordinary windows, and unfocused columns keep it visible.
+  template <typename MaximizedOrFullscreen>
+  [[nodiscard]] bool
+  wantsPinnedVisibleWhenMaximized(bool overviewOpen, MaximizedOrFullscreen&& hasMaximizedOrFullscreen) {
+    if (overviewOpen) {
+      return true;
+    }
+    return !hasMaximizedOrFullscreen();
+  }
+
   [[nodiscard]] inline OutputContent outputContent(const CompositorPlatform& platform, wl_output* output) {
     return OutputContent{
         .workspaces = platform.workspaces(output),
@@ -74,8 +86,14 @@ namespace shell::smart_auto_hide {
     };
   }
 
-  [[nodiscard]] inline bool smartWantsPinnedVisible(const CompositorPlatform& platform, wl_output* output) {
+  [[nodiscard]] inline bool
+  smartWantsPinnedVisible(const CompositorPlatform& platform, wl_output* output, bool maximizedOnly = false) {
     const bool overviewOpen = platform.hasOverviewState() && platform.isOverviewOpen();
+    if (maximizedOnly) {
+      return wantsPinnedVisibleWhenMaximized(overviewOpen, [&platform, output] {
+        return platform.hasMaximizedOrFullscreenToplevel(output);
+      });
+    }
     return wantsPinnedVisible(outputContent(platform, output), overviewOpen, [&platform, output] {
       return platform.hasUnminimizedToplevels(output);
     });

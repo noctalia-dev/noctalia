@@ -751,6 +751,9 @@ DockConfig resolveDockMonitorOverride(const DockConfig& base, const DockMonitorO
   if (override.smartAutoHide) {
     resolved.smartAutoHide = *override.smartAutoHide;
   }
+  if (override.smartAutoHideMaximizedOnly) {
+    resolved.smartAutoHideMaximizedOnly = *override.smartAutoHideMaximizedOnly;
+  }
   if (override.autoHideRevealDelayMs) {
     resolved.autoHideRevealDelayMs = *override.autoHideRevealDelayMs;
   }

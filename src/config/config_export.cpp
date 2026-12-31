@@ -148,6 +148,9 @@ namespace config_export {
       if (ovr.smartAutoHide) {
         resolved.smartAutoHide = *ovr.smartAutoHide;
       }
+      if (ovr.smartAutoHideMaximizedOnly) {
+        resolved.smartAutoHideMaximizedOnly = *ovr.smartAutoHideMaximizedOnly;
+      }
       if (ovr.autoHideReserveSpace) {
         resolved.autoHideReserveSpace = *ovr.autoHideReserveSpace;
       }

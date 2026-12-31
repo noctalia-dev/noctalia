@@ -83,6 +83,8 @@ public:
   std::optional<ActiveToplevel> current() const;
   wl_output* currentOutput() const;
   bool anyFullscreen() const;
+  // True when the focused toplevel on `outputFilter` is fullscreen.
+  bool hasFocusedFullscreenToplevel(wl_output* outputFilter = nullptr) const;
   std::optional<ActiveToplevel>
   matchByTitleAndAppId(std::string_view title, std::string_view appId, wl_output* preferredOutput) const;
   std::vector<std::string> allAppIds(wl_output* outputFilter = nullptr) const;

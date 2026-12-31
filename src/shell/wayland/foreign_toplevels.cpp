@@ -77,6 +77,10 @@ wl_output* ForeignToplevels::activeToplevelOutput() const { return m_wlr.current
 
 bool ForeignToplevels::hasFullscreenToplevel() const { return m_wlr.anyFullscreen(); }
 
+bool ForeignToplevels::hasFocusedFullscreenToplevel(wl_output* outputFilter) const {
+  return m_wlr.hasFocusedFullscreenToplevel(outputFilter);
+}
+
 bool ForeignToplevels::usesExtForAppQueries() const {
   return compositors::isKde() && m_ext.isBound() && !m_hasWlrManagerGlobal;
 }

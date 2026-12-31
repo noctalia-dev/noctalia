@@ -165,6 +165,7 @@ function serializeWindow(window) {
     outputNameFor(window),
     String(window.minimized),
     String(window.minimizable),
+    String(window.fullScreen === true),
   ].join(FIELD_SEP);
 }
 
@@ -207,6 +208,10 @@ function wireWindow(window) {
   }
   window.minimizedChanged.connect(updateTracked);
   window.minimizeableChanged.connect(updateTracked);
+  if (typeof window.fullScreenChanged !== "undefined") {
+    window.fullScreenChanged.connect(updateActive);
+    window.fullScreenChanged.connect(updateTracked);
+  }
 }
 
 workspace.windowActivated.connect(notify);
@@ -553,6 +558,23 @@ for (const window of workspace.windowList()) {{
     return it != m_trackedWindows.end() ? it->minimizeState : std::nullopt;
   }
 
+  bool KwinActiveWindow::focusedWindowFullscreen(std::string_view outputName) const {
+    if (!m_scriptInstalled || !m_current.has_value() || m_current->identifier.empty()) {
+      return false;
+    }
+    const auto it = std::ranges::find(m_trackedWindows, m_current->identifier, &TrackedWindow::uuid);
+    if (it == m_trackedWindows.end()) {
+      return false;
+    }
+    if (it->minimizeState.has_value() && it->minimizeState->minimized) {
+      return false;
+    }
+    if (!outputName.empty() && !it->outputName.empty() && it->outputName != outputName) {
+      return false;
+    }
+    return it->fullscreen;
+  }
+
   bool KwinActiveWindow::minimizeWindow(const std::string& uuid) {
     const auto state = windowMinimizeState(uuid);
     if (!state.has_value() || !state->minimizable || state->minimized) {
@@ -758,8 +780,8 @@ for (const window of workspace.windowList()) {{
         continue;
       }
       const auto fields = StringUtils::split(record, kFieldSeparator);
-      if (fields.size() != 7) {
-        kLog.warn("window-list snapshot requires exactly seven fields per window");
+      if (fields.size() != 8) {
+        kLog.warn("window-list snapshot requires exactly eight fields per window");
         continue;
       }
       TrackedWindow window{
@@ -768,6 +790,7 @@ for (const window of workspace.windowList()) {{
           .title = StringUtils::windowTitleSingleLine(fields[2]),
           .outputName = std::string(fields[4]),
           .desktopIds = {},
+          .fullscreen = fields[7] == "true",
           .minimizeState = std::nullopt,
       };
       if (!fields[3].empty() && fields[3] != "*") {
@@ -804,6 +827,7 @@ for (const window of workspace.windowList()) {{
             || lhs.title != rhs.title
             || lhs.outputName != rhs.outputName
             || lhs.desktopIds != rhs.desktopIds
+            || lhs.fullscreen != rhs.fullscreen
             || lhs.minimizeState != rhs.minimizeState) {
           return true;
         }

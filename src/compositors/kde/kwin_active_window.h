@@ -48,6 +48,7 @@ namespace compositors::kde {
     );
     void closeWindow(const std::string& title, const std::string& appId, const std::string& uuid = {});
     std::optional<WindowMinimizeState> windowMinimizeState(std::string_view uuid) const;
+    bool focusedWindowFullscreen(std::string_view outputName = {}) const;
     bool minimizeWindow(const std::string& uuid);
     bool isAvailable() const noexcept { return m_scriptInstalled; }
 
@@ -58,6 +59,7 @@ namespace compositors::kde {
       std::string title;
       std::string outputName;
       std::vector<std::string> desktopIds;
+      bool fullscreen = false;
       std::optional<WindowMinimizeState> minimizeState;
     };
 

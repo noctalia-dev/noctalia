@@ -45,6 +45,7 @@ margin_edge         = 0
 show_running        = true
 auto_hide           = false
 smart_auto_hide     = false
+smart_auto_hide_maximized_only = false
 auto_hide_reveal_delay_ms = 250
 reserve_space       = true
 layer               = "top"
@@ -69,20 +70,21 @@ pinned = ["firefox", "code", "kitty"]
 
 ### Placement and behavior
 
-| Setting                     | Type   | Default  | Description                                                                                         |
-| --------------------------- | ------ | -------- | --------------------------------------------------------------------------------------------------- |
-| `enabled`                   | bool   | `false`  | Show the dock.                                                                                      |
-| `position`                  | string | `bottom` | `top`, `bottom`, `left` or `right`.                                                                 |
-| `active_monitor_only`       | bool   | `false`  | Only show apps and windows from the active monitor.                                                 |
-| `show_running`              | bool   | `true`   | Also show running apps that aren't pinned.                                                          |
-| `pinned`                    | list   | `[]`     | Desktop entry IDs, `StartupWMClass` values or app names. See [`pinned` matching](#pinned-matching). |
-| `margin_ends`               | int    | `0`      | Inset from each end along the main axis.                                                            |
-| `margin_edge`               | int    | `0`      | Distance from the screen edge. Positive values float the dock.                                      |
-| `auto_hide`                 | bool   | `false`  | Pointer auto-hide. See [Auto-hide](#auto-hide).                                                     |
-| `smart_auto_hide`           | bool   | `false`  | Hide while the active workspace has windows.                                                        |
-| `auto_hide_reveal_delay_ms` | int    | `250`    | Pointer dwell on the edge before revealing, 0 to 2000 ms. `0` reveals at once.                      |
-| `reserve_space`             | bool   | `true`   | Reserve a compositor exclusive zone so windows are pushed away.                                     |
-| `layer`                     | string | `top`    | `top` or `overlay`. `overlay` keeps the dock reachable above fullscreen apps.                       |
+| Setting                          | Type   | Default  | Description                                                                                         |
+| -------------------------------- | ------ | -------- | --------------------------------------------------------------------------------------------------- |
+| `enabled`                        | bool   | `false`  | Show the dock.                                                                                      |
+| `position`                       | string | `bottom` | `top`, `bottom`, `left` or `right`.                                                                 |
+| `active_monitor_only`            | bool   | `false`  | Only show apps and windows from the active monitor.                                                 |
+| `show_running`                   | bool   | `true`   | Also show running apps that aren't pinned.                                                          |
+| `pinned`                         | list   | `[]`     | Desktop entry IDs, `StartupWMClass` values or app names. See [`pinned` matching](#pinned-matching). |
+| `margin_ends`                    | int    | `0`      | Inset from each end along the main axis.                                                            |
+| `margin_edge`                    | int    | `0`      | Distance from the screen edge. Positive values float the dock.                                      |
+| `auto_hide`                      | bool   | `false`  | Pointer auto-hide. See [Auto-hide](#auto-hide).                                                     |
+| `smart_auto_hide`                | bool   | `false`  | Hide while the active workspace has windows.                                                        |
+| `smart_auto_hide_maximized_only` | bool   | `false`  | With Smart auto-hide, hide only for a focused fullscreen window (or maximized-to-edges on Umbriel). |
+| `auto_hide_reveal_delay_ms`      | int    | `250`    | Pointer dwell on the edge before revealing, 0 to 2000 ms. `0` reveals at once.                      |
+| `reserve_space`                  | bool   | `true`   | Reserve a compositor exclusive zone so windows are pushed away.                                     |
+| `layer`                          | string | `top`    | `top` or `overlay`. `overlay` keeps the dock reachable above fullscreen apps.                       |
 
 ### Look
 
@@ -241,6 +243,7 @@ The dock stays visible while the active workspace on that monitor is empty and h
 - Smart auto-hide wins if both modes are set.
 - It uses the same slide animation and edge reveal strip.
 - On Niri and Umbriel, the dock stays visible while overview is open.
+- **smart_auto_hide_maximized_only**: Set with `smart_auto_hide = true` to hide the dock only when the focused window on the active workspace is fullscreen. On Umbriel, the same applies to a focused window maximized to the screen edges (borderless, no gaps). Ordinary windows and empty workspaces keep the dock visible.
 
 ---
 

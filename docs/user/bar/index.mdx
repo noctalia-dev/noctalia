@@ -34,6 +34,7 @@ enabled            = true
 auto_hide          = false
 auto_hide_delay_ms = 0
 smart_auto_hide    = false
+smart_auto_hide_maximized_only = false
 show_on_workspace_switch = true
 reserve_space      = true
 auto_hide_reserve_space = false
@@ -204,7 +205,7 @@ end                = ["volume", "clock"]
 
 - `match` defaults to the subtable name, so `[bar.default.monitor."DP-1"]` works without it.
 - Only the fields you set are overridden; the rest come from `[bar.*]`.
-- Every bar field can be overridden, including `position`, `dead_zone`, `auto_hide`, `auto_hide_delay_ms`, `auto_hide_reserve_space`, `smart_auto_hide`, `show_on_workspace_switch`, `reserve_space`, `layer`, `scale`, `font_scale`, `background_opacity`, `compositor_blur`, `panel_overlap`, `color`, `font_family`, and all `capsule_*` keys.
+- Every bar field can be overridden, including `position`, `dead_zone`, `auto_hide`, `auto_hide_delay_ms`, `auto_hide_reserve_space`, `smart_auto_hide`, `smart_auto_hide_maximized_only`, `show_on_workspace_switch`, `reserve_space`, `layer`, `scale`, `font_scale`, `background_opacity`, `compositor_blur`, `panel_overlap`, `color`, `font_family`, and all `capsule_*` keys.
 - Use a per-monitor `panel_overlap` on mixed fractional-scale setups, since the right value depends on the output scale.
 - For a per-monitor `font_scale` in Settings, select the monitor nested under the bar.
 
@@ -239,6 +240,7 @@ Set auto-hide to **Smart** in bar settings, or `smart_auto_hide = true` with `au
 - It uses the same slide animation and edge reveal strip.
 - On Niri and Umbriel, the bar stays visible while overview is open.
 - It re-evaluates on workspace changes, window open and close, and overview toggles.
+- **smart_auto_hide_maximized_only**: Set with `smart_auto_hide = true` to hide the bar only when the focused window on the active workspace is fullscreen. On Umbriel, the same applies to a focused window maximized to the screen edges (borderless, no gaps). Ordinary windows and empty workspaces keep the bar visible.
 
 ### Layer
 

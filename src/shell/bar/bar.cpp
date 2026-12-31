@@ -1722,6 +1722,7 @@ void Bar::reload() {
   }
 
   syncInstances();
+  scheduleSmartAutoHideReevaluation();
 }
 
 void Bar::closeAllInstances() {
@@ -1783,7 +1784,9 @@ void Bar::reevaluateSmartAutoHide() {
       continue;
     }
 
-    const bool wantsPinned = shell::smart_auto_hide::smartWantsPinnedVisible(*m_platform, instance->output);
+    const bool wantsPinned = shell::smart_auto_hide::smartWantsPinnedVisible(
+        *m_platform, instance->output, instance->barConfig.smartAutoHideMaximizedOnly
+    );
     const bool pinnedChanged = wantsPinned != instance->smartAutoHidePinnedVisible;
     instance->smartAutoHidePinnedVisible = wantsPinned;
 
@@ -3641,8 +3644,9 @@ void Bar::buildScene(BarInstance& instance, std::uint32_t width, std::uint32_t h
     });
 
     if (instance.barConfig.smartAutoHide && m_platform != nullptr) {
-      instance.smartAutoHidePinnedVisible =
-          shell::smart_auto_hide::smartWantsPinnedVisible(*m_platform, instance.output);
+      instance.smartAutoHidePinnedVisible = shell::smart_auto_hide::smartWantsPinnedVisible(
+          *m_platform, instance.output, instance.barConfig.smartAutoHideMaximizedOnly
+      );
     }
     if (barConfigUsesSlideSurface(instance.barConfig)) {
       instance.slideRoot->setOpacity(1.0F);

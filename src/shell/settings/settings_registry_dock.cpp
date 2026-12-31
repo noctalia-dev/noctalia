@@ -65,6 +65,16 @@ namespace settings::registry {
         e.visibleWhen = [currentDock](const Config& c) { return currentDock(c).isAutoHideEnabled(); };
         entries.push_back(std::move(e));
       }
+      {
+        auto e = makeEntry(
+            SettingsSection::Dock, "behavior", tr("settings.schema.dock.smart-auto-hide-maximized-only.label"),
+            tr("settings.schema.dock.smart-auto-hide-maximized-only.description"),
+            path("smart_auto_hide_maximized_only"), ToggleSetting{dock.smartAutoHideMaximizedOnly},
+            "autohide smart maximize fullscreen"
+        );
+        e.visibleWhen = [currentDock](const Config& c) { return currentDock(c).smartAutoHide; };
+        entries.push_back(std::move(e));
+      }
       entries.push_back(makeEntry(
           SettingsSection::Dock, "behavior", tr("settings.schema.shared.reserve-space.label"),
           tr("settings.schema.dock.reserve-space.description"), path("reserve_space"), ToggleSetting{dock.reserveSpace},

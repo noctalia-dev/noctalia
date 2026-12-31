@@ -2268,6 +2268,10 @@
           "description": "Show hover tooltips for widgets on this bar; a widget's own Show Tooltip setting overrides this",
           "label": "Show Tooltips"
         },
+        "smart-auto-hide-maximized-only": {
+          "description": "With Smart auto-hide, hide the bar only when the focused window on the active workspace is fullscreen, or maximized to the edges on Umbriel; stay visible for ordinary windows and empty workspaces",
+          "label": "Hide Only on Fullscreen or Maximized to Edges"
+        },
         "start-widgets": {
           "description": "Widgets on the start (left/top) side of the bar",
           "label": "Start Widgets"
@@ -2498,6 +2502,10 @@
         "show-running": {
           "description": "Show running applications that are not pinned",
           "label": "Show Running"
+        },
+        "smart-auto-hide-maximized-only": {
+          "description": "With Smart auto-hide, hide the dock only when the focused window on the active workspace is fullscreen, or maximized to the edges on Umbriel; stay visible for ordinary windows and empty workspaces",
+          "label": "Hide Only on Fullscreen or Maximized to Edges"
         }
       },
       "hooks": {

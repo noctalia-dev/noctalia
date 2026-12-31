@@ -94,6 +94,24 @@ namespace settings::registry {
           e.visibleWhen = monitorAutoHideOn;
           entries.push_back(std::move(e));
         }
+        {
+          auto e = makeEntry(
+              section, "general", tr("settings.schema.bar.smart-auto-hide-maximized-only.label"),
+              tr("settings.schema.bar.smart-auto-hide-maximized-only.description"),
+              monitorPath("smart_auto_hide_maximized_only"),
+              ToggleSetting{ovr.smartAutoHideMaximizedOnly.value_or(bar.smartAutoHideMaximizedOnly)},
+              "autohide smart maximize fullscreen"
+          );
+          e.visibleWhen = [barName = bar.name, match = ovr.match](const Config& c) {
+            const BarConfig* b = findBar(c, barName);
+            if (b == nullptr) {
+              return false;
+            }
+            const BarMonitorOverride* o = findMonitorOverride(*b, match);
+            return o != nullptr ? o->smartAutoHide.value_or(b->smartAutoHide) : b->smartAutoHide;
+          };
+          entries.push_back(std::move(e));
+        }
         entries.push_back(makeEntry(
             section, "general", tr("settings.schema.shared.reserve-space.label"),
             tr("settings.schema.bar.reserve-space.description"), monitorPath("reserve_space"),
