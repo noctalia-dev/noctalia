@@ -41,6 +41,10 @@ namespace {
   constexpr std::uint32_t kOutputVersion = 4;
   constexpr std::uint32_t kTextInputManagerVersion = 2;
 
+  // Bind a global only on a sync reply handled within this time. How long a removed global stays bindable is up to the
+  // compositor (5 s in wlroots), so keep this short; a late reply only costs another sync.
+  constexpr std::chrono::milliseconds kPendingGlobalSyncMaxAge{250};
+
   const wl_registry_listener kRegistryListener = {
       .global = &WaylandConnection::handleGlobal,
       .global_remove = &WaylandConnection::handleGlobalRemove,
@@ -611,6 +615,7 @@ bool WaylandConnection::connect() {
     cleanup();
     throw std::runtime_error(std::format("failed during Wayland registry roundtrip: {}", detail));
   }
+  m_initialGlobalsReceived = true;
 
   if (wl_display_roundtrip(m_display) < 0) {
     const int roundtripErrno = errno;
@@ -644,8 +649,13 @@ bool WaylandConnection::connectUntil(
     return false;
   }
 
-  if (!waitForInitialSync(*this, eventConnection, deadline, "Wayland registry discovery", error)
-      || !waitForInitialSync(*this, eventConnection, deadline, "Wayland output discovery", error)) {
+  if (!waitForInitialSync(*this, eventConnection, deadline, "Wayland registry discovery", error)) {
+    cleanup();
+    return false;
+  }
+  m_initialGlobalsReceived = true;
+
+  if (!waitForInitialSync(*this, eventConnection, deadline, "Wayland output discovery", error)) {
     cleanup();
     return false;
   }
@@ -998,12 +1008,49 @@ void WaylandConnection::handleGlobal(
     void* data, wl_registry* registry, std::uint32_t name, const char* interface, std::uint32_t version
 ) {
   auto* self = static_cast<WaylandConnection*>(data);
-  self->m_advertisedGlobals.push_back({.name = name, .interface = interface, .version = version});
-  self->bindGlobal(registry, name, interface, version);
+  AdvertisedGlobal global{.name = name, .interface = interface, .version = version};
+  if (!self->m_initialGlobalsReceived) {
+    self->announceGlobal(registry, global);
+    return;
+  }
+
+  // The event may be stale if this process was stalled: the global can already be gone, with its removal still queued
+  // behind this event. Binding it then is a fatal protocol error. The sync reply arrives after any such removal.
+  self->syncPendingGlobal(self->m_pendingGlobals.emplace_back(PendingGlobal{.global = std::move(global)}));
+}
+
+void WaylandConnection::syncPendingGlobal(PendingGlobal& pending) {
+  static const wl_callback_listener listener = {.done = &WaylandConnection::handlePendingGlobalSync};
+  pending.sync = wl_display_sync(m_display);
+  pending.syncedAt = std::chrono::steady_clock::now();
+  wl_callback_add_listener(pending.sync, &listener, this);
+}
+
+void WaylandConnection::handlePendingGlobalSync(void* data, wl_callback* sync, std::uint32_t /*serial*/) {
+  auto* self = static_cast<WaylandConnection*>(data);
+  const auto it = std::ranges::find(self->m_pendingGlobals, sync, &PendingGlobal::sync);
+  wl_callback_destroy(sync);
+  if (std::chrono::steady_clock::now() - it->syncedAt > kPendingGlobalSyncMaxAge) {
+    // Stalled again while waiting, so the reply is as stale as the announcement was.
+    kLog.debug("late sync reply for {} global={}; syncing again", it->global.interface, it->global.name);
+    self->syncPendingGlobal(*it);
+    return;
+  }
+  // Detach first: announcing the global can re-enter Wayland dispatch.
+  const AdvertisedGlobal global = std::move(it->global);
+  self->m_pendingGlobals.erase(it);
+  self->announceGlobal(self->m_registry, global);
+  // Send the bind now: a stall before the next main loop flush would make it stale again.
+  wl_display_flush(self->m_display);
+}
+
+void WaylandConnection::announceGlobal(wl_registry* registry, const AdvertisedGlobal& global) {
+  m_advertisedGlobals.push_back(global);
+  bindGlobal(registry, global.name, global.interface.c_str(), global.version);
   // Extensions created from inside onGlobal already saw this global through their replay.
-  const std::size_t extensionCount = self->m_extensions.size();
+  const std::size_t extensionCount = m_extensions.size();
   for (std::size_t i = 0; i < extensionCount; ++i) {
-    self->m_extensions[i].second->onGlobal(registry, name, interface, version);
+    m_extensions[i].second->onGlobal(registry, global.name, global.interface, global.version);
   }
 }
 
@@ -1020,6 +1067,15 @@ void WaylandConnection::replayGlobals(WaylandExtension& extension) {
 
 void WaylandConnection::handleGlobalRemove(void* data, wl_registry* /*registry*/, std::uint32_t name) {
   auto* self = static_cast<WaylandConnection*>(data);
+  const auto pending = std::ranges::find_if(self->m_pendingGlobals, [name](const PendingGlobal& entry) {
+    return entry.global.name == name;
+  });
+  if (pending != self->m_pendingGlobals.end()) {
+    wl_callback_destroy(pending->sync);
+    self->m_pendingGlobals.erase(pending);
+    return;
+  }
+
   std::erase_if(self->m_advertisedGlobals, [name](const AdvertisedGlobal& global) { return global.name == name; });
   const std::size_t extensionCount = self->m_extensions.size();
   for (std::size_t i = 0; i < extensionCount; ++i) {
@@ -1186,6 +1242,11 @@ void WaylandConnection::cleanup() {
     extension->releaseGlobals();
   }
   m_advertisedGlobals.clear();
+  for (const PendingGlobal& pending : m_pendingGlobals) {
+    wl_callback_destroy(pending.sync);
+  }
+  m_pendingGlobals.clear();
+  m_initialGlobalsReceived = false;
 
   if (m_textInputService != nullptr) {
     m_textInputService->cleanup();

@@ -20,6 +20,7 @@
 #include <utility>
 #include <vector>
 
+struct wl_callback;
 struct wl_compositor;
 struct wl_display;
 struct wl_output;
@@ -164,7 +165,7 @@ public:
   void applyOutputMetadata();
 
   // Returns this connection's instance of T, constructing it from the connection on first use. A new
-  // extension first receives every global advertised so far, in advertisement order, then each later
+  // extension first receives every global announced so far, in announcement order, then each later
   // announcement. Before disconnecting the display the connection calls releaseGlobals() on every
   // extension, newest first.
   template <typename T> T& extension() {
@@ -255,6 +256,16 @@ private:
     std::uint32_t version = 0;
   };
 
+  // A global announced after startup, held until the compositor has promptly answered `sync`.
+  struct PendingGlobal {
+    AdvertisedGlobal global;
+    wl_callback* sync = nullptr;
+    std::chrono::steady_clock::time_point syncedAt;
+  };
+
+  static void handlePendingGlobalSync(void* data, wl_callback* sync, std::uint32_t serial);
+  void syncPendingGlobal(PendingGlobal& pending);
+  void announceGlobal(wl_registry* registry, const AdvertisedGlobal& global);
   void bindGlobal(wl_registry* registry, std::uint32_t name, const char* interface, std::uint32_t version);
   void replayGlobals(WaylandExtension& extension);
   void bindTextInputService();
@@ -293,6 +304,8 @@ private:
 
   WaylandSeat m_seatHandler;
   std::vector<AdvertisedGlobal> m_advertisedGlobals;
+  std::vector<PendingGlobal> m_pendingGlobals;
+  bool m_initialGlobalsReceived = false;
   std::vector<std::pair<std::type_index, std::unique_ptr<WaylandExtension>>> m_extensions;
 };
 
