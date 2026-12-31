@@ -1015,8 +1015,18 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
       .prewarmBlur = true,
   };
 
-  const auto configureSurfaceCallbacks = [this](Surface& surface) {
+  const auto configureSurfaceCallbacks = [this, startsGrab = hasFocusGrab && wantsOutsideDismiss](Surface& surface) {
     surface.setRenderContext(m_renderContext);
+    if (startsGrab) {
+      // The output arrives once the panel is mapped and focused. A grab started before that takes the keyboard
+      // without Hyprland recording the panel as its focused surface, and the next layer to unmap hands the
+      // keyboard to the window behind.
+      surface.setOutputChangedCallback([this](wl_output* output) {
+        if (output != nullptr && m_focusGrab == nullptr && !m_closing) {
+          activateFocusGrab();
+        }
+      });
+    }
     surface.setConfigureCallback([this](std::uint32_t /*width*/, std::uint32_t /*height*/) {
       if (m_surface != nullptr) {
         m_surface->requestLayout();
@@ -1336,9 +1346,6 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
       m_layerSurface->setBlurRegion({});
       publishAttachedPanelGeometry(m_attachedRevealProgress);
       m_surface->requestRedraw();
-      if (hasFocusGrab && wantsOutsideDismiss) {
-        activateFocusGrab();
-      }
       if (attachedKeyboardPlan.relaxed.has_value()) {
         const std::uint64_t gen = m_destroyGeneration;
         const LayerShellKeyboard relaxed = *attachedKeyboardPlan.relaxed;
@@ -1346,7 +1353,7 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
           if (m_destroyGeneration != gen || !isAttachedOpen() || m_layerSurface == nullptr || m_closing) {
             return;
           }
-          applyKeyboardRelaxation(relaxed);
+          m_layerSurface->setKeyboardInteractivity(relaxed);
         });
       }
       kLog.debug("panel manager: opened \"{}\" as attached layer-shell", panelId);
@@ -1435,10 +1442,6 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
       {InputRect{m_panelInsetX, m_panelInsetY, static_cast<int>(panelWidth), static_cast<int>(panelHeight)}}
   );
   m_layerSurface->setBlurRegion({});
-  // Activate outside-click dismissal (focus grab or click shield).
-  if (hasFocusGrab && wantsOutsideDismiss) {
-    activateFocusGrab();
-  }
   if (keyboardPlan.relaxed.has_value()) {
     const std::uint64_t gen = m_destroyGeneration;
     const LayerShellKeyboard relaxed = *keyboardPlan.relaxed;
@@ -1446,7 +1449,7 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
       if (m_destroyGeneration != gen || m_layerSurface == nullptr || m_closing) {
         return;
       }
-      applyKeyboardRelaxation(relaxed);
+      m_layerSurface->setKeyboardInteractivity(relaxed);
     });
   }
   kLog.debug("panel manager: opened \"{}\"", panelId);
@@ -1504,54 +1507,6 @@ void PanelManager::activateFocusGrab() {
   m_focusGrab->commit();
 }
 
-void PanelManager::applyKeyboardRelaxation(LayerShellKeyboard mode) {
-  if (m_layerSurface == nullptr) {
-    return;
-  }
-  if (m_focusGrab == nullptr) {
-    m_layerSurface->setKeyboardInteractivity(mode);
-    return;
-  }
-  if (m_platform == nullptr || m_wlSurface == nullptr) {
-    return;
-  }
-
-  auto& grabService = m_platform->focusGrabService();
-  if (!grabService.available()) {
-    return;
-  }
-
-  auto replacement = grabService.createGrab();
-  if (replacement == nullptr) {
-    return;
-  }
-  replacement->setOnCleared([this] {
-    if (isOpen() && !m_closing) {
-      closePanel();
-    }
-  });
-
-  wl_surface* focusSurface = m_wlSurface;
-  if (wl_surface* current = m_platform->lastKeyboardSurface(); isFocusGrabWhitelistSurface(current)) {
-    focusSurface = current;
-  }
-  replacement->addSurface(focusSurface);
-
-  // A fresh grab must start after the layer commit so its keyboard refocus wins
-  // over compositors applying follow-mouse focus during Exclusive -> OnDemand.
-  m_focusGrab.reset();
-  m_layerSurface->setKeyboardInteractivity(mode);
-  m_focusGrab = std::move(replacement);
-  m_platform->wayland().setPopupGrabHost(this);
-
-  // Keep the first commit limited to the previous focus surface. The
-  // compositor may choose any surface when a grab first becomes active.
-  m_focusGrab->commit();
-
-  addFocusGrabWhitelistSurfaces(*m_focusGrab, focusSurface);
-  m_focusGrab->commit();
-}
-
 void PanelManager::addFocusGrabWhitelistSurfaces(FocusGrab& grab, wl_surface* excludedSurface) {
   const auto addSurface = [&grab, excludedSurface](wl_surface* surface) {
     if (surface != nullptr && surface != excludedSurface) {
@@ -1569,20 +1524,6 @@ void PanelManager::addFocusGrabWhitelistSurfaces(FocusGrab& grab, wl_surface* ex
   for (auto* surface : m_focusGrabPopupSurfaces) {
     addSurface(surface);
   }
-}
-
-bool PanelManager::isFocusGrabWhitelistSurface(wl_surface* surface) const {
-  if (surface == nullptr) {
-    return false;
-  }
-  if (surface == m_wlSurface || m_focusGrabPopupSurfaces.contains(surface)) {
-    return true;
-  }
-  if (m_focusGrabBarSurfacesProvider == nullptr) {
-    return false;
-  }
-  const auto bars = m_focusGrabBarSurfacesProvider();
-  return std::ranges::find(bars, surface) != bars.end();
 }
 
 void PanelManager::deactivateOutsideClickHandlers() {
