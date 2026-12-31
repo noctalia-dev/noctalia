@@ -53,6 +53,7 @@ namespace scripting {
   class ScriptApiContext;
 }
 struct PointerEvent;
+struct TooltipStyle;
 struct wl_surface;
 
 class Bar {
@@ -164,6 +165,8 @@ private:
   void reevaluateSmartAutoHide();
   void startHideFadeOut(BarInstance& instance, bool immediate = false);
   void finishAutoLayerTransition(BarInstance& instance);
+  std::string resolveBarFontFamily(const BarConfig& barConfig) const;
+  TooltipStyle tooltipStyleForInstance(const BarInstance& instance) const;
   static void applyBackgroundPalette(BarInstance& instance);
   std::string showBarIpc(std::string_view args);
   std::string hideBarIpc(std::string_view args);
