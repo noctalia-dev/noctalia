@@ -1,6 +1,7 @@
 #include "shell/bar/widgets/tray_widget.h"
 
 #include "config/config_service.h"
+#include "core/deferred_call.h"
 #include "core/log.h"
 #include "core/ui_phase.h"
 #include "dbus/tray/tray_service.h"
@@ -10,7 +11,8 @@
 #include "render/scene/node.h"
 #include "render/text/glyph_registry.h"
 #include "shell/app_icon_colorization_settings.h"
-#include "shell/tray/tray_identifier.h"
+#include "shell/tray/tray_order.h"
+#include "shell/tray/tray_settings.h"
 #include "shell/tray/tray_theme_path_index.h"
 #include "system/desktop_entry.h"
 #include "ui/builders.h"
@@ -121,7 +123,6 @@ TrayWidget::TrayWidget(ConfigService& config, TrayService* tray, Options options
     tokens = std::move(normalized);
   };
   normalizeTokens(m_hiddenItems);
-  normalizeTokens(m_pinnedItems);
   buildDesktopIconIndex();
   m_themePathIndexListener = tray::ThemePathIconStore::instance().addListener([this] {
     // Paths resolved while the scan was in flight fell back to the system theme and
@@ -284,6 +285,9 @@ void TrayWidget::doLayout(Renderer& renderer, float containerWidth, float contai
     });
   }
   layoutHoverOverlays();
+  if (m_drag.active || m_pendingDrop) {
+    previewPinDrag();
+  }
 }
 
 void TrayWidget::doUpdate(Renderer& renderer) {
@@ -418,6 +422,7 @@ void TrayWidget::rebuild(Renderer& renderer) {
     }
   }
   m_itemAreas.clear();
+  m_pinSlots.clear();
   std::unique_ptr<Node> reusableTrigger;
   if (m_drawerTrigger != nullptr && m_drawerTrigger->parent() != nullptr) {
     reusableTrigger = m_drawerTrigger->parent()->removeChild(m_drawerTrigger);
@@ -504,16 +509,23 @@ void TrayWidget::rebuild(Renderer& renderer) {
   };
 
   std::unique_ptr<Node> triggerArea;
+  auto entries = tray::orderedItems(m_items, m_pinnedItems);
+  bool hasDrawerItems = false;
+  std::erase_if(entries, [this, &hasDrawerItems](const tray::RankedItem& entry) {
+    const auto& item = *entry.item;
+    if ((m_hidePassive && tray::isPassiveStatus(item)) || isHiddenItem(item)) {
+      return true;
+    }
+    const bool pinned = entry.pin < m_pinnedItems.size();
+    if (m_drawerMode && !pinned) {
+      hasDrawerItems = true;
+      return true;
+    }
+    return m_panelGridMode && pinned;
+  });
+
   if (m_drawerMode) {
     m_drawerTrigger = nullptr;
-    bool hasDrawerItems = false;
-    for (const auto& item : m_items) {
-      if ((m_hidePassive && tray::isPassiveStatus(item)) || isHiddenItem(item) || isPinnedItem(item)) {
-        continue;
-      }
-      hasDrawerItems = true;
-      break;
-    }
     if (hasDrawerItems) {
       const float itemSize = m_customItemSize.value_or(Style::baseGlyphSize) * m_contentScale;
       // Keep the trigger's InputArea across rebuilds so hover and press capture survive icon updates.
@@ -586,16 +598,8 @@ void TrayWidget::rebuild(Renderer& renderer) {
 
   Flex* gridRow = nullptr;
   std::size_t gridCol = 0;
-  for (const auto& item : m_items) {
-    if ((m_hidePassive && tray::isPassiveStatus(item)) || isHiddenItem(item)) {
-      continue;
-    }
-    if (m_drawerMode && !isPinnedItem(item)) {
-      continue;
-    }
-    if (m_panelGridMode && isPinnedItem(item)) {
-      continue;
-    }
+  for (const auto& entry : entries) {
+    const auto& item = *entry.item;
     const std::string iconPath = resolveIconPath(item);
     const float itemSize = m_customItemSize.value_or(Style::baseGlyphSize) * m_contentScale;
     const float iconSize = itemSize;
@@ -790,8 +794,12 @@ void TrayWidget::rebuild(Renderer& renderer) {
     iconNode->setPosition(std::round((itemSize - iconW) * 0.5F), std::round((itemSize - iconH) * 0.5F));
     auto itemId = item.id;
     areaPtr->setAcceptedButtons(InputArea::buttonMask({BTN_LEFT, BTN_RIGHT}));
+    if (entry.pin < m_pinnedItems.size()) {
+      m_pinSlots.push_back({areaPtr, iconNode.get(), entry.pin, iconNode->x(), iconNode->y()});
+    }
+    bindPinDrag(*areaPtr, entry.pin);
     areaPtr->setOnClick([this, itemId, areaPtr](const InputArea::PointerData& data) {
-      if (m_tray == nullptr) {
+      if (m_tray == nullptr || m_drag.active || (data.button == BTN_LEFT && m_suppressClick)) {
         return;
       }
       const auto [x, y] = trayPointerCoords(*areaPtr, data);
@@ -856,6 +864,12 @@ void TrayWidget::rebuild(Renderer& renderer) {
     }
   }
 
+  if (m_drag.area && std::ranges::none_of(m_pinSlots, [this](const PinSlot& slot) {
+        return slot.area == m_drag.area && slot.index == m_drag.source;
+      })) {
+    finishPinDrag(false);
+  }
+
   if (triggerArea != nullptr) {
     m_container->addChild(std::move(triggerArea));
   }
@@ -894,13 +908,111 @@ bool TrayWidget::isHiddenItem(const TrayItemInfo& item) const {
   });
 }
 
-bool TrayWidget::isPinnedItem(const TrayItemInfo& item) const {
-  if (m_pinnedItems.empty()) {
-    return false;
-  }
-  return std::ranges::any_of(m_pinnedItems, [&](const auto& needle) {
-    return tray::pinnedTokenMatchesItem(needle, item);
+void TrayWidget::bindPinDrag(InputArea& area, std::size_t index) {
+  area.setOnPress([this, &area, index](const InputArea::PointerData& data) {
+    if (data.button != BTN_LEFT || m_pendingDrop) {
+      return;
+    }
+    if (data.pressed) {
+      finishPinDrag(false);
+      m_suppressClick = false;
+      if (index < m_pinnedItems.size() && m_pinSlots.front().index != m_pinSlots.back().index) {
+        m_drag = {&area, index, index, m_isVertical ? data.localY : data.localX};
+      }
+    } else if (m_drag.area == &area) {
+      updatePinDrag(area, data.localX, data.localY);
+      finishPinDrag(true);
+    }
   });
+  area.setOnMotion([this, &area](const InputArea::PointerData& data) {
+    if (m_drag.area == &area) {
+      updatePinDrag(area, data.localX, data.localY);
+    }
+  });
+  area.setOnCancel([this, &area] {
+    if (m_drag.area == &area) {
+      finishPinDrag(false);
+    }
+  });
+}
+
+void TrayWidget::updatePinDrag(InputArea& area, float x, float y) {
+  const float main = m_isVertical ? y : x;
+  if (!m_drag.active && std::abs(main - m_drag.start) < Style::dragStartThreshold * m_contentScale) {
+    return;
+  }
+  m_drag.active = true;
+  m_suppressClick = true;
+  const float pos = main + (m_isVertical ? area.y() : area.x());
+  const float cross = m_isVertical ? x : y;
+  const auto start = [this](const PinSlot& slot) { return m_isVertical ? slot.area->y() : slot.area->x(); };
+  const float size = area.width();
+  m_drag.target = m_drag.source;
+  if (cross >= -size * 0.5F
+      && cross <= size * 1.5F
+      && pos >= start(m_pinSlots.front())
+      && pos <= start(m_pinSlots.back()) + size) {
+    const auto nearest = std::ranges::min_element(m_pinSlots, {}, [&](const PinSlot& slot) {
+      return std::abs(start(slot) + size * 0.5F - pos);
+    });
+    m_drag.target = nearest->index;
+  }
+  previewPinDrag();
+  requestRedraw();
+}
+
+void TrayWidget::previewPinDrag() {
+  // Keep hit areas stationary during capture. Icons sharing a pin move together.
+  auto order = m_pinSlots;
+  if (m_drag.target != m_drag.source) {
+    auto first = std::ranges::equal_range(order, m_drag.source, {}, &PinSlot::index);
+    auto last = std::ranges::equal_range(order, m_drag.target, {}, &PinSlot::index);
+    if (m_drag.source < m_drag.target) {
+      std::rotate(first.begin(), first.end(), last.end());
+    } else {
+      std::rotate(last.begin(), first.begin(), first.end());
+    }
+  }
+  for (std::size_t i = 0; i < order.size(); ++i) {
+    const auto& slot = order[i];
+    const auto* dest = m_pinSlots[i].area;
+    slot.icon->setPosition(slot.iconX + (dest->x() - slot.area->x()), slot.iconY + (dest->y() - slot.area->y()));
+    slot.icon->setOpacity(m_drag.active && slot.index == m_drag.source ? 0.65F : 1.0F);
+  }
+}
+
+void TrayWidget::finishPinDrag(bool save) {
+  if (!m_drag.active) {
+    m_drag = {};
+    return;
+  }
+
+  // Keep the drop position until the deferred config write rebuilds the bar.
+  // Clearing the preview on release would paint the old order for one frame.
+  m_drag.area = nullptr;
+  m_drag.active = false;
+  if (!save || m_drag.source == m_drag.target || configName().empty()) {
+    m_drag = {};
+  } else {
+    m_pendingDrop = std::make_shared<int>(0);
+    DeferredCall::callLater([this, pending = std::weak_ptr<void>(m_pendingDrop), config = &m_config,
+                             name = std::string(configName()), pins = m_pinnedItems, from = m_drag.source,
+                             to = m_drag.target] mutable {
+      if (tray::resolvedTrayOptions(*config, {}, name).options.pinnedItems == pins) {
+        tray::movePin(pins, from, to);
+        config->setOverride({"widget", name, "pinned"}, std::move(pins));
+      }
+      // A successful reload normally destroys this widget. Restore only a surviving preview.
+      if (!pending.expired()) {
+        m_pendingDrop.reset();
+        m_drag = {};
+        previewPinDrag();
+        requestRedraw();
+      }
+    });
+  }
+  previewPinDrag();
+  requestRedraw();
 }
 
 bool TrayWidget::isIconOverrideBlacklisted(const TrayItemInfo& item) const {

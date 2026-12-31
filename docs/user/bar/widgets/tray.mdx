@@ -27,7 +27,7 @@ For theme icons in `status` or `panel` directories, the tray selects SVG artwork
 | --------------------------- | --------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `colorize_icons`            | bool            | `false`    | Tint application icons in the bar and drawer with the shared shell.app_icon_color; symbolic icons retain their widget color.                                                                                                          |
 | `hidden`                    | array of string | `[]`       | Tray items to hide by id/name/bus/path token                                                                                                                                                                                          |
-| `pinned`                    | array of string | `[]`       | Tray items that always stay visible in the bar when `drawer = true`                                                                                                                                                                   |
+| `pinned`                    | array of string | `[]`       | Tray items in display order. Pinned items stay in the bar when `drawer = true`                                                                                                                                                        |
 | `hide_passive`              | bool            | `true`     | Hide items whose StatusNotifierItem status is `Passive`; set to `false` for applications that always report Passive                                                                                                                   |
 | `match_adjacent_spacing`    | bool            | `false`    | Widen inline tray icon gaps to match the visual spacing of neighboring bar widgets (adds capsule padding on top of `widget_spacing`)                                                                                                  |
 | `drawer`                    | bool            | `false`    | Replace inline tray icons with a tray button that opens a tray drawer panel                                                                                                                                                           |
@@ -45,8 +45,8 @@ For theme icons in `status` or `panel` directories, the tray selects SVG artwork
 ```toml
 [widget.tray]
 colorize_icons = false
-hidden = ["nm-applet", "blueman", "org.kde.StatusNotifierItem-1-1"]
-pinned = ["nm-applet"]
+hidden = ["blueman", "org.kde.StatusNotifierItem-1-1"]
+pinned = ["nm-applet", "signal"]
 hide_passive = true
 drawer = true
 glyph_position = "before"
@@ -59,3 +59,9 @@ icon_type = "symbolic"
 ```
 
 Tip: right-click a tray item and use `Pin` / `Unpin` in the item menu to update `pinned` without editing config manually.
+
+## Reorder pinned icons
+
+Drag a pinned icon over another pinned icon in the bar and release to save the new order. You can also set the order directly in `pinned`. When an application restarts, its icon returns to its configured position.
+
+With `drawer = false`, unpinned icons follow the pinned icons in their usual order. With `drawer = true`, unpinned icons stay in the drawer. If multiple icons match the same entry, they move together and keep their relative order. The first matching entry takes precedence.
