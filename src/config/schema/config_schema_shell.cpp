@@ -369,6 +369,7 @@ namespace noctalia::config::schema {
           optionalTrimmedStringField(&Power::suspend, "suspend"),
           optionalTrimmedStringField(&Power::reboot, "reboot"),
           optionalTrimmedStringField(&Power::shutdown, "shutdown"),
+          optionalTrimmedStringField(&Power::switchUser, "switch_user"),
       };
       return s;
     }

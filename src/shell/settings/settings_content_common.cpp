@@ -533,6 +533,7 @@ namespace settings {
     return {
         {"lock", i18n::tr("session.actions.lock"), {}},
         {"logout", i18n::tr("session.actions.logout"), {}},
+        {"switch_user", i18n::tr("session.actions.switch-user"), {}},
         {"suspend", i18n::tr("session.actions.suspend"), {}},
         {"lock_and_suspend", i18n::tr("session.actions.lock-and-suspend"), {}},
         {"reboot", i18n::tr("session.actions.reboot"), {}},

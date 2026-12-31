@@ -9,6 +9,7 @@ namespace session_action {
     bool isBuiltinAction(std::string_view action) {
       return action == "lock"
           || action == "logout"
+          || action == "switch_user"
           || action == "suspend"
           || action == "lock_and_suspend"
           || action == "reboot"
@@ -21,6 +22,7 @@ namespace session_action {
   bool isKnown(std::string_view action) {
     return action == "lock"
         || action == "logout"
+        || action == "switch_user"
         || action == "suspend"
         || action == "lock_and_suspend"
         || action == "reboot"
@@ -35,6 +37,9 @@ namespace session_action {
     }
     if (action == "logout") {
       return "session.actions.logout";
+    }
+    if (action == "switch_user") {
+      return "session.actions.switch-user";
     }
     if (action == "suspend") {
       return "session.actions.suspend";
@@ -61,6 +66,9 @@ namespace session_action {
     if (action == "logout") {
       return "logout";
     }
+    if (action == "switch_user") {
+      return "switch-user";
+    }
     if (action == "suspend") {
       return "suspend";
     }
@@ -85,6 +93,9 @@ namespace session_action {
     }
     if (ipcOrConfigAction == "reboot-uefi") {
       return std::string_view{"reboot_uefi"};
+    }
+    if (ipcOrConfigAction == "switch-user") {
+      return std::string_view{"switch_user"};
     }
     if (isBuiltinAction(ipcOrConfigAction)) {
       return ipcOrConfigAction;

@@ -2,9 +2,11 @@
 #include "shell/lockscreen/lockscreen_session_actions.h"
 #include "tests/test_check.h"
 
+#include <cstddef>
 #include <string>
 #include <utility>
 #include <vector>
+#include <xkbcommon/xkbcommon-keysyms.h>
 
 namespace {
 
@@ -74,6 +76,44 @@ int main() {
   TEST_CHECK(
       names(lockscreen::resolveSessionActions(invalidOnly, defaults))
       == std::vector<std::string>({"logout", "lock_and_suspend", "reboot", "shutdown"})
+  );
+
+  // switch_user shows only with somewhere to switch to, unless the row runs its own command.
+  const std::vector withSwitchUser = {action("logout"), action("switch_user"), action("shutdown")};
+  TEST_CHECK(
+      names(lockscreen::resolveSessionActions(withSwitchUser, defaults))
+      == std::vector<std::string>({"logout", "shutdown"})
+  );
+  TEST_CHECK(
+      names(lockscreen::resolveSessionActions(withSwitchUser, defaults, lockscreen::SwitchUserSupport::Available))
+      == std::vector<std::string>({"logout", "switch_user", "shutdown"})
+  );
+  auto customSwitchUser = action("switch_user");
+  customSwitchUser.command = "dm-tool switch-to-greeter";
+  TEST_CHECK(lockscreen::resolveSessionActions({customSwitchUser}, defaults) == std::vector{customSwitchUser});
+  // Without a system bus the runner refuses every switch, its own command included: no row either.
+  TEST_CHECK(
+      names(
+          lockscreen::resolveSessionActions(
+              {customSwitchUser, action("shutdown")}, defaults, lockscreen::SwitchUserSupport::None
+          )
+      )
+      == std::vector<std::string>({"shutdown"})
+  );
+
+  // The built-in defaults list it after Log Out, and number every row 1 to 6 in order.
+  const auto builtin = defaultSessionPanelActions();
+  TEST_CHECK(builtin.size() == 6);
+  for (std::size_t i = 0; i < builtin.size(); ++i) {
+    TEST_CHECK(builtin[i].shortcut.has_value() && builtin[i].shortcut->sym == XKB_KEY_1 + i);
+  }
+  TEST_CHECK(
+      names(lockscreen::resolveSessionActions(builtin, builtin))
+      == std::vector<std::string>({"logout", "lock_and_suspend", "reboot", "shutdown"})
+  );
+  TEST_CHECK(
+      names(lockscreen::resolveSessionActions(builtin, builtin, lockscreen::SwitchUserSupport::Available))
+      == std::vector<std::string>({"logout", "switch_user", "lock_and_suspend", "reboot", "shutdown"})
   );
 
   return 0;

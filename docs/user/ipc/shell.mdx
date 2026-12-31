@@ -78,6 +78,9 @@ Snapshots are intentionally frozen for each switcher session rather than streame
 | Suspend system   | <IpcCommand command="session suspend" />          | Suspend without locking first.                                                                  |
 | Lock and suspend | <IpcCommand command="session lock-and-suspend" /> | Lock the session, then suspend once the lock is active.                                         |
 | Log out          | <IpcCommand command="session logout" />           | End the graphical session through UWSM when active, otherwise compositor-native when available. |
+| Switch user      | <IpcCommand command="session switch-user" />      | Lock, then go to a login screen (display manager, GDM, an open greeter, or `switch_user`).      |
 | Reboot           | <IpcCommand command="session reboot" />           | Reboot the system.                                                                              |
 | Reboot to UEFI   | <IpcCommand command="session reboot-uefi" />      | Reboot into the UEFI firmware setup (requires systemd and a UEFI boot).                         |
 | Shut down        | <IpcCommand command="session shutdown" />         | Shut down the system.                                                                           |
+
+`session switch-user` answers `ok` once the request is taken (the seat moving is up to the login manager, and the session stays locked either way), or one of `error: lock screen disabled`, `error: switch user already in progress`, `error: a password is being checked` (on the lock screen; ask again once it is done), `error: switch user unavailable` (nowhere to switch to) and `error: lock screen not ready` (the lock could not be engaged).

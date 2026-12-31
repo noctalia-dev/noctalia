@@ -80,6 +80,7 @@ const std::unordered_map<std::string, std::string_view> kAliases = {
     {"shutdown", "power"},
     {"reboot", "refresh"},
     {"reboot-uefi", "device-desktop-cog"},
+    {"switch-user", "users"},
     {"suspend", "player-pause"},
     {"hibernate", "zzz"},
 
