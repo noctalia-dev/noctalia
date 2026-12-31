@@ -148,6 +148,7 @@ public:
 
   bool copyText(std::string text);
   bool copyText(std::string text, const std::string& mimeType);
+  bool copyText(std::string text, const std::string& mimeType, bool sensitive);
   bool copyImagePng(std::vector<std::uint8_t> png);
   bool copyEntry(const ClipboardEntry& entry);
   bool promoteEntry(std::size_t index);
@@ -193,6 +194,7 @@ private:
     void* source = nullptr;
     std::vector<std::string> mimeTypes;
     std::shared_ptr<const std::vector<std::uint8_t>> data;
+    bool sensitive = false;
   };
 
   // The payload of the current selection, kept so it can be re-offered when its
@@ -253,7 +255,9 @@ private:
   static bool isEmptyTextPayload(const std::vector<std::uint8_t>& data);
   static std::string buildTextPreview(const std::vector<std::uint8_t>& data);
   bool copyData(std::vector<std::string> mimeTypes, std::vector<std::uint8_t> data);
-  bool copyData(std::vector<std::string> mimeTypes, std::shared_ptr<const std::vector<std::uint8_t>> data);
+  bool copyData(
+      std::vector<std::string> mimeTypes, std::shared_ptr<const std::vector<std::uint8_t>> data, bool sensitive = false
+  );
   bool queueOutgoingWrite(void* source, int fd, std::shared_ptr<const std::vector<std::uint8_t>> data);
   void dispatchWriteEvents(int fd, short revents);
   void drainOutgoingWrite(std::size_t index);

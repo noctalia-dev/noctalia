@@ -200,7 +200,7 @@ namespace scripting {
           (void)net::revealFile(effect.title, effect.extra);
           break;
         case ScriptSideEffectKind::CopyToClipboard:
-          if (clipboard == nullptr || !clipboard->copyText(effect.title, effect.body)) {
+          if (clipboard == nullptr || !clipboard->copyText(effect.title, effect.body, effect.flag)) {
             kLog.warn("scripted clipboard copy failed");
           }
           break;

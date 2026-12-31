@@ -965,10 +965,27 @@ namespace {
     size_t mimeLen = 0;
     const char* mimeType = luaL_checklstring(L, 2, &mimeLen);
 
+    // Optional third argument: { sensitive = true } keeps the copy out of clipboard history and flags it for
+    // clipboard managers (password-manager hint).
+    bool sensitive = false;
+    if (!lua_isnoneornil(L, 3) && !lua_istable(L, 3)) {
+      luaL_error(L, "copyToClipboard: opts must be a table");
+    }
+    if (lua_istable(L, 3)) {
+      lua_getfield(L, 3, "sensitive");
+      if (!lua_isnil(L, -1)) {
+        if (!lua_isboolean(L, -1)) {
+          luaL_error(L, "copyToClipboard: sensitive must be a boolean");
+        }
+        sensitive = lua_toboolean(L, -1) != 0;
+      }
+      lua_pop(L, 1);
+    }
+
     bool ok = textLen > 0 && mimeLen > 0;
     if (ok) {
       if (auto* host = hostForState(L)) {
-        ok = host->scriptCopyToClipboard(std::string(text, textLen), std::string(mimeType, mimeLen));
+        ok = host->scriptCopyToClipboard(std::string(text, textLen), std::string(mimeType, mimeLen), sensitive);
       } else {
         ok = false;
       }
@@ -3981,12 +3998,15 @@ bool LuauHost::callNightLightWatchCallback(
   return callWithBudget("night light watch callback", 1, 0, budget);
 }
 
-bool LuauHost::scriptCopyToClipboard(std::string text, std::string mimeType) {
+bool LuauHost::scriptCopyToClipboard(std::string text, std::string mimeType, bool sensitive) {
   if (m_scriptContext == nullptr || text.empty() || mimeType.empty()) {
     return false;
   }
   m_scriptContext->sideEffects.push_back(
-      {.kind = scripting::ScriptSideEffectKind::CopyToClipboard, .title = std::move(text), .body = std::move(mimeType)}
+      {.kind = scripting::ScriptSideEffectKind::CopyToClipboard,
+       .title = std::move(text),
+       .body = std::move(mimeType),
+       .flag = sensitive}
   );
   return true;
 }

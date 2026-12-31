@@ -60,8 +60,14 @@ namespace {
       std::string_view{"image/avif"}, std::string_view{"image/heic"}, std::string_view{"image/heif"},
   };
 
+  // KeePassXC convention: a selection advertising this type is a secret, so
+  // clipboard managers (including our own history) skip it. Its payload is a
+  // placeholder, never the secret itself.
+  constexpr std::string_view kPasswordHintMimeType = "x-kde-passwordManagerHint";
+  constexpr std::string_view kPasswordHintPayload = "secret";
+
   constexpr std::array kPasswordHintMimeTypes = {
-      std::string_view{"x-kde-passwordManagerHint"},
+      kPasswordHintMimeType,
   };
 
   bool selectionAdvertisesPasswordHint(const std::vector<std::string>& mimeTypes) {
@@ -73,6 +79,20 @@ namespace {
       }
     }
     return false;
+  }
+
+  // A sensitive payload lives in OutgoingSource and ActiveWrite via shared
+  // ownership; the deleter wipes it whichever of cancel, cleanup or a finished
+  // write drops the last reference.
+  std::shared_ptr<const std::vector<std::uint8_t>> makeWipedBuffer(std::vector<std::uint8_t> data) {
+    return std::shared_ptr<const std::vector<std::uint8_t>>(
+        new std::vector<std::uint8_t>(std::move(data)), [](const std::vector<std::uint8_t>* buffer) {
+          if (!buffer->empty()) {
+            sodium_memzero(const_cast<std::uint8_t*>(buffer->data()), buffer->size());
+          }
+          delete buffer;
+        }
+    );
   }
 
   constexpr Logger kLog("clipboard");
@@ -893,8 +913,21 @@ bool ClipboardService::copyText(std::string text) {
 }
 
 bool ClipboardService::copyText(std::string text, const std::string& mimeType) {
+  return copyText(std::move(text), mimeType, false);
+}
+
+bool ClipboardService::copyText(std::string text, const std::string& mimeType, bool sensitive) {
   std::vector<std::uint8_t> data(text.begin(), text.end());
-  return copyData(mimeTypesForPayload(mimeType), std::move(data));
+  if (data.empty()) {
+    return false;
+  }
+  std::vector<std::string> mimeTypes = mimeTypesForPayload(mimeType);
+  if (sensitive) {
+    mimeTypes.emplace_back(kPasswordHintMimeType);
+    sodium_memzero(text.data(), text.size());
+    return copyData(std::move(mimeTypes), makeWipedBuffer(std::move(data)), true);
+  }
+  return copyData(std::move(mimeTypes), std::make_shared<const std::vector<std::uint8_t>>(std::move(data)), false);
 }
 
 bool ClipboardService::copyImagePng(std::vector<std::uint8_t> png) {
@@ -1090,7 +1123,7 @@ bool ClipboardService::copyData(std::vector<std::string> mimeTypes, std::vector<
 }
 
 bool ClipboardService::copyData(
-    std::vector<std::string> mimeTypes, std::shared_ptr<const std::vector<std::uint8_t>> data
+    std::vector<std::string> mimeTypes, std::shared_ptr<const std::vector<std::uint8_t>> data, bool sensitive
 ) {
   if (m_device == nullptr || m_ops == nullptr) {
     return false;
@@ -1117,6 +1150,7 @@ bool ClipboardService::copyData(
           .source = source,
           .mimeTypes = std::move(mimeTypes),
           .data = std::move(data),
+          .sensitive = sensitive,
       }
   );
   m_ops->deviceSetSelection(m_device, source);
@@ -1327,8 +1361,15 @@ void ClipboardService::handleSourceSend(void* source, const char* mimeType, int 
   const auto it = std::ranges::find(m_outgoingSources, source, &OutgoingSource::source);
   if (it != m_outgoingSources.end() && mimeType != nullptr) {
     const auto mimeIt = std::ranges::find(it->mimeTypes, std::string_view(mimeType));
-    if (mimeIt != it->mimeTypes.end() && queueOutgoingWrite(source, fd, it->data)) {
-      return;
+    if (mimeIt != it->mimeTypes.end()) {
+      auto payload = it->data;
+      if (it->sensitive && std::string_view(mimeType) == kPasswordHintMimeType) {
+        payload =
+            std::make_shared<const std::vector<std::uint8_t>>(kPasswordHintPayload.begin(), kPasswordHintPayload.end());
+      }
+      if (queueOutgoingWrite(source, fd, std::move(payload))) {
+        return;
+      }
     }
   }
   if (fd >= 0) {
