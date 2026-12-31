@@ -409,6 +409,23 @@ int main() {
   TEST_CHECK(resolvedSteamGame.id == "terraria");
   TEST_CHECK(resolvedSteamGame.startupWmClass == "steam_app_105600");
 
+  // GTK file chooser must not resolve to Portal 2.
+  DesktopEntry portal2 = issueEntry("Portal 2", "Portal 2", "steam_icon_620");
+  portal2.exec = "steam steam://rungameid/620";
+
+  const std::array<DesktopEntry, 1> portalEntries{portal2};
+
+  const auto gtkPortal = app_identity::resolveRunningDesktopEntry("xdg-desktop-portal-gtk", portalEntries);
+
+  TEST_CHECK(gtkPortal.id == "xdg-desktop-portal-gtk");
+  TEST_CHECK(gtkPortal.icon.empty());
+
+  // Portal 2 must still resolve through its Steam application ID.
+  const auto resolvedPortal2 = app_identity::resolveRunningDesktopEntry("steam_app_620", portalEntries);
+
+  TEST_CHECK(resolvedPortal2.id == "Portal 2");
+  TEST_CHECK(resolvedPortal2.icon == "steam_icon_620");
+
   testSharedNamespaceDoesNotIdentifyApplication();
   testAppImageOriginDetection();
 

@@ -110,6 +110,7 @@ namespace app_identity {
           "gui",
           "launcher",
           "linux",
+          "portal",
           "wrapped",
       });
       return std::ranges::contains(kGenericTokens, token);
