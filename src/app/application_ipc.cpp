@@ -85,6 +85,22 @@ void Application::initIpc() {
       IpcService::HandlerOptions{.actionEditorVisibility = IpcService::ActionEditorVisibility::Hidden}
   );
 
+  // noctalia-pinentry and noctalia-askpass (src/secret_prompt): display text only, never a secret.
+  m_ipcService.bind(
+      noctalia::cli::msg::secretPromptRequest,
+      [this](const std::string& args) -> std::string { return m_secretPrompts.onRequest(args); },
+      IpcService::HandlerOptions{.actionEditorVisibility = IpcService::ActionEditorVisibility::Hidden}
+  );
+  m_ipcService.bind(
+      noctalia::cli::msg::secretPromptCancel,
+      [this](const std::string& args) -> std::string { return m_secretPrompts.onCancel(args); },
+      IpcService::HandlerOptions{.actionEditorVisibility = IpcService::ActionEditorVisibility::Hidden}
+  );
+  m_ipcService.bind(
+      noctalia::cli::msg::secretPromptPing, [](const std::string&) -> std::string { return "ok\n"; },
+      IpcService::HandlerOptions{.actionEditorVisibility = IpcService::ActionEditorVisibility::Hidden}
+  );
+
   m_ipcService.bind(
       noctalia::cli::msg::logLevelSet,
       [](const std::string& args) -> std::string {

@@ -147,6 +147,8 @@ namespace ui {
     std::optional<float> horizontalPadding = std::nullopt;
     std::optional<bool> clearButtonEnabled = std::nullopt;
     std::optional<bool> passwordMode = std::nullopt;
+    // An eye inside the field that shows or hides a password (Input::setRevealButtonEnabled).
+    std::optional<bool> revealButtonEnabled = std::nullopt;
     std::optional<bool> invalid = std::nullopt;
     std::optional<bool> frameVisible = std::nullopt;
     std::optional<bool> embeddedOnSolidPrimary = std::nullopt;
@@ -166,6 +168,7 @@ namespace ui {
     std::function<void(const std::string&)> onSubmit = nullptr;
     std::function<bool(std::uint32_t, std::uint32_t)> onKeyEvent = nullptr;
     std::function<void()> onFocusLoss = nullptr;
+    std::function<void(bool)> onRevealToggled = nullptr;
     std::optional<bool> submitOnFocusLoss = std::nullopt;
     std::function<void(Input&)> configure = nullptr;
   };

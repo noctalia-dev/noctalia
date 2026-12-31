@@ -191,6 +191,12 @@ namespace noctalia::cli {
       Positional{"id", {}, {}, true, false, false},
       Positional{"context", {}, {}, false, false, false},
   };
+  inline constexpr std::array kMsgSecretPromptRequestPositionals{
+      Positional{"json", {}, {}, true, false, false},
+  };
+  inline constexpr std::array kMsgSecretPromptCancelPositionals{
+      Positional{"id", {}, {}, true, false, false},
+  };
   inline constexpr std::array kMsgPluginPositionals{
       Positional{"author/plugin:entry", {}, {}, true, false, false, "plugin_prefix"},
       Positional{"target[:bar-name]", {}, {}, true, false, false},
@@ -573,6 +579,16 @@ namespace noctalia::cli {
     };
     inline constexpr Command lockscreenWidgetsToggleEdit{
         "lockscreen-widgets-toggle-edit", "Toggle lockscreen widgets edit mode", {}, {}, {}, {}, {}, false
+    };
+    // Sent by noctalia-pinentry and noctalia-askpass; hidden from help and completions.
+    inline constexpr Command secretPromptCancel{
+        "secret-prompt-cancel", "Withdraw a secret prompt", {}, {}, {}, kMsgSecretPromptCancelPositionals, {}, true
+    };
+    inline constexpr Command secretPromptPing{
+        "secret-prompt-ping", "Check that secret prompts are served", {}, {}, {}, {}, {}, true
+    };
+    inline constexpr Command secretPromptRequest{
+        "secret-prompt-request", "Queue a secret prompt", {}, {}, {}, kMsgSecretPromptRequestPositionals, {}, true
     };
     inline constexpr Command logLevelSet{
         "log-level-set", "Set the console log level", {}, {}, {}, kMsgLogLevelSetPositionals, {}, false
@@ -1039,6 +1055,9 @@ namespace noctalia::cli {
       msg::screenshotFullscreen,
       msg::screenshotRegion,
       msg::screenshotWindow,
+      msg::secretPromptCancel,
+      msg::secretPromptPing,
+      msg::secretPromptRequest,
       msg::session,
       msg::settingsClose,
       msg::settingsOpen,

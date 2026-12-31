@@ -290,6 +290,9 @@ namespace ui {
     if (props.passwordMode.has_value()) {
       control->setPasswordMode(*props.passwordMode);
     }
+    if (props.revealButtonEnabled.has_value()) {
+      control->setRevealButtonEnabled(*props.revealButtonEnabled);
+    }
     if (props.invalid.has_value()) {
       control->setInvalid(*props.invalid);
     }
@@ -319,6 +322,9 @@ namespace ui {
     }
     if (props.onFocusLoss) {
       control->setOnFocusLoss(std::move(props.onFocusLoss));
+    }
+    if (props.onRevealToggled) {
+      control->setOnRevealToggled(std::move(props.onRevealToggled));
     }
     if (props.submitOnFocusLoss.has_value()) {
       control->setSubmitOnFocusLoss(*props.submitOnFocusLoss);
