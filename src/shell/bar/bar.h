@@ -158,6 +158,7 @@ private:
   bool instanceAcceptsPointerInput(const BarInstance& instance) const noexcept;
   bool shouldReserveExclusiveZone(const BarInstance& instance) const noexcept;
   bool barContentVisuallyShown(const BarInstance& instance) const noexcept;
+  void requestAutoHideRevealOnHover(BarInstance& instance);
   void revealAutoHideBar(BarInstance& instance);
   bool isWorkspacePeekActive() const noexcept;
   void applyPendingWorkspaceReveal();
