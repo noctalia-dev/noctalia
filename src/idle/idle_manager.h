@@ -41,6 +41,9 @@ public:
   void setActionRunner(ActionRunner runner);
   void setLiveIdleChangeCallback(std::function<void()> callback);
   void reload(const IdleConfig& config);
+  /// Selects the battery idle profile while running on battery (and the default/AC one
+  /// otherwise). Re-arms behaviors only when the active profile's behavior list actually changes.
+  void setOnBattery(bool onBattery);
   /// D-Bus screensaver inhibits (e.g. Chrome video playback). Suppresses idle actions while > 0; a
   /// release restarts waiting countdowns once it outlasts a short debounce that absorbs inhibit renewals.
   void setScreenSaverInhibitLocks(std::int64_t locks);
@@ -75,6 +78,10 @@ private:
   bool screenSaverInhibited() const noexcept { return m_screenSaverInhibitLocks > 0 || m_inhibitReleasePending; }
   void applyScreenSaverInhibitRelease();
   void clearBehaviors();
+  /// Effective behavior list for the current power source; the battery profile falls back to the
+  /// default list when empty.
+  [[nodiscard]] const std::vector<IdleBehaviorConfig>& selectedBehaviors() const noexcept;
+  void applyIdleConfig(bool resumeAppliedActions = false);
   void syncHeartbeat();
   void destroyHeartbeat();
   void notifyLiveIdleChanged();
@@ -97,6 +104,8 @@ private:
   GraceEndCallback m_onGraceEnd;
   std::function<void()> m_onLiveIdleChange;
   IdleConfig m_idleConfig;
+  std::vector<IdleBehaviorConfig> m_registeredBehaviors;
+  bool m_onBattery = false;
   Timer m_graceFallbackTimer;
   Timer m_inhibitReleaseTimer;
   std::vector<BehaviorState*> m_graceBehaviors;

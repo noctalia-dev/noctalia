@@ -82,8 +82,8 @@ namespace settings::registry {
     entries.push_back(makeEntry(
         SettingsSection::Power, "idle", tr("settings.schema.idle.behaviors.label"),
         tr("settings.schema.idle.behaviors.description"), {"idle", "behavior"},
-        IdleBehaviorsSetting{.items = cfg.idle.behaviors},
-        "idle behavior timeout command resume screen lock dpms suspend lock_and_suspend caffeine"
+        IdleBehaviorsSetting{.items = cfg.idle.behaviors, .batteryItems = cfg.idle.batteryBehaviors},
+        "idle behavior timeout command resume screen lock dpms suspend lock_and_suspend caffeine battery ac power"
     ));
   }
 

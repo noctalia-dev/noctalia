@@ -247,6 +247,8 @@ namespace settings {
 
   struct IdleBehaviorsSetting {
     std::vector<IdleBehaviorConfig> items;
+    // Battery profile. Empty falls back to `items` at runtime.
+    std::vector<IdleBehaviorConfig> batteryItems;
   };
 
   struct NotificationFiltersSetting {

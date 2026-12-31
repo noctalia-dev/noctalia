@@ -623,8 +623,8 @@ namespace {
             table.insert_or_assign(key, std::move(behaviorTable));
             // Preserve user-defined behavior list order (table iteration order is not
             // a reliable ordering source after round-trips).
-            if (key == "behavior") {
-              table.insert_or_assign("behavior_order", std::move(behaviorOrder));
+            if (key == "behavior" || key == "battery_behavior") {
+              table.insert_or_assign(std::string(key) + "_order", std::move(behaviorOrder));
             }
           } else if constexpr (std::is_same_v<T, std::vector<NotificationFilterConfig>>) {
             toml::table filterTable;
@@ -762,6 +762,16 @@ namespace {
     }
     pruneEmptyOverrideTables(root, path, preserveDepth);
     return true;
+  }
+
+  bool eraseOverridePathWithCompanions(
+      toml::table& root, const std::vector<std::string>& path, std::size_t preserveDepth = 0
+  ) {
+    const bool erased = eraseOverridePath(root, path, preserveDepth);
+    if (erased && path.size() == 2 && path[0] == "idle" && (path[1] == "behavior" || path[1] == "battery_behavior")) {
+      eraseOverridePath(root, {"idle", path[1] + "_order"}, preserveDepth);
+    }
+    return erased;
   }
 
   const BarConfig* findBarConfig(const Config& cfg, std::string_view name) {
@@ -1544,7 +1554,7 @@ bool ConfigService::overridePathEffectiveInTable(
   }
 
   toml::table withoutTable = overrides;
-  eraseOverridePath(withoutTable, path, overridePreserveDepthForPath(path));
+  eraseOverridePathWithCompanions(withoutTable, path, overridePreserveDepthForPath(path));
   auto withoutOverride = configForOverrides(withoutTable);
   if (!withoutOverride.has_value()) {
     return true;
@@ -1971,11 +1981,7 @@ bool ConfigService::mutateOverrides(
   }
 
   const auto erasePath = [this](toml::table& table, const std::vector<std::string>& path) {
-    const bool erased = eraseOverridePath(table, path, overridePreserveDepthForPath(path));
-    if (erased && path.size() == 2 && path[0] == "idle" && path[1] == "behavior") {
-      eraseOverridePath(table, {"idle", "behavior_order"}, overridePreserveDepthForPath(path));
-    }
-    return erased;
+    return eraseOverridePathWithCompanions(table, path, overridePreserveDepthForPath(path));
   };
 
   toml::table next = m_overridesTable;
