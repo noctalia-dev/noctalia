@@ -68,9 +68,9 @@ namespace {
       }
     }
 
-    static constexpr std::array<std::string_view, 11> kTerminalCandidates = {
-        "x-terminal-emulator", "ghostty", "kitty",  "alacritty", "wezterm", "foot", "konsole",
-        "gnome-terminal",      "kgx",     "ptyxis", "xterm",
+    static constexpr std::array<std::string_view, 12> kTerminalCandidates = {
+        "xdg-terminal-exec", "x-terminal-emulator", "ghostty", "kitty",  "alacritty", "wezterm", "foot",
+        "konsole",           "gnome-terminal",      "kgx",     "ptyxis", "xterm",
     };
     for (const auto candidate : kTerminalCandidates) {
       if (isExecutableOnPath(candidate)) {
@@ -81,7 +81,10 @@ namespace {
   }
 
   bool usesCommandSeparator(std::string_view terminal) {
-    return terminal == "gnome-terminal" || terminal == "kgx" || terminal == "ptyxis";
+    if (const auto slash = terminal.find_last_of('/'); slash != std::string_view::npos) {
+      terminal.remove_prefix(slash + 1);
+    }
+    return terminal == "xdg-terminal-exec" || terminal == "gnome-terminal" || terminal == "kgx" || terminal == "ptyxis";
   }
 
 } // namespace
@@ -102,8 +105,7 @@ namespace terminal_launch {
       terminal.front() = FileUtils::expandUserPath(terminal.front()).string();
     }
 
-    const std::string termBin = terminal.front();
-    if (usesCommandSeparator(termBin)) {
+    if (usesCommandSeparator(terminal.front())) {
       terminal.emplace_back("--");
     } else {
       terminal.emplace_back("-e");
