@@ -1,3 +1,4 @@
+#include "compositors/umbriel/umbriel_color_backend.h"
 #include "config/config_types.h"
 #include "config/schema/ranges.h"
 #include "i18n/i18n.h"
@@ -315,6 +316,28 @@ namespace settings::registry {
             true
         );
         e.visibleWhen = perMonitorScheduledVisible;
+        entries.push_back(std::move(e));
+      }
+      const float minValue = ovr && ovr->sdrMinBrightness.has_value() ? *ovr->sdrMinBrightness
+                                                                      : compositors::umbriel::kDefaultSdrWhiteMinNits;
+      const float maxValue = ovr && ovr->sdrMaxBrightness.has_value() ? *ovr->sdrMaxBrightness
+                                                                      : compositors::umbriel::kDefaultSdrWhiteMaxNits;
+      {
+        auto e = makeEntry(
+            SettingsSection::Location, "monitors", connector,
+            tr("settings.schema.services.monitor-sdr-min-brightness.label"),
+            {"brightness", "monitor", connector, "sdr_min_brightness"},
+            sliderFor(minValue, noctalia::config::schema::kSdrWhiteNitsRange, false), "sdr white nits minimum", true
+        );
+        entries.push_back(std::move(e));
+      }
+      {
+        auto e = makeEntry(
+            SettingsSection::Location, "monitors", connector,
+            tr("settings.schema.services.monitor-sdr-max-brightness.label"),
+            {"brightness", "monitor", connector, "sdr_max_brightness"},
+            sliderFor(maxValue, noctalia::config::schema::kSdrWhiteNitsRange, false), "sdr white nits maximum", true
+        );
         entries.push_back(std::move(e));
       }
     }

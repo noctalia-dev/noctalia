@@ -153,6 +153,8 @@ namespace noctalia::config::schema {
           optionalFloatField(
               &BrightnessMonitorOverride::scheduledNightBrightness, "scheduled_night_brightness", kUnitRange
           ),
+          optionalFloatField(&BrightnessMonitorOverride::sdrMinBrightness, "sdr_min_brightness", kSdrWhiteNitsRange),
+          optionalFloatField(&BrightnessMonitorOverride::sdrMaxBrightness, "sdr_max_brightness", kSdrWhiteNitsRange),
       };
       return s;
     }

@@ -51,6 +51,8 @@ namespace noctalia::config::schema {
   inline constexpr Range<float> kWallpaperTransitionDurationRange{100.0F, 30000.0F, 100.0F};
   inline constexpr Range<std::int64_t> kWallpaperAutomationIntervalRange{1, 86400, 1};
 
+  inline constexpr Range<float> kSdrWhiteNitsRange{0.0F, 1000.0F, 0.1F};
+
   // Audio.
   inline constexpr Range<std::int64_t> kSpectrumFrameRateRange{30, 240, 1};
 

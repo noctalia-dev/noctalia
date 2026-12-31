@@ -22,6 +22,8 @@ backlight_device = "intel_backlight"   # explicit sysfs device name or path
 backend = "ddcutil"
 scheduled_day_brightness   = 0.8    # override [brightness].scheduled_day_brightness for this monitor
 scheduled_night_brightness = 0.25   # override [brightness].scheduled_night_brightness for this monitor
+sdr_min_brightness = 100.0          # SDR white level in nits that 0% maps to (HDR monitors)
+sdr_max_brightness = 300.0          # SDR white level in nits that 100% maps to (HDR monitors)
 ```
 
 Notes:
@@ -35,11 +37,18 @@ Notes:
 - `backend = "none"` hides brightness control for the matched monitor.
 - `backlight_device` pins a monitor to a specific sysfs backlight device when a connector exposes more than one - accepts a bare name (`intel_backlight`) or a full path; run `noctalia msg brightness-list-backlight-devices` to list the available device names.
 - `scheduled_day_brightness` and `scheduled_night_brightness` override the global scheduled brightness targets for the matched monitor only (see [Night Light](/noctalia/services/night-light/)); omit them to inherit the global values, they are ignored while `sync_all_monitors = true`. They are also editable per monitor in **Location → Monitors** with the advanced toggle enabled.
+- `sdr_min_brightness` and `sdr_max_brightness` set the absolute SDR white levels, in nits, that 0% and 100% map to for the matched monitor - the slider stays at 0-100%, these values only define what those percentages mean. They apply to monitors controlled through the compositor SDR white (HDR outputs, see **HDR output under Umbriel** below) and are ignored by panel-controlled monitors. Defaults are 80 and 203 nits; they are also editable per monitor in **Location → Monitors** with the advanced toggle enabled.
 - `ddcutil` is treated as best-effort - repeated DDC failures cool down that monitor to avoid hammering the bus.
 
 DDC/CI discovery runs in the background. If a monitor is not ready when Noctalia starts or outputs change, Noctalia retries discovery up to three times, waiting one, two, and four seconds after each completed attempt. Working brightness controls remain available while other monitors are being discovered. Command timeouts can extend the total recovery time.
 
 If controls are still missing after those retries, a `brightness-set`, `brightness-up` or `brightness-down` IPC command that targets a monitor with a missing control, or that finds no brightness control at all, starts another discovery attempt and retry cycle. That command does not change the missing monitor; repeat it once discovery finds the monitor. Commands for monitors that already have a working control do not restart discovery. **Control Center → Monitor** → **Rescan DDC/CI monitors** (the refresh icon) and changing brightness configuration also start a new cycle. Outputs configured with `backend = "none"` or `backend = "backlight"`, and outputs already served by kernel backlight in `auto` mode, are excluded from DDC recovery.
+
+## HDR output under Umbriel
+
+A monitor in HDR mode is brightened through the compositor as well, which sets the level its HDR content is rendered at: 0% selects 80 cd/m² and 100% selects 203 cd/m². One slider covers the SDR and the HDR content of that monitor, and while HDR content is on screen the percentage you see is that compositor level.
+
+A monitor in HDR mode always gets a brightness control, even when none was found for it. `backend = "none"` still hides a monitor.
 
 ## Related IPC
 
