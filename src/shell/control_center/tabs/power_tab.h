@@ -12,6 +12,7 @@ class Label;
 class ProgressBar;
 class Renderer;
 class Segmented;
+class Separator;
 class Toggle;
 class UPowerService;
 class PowerProfilesService;
@@ -45,9 +46,24 @@ private:
     bool operator==(const ChargeLimitControlState&) const = default;
   };
 
+  // The charge-limit state interpreted once for the whole tab: the charging card and the per-battery
+  // info line must agree on what is actually happening instead of re-deriving it separately.
+  struct ChargeLimitDisplay {
+    ChargeLimitMode mode = ChargeLimitMode::Unsupported;
+    ChargeLimitControlState control{};
+    std::string configured;   // configured UPower preset, as displayed text ("" when absent)
+    std::string effective;    // thresholds the kernel applies, as displayed text ("" when absent)
+    bool restrictive = false; // the effective thresholds actually hold charge below full
+    bool permitsFullCharge = false;
+    bool toggleShown = false;  // a limit toggle is shown and the limit is not externally managed
+    bool toggleOff = false;    // that toggle is off: the battery charges to full
+    bool presetActive = false; // that toggle is on: the configured preset describes the battery
+  };
+
   static ChargeLimitMode classifyChargeLimit(const UPowerChargeLimitState& state) noexcept;
   static ChargeLimitControlState chargeLimitControlState(const UPowerChargeLimitState& state) noexcept;
   static bool shouldShowChargeLimit(const UPowerChargeLimitState& state) noexcept;
+  static ChargeLimitDisplay chargeLimitDisplay(const UPowerChargeLimitState& state);
 
   void doLayout(Renderer& renderer, float contentWidth, float bodyHeight) override;
   void doUpdate(Renderer& renderer) override;
@@ -59,6 +75,7 @@ private:
   void buildPeripheralsCard(Flex& root, float scale);
 
   void syncBatteryStatus();
+  void rebuildBatteries();
   void rebuildChargeLimits();
   void syncPowerProfiles();
   void syncBatteryHealth();
@@ -71,6 +88,7 @@ private:
 
   // Battery status
   Flex* m_statusCard = nullptr;
+  Flex* m_topRow = nullptr;
   Glyph* m_statusGlyph = nullptr;
   Label* m_percentLabel = nullptr;
   Label* m_stateLabel = nullptr;
@@ -79,6 +97,25 @@ private:
   Label* m_timeLabel = nullptr;
   Flex* m_rateRow = nullptr;
   Label* m_rateLabel = nullptr;
+  Flex* m_batteryList = nullptr;
+
+  struct BatteryStatusRow {
+    Flex* row = nullptr;
+    Separator* separator = nullptr;
+    Label* nameLabel = nullptr;
+    Label* pctLabel = nullptr;
+    Label* stateLabel = nullptr;
+    Flex* infoRow = nullptr;
+    Flex* rateGroup = nullptr;
+    Label* rateLabel = nullptr;
+    Flex* timeGroup = nullptr;
+    Label* timeLabel = nullptr;
+    Flex* thresholdGroup = nullptr;
+    Label* thresholdLabel = nullptr;
+    ProgressBar* bar = nullptr;
+  };
+  std::vector<BatteryStatusRow> m_batteryRows;
+  std::string m_lastBatteryKey;
 
   // Battery charging limits
   Flex* m_chargingCard = nullptr;
@@ -109,6 +146,16 @@ private:
   Flex* m_healthCard = nullptr;
   Label* m_healthLabel = nullptr;
   ProgressBar* m_healthBar = nullptr;
+  Label* m_designCaption = nullptr;
+  Flex* m_healthList = nullptr;
+
+  struct HealthRow {
+    Flex* row = nullptr;
+    Label* nameLabel = nullptr;
+    Label* pctLabel = nullptr;
+  };
+  std::vector<HealthRow> m_healthRows;
+  std::string m_lastHealthKey;
 
   // Peripheral batteries
   Flex* m_peripheralsCard = nullptr;
