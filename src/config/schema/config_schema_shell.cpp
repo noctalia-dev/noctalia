@@ -94,6 +94,10 @@ namespace noctalia::config::schema {
     const Schema<ShellConfig::PanelConfig>& shellPanelSchema() {
       static const Schema<ShellConfig::PanelConfig> s = {
           enumField(&ShellConfig::PanelConfig::transparencyMode, "transparency_mode", kPanelTransparencyModes),
+          optionalFloatField(&ShellConfig::PanelConfig::backgroundOpacity, "background_opacity", kUnitRange),
+          optionalFloatField(
+              &ShellConfig::PanelConfig::attachedBackgroundOpacity, "attached_background_opacity", kUnitRange
+          ),
           field(&ShellConfig::PanelConfig::borders, "borders"),
           colorField(&ShellConfig::PanelConfig::borderColor, "border_color"),
           field(&ShellConfig::PanelConfig::borderWidth, "border_width", kPanelBorderWidthRange),

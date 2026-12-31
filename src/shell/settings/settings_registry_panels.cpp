@@ -66,6 +66,25 @@ namespace settings::registry {
         "glass alpha transparency translucent opacity cards blur"
     ));
     entries.push_back(makeEntry(
+        SettingsSection::Panels, "effects", tr("settings.schema.panels.floating-background-opacity.label"),
+        tr("settings.schema.panels.floating-background-opacity.description"), {"shell", "panel", "background_opacity"},
+        OptionalNumberSetting{
+            cfg.shell.panel.backgroundOpacity, 0.0, 1.0,
+            tr("settings.schema.panels.floating-background-opacity.inherit")
+        },
+        "floating detached panel opacity transparency alpha"
+    ));
+    entries.push_back(makeEntry(
+        SettingsSection::Panels, "effects", tr("settings.schema.panels.attached-background-opacity.label"),
+        tr("settings.schema.panels.attached-background-opacity.description"),
+        {"shell", "panel", "attached_background_opacity"},
+        OptionalNumberSetting{
+            cfg.shell.panel.attachedBackgroundOpacity, 0.0, 1.0,
+            tr("settings.schema.panels.attached-background-opacity.inherit")
+        },
+        "attached bar panel opacity transparency alpha"
+    ));
+    entries.push_back(makeEntry(
         SettingsSection::Panels, "effects", tr("settings.schema.panels.borders.label"),
         tr("settings.schema.panels.borders.description"), {"shell", "panel", "borders"},
         ToggleSetting{cfg.shell.panel.borders}, "outline border shell edge"

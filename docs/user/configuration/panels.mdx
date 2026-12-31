@@ -11,23 +11,26 @@ Panels are the launcher, clipboard, control center, wallpaper picker, session me
 # Glass panels, control center floating at the center
 [shell.panel]
 transparency_mode        = "glass"
+background_opacity       = 0.85  # floating panels; omit to follow transparency_mode
 control_center_placement = "floating"
 control_center_position  = "center"
 ```
 
 ## Look
 
-| Key                    | Default             | Description                                                                                                                                                                    |
-| ---------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `transparency_mode`    | `"solid"`           | `solid` keeps panels and cards opaque, `soft` makes them lightly translucent, `glass` visibly translucent (card opacity stays readable). Attached panels use attached styling. |
-| `borders`              | `true`              | Outline floating panels. Attached panels stay borderless on the bar edge. Cards inside use `[shell].card_borders`.                                                             |
-| `border_color`         | `"outline_variant"` | Outline color: a theme role (`outline_variant`, `primary`) or hex (`#RRGGBB`, `#RRGGBBAA`). Alpha is multiplied by the panel opacity.                                          |
-| `border_width`         | `1.0`               | Outline width in logical pixels (`0` to `20`). Ignored when `borders = false`.                                                                                                 |
-| `shadow`               | `true`              | Drop shadow on attached and floating panels, styled by `[shell.shadow]`.                                                                                                       |
-| `list_item_background` | `false`             | Filled rounded background behind launcher results and clipboard history rows. Hover and selection colors are unchanged.                                                        |
-| `wallpaper_show_names` | `true`              | Caption wallpaper picker thumbnails with file names. `false` fits more thumbnails.                                                                                             |
+| Key                           | Default             | Description                                                                                                                                                                    |
+| ----------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `transparency_mode`           | `"solid"`           | `solid` keeps panels and cards opaque, `soft` makes them lightly translucent, `glass` visibly translucent (card opacity stays readable). Attached panels use attached styling. |
+| `background_opacity`          | `transparency_mode` | Background opacity of floating and other detached panels (`0`–`1`). Unset follows `transparency_mode`.                                                                         |
+| `attached_background_opacity` | `bar`               | Background opacity of panels expanded from a bar (`0`–`1`). Unset follows the bar's `background_opacity`.                                                                      |
+| `borders`                     | `true`              | Outline floating panels. Attached panels stay borderless on the bar edge. Cards inside use `[shell].card_borders`.                                                             |
+| `border_color`                | `"outline_variant"` | Outline color: a theme role (`outline_variant`, `primary`) or hex (`#RRGGBB`, `#RRGGBBAA`). Alpha is multiplied by the panel opacity.                                          |
+| `border_width`                | `1.0`               | Outline width in logical pixels (`0` to `20`). Ignored when `borders = false`.                                                                                                 |
+| `shadow`                      | `true`              | Drop shadow on attached and floating panels, styled by `[shell.shadow]`.                                                                                                       |
+| `list_item_background`        | `false`             | Filled rounded background behind launcher results and clipboard history rows. Hover and selection colors are unchanged.                                                        |
+| `wallpaper_show_names`        | `true`              | Caption wallpaper picker thumbnails with file names. `false` fits more thumbnails.                                                                                             |
 
-Settings → Panels → Effects holds `list_item_background`; **Panels → Wallpaper** holds `wallpaper_show_names`.
+Settings → Panels → Effects holds `list_item_background` and the background opacity overrides; **Panels → Wallpaper** holds `wallpaper_show_names`.
 
 ## Placement
 
