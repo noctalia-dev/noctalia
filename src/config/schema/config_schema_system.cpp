@@ -22,6 +22,7 @@ namespace noctalia::config::schema {
         field(&AudioConfig::applicationVolumeSinks, "application_volume_sinks"),
         field(&AudioConfig::colorizeIcons, "colorize_icons"),
         field(&AudioConfig::enableOverdrive, "enable_overdrive"),
+        enumField(&AudioConfig::volumeCurve, "volume_curve", kVolumeCurves),
         field(&AudioConfig::enableSounds, "enable_sounds"),
         field(&AudioConfig::enableVolumeSounds, "enable_volume_sounds"),
         field(&AudioConfig::enableNotificationSounds, "enable_notification_sounds"),

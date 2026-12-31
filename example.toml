@@ -325,6 +325,7 @@ effects         = true              # visual weather effects
 application_volume_sinks = []       # dedicated virtual sink node names to group in Application Volumes
 colorize_icons = false             # tint application icons in the Control Center audio mixer
 enable_overdrive = false            # allow volume above 100% (up to 150%)
+volume_curve = "cubic"              # cubic (matches pavucontrol) | logarithmic (1% = -40 dB)
 enable_sounds = false               # master toggle for shell sounds (plugins unaffected)
 enable_volume_sounds = true         # sound on output volume changes
 enable_notification_sounds = true   # sound on notifications

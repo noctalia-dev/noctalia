@@ -17,9 +17,10 @@ namespace {
   constexpr guint kReconnectInitialDelayMs = 250;
   constexpr guint kReconnectMaxDelayMs = 5000;
 
-  // wp_mixer_api_volume_scale_enum: SCALE_LINEAR = 0, SCALE_CUBIC = 1. Cubic makes the
-  // "volume" value match what pavucontrol displays, so we pass our perceptual value directly.
-  constexpr int kScaleCubic = 1;
+  // wp_mixer_api_volume_scale_enum: SCALE_LINEAR = 0, SCALE_CUBIC = 1. Linear amplitude keeps
+  // the mixer-api in the same units as PipeWire's SPA volume props; PipeWireService applies the
+  // user's configured volume curve at the boundary.
+  constexpr int kScaleLinear = 0;
 } // namespace
 
 struct WirePlumberMixer::Impl {
@@ -284,7 +285,7 @@ struct WirePlumberMixer::Impl {
       return;
     }
 
-    g_object_set(self->mixer, "scale", kScaleCubic, nullptr);
+    g_object_set(self->mixer, "scale", kScaleLinear, nullptr);
     self->ready = true;
     kLog.info("mixer-api ready");
 
@@ -560,7 +561,7 @@ WirePlumberMixer::~WirePlumberMixer() = default;
 
 bool WirePlumberMixer::ready() const noexcept { return m_impl->ready; }
 
-void WirePlumberMixer::setVolume(std::uint32_t id, float volume) { m_impl->requestVolume(id, volume); }
+void WirePlumberMixer::setVolume(std::uint32_t id, float amplitude) { m_impl->requestVolume(id, amplitude); }
 
 void WirePlumberMixer::setMuted(std::uint32_t id, bool muted) { m_impl->requestMute(id, muted); }
 
