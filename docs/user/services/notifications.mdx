@@ -85,7 +85,7 @@ Notifications can be filtered before toasts and sounds. External Freedesktop not
 - `allowed_urgencies` - when non-empty, only listed urgency levels pass this filter. Values: `low`, `normal`, `critical`. Omit or list all three to allow every level.
 - `show_toast` - show a toast popup (default `true`).
 - `save_history` - keep the notification in control-center history (default `true`). Applies to external notifications and calendar reminders; other internal notifications are never stored.
-- `play_sound` - play the notification sound when a toast is shown (default `true`).
+- `play_sound` - play the notification sound when a toast is shown (default `true`). Notifications sent with the Freedesktop `suppress-sound` hint set to `true` stay silent even when `play_sound = true`.
 - `bypass_dnd` - allow matching notifications to show while Do Not Disturb is enabled (default `false`). Their sound also bypasses Do Not Disturb when `play_sound = true`.
 - `allow_permanent` - allow this sender to create persistent (0-timeout) toasts (default `true`). When `false`, persistent toasts are forced to the standard expiration timeout.
 - `override_duration` - force a specific display duration in milliseconds, overriding both the default timeout and any timeout requested by the sender.

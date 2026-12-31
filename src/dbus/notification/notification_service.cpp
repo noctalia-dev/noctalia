@@ -237,6 +237,16 @@ namespace notification_dbus {
     return false;
   }
 
+  bool notifySuppressSoundFromHints(const std::map<std::string, sdbus::Variant>& hints) {
+    if (auto it = hints.find("suppress-sound"); it != hints.end()) {
+      try {
+        return it->second.get<bool>();
+      } catch (...) {
+      }
+    }
+    return false;
+  }
+
   std::vector<std::string> sanitizeNotifyActions(const std::vector<std::string>& actions) {
     std::vector<std::string> sanitized;
     sanitized.reserve(actions.size() - (actions.size() % 2));
@@ -453,6 +463,7 @@ namespace notification_dbus {
             .timeout = timeout,
             .origin = NotificationOrigin::External,
             .transient = notifyTransientFromHints(hints),
+            .suppressSound = notifySuppressSoundFromHints(hints),
             .actions = sanitizedActions,
             .icon = notifyIcon(app_name, app_icon, hints),
             .iconIsAppIcon = notifyIconIsAppIcon(app_icon, hints),
