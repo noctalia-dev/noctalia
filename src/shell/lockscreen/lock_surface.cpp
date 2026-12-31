@@ -88,6 +88,32 @@ namespace {
     return colW * static_cast<float>(dayCount) + Style::spaceSm * static_cast<float>(dayCount - 1);
   }
 
+  struct BlurTarget {
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+    float radius = 0.0F;
+  };
+
+  // Span samples this output's part of the whole image, so blur the uncropped image at a size covering the desktop.
+  // The radius stays in this output's buffer pixels, as in the other fill modes.
+  BlurTarget spanBlurTarget(
+      const WallpaperSpanParams& span, const TextureHandle& texture, std::uint32_t bufferWidth, float radius,
+      int maxTextureSize
+  ) {
+    constexpr float kMaxBlurExtent = 4096.0F;
+    const float imageAspect = static_cast<float>(texture.width) / static_cast<float>(texture.height);
+    const float coverWidth = std::max(span.totalWidth, span.totalHeight * imageAspect);
+    const float coverHeight = coverWidth / imageAspect;
+    const float maxExtent = std::min(kMaxBlurExtent, static_cast<float>(std::max(maxTextureSize, 1)));
+    const float pixelsPerUnit = static_cast<float>(bufferWidth) / span.monitorWidth;
+    const float density = std::min(pixelsPerUnit, maxExtent / std::max(coverWidth, coverHeight));
+    return {
+        .width = std::max(1U, static_cast<std::uint32_t>(std::lround(coverWidth * density))),
+        .height = std::max(1U, static_cast<std::uint32_t>(std::lround(coverHeight * density))),
+        .radius = radius * density / pixelsPerUnit,
+    };
+  }
+
   bool parseColorWallpaperPath(std::string_view path, Color& out) {
     constexpr std::string_view kPrefix = "color:";
     if (!path.starts_with(kPrefix)) {
@@ -854,6 +880,19 @@ void LockSurface::setWallpaperCoverage(TextureCoverage coverage) {
   requestLayout();
 }
 
+void LockSurface::setWallpaperSpan(const WallpaperSpanParams& span) {
+  if (m_wallpaperSpan == span) {
+    return;
+  }
+  m_wallpaperSpan = span;
+  if (m_wallpaper != nullptr) {
+    m_wallpaper->setSpan(wallpaperNodeSpan());
+  }
+  // The blurred wallpaper's size depends on the span geometry.
+  m_wallpaperDirty = true;
+  requestLayout();
+}
+
 void LockSurface::setWallpaperFillColor(Color fillColor) {
   if (m_wallpaperFillColor == fillColor) {
     return;
@@ -880,6 +919,11 @@ void LockSurface::setDesktopCapture(std::optional<ScreencopyImage> capture, bool
   m_captureDirty = true;
   releaseCaptureTextures();
   requestLayout();
+}
+
+WallpaperSpanParams LockSurface::wallpaperNodeSpan() const noexcept {
+  // A desktop capture already shows only this output, so it is drawn without span geometry.
+  return usesDesktopCaptureBackground() ? WallpaperSpanParams{} : m_wallpaperSpan;
 }
 
 bool LockSurface::usesDesktopCaptureBackground() const noexcept {
@@ -1405,6 +1449,7 @@ void LockSurface::layoutScene(std::uint32_t width, std::uint32_t height) {
   m_wallpaper->setPosition(0.0F, 0.0F);
   m_wallpaper->setSize(sw, sh);
   m_wallpaper->setFillMode(m_wallpaperFillMode);
+  m_wallpaper->setSpan(wallpaperNodeSpan());
   m_wallpaper->setFillColor(m_wallpaperFillColor);
 
   m_backdrop->setPosition(0.0F, 0.0F);
@@ -2160,11 +2205,25 @@ void LockSurface::applyWallpaperTexture() {
         auto* renderer = renderContext();
         renderer->makeCurrent(renderTarget());
         static constexpr int kBlurRounds = 3;
-        const float blurRadius = m_blurIntensity * 40.0F;
-        const std::uint32_t blurWidth = renderTarget().bufferWidth();
-        const std::uint32_t blurHeight = renderTarget().bufferHeight();
+        BlurTarget blur{
+            .width = renderTarget().bufferWidth(),
+            .height = renderTarget().bufferHeight(),
+            .radius = m_blurIntensity * 40.0F,
+        };
+        if (m_wallpaperFillMode == WallpaperFillMode::Span
+            && m_wallpaperSpan.totalWidth > 0.0F
+            && m_wallpaperSpan.totalHeight > 0.0F
+            && m_wallpaperSpan.monitorWidth > 0.0F
+            && blur.width > 0
+            && blur.height > 0
+            && wallpaperTexture.width > 0
+            && wallpaperTexture.height > 0) {
+          blur = spanBlurTarget(
+              m_wallpaperSpan, wallpaperTexture, blur.width, blur.radius, renderer->backend().maxTextureSize()
+          );
+        }
         m_blurredWallpaperTexture = m_wallpaperBlurCache.get(
-            renderer->backend(), wallpaperTexture, blurWidth, blurHeight, blurRadius, kBlurRounds
+            renderer->backend(), wallpaperTexture, blur.width, blur.height, blur.radius, kBlurRounds
         );
       }
       const TextureHandle textureToDisplay =
@@ -2175,6 +2234,7 @@ void LockSurface::applyWallpaperTexture() {
       );
       m_wallpaper->setTransition(WallpaperTransition::Fade, 0.0F, TransitionParams{});
       m_wallpaper->setFillMode(m_wallpaperFillMode);
+      m_wallpaper->setSpan(wallpaperNodeSpan());
       m_wallpaper->setFillColor(m_wallpaperFillColor);
     }
   } else if (m_wallpaperPath.empty()) {
@@ -2267,6 +2327,7 @@ void LockSurface::applyBlurredDesktopTexture() {
   );
   m_wallpaper->setTransition(WallpaperTransition::Fade, 0.0F, TransitionParams{});
   m_wallpaper->setFillMode(m_wallpaperFillMode);
+  m_wallpaper->setSpan(WallpaperSpanParams{});
   m_wallpaper->setFillColor(rgba(0.0F, 0.0F, 0.0F, 0.0F));
   m_backdrop->setVisible(false);
   m_captureDirty = false;
