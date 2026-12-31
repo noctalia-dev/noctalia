@@ -60,6 +60,7 @@ Plugin state lives under `[plugins]`. The `enabled` list and the sources are use
 # Fully-qualified ids ("<author>/<plugin>") that are active.
 enabled = ["noctalia/screen_recorder"]
 auto_update = "all" # "all" | "official" | "none"; background git updates on startup and every 6 hours
+callback_budget_ms = 25 # CPU time one plugin callback may use
 
 # A git source: cached and updated by Noctalia.
 [[plugins.source]]

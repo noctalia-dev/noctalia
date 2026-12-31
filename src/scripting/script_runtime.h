@@ -59,6 +59,9 @@ namespace scripting {
     // entry onExit callbacks can distinguish SIGINT/SIGTERM from ordinary teardown.
     static void setShutdownSignal(int signal) noexcept;
 
+    // CPU time one callback may use before it is aborted, for every runtime.
+    static void setCallBudget(std::chrono::milliseconds budget) noexcept;
+
     void start(std::string chunkName, std::string source, ScriptSnapshot snapshot);
     void reload(std::string chunkName, std::string source, ScriptSnapshot snapshot);
     [[nodiscard]] bool enqueueUpdate(ScriptSnapshot snapshot);
