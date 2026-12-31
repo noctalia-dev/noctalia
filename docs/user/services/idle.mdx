@@ -77,6 +77,8 @@ Idle behavior uses the Wayland `ext_idle_notifier_v1` protocol and respects acti
 
 Applications can also inhibit idle over D-Bus (`org.freedesktop.ScreenSaver`), as browsers do during video playback. While such an inhibit is held, idle behaviors do not fire and a pre-action fade already underway is cancelled. When the inhibit is released for more than a second, waiting behaviors restart their countdowns from that moment; brief renewals during playback do not reset them.
 
+The same service tells applications whether the session is locked: `GetActive` returns the lock state and `ActiveChanged` is emitted when it changes. The session counts as locked while Noctalia's lock screen is up or while the session's logind `LockedHint` is set, so another lock screen that sets `LockedHint` is reported too.
+
 ## Related IPC
 
 Custom commands can use the canonical IPC references:

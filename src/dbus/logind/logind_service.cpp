@@ -34,36 +34,36 @@ namespace {
     }
     return ::fcntl(fd, F_SETFD, flags | FD_CLOEXEC) == 0;
   }
-
-  std::optional<sdbus::ObjectPath> resolveSessionPath(sdbus::IConnection& connection) {
-    try {
-      auto managerProxy = sdbus::createProxy(connection, kLogindBusName, kLogindObjectPath);
-
-      if (const char* sessionId = std::getenv("XDG_SESSION_ID"); sessionId != nullptr && sessionId[0] != '\0') {
-        try {
-          sdbus::ObjectPath sessionPath;
-          managerProxy->callMethod("GetSession")
-              .onInterface(kLogindManagerInterface)
-              .withArguments(std::string(sessionId))
-              .storeResultsTo(sessionPath);
-          return sessionPath;
-        } catch (const sdbus::Error& e) {
-          kLog.debug("failed to resolve logind session via XDG_SESSION_ID={}: {}", sessionId, e.what());
-        }
-      }
-
-      sdbus::ObjectPath sessionPath;
-      managerProxy->callMethod("GetSessionByPID")
-          .onInterface(kLogindManagerInterface)
-          .withArguments(static_cast<std::uint32_t>(::getpid()))
-          .storeResultsTo(sessionPath);
-      return sessionPath;
-    } catch (const sdbus::Error& e) {
-      kLog.warn("failed to resolve logind session: {}", e.what());
-      return std::nullopt;
-    }
-  }
 } // namespace
+
+std::optional<sdbus::ObjectPath> resolveLogindSessionPath(sdbus::IConnection& connection) {
+  try {
+    auto managerProxy = sdbus::createProxy(connection, kLogindBusName, kLogindObjectPath);
+
+    if (const char* sessionId = std::getenv("XDG_SESSION_ID"); sessionId != nullptr && sessionId[0] != '\0') {
+      try {
+        sdbus::ObjectPath sessionPath;
+        managerProxy->callMethod("GetSession")
+            .onInterface(kLogindManagerInterface)
+            .withArguments(std::string(sessionId))
+            .storeResultsTo(sessionPath);
+        return sessionPath;
+      } catch (const sdbus::Error& e) {
+        kLog.debug("failed to resolve logind session via XDG_SESSION_ID={}: {}", sessionId, e.what());
+      }
+    }
+
+    sdbus::ObjectPath sessionPath;
+    managerProxy->callMethod("GetSessionByPID")
+        .onInterface(kLogindManagerInterface)
+        .withArguments(static_cast<std::uint32_t>(::getpid()))
+        .storeResultsTo(sessionPath);
+    return sessionPath;
+  } catch (const sdbus::Error& e) {
+    kLog.warn("failed to resolve logind session: {}", e.what());
+    return std::nullopt;
+  }
+}
 
 LogindService::LogindService(SystemBus& bus) : m_bus(bus) {
   m_managerProxy = sdbus::createProxy(m_bus.connection(), kLogindBusName, kLogindObjectPath);
@@ -84,7 +84,7 @@ void LogindService::ensureSessionLockMonitor() {
     return;
   }
 
-  const auto sessionPath = resolveSessionPath(m_bus.connection());
+  const auto sessionPath = resolveLogindSessionPath(m_bus.connection());
   if (!sessionPath.has_value()) {
     kLog.warn("logind session lock monitor disabled: session path unavailable");
     return;
