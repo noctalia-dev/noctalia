@@ -54,6 +54,9 @@ uniform vec4 u_gradient_color3;
 uniform vec4 u_corner_shapes; // tl, tr, br, bl: 0 = convex, 1 = concave
 uniform vec4 u_logical_inset; // left, top, right, bottom
 uniform vec4 u_radii;  // tl, tr, br, bl
+uniform float u_corner_smoothing;
+uniform int u_preserve_circular_caps;
+uniform int u_shadow_exclusion_preserve_circular_caps;
 uniform float u_softness;
 uniform int u_no_aa;
 uniform int u_invert_fill;
@@ -104,9 +107,13 @@ vec3 sd_flare(float uf, float va, float rad) {
     return -uf > -va ? vec3(-uf, -1.0, 0.0) : vec3(-va, 0.0, -1.0);
 }
 
-// Exact 4-quadrant Euclidean SDF + unit outward screen-space normal (distance, nx, ny)
+// 4-quadrant SDF + unit outward screen-space normal (distance, nx, ny)
+// Circular corners keep the exact Euclidean distance; smoothed corners use the normalized p-norm.
 // for any combination of convex and concave corners with optional visual inset clipping.
-vec3 shape_sdf(vec2 point, vec2 size, vec4 radii, vec4 corner_shapes, vec4 logical_inset) {
+vec3 convex_corner_sdf(vec2 q, float radius, float smoothing);
+float corner_smoothing_for_radius(float radius, float max_radius, float smoothing, int preserve_circular_caps);
+
+vec3 shape_sdf(vec2 point, vec2 size, vec4 radii, vec4 corner_shapes, vec4 logical_inset, int preserve_circular_caps) {
     vec4 safe_inset = max(logical_inset, vec4(0.0));
     vec2 body_min = min(safe_inset.xy, size);
     vec2 body_max = max(body_min, size - safe_inset.zw);
@@ -135,8 +142,10 @@ vec3 shape_sdf(vec2 point, vec2 size, vec4 radii, vec4 corner_shapes, vec4 logic
         float rc = concave ? 0.0 : radius;
         vec2 q = vec2(rc - u, rc - v);
         if (q.x > 0.0 && q.y > 0.0) {
-            float l = length(q);
-            duv = vec3(l - rc, -q / l);
+            // Fixed circles/pills remain circular; style-owned radii retain smoothing at the cap.
+            float smoothing = concave ? 0.0 : corner_smoothing_for_radius(rc, max_radius, u_corner_smoothing, preserve_circular_caps);
+            vec3 corner = convex_corner_sdf(q, rc, smoothing);
+            duv = vec3(corner.x, -corner.yz);
         } else if (q.x > q.y) {
             duv = vec3(q.x - rc, -1.0, 0.0);
         } else {
@@ -261,7 +270,8 @@ void main() {
                 u_shadow_exclusion_logical_inset.w * u_pixel_scale.y
             );
         }
-        vec3 sdf = shape_sdf(point, size, radii, corner_shapes, inset);
+        int preserve_circular_caps = i == 2 ? u_shadow_exclusion_preserve_circular_caps : u_preserve_circular_caps;
+        vec3 sdf = shape_sdf(point, size, radii, corner_shapes, inset, preserve_circular_caps);
         if (i == 0) {
             outer_sdf = sdf;
             // Snap axis-aligned border segments to whole device pixels while keeping curved
@@ -362,11 +372,13 @@ void RectProgram::ensureInitialized() {
   std::string fragmentSource;
   fragmentSource.reserve(
       kFragmentShaderPrefix.size()
+      + render::glsl::kConvexCornerDistanceSource.size()
       + render::glsl::kSquareCoverageSource.size()
       + render::glsl::kSrgbTransferSource.size()
       + kFragmentShaderSuffix.size()
   );
   fragmentSource.append(kFragmentShaderPrefix);
+  fragmentSource.append(render::glsl::kConvexCornerDistanceSource);
   fragmentSource.append(render::glsl::kSquareCoverageSource);
   fragmentSource.append(render::glsl::kSrgbTransferSource);
   fragmentSource.append(kFragmentShaderSuffix);
@@ -389,6 +401,10 @@ void RectProgram::ensureInitialized() {
   m_cornerShapesLocation = glGetUniformLocation(m_program.id(), "u_corner_shapes");
   m_logicalInsetLocation = glGetUniformLocation(m_program.id(), "u_logical_inset");
   m_radiiLocation = glGetUniformLocation(m_program.id(), "u_radii");
+  m_cornerSmoothingLocation = glGetUniformLocation(m_program.id(), "u_corner_smoothing");
+  m_preserveCircularCapsLocation = glGetUniformLocation(m_program.id(), "u_preserve_circular_caps");
+  m_shadowExclusionPreserveCircularCapsLocation =
+      glGetUniformLocation(m_program.id(), "u_shadow_exclusion_preserve_circular_caps");
   m_softnessLocation = glGetUniformLocation(m_program.id(), "u_softness");
   m_noAaLocation = glGetUniformLocation(m_program.id(), "u_no_aa");
   m_invertFillLocation = glGetUniformLocation(m_program.id(), "u_invert_fill");
@@ -415,6 +431,9 @@ void RectProgram::ensureInitialized() {
       || m_fillModeLocation < 0
       || m_gradientDirectionLocation < 0
       || m_radiiLocation < 0
+      || m_cornerSmoothingLocation < 0
+      || m_preserveCircularCapsLocation < 0
+      || m_shadowExclusionPreserveCircularCapsLocation < 0
       || m_softnessLocation < 0
       || m_gradientStopsLocation < 0
       || m_gradientColor0Location < 0
@@ -460,6 +479,9 @@ void RectProgram::destroy() {
   m_cornerShapesLocation = -1;
   m_logicalInsetLocation = -1;
   m_radiiLocation = -1;
+  m_cornerSmoothingLocation = -1;
+  m_preserveCircularCapsLocation = -1;
+  m_shadowExclusionPreserveCircularCapsLocation = -1;
   m_softnessLocation = -1;
   m_noAaLocation = -1;
   m_invertFillLocation = -1;
@@ -604,6 +626,9 @@ void RectProgram::draw(
   );
   glUniform4f(m_logicalInsetLocation, drawInset.left, drawInset.top, drawInset.right, drawInset.bottom);
   glUniform4f(m_radiiLocation, style.radius.tl, style.radius.tr, style.radius.br, style.radius.bl);
+  glUniform1f(m_cornerSmoothingLocation, clampCornerSmoothing(style.cornerSmoothing));
+  glUniform1i(m_preserveCircularCapsLocation, style.preserveCircularCaps ? 1 : 0);
+  glUniform1i(m_shadowExclusionPreserveCircularCapsLocation, style.shadowExclusionPreserveCircularCaps ? 1 : 0);
   glUniform1f(m_softnessLocation, style.softness);
   glUniform1i(m_noAaLocation, style.noAa ? 1 : 0);
   glUniform1i(m_invertFillLocation, style.invertFill ? 1 : 0);

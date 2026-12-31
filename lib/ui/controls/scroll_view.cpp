@@ -62,6 +62,7 @@ ScrollView::ScrollView() {
           .radius = Style::scaledRadiusMd(),
           .softness = 1.0F,
           .borderWidth = 0,
+          .preserveCircularCaps = false,
       }
   );
 
@@ -470,6 +471,7 @@ void ScrollView::applyPalette() {
             .radius = m_backgroundRadius,
             .softness = m_backgroundSoftness,
             .borderWidth = m_backgroundBorderWidth,
+            .preserveCircularCaps = !m_backgroundRadiusBase.has_value(),
         }
     );
   }

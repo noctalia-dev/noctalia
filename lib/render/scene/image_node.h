@@ -21,6 +21,8 @@ public:
   TextureId textureId() const noexcept { return m_textureId; }
   const Color& tint() const noexcept { return m_tint; }
   float radius() const noexcept { return m_radius; }
+  float cornerSmoothing() const noexcept { return m_cornerSmoothing; }
+  bool preserveCircularCaps() const noexcept { return m_preserveCircularCaps; }
   float saturation() const noexcept { return m_saturation; }
   const Color& borderColor() const noexcept { return m_borderColor; }
   float borderWidth() const noexcept { return m_borderWidth; }
@@ -80,6 +82,23 @@ public:
     markPaintDirty();
   }
 
+  void setCornerSmoothing(float smoothing) {
+    const float value = smoothing == kInheritCornerSmoothing ? smoothing : clampCornerSmoothing(smoothing);
+    if (m_cornerSmoothing == value) {
+      return;
+    }
+    m_cornerSmoothing = value;
+    markPaintDirty();
+  }
+
+  void setPreserveCircularCaps(bool preserve) {
+    if (m_preserveCircularCaps == preserve) {
+      return;
+    }
+    m_preserveCircularCaps = preserve;
+    markPaintDirty();
+  }
+
   void setScrim(const ImageScrim& scrim) {
     if (m_scrim == scrim) {
       return;
@@ -121,6 +140,8 @@ private:
   bool m_monochromeTint = false;
   bool m_alphaMaskTint = false;
   float m_radius = 0.0F;
+  float m_cornerSmoothing = kInheritCornerSmoothing;
+  bool m_preserveCircularCaps = true;
   Color m_borderColor = {0.0F, 0.0F, 0.0F, 0.0F};
   float m_borderWidth = 0.0F;
   ImageFitMode m_fitMode = ImageFitMode::Stretch;

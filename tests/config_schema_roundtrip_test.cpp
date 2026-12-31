@@ -526,6 +526,7 @@ location = "https://example.invalid/bad"
     c.shell.circularAvatar = false;
     c.shell.settingsWindowTranslucent = true;
     c.shell.animation.speed = 1.5F;
+    c.shell.cornerSmoothing = 0.65F;
     c.shell.shadow.direction = ShadowDirection::UpLeft;
     c.shell.panel.transparencyMode = PanelTransparencyMode::Glass;
     c.shell.panel.floatingLayer = "top";
@@ -729,6 +730,19 @@ location = "https://example.invalid/bad"
       Diagnostics dZero;
       readInto(explicitZero, zero, lockscreenSchema(), "lockscreen", dZero);
       TEST_CHECK(zero.gracePeriodSeconds == 0);
+    }
+    // Corner smoothing is opt-in and clamped without affecting the radius scale.
+    {
+      ShellConfig s{};
+      TEST_CHECK(s.cornerSmoothing == 0.0F);
+      auto t = toml::parse("corner_smoothing = 2.0");
+      Diagnostics d;
+      readInto(t, s, shellSchema(), "shell", d);
+      TEST_CHECK(s.cornerSmoothing == 1.0F);
+      TEST_CHECK(s.cornerRadiusScale == 1.0F);
+      auto low = toml::parse("corner_smoothing = -1.0");
+      readInto(low, s, shellSchema(), "shell", d);
+      TEST_CHECK(s.cornerSmoothing == 0.0F);
     }
     // Clipboard history count accepts large text-heavy histories but still has
     // an explicit config ceiling.

@@ -1829,6 +1829,7 @@ void Input::applyVisualState() {
             .radius = Style::scaledRadius(m_frameRadius, chromeScale),
             .softness = 1.0F,
             .borderWidth = resolvedBorderWidth,
+            .preserveCircularCaps = false,
         }
     );
   } else if (m_background != nullptr) {

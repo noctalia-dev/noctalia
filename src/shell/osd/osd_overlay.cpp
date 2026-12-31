@@ -701,6 +701,7 @@ void OsdOverlay::prepareFrame(Instance& inst, bool needsUpdate, bool needsLayout
       const float cw = cardWidth(s, m_lastOrientation);
       const float ch = cardHeight(s, m_lastOrientation, m_lastShowProgress);
       inst.background->setRadius(osdCardRadius(cw, ch, s));
+      inst.background->setPreserveCircularCaps(false);
       if (inst.progress != nullptr) {
         inst.progress->setRadius(osdProgressRadius(s));
       }
@@ -755,6 +756,7 @@ void OsdOverlay::buildScene(Instance& inst, std::uint32_t width, std::uint32_t h
             box.setFill(colorSpecFromRole(ColorRole::Surface, backgroundOpacity));
             box.setBorder(borderColor, border);
             box.setRadius(osdCardRadius(cw, ch, s));
+            box.setPreserveCircularCaps(false);
             box.setPosition(cardX, cardY);
             box.setZIndex(0);
           },
@@ -912,7 +914,9 @@ void OsdOverlay::updateBlurRegion(Instance& inst) const {
   const int rw = std::max(1, static_cast<int>(std::lround(inst.background->x() + inst.background->width())) - rx);
   const int rh = std::max(1, static_cast<int>(std::lround(inst.background->y() + inst.background->height())) - ry);
   const float radius = osdCardRadius(inst.background->width(), inst.background->height(), inst.uiLayoutScale);
-  inst.surface->setBlurRegion(Surface::tessellateRoundedRect(rx, ry, rw, rh, radius));
+  inst.surface->setBlurRegion(
+      Surface::tessellateRoundedRect(rx, ry, rw, rh, radius, 1, inst.surface->cornerSmoothing(), false)
+  );
 }
 
 void OsdOverlay::applyReveal(Instance& inst, float reveal) {

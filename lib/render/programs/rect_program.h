@@ -45,6 +45,9 @@ private:
   GLint m_cornerShapesLocation = -1;
   GLint m_logicalInsetLocation = -1;
   GLint m_radiiLocation = -1;
+  GLint m_cornerSmoothingLocation = -1;
+  GLint m_preserveCircularCapsLocation = -1;
+  GLint m_shadowExclusionPreserveCircularCapsLocation = -1;
   GLint m_softnessLocation = -1;
   GLint m_noAaLocation = -1;
   GLint m_invertFillLocation = -1;

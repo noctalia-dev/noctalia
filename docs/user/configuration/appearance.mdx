@@ -11,22 +11,24 @@ These keys control how every shell surface looks. Most are under **Settings → 
 # Rounder corners and no button outlines
 [shell]
 corner_radius_scale = 1.5
+corner_smoothing    = 0.5
 button_borders      = false
 ```
 
 ## Shape and borders
 
-| Key                   | Default | Description                                                                                                                                                   |
-| --------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `corner_radius_scale` | `1.0`   | Rounded corner scale: `0` square, `1` default, `2` extra rounded.                                                                                             |
-| `button_borders`      | `true`  | Outline buttons as their style defines. `false` gives borderless buttons; other controls are unaffected.                                                      |
-| `input_borders`       | `true`  | Resting outline on text fields and select triggers. The focus ring still shows when `false`.                                                                  |
-| `popup_borders`       | `true`  | Outline context menus, select dropdowns and tray or dock menus. Centered dialogs always keep their outline.                                                   |
-| `card_borders`        | `true`  | Outline section cards in Control Center tabs, launcher and clipboard previews, the setup wizard and Settings. A panel's own outline is `shell.panel.borders`. |
-| `show_close_buttons`  | `true`  | Show close buttons on panels, toasts, popups, dialogs, sheets and the Settings window.                                                                        |
-| `popup_shadows`       | `true`  | Cast the global `[shell.shadow]` behind popups and dropdowns. Other surfaces keep their own `shadow` toggles.                                                 |
+| Key                   | Default | Description                                                                                                                                                                     |
+| --------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `corner_radius_scale` | `1.0`   | Rounded corner scale: `0` square, `1` default, `2` extra rounded.                                                                                                               |
+| `corner_smoothing`    | `0.0`   | Convex corner profile: `0` circular, `1` squircle-like. Square corners and intentionally circular shapes keep their shape; styled corners keep smoothing at their radius limit. |
+| `button_borders`      | `true`  | Outline buttons as their style defines. `false` gives borderless buttons; other controls are unaffected.                                                                        |
+| `input_borders`       | `true`  | Resting outline on text fields and select triggers. The focus ring still shows when `false`.                                                                                    |
+| `popup_borders`       | `true`  | Outline context menus, select dropdowns and tray or dock menus. Centered dialogs always keep their outline.                                                                     |
+| `card_borders`        | `true`  | Outline section cards in Control Center tabs, launcher and clipboard previews, the setup wizard and Settings. A panel's own outline is `shell.panel.borders`.                   |
+| `show_close_buttons`  | `true`  | Show close buttons on panels, toasts, popups, dialogs, sheets and the Settings window.                                                                                          |
+| `popup_shadows`       | `true`  | Cast the global `[shell.shadow]` behind popups and dropdowns. Other surfaces keep their own `shadow` toggles.                                                                   |
 
-Settings → Appearance → Borders holds the border toggles; **Interface** holds close buttons and **Effects** holds popup shadows.
+Settings → Appearance → Borders holds the border toggles; **Interface** holds corner rounding, smoothing and close buttons and **Effects** holds popup shadows.
 
 With `show_close_buttons = false`:
 

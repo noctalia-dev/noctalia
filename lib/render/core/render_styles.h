@@ -2,7 +2,9 @@
 
 #include "render/core/color.h"
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 
 enum class FillMode {
@@ -83,6 +85,48 @@ constexpr bool operator==(const ImageScrim& lhs, const ImageScrim& rhs) noexcept
   return lhs.enabled == rhs.enabled && lhs.direction == rhs.direction && lhs.stops == rhs.stops;
 }
 
+// Negative smoothing inherits the render context's preference; explicit 0 keeps circular corners.
+inline constexpr float kInheritCornerSmoothing = -1.0F;
+
+inline float clampCornerSmoothing(float smoothing) noexcept {
+  return std::isfinite(smoothing) ? std::clamp(smoothing, 0.0F, 1.0F) : 0.0F;
+}
+
+inline float resolveCornerSmoothing(float smoothing, float inherited) noexcept {
+  return smoothing == kInheritCornerSmoothing ? clampCornerSmoothing(inherited) : clampCornerSmoothing(smoothing);
+}
+
+// Deliberate fixed-radius shapes historically use a circle at full radius. Ease
+// their profile to circular near the cap, but style-owned rounded controls opt
+// out and keep the configured profile even when radius clamps to half-size.
+inline float
+cornerSmoothingForRadius(float radius, float maxRadius, float smoothing, bool preserveCircularCaps) noexcept {
+  smoothing = clampCornerSmoothing(smoothing);
+  if (!preserveCircularCaps || maxRadius <= 0.0F) {
+    return smoothing;
+  }
+  const float t = std::clamp((radius / maxRadius - 0.9F) / 0.1F, 0.0F, 1.0F);
+  return smoothing * (1.0F - t * t * (3.0F - 2.0F * t));
+}
+
+// Horizontal half-extent of the same convex profile used by the GLSL corner
+// shader, at a signed vertical offset from the curve center. wl_region has
+// no curves, so compositor blur approximates this contour using scanline strips.
+inline float convexCornerExtent(
+    float radius, float dy, float maxRadius, float smoothing, bool preserveCircularCaps = true
+) noexcept {
+  if (radius <= 0.0F) {
+    return 0.0F;
+  }
+  smoothing = cornerSmoothingForRadius(radius, maxRadius, smoothing, preserveCircularCaps);
+  if (smoothing <= 0.0F) {
+    return std::sqrt(std::max(0.0F, radius * radius - dy * dy));
+  }
+  const float exponent = 2.0F + 2.0F * smoothing;
+  const float normalized = std::min(std::abs(dy) / radius, 1.0F);
+  return radius * std::pow(std::max(0.0F, 1.0F - std::pow(normalized, exponent)), 1.0F / exponent);
+}
+
 struct RoundedRectStyle {
   Color fill{};
   Color border{};
@@ -107,6 +151,9 @@ struct RoundedRectStyle {
   CornerShapes shadowExclusionCorners{};
   RectInsets shadowExclusionLogicalInset{};
   Radii shadowExclusionRadius;
+  float cornerSmoothing = kInheritCornerSmoothing;
+  bool preserveCircularCaps = true;
+  bool shadowExclusionPreserveCircularCaps = true;
 };
 
 constexpr bool operator==(const RoundedRectStyle& lhs, const RoundedRectStyle& rhs) noexcept {
@@ -132,7 +179,10 @@ constexpr bool operator==(const RoundedRectStyle& lhs, const RoundedRectStyle& r
       && lhs.shadowExclusionHeight == rhs.shadowExclusionHeight
       && lhs.shadowExclusionCorners == rhs.shadowExclusionCorners
       && lhs.shadowExclusionLogicalInset == rhs.shadowExclusionLogicalInset
-      && lhs.shadowExclusionRadius == rhs.shadowExclusionRadius;
+      && lhs.shadowExclusionRadius == rhs.shadowExclusionRadius
+      && lhs.cornerSmoothing == rhs.cornerSmoothing
+      && lhs.preserveCircularCaps == rhs.preserveCircularCaps
+      && lhs.shadowExclusionPreserveCircularCaps == rhs.shadowExclusionPreserveCircularCaps;
 }
 
 struct SpinnerStyle {

@@ -73,9 +73,11 @@ void ProgressBar::setStyleRadius(float baseRadius, float localScale) {
 void ProgressBar::applyRadius(float radius) {
   auto style = m_track->style();
   style.radius = radius;
+  style.preserveCircularCaps = !m_styleRadiusBase.has_value();
   m_track->setStyle(style);
   auto fillStyle = m_fill->style();
   fillStyle.radius = radius;
+  fillStyle.preserveCircularCaps = !m_styleRadiusBase.has_value();
   m_fill->setStyle(fillStyle);
 }
 

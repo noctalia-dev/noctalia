@@ -1952,8 +1952,10 @@ void WindowSwitcher::positionPanel(Instance& instance, float screenW, float scre
     const int blurY = static_cast<int>(std::lround(top));
     const int blurW = std::max(1, static_cast<int>(std::lround(right)) - blurX);
     const int blurH = std::max(1, static_cast<int>(std::lround(bottom)) - blurY);
-    auto strips =
-        Surface::tessellateRoundedRect(blurX, blurY, blurW, blurH, Style::scaledRadiusXl(instance.uiLayoutScale));
+    auto strips = Surface::tessellateRoundedRect(
+        blurX, blurY, blurW, blurH, Style::scaledRadiusXl(instance.uiLayoutScale), 1,
+        instance.surface->cornerSmoothing(), false
+    );
     blurRects.insert(blurRects.end(), strips.begin(), strips.end());
   }
   for (const WindowSwitcherTile* tile : instance.tiles) {
@@ -1976,7 +1978,9 @@ void WindowSwitcher::positionPanel(Instance& instance, float screenW, float scre
             || blurY + blurH <= viewport.y)) {
       continue;
     }
-    auto strips = Surface::tessellateRoundedRect(blurX, blurY, blurW, blurH, Style::scaledRadiusXl(scale));
+    auto strips = Surface::tessellateRoundedRect(
+        blurX, blurY, blurW, blurH, Style::scaledRadiusXl(scale), 1, instance.surface->cornerSmoothing(), false
+    );
     for (auto strip : strips) {
       if (layout.grid) {
         // Clip the strips to preserve rounded card corners while scrolling.
@@ -2002,7 +2006,9 @@ void WindowSwitcher::positionPanel(Instance& instance, float screenW, float scre
     const int blurY = static_cast<int>(std::lround(top));
     const int blurW = std::max(1, static_cast<int>(std::lround(right)) - blurX);
     const int blurH = std::max(1, static_cast<int>(std::lround(bottom)) - blurY);
-    auto strips = Surface::tessellateRoundedRect(blurX, blurY, blurW, blurH, Style::scaledRadiusMd(scale));
+    auto strips = Surface::tessellateRoundedRect(
+        blurX, blurY, blurW, blurH, Style::scaledRadiusMd(scale), 1, instance.surface->cornerSmoothing(), false
+    );
     blurRects.insert(blurRects.end(), strips.begin(), strips.end());
   }
   instance.surface->setBlurRegion(blurRects);
@@ -2099,7 +2105,10 @@ void WindowSwitcher::buildScene(Instance& instance, std::uint32_t width, std::ui
   const ShadowStyle shadowConfig = m_config != nullptr ? m_config->config().shell.shadow : ShadowStyle{};
   const float cardRadius = Style::scaledRadiusXl(scale);
   const RoundedRectStyle selectedShadowStyle = surface_shadow::style(
-      shadowConfig, 1.0F, surface_shadow::Shape{.radius = Radii{cardRadius, cardRadius, cardRadius, cardRadius}}
+      shadowConfig, 1.0F,
+      surface_shadow::Shape{
+          .radius = Radii{cardRadius, cardRadius, cardRadius, cardRadius}, .preserveCircularCaps = false
+      }
   );
   auto strip = ui::inputArea({
       .out = &instance.strip,

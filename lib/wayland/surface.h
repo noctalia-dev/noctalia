@@ -99,10 +99,16 @@ public:
   // are applied independently. `stripPx` is the strip height through the corner
   // bands; smaller is smoother but produces more rects.
   static std::vector<InputRect> tessellateRoundedRect(
-      int x, int y, int w, int h, float tlRadius, float trRadius, float brRadius, float blRadius, int stripPx = 1
+      int x, int y, int w, int h, float tlRadius, float trRadius, float brRadius, float blRadius, int stripPx = 1,
+      float cornerSmoothing = 0.0F, bool preserveCircularCaps = true
   );
-  static std::vector<InputRect> tessellateRoundedRect(int x, int y, int w, int h, float radius, int stripPx = 1) {
-    return tessellateRoundedRect(x, y, w, h, radius, radius, radius, radius, stripPx);
+  static std::vector<InputRect> tessellateRoundedRect(
+      int x, int y, int w, int h, float radius, int stripPx = 1, float cornerSmoothing = 0.0F,
+      bool preserveCircularCaps = true
+  ) {
+    return tessellateRoundedRect(
+        x, y, w, h, radius, radius, radius, radius, stripPx, cornerSmoothing, preserveCircularCaps
+    );
   }
   // Tessellates the same shape the rect shader rasterizes: per-corner Concave/Convex
   // curves around a logical body. (x, y, w, h) describes the BODY rect; the visual
@@ -111,13 +117,14 @@ public:
   // extend outward into the inset margin; convex corners contract the body inward.
   static std::vector<InputRect> tessellateShape(
       int x, int y, int w, int h, const CornerShapes& corners, const RectInsets& logicalInset, const Radii& radii,
-      int stripPx = 1
+      int stripPx = 1, float cornerSmoothing = 0.0F, bool preserveCircularCaps = true
   );
   // Tessellates a rounded rectangle rotated by `rotationRad` around its center
   // (`centerX`, `centerY`) into axis-aligned horizontal strips. When `rotationRad`
   // is zero this reduces to a plain tessellateRoundedRect call.
   static std::vector<InputRect> tessellateRotatedRoundedRect(
-      float centerX, float centerY, float width, float height, float radius, float rotationRad, int stripPx = 1
+      float centerX, float centerY, float width, float height, float radius, float rotationRad, int stripPx = 1,
+      float cornerSmoothing = 0.0F, bool preserveCircularCaps = true
   );
   void requestUpdate();
   void requestUpdateOnly();
@@ -134,6 +141,7 @@ public:
   // Not owned; rendered after the scene root in surface coordinates (see RenderContext::renderScene).
   void setOverlayNode(Node* node);
   RenderContext* renderContext() const noexcept { return m_renderContext; }
+  float cornerSmoothing() const noexcept;
   RenderTarget& renderTarget() noexcept { return m_renderTarget; }
   wl_surface* wlSurface() const noexcept { return m_surface; }
   const std::string& debugName() const noexcept { return m_debugName; }

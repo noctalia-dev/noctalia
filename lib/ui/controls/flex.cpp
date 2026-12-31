@@ -228,6 +228,14 @@ void Flex::setRadius(float radius) {
   ensureBackground();
   auto style = m_background->style();
   style.radius = radius;
+  style.preserveCircularCaps = true;
+  m_background->setStyle(style);
+}
+
+void Flex::setPreserveCircularCaps(bool preserve) {
+  ensureBackground();
+  auto style = m_background->style();
+  style.preserveCircularCaps = preserve;
   m_background->setStyle(style);
 }
 
@@ -245,6 +253,7 @@ void Flex::setRadii(const Radii& radii) {
   ensureBackground();
   auto style = m_background->style();
   style.radius = radii;
+  style.preserveCircularCaps = true;
   m_background->setStyle(style);
 }
 
@@ -266,6 +275,7 @@ void Flex::applyStyleRadius() {
   }
   auto style = m_background->style();
   style.radius = Style::scaledRadii(*m_styleRadii, m_styleRadiusScale);
+  style.preserveCircularCaps = false;
   m_background->setStyle(style);
 }
 

@@ -36,6 +36,7 @@ namespace surface_shadow {
         .outerShadow = true,
         .shadowCutoutOffsetX = static_cast<float>(offset.x),
         .shadowCutoutOffsetY = static_cast<float>(offset.y),
+        .preserveCircularCaps = shape.preserveCircularCaps,
     };
   }
 

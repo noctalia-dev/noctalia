@@ -56,6 +56,7 @@ public:
   void setFill(const Color& color);
   void clearFill();
   void setRadius(float radius);
+  void setPreserveCircularCaps(bool preserve);
   void clearRadius();
   void setRadii(const Radii& radii);
   // Bind the background radius to the live corner-radius scale. The stored base

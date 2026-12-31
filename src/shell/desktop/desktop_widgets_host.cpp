@@ -574,7 +574,7 @@ void DesktopWidgetsHost::prepareFrame(DesktopWidgetInstance& instance, bool need
     const float radius = instance.widget->backgroundRadius();
     auto blurStrips = Surface::tessellateRotatedRoundedRect(
         geometry.contentOffsetX, geometry.contentOffsetY, instance.intrinsicWidth, instance.intrinsicHeight, radius,
-        instance.state.rotationRad
+        instance.state.rotationRad, 1, instance.surface->cornerSmoothing()
     );
     instance.surface->setBlurRegion(blurStrips);
   } else {

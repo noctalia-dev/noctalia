@@ -72,6 +72,8 @@ uniform float u_saturation;
 uniform vec2 u_size;
 uniform vec2 u_pixel_scale;
 uniform float u_radius;
+uniform float u_corner_smoothing;
+uniform int u_preserve_circular_caps;
 uniform vec4 u_border_color;
 uniform float u_border_width;
 uniform int u_axis_aligned;
@@ -85,12 +87,16 @@ uniform vec4 u_scrim_color3;
 varying vec2 v_texcoord;
 varying vec2 v_local;
 
+vec3 convex_corner_sdf(vec2 q, float radius, float smoothing);
+float corner_smoothing_for_radius(float radius, float max_radius, float smoothing, int preserve_circular_caps);
+
 vec3 rounded_rect_sdf(vec2 centered, vec2 half_size, float radius) {
     vec2 s = vec2(centered.x < 0.0 ? -1.0 : 1.0, centered.y < 0.0 ? -1.0 : 1.0);
     vec2 q = abs(centered) - (half_size - vec2(radius));
     if (q.x > 0.0 && q.y > 0.0) {
-        float l = length(q);
-        return vec3(l - radius, s * (q / l));
+        float smoothing = corner_smoothing_for_radius(radius, min(half_size.x, half_size.y), u_corner_smoothing, u_preserve_circular_caps);
+        vec3 corner = convex_corner_sdf(q, radius, smoothing);
+        return vec3(corner.x, s * corner.yz);
     }
     if (q.x > q.y) {
         return vec3(q.x - radius, s.x, 0.0);
@@ -214,11 +220,13 @@ void ImageProgram::ensureInitialized() {
   std::string fragmentSource;
   fragmentSource.reserve(
       kFragmentShaderPrefix.size()
+      + render::glsl::kConvexCornerDistanceSource.size()
       + render::glsl::kSquareCoverageSource.size()
       + render::glsl::kSrgbTransferSource.size()
       + kFragmentShaderSuffix.size()
   );
   fragmentSource.append(kFragmentShaderPrefix);
+  fragmentSource.append(render::glsl::kConvexCornerDistanceSource);
   fragmentSource.append(render::glsl::kSquareCoverageSource);
   fragmentSource.append(render::glsl::kSrgbTransferSource);
   fragmentSource.append(kFragmentShaderSuffix);
@@ -234,6 +242,8 @@ void ImageProgram::ensureInitialized() {
   m_opacityLocation = glGetUniformLocation(m_program.id(), "u_opacity");
   m_saturationLocation = glGetUniformLocation(m_program.id(), "u_saturation");
   m_radiusLocation = glGetUniformLocation(m_program.id(), "u_radius");
+  m_cornerSmoothingLocation = glGetUniformLocation(m_program.id(), "u_corner_smoothing");
+  m_preserveCircularCapsLocation = glGetUniformLocation(m_program.id(), "u_preserve_circular_caps");
   m_borderColorLocation = glGetUniformLocation(m_program.id(), "u_border_color");
   m_borderWidthLocation = glGetUniformLocation(m_program.id(), "u_border_width");
   m_axisAlignedLocation = glGetUniformLocation(m_program.id(), "u_axis_aligned");
@@ -260,6 +270,8 @@ void ImageProgram::ensureInitialized() {
       || m_opacityLocation < 0
       || m_saturationLocation < 0
       || m_radiusLocation < 0
+      || m_cornerSmoothingLocation < 0
+      || m_preserveCircularCapsLocation < 0
       || m_borderColorLocation < 0
       || m_borderWidthLocation < 0
       || m_axisAlignedLocation < 0
@@ -291,6 +303,8 @@ void ImageProgram::destroy() {
   m_opacityLocation = -1;
   m_saturationLocation = -1;
   m_radiusLocation = -1;
+  m_cornerSmoothingLocation = -1;
+  m_preserveCircularCapsLocation = -1;
   m_borderColorLocation = -1;
   m_borderWidthLocation = -1;
   m_axisAlignedLocation = -1;
@@ -313,7 +327,8 @@ void ImageProgram::draw(
     TextureId texture, float surfaceWidth, float surfaceHeight, std::uint32_t viewportWidth,
     std::uint32_t viewportHeight, float width, float height, const Color& tint, bool monochromeTint, bool alphaMaskTint,
     float opacity, float radius, const Color& borderColor, float borderWidth, int fitMode, float textureWidth,
-    float textureHeight, const Mat3& transform, const ImageScrim& scrim, float saturation
+    float textureHeight, const Mat3& transform, const ImageScrim& scrim, float saturation, float cornerSmoothing,
+    bool preserveCircularCaps
 ) const {
   if (!m_program.isValid() || texture == 0 || width <= 0.0F || height <= 0.0F) {
     return;
@@ -359,6 +374,8 @@ void ImageProgram::draw(
   glUniform1f(m_opacityLocation, opacity);
   glUniform1f(m_saturationLocation, saturation);
   glUniform1f(m_radiusLocation, std::max(0.0F, radius));
+  glUniform1f(m_cornerSmoothingLocation, clampCornerSmoothing(cornerSmoothing));
+  glUniform1i(m_preserveCircularCapsLocation, preserveCircularCaps ? 1 : 0);
   glUniform4f(m_borderColorLocation, borderColor.r, borderColor.g, borderColor.b, borderColor.a);
   glUniform1f(m_borderWidthLocation, drawBorderWidth);
   glUniform1i(m_axisAlignedLocation, snapUnitAligned ? 1 : 0);

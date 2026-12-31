@@ -175,7 +175,9 @@ namespace shell::dock {
     const int py = static_cast<int>(std::lround(absY + insetT));
     const int pw = static_cast<int>(std::lround(instance.panel->width() - insetL - insetR));
     const int ph = static_cast<int>(std::lround(instance.panel->height() - insetT - insetB));
-    auto blurStrips = Surface::tessellateShape(px, py, pw, ph, concave.corners, concave.logicalInset, concave.radii);
+    auto blurStrips = Surface::tessellateShape(
+        px, py, pw, ph, concave.corners, concave.logicalInset, concave.radii, 1, instance.surface->cornerSmoothing()
+    );
     instance.surface->setBlurRegion(blurStrips);
   }
 
