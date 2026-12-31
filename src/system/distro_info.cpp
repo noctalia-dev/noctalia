@@ -152,6 +152,12 @@ std::string kernelLabel() {
 std::string osAgeLabel() {
   std::uint64_t oldest = 0;
 
+  // The machine ID can persist across boots even when the root filesystem is ephemeral.
+  struct stat st{};
+  if (stat("/etc/machine-id", &st) == 0 && st.st_mtime > 0) {
+    oldest = static_cast<std::uint64_t>(st.st_mtime);
+  }
+
   for (const char* path : {"/", "/etc", "/var", "/home"}) {
     struct statx sx{};
     if (statx(AT_FDCWD, path, AT_SYMLINK_NOFOLLOW, STATX_BTIME, &sx) == 0
@@ -161,13 +167,6 @@ std::string osAgeLabel() {
       if (oldest == 0 || birth < oldest) {
         oldest = birth;
       }
-    }
-  }
-
-  if (oldest == 0) {
-    struct stat st{};
-    if (stat("/etc/machine-id", &st) == 0 && st.st_mtime > 0) {
-      oldest = static_cast<std::uint64_t>(st.st_mtime);
     }
   }
 
