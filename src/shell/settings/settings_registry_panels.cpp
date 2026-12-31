@@ -237,6 +237,16 @@ namespace settings::registry {
         tr("settings.schema.panels.home-avatar-border.description"), {"control_center", "show_avatar_border"},
         ToggleSetting{cfg.controlCenter.showAvatarBorder}, "avatar border ring accent hide show"
     ));
+    entries.push_back(makeEntry(
+        SettingsSection::ControlCenter, "home", tr("settings.schema.panels.home-media.label"),
+        tr("settings.schema.panels.home-media.description"), {"control_center", "show_media"},
+        ToggleSetting{cfg.controlCenter.showMedia}, "media card show hide"
+    ));
+    entries.push_back(makeEntry(
+        SettingsSection::ControlCenter, "home", tr("settings.schema.panels.home-weather.label"),
+        tr("settings.schema.panels.home-weather.description"), {"control_center", "show_weather"},
+        ToggleSetting{cfg.controlCenter.showWeather}, "weather summary show hide"
+    ));
   }
 
 } // namespace settings::registry
