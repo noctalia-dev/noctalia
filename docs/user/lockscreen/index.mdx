@@ -18,6 +18,7 @@ fingerprint           = true
 allow_empty_password  = false
 blurred_desktop       = false
 transition            = ["fade", "wipe", "disc", "stripes", "zoom", "honeycomb", "vortex", "pixel", "diamond", "golden", "melt", "crt"]
+unlock_transition     = "mirror"
 transition_duration   = 1500
 edge_smoothness       = 0.3
 blur_intensity        = 0.5
@@ -37,6 +38,7 @@ monitors              = []
 | `allow_empty_password` | bool   | `false`     | Let Enter submit an empty password (some security-key PAM stacks). Off avoids `pam_faillock` lockouts from wake keys.                                                                          |
 | `blurred_desktop`      | bool   | `false`     | Capture each output before locking and use it as the background.                                                                                                                               |
 | `transition`           | array  | all effects | Pool of lock/unlock effects: `fade`, `wipe`, `disc`, `stripes`, `zoom`, `honeycomb`, `vortex`, `pixel`, `diamond`, `golden`, `melt`, `crt`. `[]` disables transitions.                         |
+| `unlock_transition`    | enum   | `"mirror"`  | What plays when unlocking: `mirror` replays the lock's chosen effect in reverse, `none` unlocks immediately. An empty `transition` pool still disables both directions.                        |
 | `transition_duration`  | float  | `1500`      | Animation duration in milliseconds (`100` to `30000`).                                                                                                                                         |
 | `edge_smoothness`      | float  | `0.3`       | Feathering at transition edges (`0.0` to `1.0`).                                                                                                                                               |
 | `blur_intensity`       | float  | `0.5`       | Background blur (`0.0` to `1.0`).                                                                                                                                                              |
@@ -72,6 +74,7 @@ If the lock screen says "Fingerprint reader disconnected" after a long idle peri
 
 - **Desktop capture** (`blurred_desktop`) and the transition controls need `wlr-screencopy`; Settings hides them otherwise. The snapshot stays in memory until unlock.
 - If capture fails, the transition is skipped and the lock screen uses the per-output wallpaper.
+- `unlock_transition` controls the unlock animation separately: `mirror` (default) replays the lock transition in reverse, `none` unlocks immediately.
 - With `[wallpaper].enabled = false`, an empty `wallpaper` shows `[wallpaper].fill_color`, or opaque black when unset.
 - Lock transitions have their own pool, duration and smoothness, independent of `[wallpaper]`.
 - A lock made while screens are off (by Noctalia or reported by the compositor) skips the desktop transitions, so waking a screen never replays one.
