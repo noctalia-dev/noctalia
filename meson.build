@@ -1324,6 +1324,7 @@ if build_tests
     'v4l2_camera',
     'vdir_reader',
     'vpn_auth_dialog',
+    'wallpaper_automation_timer',
     'wallpaper_scan_symlink',
     'wallpaper_shuffle_state',
     'wayland_toplevels_identity',

@@ -118,16 +118,16 @@ recursive = false
 pause_on_fullscreen = false
 ```
 
-| Key                   | Default    | Description                                                                                                                            |
-| --------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `enabled`             | `false`    | Pick a wallpaper at startup, then every interval, applied to all outputs in sync.                                                      |
-| `interval_seconds`    | `1800`     | Seconds between changes.                                                                                                               |
-| `order`               | `"random"` | `random` picks any image; `alphabetical` sorts paths case-insensitively and advances one each cycle, wrapping.                         |
-| `recursive`           | `false`    | Include subfolders when picking.                                                                                                       |
-| `pause_on_fullscreen` | `false`    | Hold rotation while any window is fullscreen; a due switch happens when it leaves fullscreen. Needs `wlr-foreign-toplevel-management`. |
+| Key                   | Default    | Description                                                                                                                                                   |
+| --------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `enabled`             | `false`    | Pick a wallpaper at startup, then every interval, applied to all outputs in sync.                                                                             |
+| `interval_seconds`    | `1800`     | Seconds between changes.                                                                                                                                      |
+| `order`               | `"random"` | `random` picks any image; `alphabetical` sorts paths case-insensitively and advances one each cycle, wrapping.                                                |
+| `recursive`           | `false`    | Include subfolders when picking.                                                                                                                              |
+| `pause_on_fullscreen` | `false`    | Pause rotation while any window is fullscreen; the countdown continues once fullscreen ends. Needs `wlr-foreign-toplevel-management`. |
 
 - Rotation uses the same resolved folder as the picker. With `per_monitor_directories = true`, each monitor picks from its own folder.
-- Rotation always holds while the lock screen is up.
+- Rotation always pauses while the lock screen is up, and the countdown does not run while the system is suspended. Either way, rotation picks up with the time that was left instead of switching the moment you return.
 
 ## Favorites
 

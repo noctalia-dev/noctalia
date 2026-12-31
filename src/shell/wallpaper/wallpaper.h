@@ -3,6 +3,7 @@
 #include "config/config_types.h"
 #include "render/core/shared_texture_cache.h"
 #include "shell/render/wallpaper_types.h"
+#include "shell/wallpaper/wallpaper_automation_timer.h"
 #include "shell/wallpaper/wallpaper_shuffle_state.h"
 #include "ui/signal.h"
 
@@ -61,6 +62,10 @@ public:
   // connector is unknown. Shared by the wallpaper-set IPC handler and plugin scripts.
   bool applyWallpaperImage(const std::optional<std::string>& connector, const std::string& path);
   void setAutomationGate(std::function<bool()> gate);
+  // Re-evaluates the automation gate and freezes or resumes the rotation countdown to match.
+  // Call on every edge that can change the gate (lock, unlock, fullscreen) so the pause starts at
+  // the right instant, even when the time source only ticks once a minute.
+  void syncAutomationPause();
   bool ownsSurface(wl_surface* surface) const noexcept;
   bool onPointerEvent(const PointerEvent& event);
 
@@ -103,9 +108,9 @@ private:
   void applyResolvedWallpaper(const std::optional<std::string>& connector, const std::string& resolvedPath);
   void reload();
   void syncInstances();
-  void applyStartupAutomation(std::int64_t secondStamp);
+  void applyStartupAutomation(wallpaper::AutomationTimer::TimePoint now);
   void resetAutomationState();
-  void runAutomation(std::int64_t secondStamp);
+  void runAutomation(wallpaper::AutomationTimer::TimePoint now);
   bool automationAllowed() const noexcept;
   SwitchOutcome switchWallpaperTo(PickWallpaper action, std::optional<std::string_view> connector = std::nullopt);
   ThemeMode directoryThemeMode() const noexcept;
@@ -148,8 +153,7 @@ private:
   bool m_syncedPickValid = false;
   WallpaperTransition m_syncedTransition = WallpaperTransition::Fade;
   TransitionParams m_syncedParams{};
-  std::int64_t m_lastAutomationSecondStamp = -1;
-  std::int64_t m_lastAutomationSwitchSecond = -1;
+  wallpaper::AutomationTimer m_automationTimer;
   // Startup automation runs before instances exist, so onStateChange() cannot derive
   // per-connector changes from them; it reports these instead.
   std::vector<WallpaperChange> m_pendingStartupChanges;
