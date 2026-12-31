@@ -200,9 +200,9 @@ bool LayerSurface::regionIntersectsBounds(
   });
 }
 
-void LayerSurface::setBlurRegion(const std::vector<InputRect>& rects) {
+bool LayerSurface::setBlurRegion(const std::vector<InputRect>& rects) {
   if (!prepareBlurEffect()) {
-    return;
+    return false;
   }
 
   // Hyprland renders a fully off-surface non-empty blur region as full-surface blur, so send null instead.
@@ -212,7 +212,7 @@ void LayerSurface::setBlurRegion(const std::vector<InputRect>& rects) {
     region = wl_compositor_create_region(m_connection.compositor());
     if (region == nullptr) {
       traceEvent("blur-set-skip-region-failed");
-      return;
+      return false;
     }
     for (const auto& r : rects) {
       wl_region_add(region, r.x, r.y, r.width, r.height);
@@ -227,6 +227,7 @@ void LayerSurface::setBlurRegion(const std::vector<InputRect>& rects) {
   if (region != nullptr) {
     wl_region_destroy(region);
   }
+  return true;
 }
 
 void LayerSurface::releaseBlurEffect() {

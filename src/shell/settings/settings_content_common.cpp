@@ -128,6 +128,9 @@ namespace settings {
     if (key == "compositor_blur") {
       return override->compositorBlur.has_value();
     }
+    if (key == "blur_region") {
+      return override->blurRegion.has_value();
+    }
     if (key == "border") {
       return override->border.has_value();
     }
