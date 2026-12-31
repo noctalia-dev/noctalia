@@ -25,7 +25,7 @@ namespace settings {
     void setSheetTitle(std::string title);
     void setStatusMessage(std::string message, bool error);
     void clearStatusMessage();
-    void rebuildBody();
+    void rebuildBody(std::function<InputArea*()> nextFocus = {});
     void requestLayout();
     void requestRedraw();
 

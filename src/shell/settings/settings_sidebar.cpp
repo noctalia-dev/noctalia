@@ -27,9 +27,12 @@ namespace settings {
     constexpr float kPrimaryNavGap = 6.0F;
     constexpr float kPrimaryNavPaddingH = 10.0F;
 
-    void addNavButton(RovingListNavHost& nav, std::unique_ptr<Button> button, std::function<void()> onClick) {
+    void addNavButton(
+        RovingListNavHost& nav, std::unique_ptr<Button> button, std::function<void()> onClick,
+        bool activateOnFocus = true
+    ) {
       Button* raw = button.get();
-      nav.registerItem(raw, std::move(onClick));
+      nav.registerItem(raw, std::move(onClick), activateOnFocus);
       nav.addChild(std::move(button));
     }
 
@@ -160,6 +163,7 @@ namespace settings {
     const auto createBar = std::move(ctx.createBar);
     const auto openMonitorOverrideCreate = std::move(ctx.openMonitorOverrideCreate);
     const auto openDockMonitorOverrideCreate = std::move(ctx.openDockMonitorOverrideCreate);
+    const auto requestCreateBarFocus = std::move(ctx.requestCreateBarFocus);
     const float scale = ctx.scale;
     const bool searchActive = ctx.globalSearchActive;
     const bool showActiveTab = !searchActive;
@@ -271,7 +275,7 @@ namespace settings {
                 .onClick = onNewDockMonitorClick,
                 .configure = [](Button& button) { button.setTabStop(false); },
             }),
-            onNewDockMonitorClick
+            onNewDockMonitorClick, /*activateOnFocus=*/false
         );
       }
     }
@@ -371,14 +375,18 @@ namespace settings {
               .onClick = onNewMonitorClick,
               .configure = [](Button& button) { button.setTabStop(false); },
           }),
-          onNewMonitorClick
+          onNewMonitorClick, /*activateOnFocus=*/false
       );
     }
 
     // Primary sidebar action style: same scale as top-level section rows.
-    const auto onNewBarClick = [creatingBarName, nextBarName, clearTransientState, requestRebuild] {
+    const auto onNewBarClick = [creatingBarName, nextBarName, clearTransientState, requestCreateBarFocus,
+                                requestRebuild] {
       clearTransientState();
       *creatingBarName = nextBarName;
+      if (requestCreateBarFocus) {
+        requestCreateBarFocus();
+      }
       requestRebuild();
     };
     addNavButton(
@@ -403,7 +411,7 @@ namespace settings {
                   button.setTabStop(false);
                 },
         }),
-        onNewBarClick
+        onNewBarClick, /*activateOnFocus=*/false
     );
 
     if (!creatingBarName->empty()) {
@@ -459,6 +467,9 @@ namespace settings {
           )
       );
       sidebarNav->addChild(std::move(createPanel));
+      if (ctx.outCreateBarInput != nullptr) {
+        *ctx.outCreateBarInput = inputPtr;
+      }
     }
 
     auto* sidebar = sidebarScroll->content();

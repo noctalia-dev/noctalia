@@ -621,6 +621,7 @@ void SettingsWindow::destroyWindow() {
   m_contentScrollView = nullptr;
   m_sidebarScrollView = nullptr;
   m_sidebarNav = nullptr;
+  m_createBarInput = nullptr;
   m_actionsMenuButton = nullptr;
   if (m_actionsMenuPopup != nullptr) {
     m_actionsMenuPopup->close();
@@ -651,6 +652,7 @@ void SettingsWindow::destroyWindow() {
   m_settingsRegistryRefreshRequested = false;
   m_filterRowRefreshRequested = false;
   m_focusSearchOnRebuild = false;
+  m_focusCreateBarInputOnRebuild = false;
   m_scrollToPendingContentTarget = false;
   m_pendingContentScrollTarget = nullptr;
   m_statusMessage.clear();
@@ -752,6 +754,11 @@ void SettingsWindow::prepareFrame(bool needsUpdate, bool needsLayout) {
   if (needRebuild) {
     phaseProfileWatch.reset();
     UiPhaseScope layoutPhase(UiPhase::Layout);
+    const bool wasInSidebarSubtree = m_sidebarScrollView != nullptr
+        && m_sidebarNav != nullptr
+        && m_inputDispatcher.focusedArea() != nullptr
+        && m_inputDispatcher.focusedArea() != m_sidebarNav->focusArea()
+        && isNodeInSubtree(m_inputDispatcher.focusedArea(), m_sidebarScrollView);
     m_inputDispatcher.stashTabFocus();
     buildScene(width, height);
     m_inputDispatcher.restoreStashedTabFocus();
@@ -760,6 +767,13 @@ void SettingsWindow::prepareFrame(bool needsUpdate, bool needsLayout) {
         m_inputDispatcher.setFocus(m_settingsSearchInput->inputArea());
       }
       m_focusSearchOnRebuild = false;
+    } else if (m_focusCreateBarInputOnRebuild) {
+      if (m_createBarInput != nullptr && m_createBarInput->inputArea() != nullptr) {
+        m_inputDispatcher.setFocus(m_createBarInput->inputArea());
+      }
+      m_focusCreateBarInputOnRebuild = false;
+    } else if (wasInSidebarSubtree && m_creatingBarName.empty() && m_sidebarNav != nullptr) {
+      m_inputDispatcher.setFocus(m_sidebarNav->focusArea());
     }
     logSettingsProfile("prepareFrame buildScene", phaseProfileWatch);
     m_lastSceneWidth = width;
@@ -943,6 +957,7 @@ void SettingsWindow::clearTransientSettingsState() {
   m_pendingDeleteWidgetName.clear();
   m_pendingDeleteWidgetSettingPath.clear();
   m_creatingBarName.clear();
+  m_focusCreateBarInputOnRebuild = false;
   m_renamingBarName.clear();
   m_pendingDeleteBarName.clear();
   m_renamingMonitorOverrideBarName.clear();

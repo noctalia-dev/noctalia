@@ -9,6 +9,7 @@
 struct Config;
 struct ScrollViewState;
 class Flex;
+class Input;
 class Node;
 class RovingListNavHost;
 
@@ -37,8 +38,10 @@ namespace settings {
     // (wide enough for the output picker) instead of the narrow sidebar.
     std::function<void(std::string)> openMonitorOverrideCreate;
     std::function<void()> openDockMonitorOverrideCreate;
+    std::function<void()> requestCreateBarFocus;
     std::function<void(const Node*)> scrollSidebarNodeIntoView;
     RovingListNavHost** outNav = nullptr;
+    Input** outCreateBarInput = nullptr;
   };
 
   [[nodiscard]] std::unique_ptr<Flex> buildSettingsSidebar(SettingsSidebarContext ctx);

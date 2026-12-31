@@ -43,12 +43,12 @@ void RovingListNavController::bindFocusArea(InputArea* area) {
   });
 }
 
-void RovingListNavController::registerItem(Button* button, std::function<void()> activate) {
+void RovingListNavController::registerItem(Button* button, std::function<void()> activate, bool activateOnFocus) {
   if (button == nullptr) {
     return;
   }
   button->setTabStop(m_options.keepItemsInTabOrder);
-  m_items.push_back(Item{button, std::move(activate)});
+  m_items.push_back(Item{button, std::move(activate), activateOnFocus});
 }
 
 void RovingListNavController::clearItems() {
@@ -97,27 +97,26 @@ void RovingListNavController::handleKey(std::uint32_t sym, std::uint32_t modifie
   }
   if (KeySymbol::isHome(sym)) {
     if (const auto index = firstNavigableIndex()) {
-      setKeyboardIndex(*index, true);
-      if (m_options.mode == RovingListNavMode::FollowFocus) {
-        activateKeyboardIndex();
-      }
+      selectAndMaybeActivate(*index);
     }
     return;
   }
   if (KeySymbol::isEnd(sym)) {
     for (std::size_t i = m_items.size(); i-- > 0;) {
       if (isNavigable(m_items[i])) {
-        setKeyboardIndex(i, true);
-        if (m_options.mode == RovingListNavMode::FollowFocus) {
-          activateKeyboardIndex();
-        }
+        selectAndMaybeActivate(i);
         break;
       }
     }
     return;
   }
-  if (m_options.mode == RovingListNavMode::Roving && KeybindMatcher::matches(KeybindAction::Validate, sym, modifiers)) {
-    activateKeyboardIndex();
+  if (KeybindMatcher::matches(KeybindAction::Validate, sym, modifiers)) {
+    const bool nonFollowItem = m_options.mode == RovingListNavMode::FollowFocus
+        && m_keyboardIndex < m_items.size()
+        && !m_items[m_keyboardIndex].activateOnFocus;
+    if (m_options.mode == RovingListNavMode::Roving || nonFollowItem) {
+      activateKeyboardIndex();
+    }
   }
 }
 
@@ -130,6 +129,10 @@ void RovingListNavController::layoutOverlay(float width, float height) {
 
 bool RovingListNavController::isNavigable(const Item& item) const {
   return item.button != nullptr && item.button->enabled() && itemVisibleInScene(item.button);
+}
+
+bool RovingListNavController::shouldActivateOnFocus(std::size_t index) const noexcept {
+  return m_options.mode == RovingListNavMode::FollowFocus && index < m_items.size() && m_items[index].activateOnFocus;
 }
 
 std::optional<std::size_t> RovingListNavController::firstNavigableIndex() const {
@@ -235,6 +238,13 @@ void RovingListNavController::scrollKeyboardItemIntoView() {
   }
 }
 
+void RovingListNavController::selectAndMaybeActivate(std::size_t index) {
+  setKeyboardIndex(index, true);
+  if (shouldActivateOnFocus(index)) {
+    activateKeyboardIndex();
+  }
+}
+
 void RovingListNavController::moveBy(int direction) {
   if (direction == 0) {
     return;
@@ -243,14 +253,11 @@ void RovingListNavController::moveBy(int direction) {
   if (!next.has_value()) {
     return;
   }
-  setKeyboardIndex(*next, true);
-  if (m_options.mode == RovingListNavMode::FollowFocus) {
-    activateKeyboardIndex();
-  }
+  selectAndMaybeActivate(*next);
 }
 
 void RovingListNavController::activateKeyboardIndex() {
-  if (m_keyboardIndex < m_items.size() && m_items[m_keyboardIndex].activate) {
+  if (m_keyboardIndex < m_items.size() && isNavigable(m_items[m_keyboardIndex]) && m_items[m_keyboardIndex].activate) {
     m_items[m_keyboardIndex].activate();
   }
 }
@@ -278,8 +285,8 @@ void RovingListNavHost::setTabFocusKey(std::string key) {
   }
 }
 
-void RovingListNavHost::registerItem(Button* button, std::function<void()> activate) {
-  m_controller.registerItem(button, std::move(activate));
+void RovingListNavHost::registerItem(Button* button, std::function<void()> activate, bool activateOnFocus) {
+  m_controller.registerItem(button, std::move(activate), activateOnFocus);
 }
 
 void RovingListNavHost::clearItems() { m_controller.clearItems(); }

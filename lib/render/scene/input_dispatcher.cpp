@@ -418,6 +418,14 @@ InputArea* InputDispatcher::lastTabFocusUnder(Node* subtree) const {
 }
 
 bool InputDispatcher::cycleTabFocusInSubtree(Node* subtree, bool reverse) {
+  return advanceTabFocusInSubtree(subtree, reverse, /*wrap=*/true);
+}
+
+bool InputDispatcher::stepTabFocusInSubtree(Node* subtree, bool reverse) {
+  return advanceTabFocusInSubtree(subtree, reverse, /*wrap=*/false);
+}
+
+bool InputDispatcher::advanceTabFocusInSubtree(Node* subtree, bool reverse, bool wrap) {
   if (subtree == nullptr) {
     return false;
   }
@@ -430,17 +438,26 @@ bool InputDispatcher::cycleTabFocusInSubtree(Node* subtree, bool reverse) {
 
   auto it = std::ranges::find(order, m_focusedArea);
   if (it == order.end()) {
+    if (!wrap) {
+      return false;
+    }
     setFocus(reverse ? order.back() : order.front());
     return true;
   }
 
   if (reverse) {
     if (it == order.begin()) {
+      if (!wrap) {
+        return false;
+      }
       setFocus(order.back());
     } else {
       setFocus(*std::prev(it));
     }
   } else if (std::next(it) == order.end()) {
+    if (!wrap) {
+      return false;
+    }
     setFocus(order.front());
   } else {
     setFocus(*std::next(it));
@@ -493,37 +510,7 @@ void InputDispatcher::keyEvent(
   }
 }
 
-bool InputDispatcher::cycleTabFocus(bool reverse) {
-  if (m_sceneRoot == nullptr) {
-    return false;
-  }
-
-  std::vector<InputArea*> order;
-  order.reserve(32);
-  collectTabFocusTargets(m_sceneRoot, order);
-  if (order.empty()) {
-    return false;
-  }
-
-  auto it = std::ranges::find(order, m_focusedArea);
-  if (it == order.end()) {
-    setFocus(reverse ? order.back() : order.front());
-    return true;
-  }
-
-  if (reverse) {
-    if (it == order.begin()) {
-      setFocus(order.back());
-    } else {
-      setFocus(*std::prev(it));
-    }
-  } else if (std::next(it) == order.end()) {
-    setFocus(order.front());
-  } else {
-    setFocus(*std::next(it));
-  }
-  return true;
-}
+bool InputDispatcher::cycleTabFocus(bool reverse) { return cycleTabFocusInSubtree(m_sceneRoot, reverse); }
 
 void InputDispatcher::stashTabFocus() {
   TabFocusSnapshot snapshot = captureTabFocus();

@@ -34,6 +34,8 @@ namespace settings {
     std::function<bool()> onCloseRequested;
     // Optional keyboard pre-dispatch (e.g. plugin-store grid navigation). Return true to consume.
     std::function<bool(const KeyboardEvent&)> preDispatchKeyboard;
+    // Optional initial focus target when the sheet opens inside a modal host.
+    std::function<InputArea*()> initialFocusArea;
     // Fired when the sheet actually closes (its hosting modal popped), before the sheet body nodes
     // are destroyed. Use it to capture state that outlives the sheet, e.g. scroll position.
     std::function<void()> onClosed;
@@ -55,6 +57,7 @@ namespace settings {
     void clearStatusMessage();
 
     bool preDispatchKeyboard(const KeyboardEvent& event) const;
+    InputArea* initialFocusArea() const;
     float naturalHeight(Renderer& renderer, float width) const;
     void arrange(Renderer& renderer, float width, float height);
 
@@ -75,6 +78,7 @@ namespace settings {
     bool m_scrollableBody = true;
     std::function<bool()> m_onCloseRequested;
     std::function<bool(const KeyboardEvent&)> m_preDispatchKeyboard;
+    std::function<InputArea*()> m_initialFocusArea;
     std::function<void()> m_onClosed;
     std::string m_title;
     Label* m_titleLabel = nullptr;

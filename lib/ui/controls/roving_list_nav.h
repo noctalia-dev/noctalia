@@ -36,7 +36,7 @@ public:
 
   void setOptions(Options options);
   void bindFocusArea(InputArea* area);
-  void registerItem(Button* button, std::function<void()> activate);
+  void registerItem(Button* button, std::function<void()> activate, bool activateOnFocus = true);
   void clearItems();
   void notifyExternalSelectionChanged();
 
@@ -49,13 +49,16 @@ private:
   struct Item {
     Button* button = nullptr;
     std::function<void()> activate;
+    bool activateOnFocus = true;
   };
 
   bool isNavigable(const Item& item) const;
+  bool shouldActivateOnFocus(std::size_t index) const noexcept;
   std::optional<std::size_t> firstNavigableIndex() const;
   std::optional<std::size_t> findNavigableIndex(std::size_t from, int direction) const;
   void syncKeyboardIndexToSelection();
   void setKeyboardIndex(std::size_t index, bool scrollIntoView);
+  void selectAndMaybeActivate(std::size_t index);
   void applyKeyboardHints();
   void clearKeyboardHints();
   void scrollKeyboardItemIntoView();
@@ -73,7 +76,7 @@ public:
   explicit RovingListNavHost(RovingListNavController::Options options);
 
   void setTabFocusKey(std::string key);
-  void registerItem(Button* button, std::function<void()> activate);
+  void registerItem(Button* button, std::function<void()> activate, bool activateOnFocus = true);
   void clearItems();
   void notifyExternalSelectionChanged();
 

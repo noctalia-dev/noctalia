@@ -58,6 +58,10 @@ namespace {
       return reverse ? focusContentLast() : focusSidebar();
     }
     if (isInSidebar(focused, config)) {
+      if (focused != config.sidebarFocus
+          && dispatcher.stepTabFocusInSubtree(const_cast<Node*>(config.sidebarRoot), reverse)) {
+        return SplitPaneFocusResult::Consumed;
+      }
       return reverse ? focusContentLast() : focusContentFirst();
     }
     if (isInContent(focused, config)) {

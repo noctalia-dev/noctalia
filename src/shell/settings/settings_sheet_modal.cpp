@@ -69,7 +69,9 @@ namespace settings {
                 },
             .arrange =
                 [this](Renderer& renderer, float width, float height) { m_sheet.arrange(renderer, width, height); },
-            .initialFocusArea = [] -> InputArea* { return nullptr; },
+            .initialFocusArea = [this, aliveGuard] -> InputArea* {
+              return aliveGuard.expired() ? nullptr : m_sheet.initialFocusArea();
+            },
             .preDispatchKeyboard = [this](const KeyboardEvent& event) { return m_sheet.preDispatchKeyboard(event); },
             .requestClose =
                 [this, aliveGuard] {
@@ -124,14 +126,19 @@ namespace settings {
 
   void SettingsSheetModal::clearStatusMessage() { setStatusMessage({}, false); }
 
-  void SettingsSheetModal::rebuildBody() {
+  void SettingsSheetModal::rebuildBody(std::function<InputArea*()> nextFocus) {
     if (!m_open || m_host == nullptr) {
       return;
     }
     const std::weak_ptr<void> aliveGuard = m_aliveGuard;
-    DeferredCall::callLater([this, aliveGuard] {
+    DeferredCall::callLater([this, aliveGuard, nextFocus = std::move(nextFocus)] {
       if (!aliveGuard.expired() && m_open && m_host != nullptr && m_modalId.has_value() && m_host->isTop(*m_modalId)) {
         m_host->rebuildTop();
+        if (nextFocus) {
+          if (InputArea* area = nextFocus()) {
+            m_host->focusArea(area);
+          }
+        }
       }
     });
   }
