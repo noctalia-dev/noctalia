@@ -86,6 +86,7 @@ Settings → Shell → General holds these toggles, including **Circular Avatar*
 - Systemd-launched apps use `OOMPolicy=continue`, so one killed process does not stop the rest of the unit.
 - When both launch options are set and systemd launching is in effect, the custom command is ignored. It replaces the old Launcher **custom launch prefix** and is not terminal-only.
 - When AccountsService is available, Noctalia also writes `avatar_path` to your user's `IconFile`, so Noctalia Greeter can show it. Without **accountsservice**, greeters that rely on it won't see the avatar.
+- An animated GIF set as `avatar_path` plays its animation in shell UI such as the Control Center Home tab, the launcher toolbar, and the desktop Welcome widget.
 
 **Terminal apps** (`Terminal=true` in a `.desktop` file) are wrapped in a terminal emulator automatically:
 

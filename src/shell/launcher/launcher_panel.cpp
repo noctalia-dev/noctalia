@@ -1650,6 +1650,7 @@ void LauncherPanel::setScopedProvider(std::string_view providerId, std::string_v
 }
 
 void LauncherPanel::create() {
+  m_animatedAvatar.release();
   m_launcherRowHeight = 0.0F;
   m_browserMode = usesBrowserLayout();
   const bool startMenu = m_browserMode
@@ -2482,6 +2483,7 @@ void LauncherPanel::syncLauncherAvatar(Renderer& renderer) {
 
   const std::string displayPath = shell::avatarDisplayPath(m_accounts, m_config->config());
   if (displayPath.empty()) {
+    m_animatedAvatar.release();
     m_launcherAvatarPath.clear();
     m_launcherAvatar->clear(renderer);
     m_launcherAvatar->setVisible(false);
@@ -2502,8 +2504,9 @@ void LauncherPanel::syncLauncherAvatar(Renderer& renderer) {
 
   // Centered square at the avatar's display size, drawn pixel-aligned: any resampling makes it look blurry.
   const int targetSize = static_cast<int>(std::round(m_launcherAvatar->width()));
-  const bool ready =
-      m_launcherAvatar->setSourceFile(renderer, displayPath, {.targetSize = targetSize, .centerSquareCrop = true});
+  const bool ready = m_animatedAvatar.tryLoad(renderer, *m_launcherAvatar, displayPath, targetSize, [] {
+    PanelManager::instance().requestRedraw();
+  }) || m_launcherAvatar->setSourceFile(renderer, displayPath, {.targetSize = targetSize, .centerSquareCrop = true});
   if (ready) {
     m_launcherAvatar->setVisible(true);
     m_launcherAvatar->setParticipatesInLayout(true);
@@ -2612,6 +2615,7 @@ void LauncherPanel::onOpen(std::string_view context) {
 }
 
 void LauncherPanel::onClose() {
+  m_animatedAvatar.release();
   if (m_actionsMenu != nullptr && m_actionsMenu->isOpen()) {
     m_actionsMenu->close();
   }

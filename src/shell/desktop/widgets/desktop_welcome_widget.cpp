@@ -37,7 +37,10 @@ DesktopWelcomeWidget::DesktopWelcomeWidget(AccountsService* accounts, ConfigServ
       m_avatarShape(options.avatarShape), m_showAvatarBorder(options.showAvatarBorder), m_color(options.color),
       m_shadow(options.shadow) {}
 
+DesktopWelcomeWidget::~DesktopWelcomeWidget() { m_animatedAvatar.release(); }
+
 void DesktopWelcomeWidget::create() {
+  m_animatedAvatar.release();
   auto rootNode = ui::node({});
 
   auto avatar = ui::image({
@@ -182,7 +185,11 @@ void DesktopWelcomeWidget::refreshAvatar(Renderer& renderer) {
     displayPath = shell::avatarDisplayPath(m_accounts, m_config->config());
   }
   const int avatarPx = static_cast<int>(std::round(static_cast<float>(m_avatarSize) * contentScale()));
-  m_avatar->setSourceFile(renderer, displayPath, {.targetSize = avatarPx, .centerSquareCrop = true});
+  const bool animated =
+      m_animatedAvatar.tryLoad(renderer, *m_avatar, displayPath, avatarPx, [this] { requestRedraw(); });
+  if (!animated) {
+    m_avatar->setSourceFile(renderer, displayPath, {.targetSize = avatarPx, .centerSquareCrop = true});
+  }
 
   // An unset or unreadable avatar gives its space back to the text.
   const ImageLoadState state = m_avatar->loadState();

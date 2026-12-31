@@ -6,6 +6,7 @@
 #include "shell/control_center/control_center_services.h"
 #include "shell/control_center/shortcut_services.h"
 #include "shell/control_center/tab.h"
+#include "shell/profile/animated_avatar.h"
 #include "ui/signal.h"
 
 #include <chrono>
@@ -103,6 +104,7 @@ private:
   Flex* m_userMain = nullptr;
   InputArea* m_userAvatarArea = nullptr;
   Image* m_userAvatar = nullptr;
+  shell::AnimatedAvatar m_animatedAvatar;
   bool m_avatarBorderShown = true;
 
   Label* m_timeLabel = nullptr;

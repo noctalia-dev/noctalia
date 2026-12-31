@@ -210,6 +210,7 @@ HomeTab::~HomeTab() {
 }
 
 std::unique_ptr<Flex> HomeTab::create() {
+  m_animatedAvatar.release();
   const float scale = contentScale();
   const std::string displayName = sessionDisplayName();
 
@@ -1344,6 +1345,7 @@ void HomeTab::setActive(bool active) {
 }
 
 void HomeTab::onClose() {
+  m_animatedAvatar.release();
   m_progressTimer.stop();
   m_clockTimer.stop();
   m_rootLayout = nullptr;
@@ -1472,14 +1474,21 @@ void HomeTab::sync(Renderer& renderer) {
   if (m_userAvatar != nullptr && m_config != nullptr) {
     const std::string displayPath = shell::avatarDisplayPath(m_accounts, m_config->config());
     if (displayPath.empty()) {
+      m_animatedAvatar.release();
       m_userAvatar->clear(renderer);
     } else {
       warnOnOversizedAvatarSource(displayPath);
-      // Decode the centered square with no mipmaps and draw it pixel-aligned: a non-square source bounded by its long
-      // edge, a texture rescaled to a slightly different frame, or a fractional origin all resample the image and make
-      // it look blurry. The decode runs on the async cache workers so a large source never stalls the panel open.
       const int avatarSize = static_cast<int>(std::round(m_userAvatar->width()));
-      m_userAvatar->setSourceFile(renderer, displayPath, {.targetSize = avatarSize, .centerSquareCrop = true});
+      const bool animated = m_animatedAvatar.tryLoad(renderer, *m_userAvatar, displayPath, avatarSize, [] {
+        PanelManager::instance().requestRedraw();
+      });
+      if (!animated) {
+        // Decode the centered square with no mipmaps and draw it pixel-aligned: a non-square source bounded by its
+        // long edge, a texture rescaled to a slightly different frame, or a fractional origin all resample the image
+        // and make it look blurry. The decode runs on the async cache workers so a large source never stalls the
+        // panel open.
+        m_userAvatar->setSourceFile(renderer, displayPath, {.targetSize = avatarSize, .centerSquareCrop = true});
+      }
     }
   }
 

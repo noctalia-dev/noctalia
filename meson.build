@@ -578,6 +578,7 @@ _noctalia_sources = files(
   'src/shell/switcher/window_switcher_icons_style.cpp',
   'src/shell/switcher/window_switcher_tile.cpp',
   'src/shell/profile/avatar_path.cpp',
+  'src/shell/profile/animated_avatar.cpp',
   'src/shell/greeter/greeter_appearance_sync.cpp',
   'src/shell/lockscreen/lock_screen.cpp',
   'src/shell/lockscreen/lockscreen_session_actions.cpp',
@@ -1162,6 +1163,7 @@ if build_tests
   ]
 
   _ui_codecs_test_names = [
+    'decode_animated_gif',
     'ico_decoder',
     'image_file_loader_data_uri',
     'jxl_decoder',
