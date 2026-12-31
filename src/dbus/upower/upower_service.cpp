@@ -65,26 +65,34 @@ std::optional<bool> batteryStatePlugged(BatteryState state, bool powerSupply) {
   return std::nullopt;
 }
 
-const char* batteryGlyphName(double percentage, BatteryState state, bool powerSupply) {
-  if (state == BatteryState::Charging) {
+bool batteryOnExternalPower(const UPowerState& state) {
+  if (state.powerSupply
+      && (state.state == BatteryState::Discharging || state.state == BatteryState::PendingDischarge)) {
+    return !state.onBattery;
+  }
+  return batteryStatePlugged(state.state, state.powerSupply).value_or(false);
+}
+
+const char* batteryGlyphName(const UPowerState& state) {
+  if (state.state == BatteryState::Charging) {
     return "battery-charging";
   }
-  if (state == BatteryState::PendingCharge || (state == BatteryState::FullyCharged && powerSupply)) {
+  if (batteryOnExternalPower(state)) {
     return "battery-plugged";
   }
-  if (state == BatteryState::Unknown && percentage <= 0.0) {
+  if (state.state == BatteryState::Unknown && state.percentage <= 0.0) {
     return "battery-exclamation";
   }
-  if (percentage >= 85.0) {
+  if (state.percentage >= 85.0) {
     return "battery-4";
   }
-  if (percentage >= 55.0) {
+  if (state.percentage >= 55.0) {
     return "battery-3";
   }
-  if (percentage >= 30.0) {
+  if (state.percentage >= 30.0) {
     return "battery-2";
   }
-  if (percentage >= 10.0) {
+  if (state.percentage >= 10.0) {
     return "battery-1";
   }
   return "battery-0";

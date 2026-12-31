@@ -83,6 +83,7 @@ private:
   BatteryState m_lastState = BatteryState::Unknown;
   bool m_lastPresent = false;
   bool m_lastPowerSupply = true;
+  bool m_lastOnBattery = false;
   bool m_isVertical = false;
   bool m_lastVertical = false;
 
