@@ -63,5 +63,6 @@ Each panel has **Position** and **Open Near Clicked Widget** settings.
 - **Placement** is `attached` (anchored to the bar's inward edge) or `floating` (detached). `center` is a position, not a placement.
 - **Position** uses the notification and OSD vocabulary (`auto`, `center`, `top_left`, …). Floating: `auto` stays bar-relative, other values pin the panel. Attached: only positions on the bar's edge apply (on a bottom bar, `bottom_left` and `bottom_right` align to the bar's ends); others keep it centered.
 - **Open near click** (all default `false`) opens a panel next to the clicked bar widget. Opens without a click still use the position. Ignored for floating panels pinned to a position other than `auto`.
+- Clicking a bar widget while an attached panel is open on another widget slides the panel to the new widget instead of closing it. Clicking the same widget closes it.
 - An unknown `panel_anchor_bar` is an error. A bar disabled on the current output logs a warning and the panel opens unattached. Renaming or deleting the bar in Settings updates the key.
 - When several bars share an edge, panels open outside the bar stack. Set `panel_anchor_bar` to attach them to one bar instead.
