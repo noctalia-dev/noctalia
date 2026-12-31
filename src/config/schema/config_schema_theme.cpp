@@ -271,6 +271,7 @@ namespace noctalia::config::schema {
         field(&ThemeConfig::wallpaperScheme, "wallpaper_scheme"),
         enumField(&ThemeConfig::mode, "mode", kThemeModes),
         enumField(&ThemeConfig::shellMode, "shell_mode", kShellThemeModes),
+        field(&ThemeConfig::iconTheme, "icon_theme"),
         field(&ThemeConfig::pureBlackDark, "pure_black_dark"),
         enumField(&ThemeConfig::terminalColors, "terminal_colors", kTerminalColorsOptions),
         field(&ThemeConfig::syncColorScheme, "sync_color_scheme"),

@@ -206,6 +206,16 @@ namespace settings::registry {
       ));
     }
     entries.push_back(makeEntry(
+        SettingsSection::Appearance, "interface", tr("settings.schema.appearance.icon-theme-name.label"),
+        tr("settings.schema.appearance.icon-theme-name.description"), {"theme", "icon_theme"},
+        TextSetting{
+            .value = cfg.theme.iconTheme,
+            .placeholder = tr("settings.schema.appearance.icon-theme-name.system"),
+            .browseFileExtensions = {}
+        },
+        "icon theme freedesktop GTK system"
+    ));
+    entries.push_back(makeEntry(
         SettingsSection::Appearance, "interface", tr("settings.schema.appearance.app-icon-source.label"),
         tr("settings.schema.appearance.app-icon-source.description"), {"shell", "app_icon_source"},
         enumSelect(kAppIconSources, cfg.shell.appIconSource),
