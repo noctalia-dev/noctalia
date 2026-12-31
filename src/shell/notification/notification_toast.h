@@ -67,7 +67,7 @@ private:
     std::optional<std::string> icon;
     bool iconIsAppIcon = false;
     std::optional<NotificationImageData> imageData;
-    bool actionIcons = false;
+    NotificationActionStyle actionStyle = NotificationActionStyle::Text;
     std::optional<NotificationPreview> preview;
     Urgency urgency = Urgency::Normal;
     NotificationDndPolicy dndPolicy = NotificationDndPolicy::Respect;

@@ -957,6 +957,7 @@
   "notifications": {
     "actions": {
       "annotate": "Annotate",
+      "copy": "Copy",
       "delete": "Delete",
       "fallback": "Action",
       "open": "Open",
@@ -1722,6 +1723,16 @@
           "jxl": "JPEG XL",
           "png": "PNG",
           "webp": "WebP"
+        },
+        "notification-button-style": {
+          "auto": "Auto",
+          "icon": "Icons",
+          "text": "Text"
+        },
+        "notification-preview": {
+          "icon": "Icon",
+          "large": "Large",
+          "none": "None"
         },
         "region-modifier": {
           "alt": "Alt",
@@ -3759,6 +3770,18 @@
         "screenshot-freeze-screen": {
           "description": "Capture the desktop before region selection so moving content stays still",
           "label": "Freeze Screen"
+        },
+        "screenshot-notification-actions": {
+          "description": "Buttons of the saved notification, in this order; clicking the notification still opens the file",
+          "label": "Notification Buttons"
+        },
+        "screenshot-notification-button-style": {
+          "description": "Draw the saved notification buttons as text or as icons with tooltips; Auto uses text when every label fits, else icons",
+          "label": "Notification Button Style"
+        },
+        "screenshot-notification-preview": {
+          "description": "Show the capture in the saved notification as a large image under the text, as a thumbnail in place of the icon, or not at all",
+          "label": "Notification Preview"
         },
         "screenshot-output": {
           "description": "Actions applied after capture, or when you choose Done in the annotation editor."

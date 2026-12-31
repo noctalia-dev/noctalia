@@ -330,7 +330,8 @@ namespace {
 
     const float actionsRowHeight = showHistoryActions
         ? measureHistoryActionsRowHeight(
-              renderer, entry.notification.actions, entry.notification.actionIcons, metrics.cardTextWidth, scale
+              renderer, entry.notification.actions, entry.notification.actionStyle != NotificationActionStyle::Text,
+              metrics.cardTextWidth, scale
           )
         : 0.0F;
 
@@ -604,7 +605,8 @@ namespace {
         const std::size_t limit = std::min(entry.notification.actions.size(), kMaxNotificationActions * 2);
         for (std::size_t i = 0; i + 1 < limit; i += 2) {
           const std::string& actionKey = entry.notification.actions[i];
-          if (actionKey.empty() || (entry.notification.actionIcons && actionKey == "default")) {
+          if (actionKey.empty()
+              || (entry.notification.actionStyle != NotificationActionStyle::Text && actionKey == "default")) {
             continue;
           }
           auto button = ui::button({

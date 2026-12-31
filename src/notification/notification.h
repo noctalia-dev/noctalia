@@ -47,6 +47,14 @@ struct NotificationImageData {
   bool operator==(const NotificationImageData&) const = default;
 };
 
+// How an internal notification draws its action buttons. Icon uses the action keys as glyph names, with the label
+// as tooltip; Auto draws text when every label fits in one row of equal buttons, else icons for all of them.
+enum class NotificationActionStyle : std::uint8_t {
+  Text = 0,
+  Icon = 1,
+  Auto = 2,
+};
+
 // Large image shown under the body of an internal notification, such as a screenshot.
 struct NotificationPreview {
   std::string path;
@@ -74,8 +82,8 @@ struct Notification {
   std::optional<std::string> icon;
   bool iconIsAppIcon = false;
   std::optional<NotificationImageData> imageData;
-  // Internal origin only: action keys are glyph names, drawn as icon buttons with the label as tooltip.
-  bool actionIcons = false;
+  // Internal origin only; external notifications always draw text buttons.
+  NotificationActionStyle actionStyle = NotificationActionStyle::Text;
   std::optional<NotificationPreview> preview;
   std::optional<std::string> category;
   std::optional<std::string> desktopEntry;

@@ -18,6 +18,7 @@
 #include "render/render_target.h"
 #include "render/scene/input_area.h"
 #include "shell/app_icon_colorization_settings.h"
+#include "shell/notification/notification_action_buttons.h"
 #include "shell/surface/edge_inset.h"
 #include "shell/tooltip/tooltip_manager.h"
 #include "shell/wayland/layer_surface.h"
@@ -187,6 +188,8 @@ namespace {
 
   float actionRowGap(float scale) { return kActionRowGap * scale; }
 
+  float actionRowPadding(float scale) { return Style::spaceXs * scale; }
+
   float progressHeight(float scale) { return static_cast<float>(kProgressHeight) * scale; }
 
   float topProgressInset(float scale) { return kTopProgressInset * scale; }
@@ -335,27 +338,6 @@ namespace {
 
   bool shouldShowCloseButton() { return Style::closeButtonsEnabled(); }
 
-  std::unique_ptr<Button>
-  makeNotificationActionButton(std::string_view actionKey, std::string_view label, bool icon, float scale) {
-    if (icon) {
-      auto button = ui::button({
-          .glyph = std::string(actionKey),
-          .glyphSize = Style::fontSizeBody * scale,
-          .variant = ButtonVariant::Default,
-          .padding = Style::spaceXs * scale,
-          .styleRadius = Style::radiusMd,
-          .styleRadiusScale = scale,
-      });
-      button->setTooltip(label);
-      return button;
-    }
-    return ui::button({
-        .text = std::string(label),
-        .fontSize = Style::fontSizeCaption * scale,
-        .variant = ButtonVariant::Default,
-    });
-  }
-
   // Preview size inside the text column: full width at the image's aspect, capped in height.
   std::pair<float, float> previewSize(const NotificationPreview& preview, float maxWidth, float scale) {
     if (preview.width <= 0 || preview.height <= 0 || maxWidth <= 0.0F) {
@@ -414,20 +396,41 @@ namespace {
     return displayDurationMs >= 0 || urgency == Urgency::Critical;
   }
 
-  std::vector<std::unique_ptr<Button>>
-  collectNotificationActionButtons(const std::vector<std::string>& actions, bool actionIcons, float scale) {
-    std::vector<std::unique_ptr<Button>> buttons;
+  // Buttons for the key and label pairs, skipping empty keys and "default", which a click on the card runs.
+  std::vector<NotificationActionItem> toastActionItems(const std::vector<std::string>& actions) {
+    std::vector<NotificationActionItem> items;
     const std::size_t limit = std::min(actions.size(), kMaxNotificationActions * 2);
     for (std::size_t i = 0; i + 1 < limit; i += 2) {
       const std::string& actionKey = actions[i];
-      std::string actionLabel = actions[i + 1];
       if (actionKey.empty() || actionKey == "default") {
         continue;
       }
-      if (StringUtils::isBlank(actionLabel)) {
-        actionLabel = fallbackActionLabel();
-      }
-      buttons.push_back(makeNotificationActionButton(actionKey, actionLabel, actionIcons, scale));
+      items.push_back({
+          .key = actionKey,
+          .label = StringUtils::isBlank(actions[i + 1]) ? fallbackActionLabel() : actions[i + 1],
+      });
+    }
+    return items;
+  }
+
+  bool toastActionsUseIcons(
+      Renderer& renderer, NotificationActionStyle style, const std::vector<NotificationActionItem>& items, float scale,
+      float width
+  ) {
+    const float rowWidth = notificationTextMaxWidth(scale, width, true) - actionRowPadding(scale) * 2.0F;
+    return notificationActionsUseIcons(renderer, style, items, scale, rowWidth, actionGap(scale));
+  }
+
+  std::vector<std::unique_ptr<Button>> collectNotificationActionButtons(
+      Renderer& renderer, const std::vector<std::string>& actions, NotificationActionStyle style, float scale,
+      float width
+  ) {
+    const auto items = toastActionItems(actions);
+    const bool icons = toastActionsUseIcons(renderer, style, items, scale, width);
+    std::vector<std::unique_ptr<Button>> buttons;
+    buttons.reserve(items.size());
+    for (const auto& item : items) {
+      buttons.push_back(makeNotificationActionButton(item.key, item.label, icons, scale));
     }
     return buttons;
   }
@@ -452,7 +455,7 @@ namespace {
 
   float measureToastCardHeight(
       Renderer& renderer, const ConfigService* config, std::string_view appName, std::string_view summary,
-      std::string_view body, const std::vector<std::string>& actions, bool actionIcons,
+      std::string_view body, const std::vector<std::string>& actions, NotificationActionStyle actionStyle,
       const std::optional<NotificationPreview>& preview, Urgency urgency, int displayDurationMs, int summaryLines,
       int bodyLines, float scale
   ) {
@@ -526,11 +529,12 @@ namespace {
       textColumn->addChild(makePreviewRow(renderer, *preview, textMaxWidth, scale, false));
     }
 
-    auto buttons = shouldShowNotificationActions(config) ? collectNotificationActionButtons(actions, actionIcons, scale)
-                                                         : std::vector<std::unique_ptr<Button>>{};
+    auto buttons = shouldShowNotificationActions(config)
+        ? collectNotificationActionButtons(renderer, actions, actionStyle, scale, width)
+        : std::vector<std::unique_ptr<Button>>{};
     if (!buttons.empty()) {
       auto actionsRow = ui::column({
-          .padding = Style::spaceXs * scale,
+          .padding = actionRowPadding(scale),
       });
       layoutNotificationActionsRow(renderer, *actionsRow, buttons, scale, width);
       textColumn->addChild(std::move(actionsRow));
@@ -774,7 +778,7 @@ void NotificationToast::onNotificationEvent(const Notification& n, NotificationE
         const bool actionSetChanged = (m_entries[i].actions != n.actions) || (m_entries[i].icon != n.icon);
         const bool imageDataChanged = (m_entries[i].imageData != n.imageData)
             || (m_entries[i].preview != n.preview)
-            || (m_entries[i].actionIcons != n.actionIcons);
+            || (m_entries[i].actionStyle != n.actionStyle);
         const float previousHeight = m_entries[i].height;
         const int prevToastBodyLines = m_entries[i].toastBodyLines;
         const bool previouslyPlaced = hasPlacement(m_entries[i]);
@@ -787,7 +791,7 @@ void NotificationToast::onNotificationEvent(const Notification& n, NotificationE
         m_entries[i].icon = n.icon;
         m_entries[i].iconIsAppIcon = n.iconIsAppIcon;
         m_entries[i].imageData = n.imageData;
-        m_entries[i].actionIcons = n.actionIcons;
+        m_entries[i].actionStyle = n.actionStyle;
         m_entries[i].preview = n.preview;
         m_entries[i].urgency = n.urgency;
         m_entries[i].dndPolicy = n.dndPolicy;
@@ -1019,7 +1023,7 @@ void NotificationToast::addPopup(const Notification& n) {
   entry.icon = n.icon;
   entry.iconIsAppIcon = n.iconIsAppIcon;
   entry.imageData = n.imageData;
-  entry.actionIcons = n.actionIcons;
+  entry.actionStyle = n.actionStyle;
   entry.preview = n.preview;
   entry.urgency = n.urgency;
   entry.dndPolicy = n.dndPolicy;
@@ -1895,7 +1899,7 @@ void NotificationToast::refreshEntryGeometry(PopupEntry& entry) const {
   entry.height = std::min(
       maxToastCardHeight(scale),
       measureToastCardHeight(
-          measureRenderer, m_config, entry.appName, entry.summary, entry.body, entry.actions, entry.actionIcons,
+          measureRenderer, m_config, entry.appName, entry.summary, entry.body, entry.actions, entry.actionStyle,
           entry.preview, entry.urgency, entry.displayDurationMs, kMaxSummaryLines, entry.toastBodyLines, scale
       )
   );
@@ -2875,19 +2879,12 @@ InputArea* NotificationToast::buildCard(
 
     // Build action buttons row (always visible initially)
     {
+      const auto items = toastActionItems(entry.actions);
+      const bool actionIcons = toastActionsUseIcons(renderer, entry.actionStyle, items, scale, width);
       std::vector<std::unique_ptr<Button>> buttons;
-      const std::size_t limit = std::min(entry.actions.size(), kMaxNotificationActions * 2);
-      for (std::size_t i = 0; i + 1 < limit; i += 2) {
-        const std::string actionKey = entry.actions[i];
-        std::string actionLabel = entry.actions[i + 1];
-        if (actionKey.empty() || actionKey == "default") {
-          continue;
-        }
-        if (StringUtils::isBlank(actionLabel)) {
-          actionLabel = fallbackActionLabel();
-        }
-
-        auto actionButton = makeNotificationActionButton(actionKey, actionLabel, entry.actionIcons, scale);
+      for (const auto& item : items) {
+        const std::string& actionKey = item.key;
+        auto actionButton = makeNotificationActionButton(item.key, item.label, actionIcons, scale);
         actionButton->setCursorShape(WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER);
         actionButton->setOnEnter([this, notificationId] { beginPopupHover(notificationId); });
         actionButton->setOnLeave([this, notificationId, totalDuration] {
@@ -2912,7 +2909,7 @@ InputArea* NotificationToast::buildCard(
 
       if (!buttons.empty()) {
         actionsRow = ui::column({
-            .padding = Style::spaceXs * scale,
+            .padding = actionRowPadding(scale),
         });
         layoutNotificationActionsRow(renderer, *actionsRow, buttons, scale, width);
       }

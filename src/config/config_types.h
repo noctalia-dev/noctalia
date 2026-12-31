@@ -1130,6 +1130,66 @@ constexpr EnumOption<AppIconSource> kAppIconSources[] = {
     {AppIconSource::DESKTOP, "desktop", "settings.options.shell.app-icon-source.desktop"},
 };
 
+// How the saved-screenshot notification shows the capture: under the text, in the icon spot, or not at all.
+enum class ScreenshotNotificationPreview : std::uint8_t {
+  Large = 0,
+  Icon = 1,
+  None = 2,
+};
+
+constexpr EnumOption<ScreenshotNotificationPreview> kScreenshotNotificationPreviews[] = {
+    {ScreenshotNotificationPreview::Large, "large", "settings.options.screenshot.notification-preview.large"},
+    {ScreenshotNotificationPreview::Icon, "icon", "settings.options.screenshot.notification-preview.icon"},
+    {ScreenshotNotificationPreview::None, "none", "settings.options.screenshot.notification-preview.none"},
+};
+
+// Buttons of the saved-screenshot notification, drawn in the configured order.
+enum class ScreenshotNotificationAction : std::uint8_t {
+  Open = 0,
+  Reveal = 1,
+  Annotate = 2,
+  Delete = 3,
+  Copy = 4,
+};
+
+constexpr EnumOption<ScreenshotNotificationAction> kScreenshotNotificationActions[] = {
+    {ScreenshotNotificationAction::Open, "open", "notifications.actions.open"},
+    {ScreenshotNotificationAction::Reveal, "reveal", "notifications.actions.show-in-folder"},
+    {ScreenshotNotificationAction::Annotate, "annotate", "notifications.actions.annotate"},
+    {ScreenshotNotificationAction::Delete, "delete", "notifications.actions.delete"},
+    {ScreenshotNotificationAction::Copy, "copy", "notifications.actions.copy"},
+};
+
+// Saved-screenshot notification buttons: text, icons with tooltips, or text only when every label fits.
+enum class ScreenshotNotificationButtonStyle : std::uint8_t {
+  Text = 0,
+  Icon = 1,
+  Auto = 2,
+};
+
+constexpr EnumOption<ScreenshotNotificationButtonStyle> kScreenshotNotificationButtonStyles[] = {
+    {ScreenshotNotificationButtonStyle::Auto, "auto", "settings.options.screenshot.notification-button-style.auto"},
+    {ScreenshotNotificationButtonStyle::Text, "text", "settings.options.screenshot.notification-button-style.text"},
+    {ScreenshotNotificationButtonStyle::Icon, "icon", "settings.options.screenshot.notification-button-style.icon"},
+};
+
+// Glyph of each button; the notification also uses it as the action key.
+constexpr std::string_view screenshotNotificationActionGlyph(ScreenshotNotificationAction action) {
+  switch (action) {
+  case ScreenshotNotificationAction::Open:
+    return "photo";
+  case ScreenshotNotificationAction::Reveal:
+    return "folder-open";
+  case ScreenshotNotificationAction::Annotate:
+    return "pencil";
+  case ScreenshotNotificationAction::Delete:
+    return "trash";
+  case ScreenshotNotificationAction::Copy:
+    return "copy";
+  }
+  return {};
+}
+
 struct ShellConfig {
   struct AnimationConfig {
     bool enabled = true;
@@ -1285,6 +1345,12 @@ struct ShellConfig {
     bool saveToFile = true;
     bool copyToClipboard = true;
     bool deleteClearsClipboard = true;
+    ScreenshotNotificationPreview notificationPreview = ScreenshotNotificationPreview::Large;
+    std::vector<ScreenshotNotificationAction> notificationActions = {
+        ScreenshotNotificationAction::Open, ScreenshotNotificationAction::Reveal,
+        ScreenshotNotificationAction::Annotate, ScreenshotNotificationAction::Delete
+    };
+    ScreenshotNotificationButtonStyle notificationButtonStyle = ScreenshotNotificationButtonStyle::Auto;
     bool freezeScreen = true;
     bool confirmRegion = false;
     bool rememberLastRegion = false;
