@@ -1153,6 +1153,7 @@ if build_tests
     'input_password_mode',
     'input_paste',
     'input_readline_shortcuts',
+    'key_chord',
     'log',
     'pango_caret_map',
     'string_utils',
