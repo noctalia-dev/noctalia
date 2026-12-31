@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -39,6 +40,8 @@ struct BluetoothDeviceInfo {
   std::string path;
   std::string address;
   std::string alias;
+  // False when BlueZ exposes no advertised name or custom alias (MAC-only or fallback placeholder).
+  bool hasName = false;
   BluetoothDeviceKind kind = BluetoothDeviceKind::Unknown;
   bool paired = false;
   bool trusted = false;
@@ -53,6 +56,9 @@ struct BluetoothDeviceInfo {
 
   bool operator==(const BluetoothDeviceInfo&) const = default;
 };
+
+// Returns true when alias is the device's MAC address (':' and '-' treated equivalently, ASCII case-insensitive).
+bool bluetoothAliasMatchesAddress(std::string_view alias, std::string_view address);
 
 struct BluetoothState {
   bool adapterPresent = false;

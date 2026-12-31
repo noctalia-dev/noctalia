@@ -203,6 +203,7 @@ namespace noctalia::config::schema {
     static const Schema<BluetoothConfig> s = {
         field(&BluetoothConfig::connectWhenEnabled, "connect_when_enabled"),
         field(&BluetoothConfig::connectionNotifications, "connection_notifications"),
+        field(&BluetoothConfig::hideUnnamedDevices, "hide_unnamed_devices"),
     };
     return s;
   }

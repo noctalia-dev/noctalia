@@ -1,22 +1,24 @@
 ---
 title: Bluetooth
-description: Connecting trusted devices when Bluetooth turns on, and connection notifications.
+description: Connecting trusted devices when Bluetooth turns on, connection notifications, and filtering unnamed devices.
 sidebar:
   order: 3
 ---
 
-Bluetooth uses BlueZ. Pairing, trust, and per-device connection controls live in the [Control Center Bluetooth tab](/noctalia/control-center/#bluetooth); the options below change what the service does on its own. Configure under **Settings → Services → Bluetooth**.
+Bluetooth uses BlueZ. Pairing, trust, and per-device connection controls live in the [Control Center Bluetooth tab](/noctalia/control-center/#bluetooth); the options below change what the service does on its own and what the tab lists. Configure under **Settings → Services → Bluetooth**.
 
 ```toml
 [bluetooth]
 connect_when_enabled     = false # connect paired, trusted devices when Bluetooth turns on, at startup, and after resume
 connection_notifications = false # notify when a device connects or disconnects on its own, or a connect you start fails
+hide_unnamed_devices     = false # hide available devices that have no advertised name (MAC address only)
 ```
 
 | Option                     | Type | Default | Description                                                                                                      |
 | -------------------------- | ---- | ------- | ---------------------------------------------------------------------------------------------------------------- |
 | `connect_when_enabled`     | bool | `false` | Connect each paired, trusted device that is not connected when Bluetooth turns on, at startup, and after resume. |
 | `connection_notifications` | bool | `false` | Show a notification when a device connects or disconnects without you acting on it in Noctalia.                  |
+| `hide_unnamed_devices`     | bool | `false` | Hide unpaired, disconnected devices without an advertised name or custom alias from the Bluetooth tab.           |
 
 ## Reconnecting devices at startup
 
@@ -34,3 +36,7 @@ Before v5.4.0 Noctalia always ran this connection pass. It is now opt-in because
 ## Connection notifications
 
 Set `connection_notifications = true` to show a notification when a Bluetooth device connects or disconnects without you acting on it in Noctalia, for example a headset you switch on, a device going out of range, or the connection pass above. Connecting, disconnecting, pairing, or forgetting a device from the Bluetooth tab stays silent, except that a connect you start which fails shows an error. Turning Bluetooth off does not notify for each device it drops, and devices that were already connected when Noctalia started never trigger one.
+
+## Hiding unnamed devices
+
+Set `hide_unnamed_devices = true` (or turn on **Hide Unnamed Devices**) to hide unpaired, disconnected devices that only expose a MAC address from the Bluetooth tab's Available list. Nearby Bluetooth Low Energy beacons and background broadcasts without an advertised name no longer crowd out discoverable devices. Paired and connected devices stay visible regardless of name, and a device appears as soon as BlueZ resolves its name or receives a custom alias.

@@ -1579,10 +1579,13 @@ void Application::initSystemBusServices() {
         m_bluetoothAgent.reset();
       }
     }
-    m_configService.addReloadCallback([this] {
+    m_configService.addReloadCallback([this, shouldRefreshControlCenter] {
       if (m_bluetoothService != nullptr) {
         m_bluetoothService->setConnectWhenEnabled(m_configService.config().bluetooth.connectWhenEnabled);
         m_bluetoothService->setConnectionNotifications(m_configService.config().bluetooth.connectionNotifications);
+        if (shouldRefreshControlCenter()) {
+          m_panelManager.refresh();
+        }
       }
     });
 

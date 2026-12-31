@@ -1,5 +1,6 @@
 #include "shell/control_center/tabs/bluetooth_tab.h"
 
+#include "config/config_service.h"
 #include "core/ui_phase.h"
 #include "dbus/bluetooth/bluetooth_uuid_names.h"
 #include "i18n/i18n.h"
@@ -314,7 +315,8 @@ private:
   Label* m_signalValue = nullptr;
 };
 
-BluetoothTab::BluetoothTab(BluetoothService* service, BluetoothAgent* agent) : m_service(service), m_agent(agent) {}
+BluetoothTab::BluetoothTab(BluetoothService* service, BluetoothAgent* agent, ConfigService* config)
+    : m_service(service), m_agent(agent), m_config(config) {}
 
 BluetoothTab::~BluetoothTab() = default;
 
@@ -705,6 +707,10 @@ void BluetoothTab::syncPairingCard() {
 // down the list. Devices arrive sorted, so a change in row order changes the key.
 // Discovering is absent too: the scan spinner lives in the persistent adapter card.
 // Available devices come last, after kAvailableKeySeparator, so callers can tell scan churn apart.
+bool BluetoothTab::hideUnnamedDevices() const {
+  return m_config != nullptr && m_config->config().bluetooth.hideUnnamedDevices;
+}
+
 std::string BluetoothTab::structureKey(const std::vector<BluetoothDeviceInfo>& devices) const {
   if (m_service == nullptr) {
     return std::string("empty") + kAvailableKeySeparator;
@@ -714,6 +720,7 @@ std::string BluetoothTab::structureKey(const std::vector<BluetoothDeviceInfo>& d
   key += s.adapterPresent ? '1' : '0';
   key += s.powered ? '1' : '0';
   key += s.rfkillSoftBlocked ? '1' : '0';
+  key += hideUnnamedDevices() ? '1' : '0';
   key.push_back('|');
   bool inAvailable = false;
   for (const auto& d : devices) {
@@ -768,7 +775,13 @@ void BluetoothTab::rebuildDeviceList(Renderer& renderer) {
   }
   std::vector<BluetoothDeviceInfo> devices;
   if (m_service != nullptr) {
-    devices = sortedDevices(m_service->devices());
+    std::vector<BluetoothDeviceInfo> visibleDevices = m_service->devices();
+    if (hideUnnamedDevices()) {
+      std::erase_if(visibleDevices, [](const BluetoothDeviceInfo& d) {
+        return bucketFor(d) == DeviceBucket::Available && !d.hasName;
+      });
+    }
+    devices = sortedDevices(std::move(visibleDevices));
     // Available devices keep the slot they were first listed in (signal order at that
     // moment); later arrivals append, so a scan never reshuffles rows under the pointer.
     for (const auto& d : devices) {

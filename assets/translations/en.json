@@ -3145,6 +3145,10 @@
           "description": "Show a notification when a Bluetooth device connects or disconnects on its own, or when a connection you start fails",
           "label": "Device Connection Notifications"
         },
+        "bluetooth-hide-unnamed-devices": {
+          "description": "Hide available devices that do not advertise a name (MAC address only) in the Control Center Bluetooth tab",
+          "label": "Hide Unnamed Devices"
+        },
         "calendar": {
           "description": "Show events from your online calendar accounts",
           "label": "Calendar"
