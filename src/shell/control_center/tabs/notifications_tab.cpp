@@ -593,13 +593,26 @@ namespace {
         m_body->measure(renderer);
       }
 
+      std::optional<BoundActions> actions;
+      if (item.kind != NotificationDisplayItemKind::GroupHeader
+          && showHistoryActions
+          && !entry.notification.actions.empty()) {
+        actions = BoundActions{
+            .id = entry.notification.id,
+            .actions = entry.notification.actions,
+            .width = metrics.cardTextWidth,
+        };
+      }
+      if (actions == m_boundActions) {
+        return;
+      }
+      m_boundActions = std::move(actions);
+
       while (!m_actionsRow->children().empty()) {
         m_actionsRow->removeChild(m_actionsRow->children().back().get());
       }
       m_actionsRow->setVisible(false);
-      if (item.kind != NotificationDisplayItemKind::GroupHeader
-          && showHistoryActions
-          && !entry.notification.actions.empty()) {
+      if (m_boundActions.has_value()) {
         std::vector<std::unique_ptr<Button>> buttons;
         const std::size_t limit = std::min(entry.notification.actions.size(), kMaxNotificationActions * 2);
         for (std::size_t i = 0; i + 1 < limit; i += 2) {
@@ -630,6 +643,15 @@ namespace {
       None,
       File,
       Raw,
+    };
+
+    // Action buttons: rebuilt only when these change.
+    struct BoundActions {
+      uint32_t id = 0;
+      std::vector<std::string> actions;
+      float width = 0.0F;
+
+      bool operator==(const BoundActions&) const = default;
     };
 
     static std::unique_ptr<Button> makeActionButton(std::string_view glyph, float scale) {
@@ -731,6 +753,7 @@ namespace {
     Label* m_summary = nullptr;
     Label* m_body = nullptr;
     Flex* m_actionsRow = nullptr;
+    std::optional<BoundActions> m_boundActions;
     Flex* m_badge = nullptr;
     Label* m_badgeLabel = nullptr;
     ImageKind m_imageKind = ImageKind::None;
