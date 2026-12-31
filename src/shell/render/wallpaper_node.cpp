@@ -2,6 +2,11 @@
 
 #include "shell/render/programs/wallpaper_program.h"
 
+namespace {
+  // One code of the 8-bit surface the wallpaper is stored in.
+  constexpr float kEightBitStep = 1.0F / 255.0F;
+} // namespace
+
 void WallpaperNode::draw(RenderBackend& backend, const CustomDrawContext& context) const {
   const bool hasSource1 = m_sourceKind1 == WallpaperSourceKind::Color || m_texture1 != 0;
   if (!hasSource1) {
@@ -34,6 +39,7 @@ void WallpaperNode::draw(RenderBackend& backend, const CustomDrawContext& contex
           .fillColor = m_fillColor,
           .transform = context.transform,
           .span = m_span,
+          .ditherAmplitude = m_dither ? kEightBitStep : 0.0F,
       }
   );
 }
