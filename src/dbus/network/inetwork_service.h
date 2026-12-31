@@ -31,6 +31,10 @@ public:
   virtual bool hasStateSnapshot() const noexcept = 0;
   virtual const std::vector<AccessPointInfo>& accessPoints() const noexcept = 0;
   virtual const std::vector<VpnConnectionInfo>& vpnConnections() const noexcept = 0;
+  virtual const std::vector<WiredDeviceInfo>& wiredDevices() const noexcept {
+    static const std::vector<WiredDeviceInfo> kEmpty;
+    return kEmpty;
+  }
 
   virtual void requestScan() = 0;
   virtual bool activateAccessPoint(const AccessPointInfo& ap) = 0;
@@ -48,6 +52,13 @@ public:
   virtual bool deactivateVpnConnection(const VpnConnectionInfo& vpn) = 0;
   virtual bool canActivateWiredConnection() const noexcept { return false; }
   virtual bool activateWiredConnection() { return false; }
+  // Activate strictly the chosen Ethernet device, optionally targeting a
+  // specific compatible saved connection profile path.
+  virtual bool activateWiredDevice(const std::string& /*devicePath*/, const std::string& /*connectionPath*/ = {}) {
+    return false;
+  }
+  // Disconnect strictly the chosen Ethernet device.
+  virtual bool disconnectWiredDevice(const std::string& /*devicePath*/) { return false; }
   // GNOME-style mobile-data control over a saved cellular (gsm) connection.
   // Activation brings up the modem and the data connection; deactivation drops
   // the data connection but leaves the modem registered. Only backends that own

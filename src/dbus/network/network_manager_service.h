@@ -31,6 +31,38 @@ public:
     bool operator==(const SavedWifi&) const = default;
   };
 
+  struct SavedWired {
+    std::string name;
+    std::int32_t priority = 0;
+    std::uint64_t timestamp = 0;
+    bool operator==(const SavedWired&) const = default;
+  };
+
+  struct ScannedWiredDevice {
+    std::string devicePath;
+    std::string interfaceName;
+    std::string hardwareAddress;
+    std::string driver;
+    std::string activeConnectionPath;
+    std::string activeProfilePath;
+    std::string activeProfileName;
+    std::string ipv4;
+    std::uint32_t speedMbps = 0;
+    WiredDeviceStatus status = WiredDeviceStatus::Unknown;
+    bool managed = false;
+    bool carrier = false;
+    std::vector<std::string> availableConnectionPaths;
+    bool operator==(const ScannedWiredDevice&) const = default;
+  };
+
+  struct WiredActivationCandidate {
+    std::string connectionPath;
+    std::string devicePath;
+    std::int32_t priority = 0;
+    std::uint64_t timestamp = 0;
+    bool operator==(const WiredActivationCandidate&) const = default;
+  };
+
   explicit NetworkManagerService(SystemBus& bus);
   ~NetworkManagerService() override;
 
@@ -47,6 +79,7 @@ public:
   bool hasStateSnapshot() const noexcept override { return m_hasStateSnapshot; }
   const std::vector<AccessPointInfo>& accessPoints() const noexcept override { return m_accessPoints; }
   const std::vector<VpnConnectionInfo>& vpnConnections() const noexcept override { return m_vpnConnections; }
+  const std::vector<WiredDeviceInfo>& wiredDevices() const noexcept override { return m_wiredDeviceInfos; }
 
   // Trigger a Wi-Fi scan on every wifi device. Results arrive via PropertiesChanged.
   void requestScan() override;
@@ -69,6 +102,8 @@ public:
   bool deactivateVpnConnection(const VpnConnectionInfo& vpn) override;
   bool canActivateWiredConnection() const noexcept override;
   bool activateWiredConnection() override;
+  bool activateWiredDevice(const std::string& devicePath, const std::string& connectionPath = {}) override;
+  bool disconnectWiredDevice(const std::string& devicePath) override;
   bool canActivateCellularConnection() const noexcept override;
   bool activateCellularConnection() override;
   bool deactivateCellularConnection() override;
@@ -90,13 +125,16 @@ public:
 private:
   void refreshAccessPoints(const std::function<void()>& onComplete);
   void refreshSavedConnections(const std::function<void()>& onComplete);
+  void refreshWiredDevices(const std::function<void()>& onComplete);
+  void reconcileWiredDeviceWatchers(const std::set<std::string>& devicePaths);
+  void rebuildWiredCandidates();
   // Rebuilds the VPN profile list and, from one pass over NM's active
   // connections, the derived flags those profiles share with cellular
   // (m_anyVpnConnected, m_anyCellularActive).
   void refreshVpnAndActiveConnections(const std::function<void()>& onComplete);
   void reconcileVpnActiveWatchers(const std::set<std::string>& activePaths);
   void finishSavedConnections(
-      std::map<std::string, SavedWifi>& wifi, std::vector<std::string>& wiredConnectionPaths,
+      std::map<std::string, SavedWifi>& wifi, std::map<std::string, SavedWired>& wiredConnections,
       std::vector<std::string>& cellularConnectionPaths, const std::function<void()>& onComplete
   );
   void finishRefreshAccessPoints(std::vector<AccessPointInfo>& aps, const std::function<void()>& onComplete);
@@ -128,7 +166,9 @@ private:
   void collectWifiDevices(
       const std::function<void(std::vector<std::string> devicePaths, std::int64_t lastScanBaseline)>& done
   );
-  void tryActivateWiredConnection(const std::shared_ptr<std::vector<std::string>>& candidates, std::size_t index);
+  void tryActivateWiredConnection(
+      const std::shared_ptr<std::vector<WiredActivationCandidate>>& candidates, std::size_t index
+  );
   void tryActivateCellularConnection(const std::shared_ptr<std::vector<std::string>>& candidates, std::size_t index);
   // Shared deactivate-by-profile-paths machinery used by the VPN and cellular
   // toggles. Deactivates active (or stuck-activating) connections whose profile
@@ -148,10 +188,12 @@ private:
   SystemBus& m_bus;
   std::unique_ptr<sdbus::IProxy> m_busDaemon; // NameOwnerChanged watch for NetworkManager.
   std::unique_ptr<sdbus::IProxy> m_nm;
+  std::unique_ptr<sdbus::IProxy> m_nmSettings;
   std::unique_ptr<sdbus::IProxy> m_activeConnection;
   std::unique_ptr<sdbus::IProxy> m_activeDevice;
   std::unique_ptr<sdbus::IProxy> m_activeAp;
   std::unordered_map<std::string, std::unique_ptr<sdbus::IProxy>> m_wifiDevices;
+  std::unordered_map<std::string, std::unique_ptr<sdbus::IProxy>> m_wiredDevices;
   std::unordered_map<std::string, std::unique_ptr<sdbus::IProxy>> m_vpnActiveWatchers;
   std::string m_activeConnectionPath;
   std::string m_activeDevicePath;
@@ -159,8 +201,11 @@ private:
   NetworkState m_state;
   std::vector<AccessPointInfo> m_accessPoints;
   std::vector<VpnConnectionInfo> m_vpnConnections;
+  std::vector<WiredDeviceInfo> m_wiredDeviceInfos;
   std::map<std::string, SavedWifi> m_savedWifi; // keyed by SSID
-  std::vector<std::string> m_savedWiredConnectionPaths;
+  std::map<std::string, SavedWired> m_savedWiredConnections;
+  std::vector<ScannedWiredDevice> m_scannedWiredDevices;
+  std::vector<WiredActivationCandidate> m_wiredCandidates;
   std::vector<std::string> m_savedCellularConnectionPaths;
   std::unordered_map<std::string, std::unique_ptr<PendingAccessPointActivation>> m_pendingApActivations;
   // Finished activations whose proxy may still be executing its own handler;

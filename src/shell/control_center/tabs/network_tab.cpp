@@ -238,6 +238,179 @@ namespace {
     return aps;
   }
 
+  std::string pathTail(std::string_view path) {
+    const auto slash = path.find_last_of('/');
+    if (slash == std::string_view::npos || slash + 1 >= path.size()) {
+      return std::string{path};
+    }
+    return std::string{path.substr(slash + 1)};
+  }
+
+  std::string wiredTitleFor(const WiredDeviceInfo& device, bool duplicateInterfaceName) {
+    std::string base = !device.interfaceName.empty() ? device.interfaceName : pathTail(device.path);
+    if (base.empty()) {
+      base = i18n::tr("control-center.network.wired-connection");
+    }
+    if (duplicateInterfaceName && !device.hardwareAddress.empty()) {
+      return base + " (" + device.hardwareAddress + ")";
+    }
+    return base;
+  }
+
+  const char* wiredGlyphFor(const WiredDeviceInfo& device) noexcept {
+    if (device.isConnected() || device.isConnecting() || (device.managed && device.carrier)) {
+      return "ethernet";
+    }
+    return "ethernet-off";
+  }
+
+  ColorSpec wiredGlyphColorFor(const WiredDeviceInfo& device) noexcept {
+    if (device.isConnected()) {
+      return colorSpecFromRole(ColorRole::Primary);
+    }
+    if (device.isConnecting() || (device.managed && device.carrier)) {
+      return colorSpecFromRole(ColorRole::OnSurface);
+    }
+    return colorSpecFromRole(ColorRole::OnSurfaceVariant);
+  }
+
+  std::string wiredSubtitleFor(const WiredDeviceInfo& device, std::string_view selectedProfileName) {
+    std::string out;
+    const auto append = [&out](std::string_view part) {
+      if (part.empty()) {
+        return;
+      }
+      if (!out.empty()) {
+        out += "  •  ";
+      }
+      out += part;
+    };
+
+    switch (device.status) {
+    case WiredDeviceStatus::Connected:
+      append(i18n::tr("control-center.network.wired-connected"));
+      break;
+    case WiredDeviceStatus::Connecting:
+      append(i18n::tr("control-center.network.wired-connecting"));
+      append(device.activeProfileName);
+      break;
+    case WiredDeviceStatus::Disconnecting:
+      append(i18n::tr("control-center.network.wired-disconnecting"));
+      break;
+    case WiredDeviceStatus::Disconnected:
+      if (!device.carrier) {
+        append(i18n::tr("control-center.network.wired-no-cable"));
+      } else if (device.availableProfiles.empty()) {
+        append(i18n::tr("control-center.network.wired-no-profile"));
+      } else {
+        append(i18n::tr("control-center.network.wired-available"));
+        append(selectedProfileName);
+      }
+      break;
+    case WiredDeviceStatus::Unavailable:
+      append(
+          device.carrier ? i18n::tr("control-center.network.wired-unavailable")
+                         : i18n::tr("control-center.network.wired-no-cable")
+      );
+      break;
+    case WiredDeviceStatus::Unmanaged:
+      append(i18n::tr("control-center.network.wired-unmanaged"));
+      break;
+    case WiredDeviceStatus::Failed:
+      append(i18n::tr("control-center.network.wired-failed"));
+      if (!device.carrier) {
+        append(i18n::tr("control-center.network.wired-no-cable"));
+      }
+      break;
+    case WiredDeviceStatus::Unknown:
+      append(i18n::tr("control-center.network.wired-unavailable"));
+      break;
+    }
+    return out;
+  }
+
+  std::string wiredCardSummary(const std::vector<WiredDeviceInfo>& devices) {
+    std::size_t connected = 0;
+    std::size_t connecting = 0;
+    std::size_t disconnecting = 0;
+    std::size_t available = 0;
+    std::size_t noCable = 0;
+    for (const auto& device : devices) {
+      if (device.isConnected()) {
+        ++connected;
+      } else if (device.isConnecting()) {
+        ++connecting;
+      } else if (device.isDisconnecting()) {
+        ++disconnecting;
+      } else if (device.canConnect()) {
+        ++available;
+      } else if (device.managed && !device.carrier) {
+        ++noCable;
+      }
+    }
+    if (connected > 0) {
+      if (devices.size() == 1) {
+        return i18n::tr("control-center.network.wired-connected");
+      }
+      return i18n::tr(
+          "control-center.network.wired-summary-connected", "connected", std::to_string(connected), "total",
+          std::to_string(devices.size())
+      );
+    }
+    if (connecting > 0) {
+      return i18n::tr("control-center.network.wired-connecting");
+    }
+    if (disconnecting > 0) {
+      return i18n::tr("control-center.network.wired-disconnecting");
+    }
+    if (available > 0) {
+      return i18n::tr("control-center.network.wired-available");
+    }
+    if (noCable == devices.size()) {
+      return i18n::tr("control-center.network.wired-no-cable");
+    }
+    return i18n::tr("control-center.network.wired-unavailable");
+  }
+
+  std::vector<std::string> wiredProfileOptionLabels(const std::vector<WiredProfileInfo>& profiles) {
+    std::unordered_map<std::string, int> nameCounts;
+    for (const auto& profile : profiles) {
+      ++nameCounts[profile.name];
+    }
+    std::vector<std::string> labels;
+    labels.reserve(profiles.size());
+    for (const auto& profile : profiles) {
+      if (nameCounts[profile.name] > 1) {
+        labels.push_back(profile.name + " (#" + pathTail(profile.path) + ")");
+      } else {
+        labels.push_back(profile.name);
+      }
+    }
+    return labels;
+  }
+
+  // Wired detail line: natural-width key on the left, flex-growing value on the right
+  // so long profile names, IPv4, speed, or MAC never crush the key or overflow the row.
+  std::unique_ptr<Flex> makeWiredDetailRow(const std::string& label, std::unique_ptr<Node> valueControl, float scale) {
+    if (valueControl != nullptr) {
+      valueControl->setFlexGrow(1.0F);
+    }
+    auto row = ui::row(
+        {.align = FlexAlign::Center, .gap = Style::spaceSm * scale},
+        ui::label({
+            .text = label,
+            .fontSize = Style::fontSizeCaption * scale,
+            .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+            .maxLines = 1,
+            .ellipsize = TextEllipsize::End,
+        })
+    );
+    if (valueControl != nullptr) {
+      row->addChild(std::move(valueControl));
+    }
+    return row;
+  }
+
 } // namespace
 
 class AccessPointRow : public Collapsible {
@@ -564,6 +737,269 @@ private:
   Label* m_detail = nullptr;
 };
 
+class WiredDeviceRow : public Collapsible {
+public:
+  WiredDeviceRow(
+      float scale, float surfaceOpacity, WiredDeviceInfo device, bool duplicateInterfaceName,
+      std::string selectedProfilePath, bool actionEnabled,
+      std::function<void(const WiredDeviceInfo&, const std::string&)> onConnect,
+      std::function<void(const WiredDeviceInfo&)> onDisconnect,
+      std::function<bool(const WiredDeviceInfo&, const std::string&)> onProfileSelected
+  )
+      : m_device(std::move(device)), m_selectedProfilePath(std::move(selectedProfilePath)),
+        m_onConnect(std::move(onConnect)), m_onDisconnect(std::move(onDisconnect)),
+        m_onProfileSelected(std::move(onProfileSelected)) {
+    applyExpandableRowStyle(*this, scale);
+
+    std::optional<std::size_t> selectedIndex;
+    std::string selectedProfileName;
+    for (std::size_t i = 0; i < m_device.availableProfiles.size(); ++i) {
+      if (m_device.availableProfiles[i].path == m_selectedProfilePath) {
+        selectedIndex = i;
+        selectedProfileName = m_device.availableProfiles[i].name;
+        break;
+      }
+    }
+    const bool externalActiveProfile =
+        !selectedIndex.has_value() && m_device.isActive() && !m_device.activeProfilePath.empty();
+    if (!selectedIndex.has_value() && !externalActiveProfile && !m_device.availableProfiles.empty()) {
+      selectedIndex = 0;
+      m_selectedProfilePath = m_device.availableProfiles.front().path;
+      selectedProfileName = m_device.availableProfiles.front().name;
+    }
+
+    auto header = makeExpandableRowHeader(scale);
+    header->addChild(
+        ui::glyph({
+            .glyph = wiredGlyphFor(m_device),
+            .glyphSize = Style::baseGlyphSize * scale,
+            .color = wiredGlyphColorFor(m_device),
+        })
+    );
+
+    auto titleCol = ui::column({
+        .align = FlexAlign::Stretch,
+        .gap = 2.0F * scale,
+        .flexGrow = 1.0F,
+    });
+    titleCol->addChild(
+        ui::label({
+            .text = wiredTitleFor(m_device, duplicateInterfaceName),
+            .fontSize = Style::fontSizeBody * scale,
+            .fontWeight = m_device.isConnected() ? FontWeight::Bold : FontWeight::Normal,
+            .color = colorSpecFromRole(ColorRole::OnSurface),
+            .maxLines = 1,
+            .ellipsize = TextEllipsize::End,
+        })
+    );
+    titleCol->addChild(
+        ui::label({
+            .out = &m_subtitle,
+            .text = wiredSubtitleFor(m_device, selectedProfileName),
+            .fontSize = Style::fontSizeCaption * scale,
+            .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+            .maxLines = 1,
+            .ellipsize = TextEllipsize::End,
+        })
+    );
+    header->addChild(std::move(titleCol));
+
+    if (m_device.canDisconnect()) {
+      header->addChild(
+          ui::button({
+              .out = &m_actionButton,
+              .glyph = "plug-off",
+              .glyphSize = Style::fontSizeBody * scale,
+              .enabled = actionEnabled,
+              .variant = ButtonVariant::Destructive,
+              .tooltip = i18n::tr("control-center.network.disconnect"),
+              .minWidth = Style::controlHeightSm * scale,
+              .minHeight = Style::controlHeightSm * scale,
+              .padding = Style::spaceXs * scale,
+              .styleRadius = Style::radiusSm,
+              .styleRadiusScale = scale,
+              .onClick = [this] {
+                if (m_onDisconnect) {
+                  m_onDisconnect(m_device);
+                }
+              },
+          })
+      );
+    } else if (m_device.canConnect()) {
+      header->addChild(
+          ui::button({
+              .out = &m_actionButton,
+              .glyph = "plug",
+              .glyphSize = Style::fontSizeBody * scale,
+              .enabled = actionEnabled,
+              .variant = ButtonVariant::Default,
+              .tooltip = i18n::tr("control-center.network.connect"),
+              .minWidth = Style::controlHeightSm * scale,
+              .minHeight = Style::controlHeightSm * scale,
+              .padding = Style::spaceXs * scale,
+              .styleRadius = Style::radiusSm,
+              .styleRadiusScale = scale,
+              .onClick = [this] {
+                if (m_onConnect) {
+                  m_onConnect(m_device, m_selectedProfilePath);
+                }
+              },
+          })
+      );
+    }
+    setHeader(std::move(header));
+
+    auto body = makeExpandableRowBody(scale);
+    if (m_device.availableProfiles.size() > 1) {
+      body->addChild(makeWiredDetailRow(
+          i18n::tr("control-center.network.wired-profile"),
+          ui::select({
+              .out = &m_profileSelect,
+              .options = wiredProfileOptionLabels(m_device.availableProfiles),
+              .selectedIndex = selectedIndex,
+              .clearSelection = externalActiveProfile,
+              .placeholder = externalActiveProfile && !m_device.activeProfileName.empty()
+                  ? std::optional<std::string>(m_device.activeProfileName)
+                  : std::nullopt,
+              .fontSize = Style::fontSizeCaption * scale,
+              .controlHeight = Style::controlHeightSm * scale,
+              .horizontalPadding = Style::spaceSm * scale,
+              .glyphSize = Style::fontSizeBody * scale,
+              .enabled = actionEnabled,
+              .surfaceOpacity = surfaceOpacity,
+              .onSelectionChanged =
+                  [this](std::size_t index, std::string_view /*text*/) {
+                    if (index >= m_device.availableProfiles.size()) {
+                      return;
+                    }
+                    const auto& profile = m_device.availableProfiles[index];
+                    const std::string previousPath = m_selectedProfilePath;
+                    if (m_onProfileSelected && !m_onProfileSelected(m_device, profile.path)) {
+                      if (m_profileSelect != nullptr) {
+                        bool restored = false;
+                        for (std::size_t i = 0; i < m_device.availableProfiles.size(); ++i) {
+                          if (m_device.availableProfiles[i].path == previousPath) {
+                            m_profileSelect->setSelectedIndexSilently(i);
+                            restored = true;
+                            break;
+                          }
+                        }
+                        if (!restored) {
+                          m_profileSelect->clearSelection();
+                        }
+                      }
+                      return;
+                    }
+                    m_selectedProfilePath = profile.path;
+                    if (m_subtitle != nullptr && !m_device.isActive()) {
+                      m_subtitle->setText(wiredSubtitleFor(m_device, profile.name));
+                      PanelManager::instance().requestLayout();
+                      PanelManager::instance().requestRedraw();
+                    }
+                  },
+          }),
+          scale
+      ));
+    } else {
+      const std::string profileLabel = !m_device.activeProfileName.empty()
+          ? m_device.activeProfileName
+          : (!m_device.availableProfiles.empty() ? m_device.availableProfiles.front().name : std::string{});
+      if (!profileLabel.empty()) {
+        body->addChild(makeWiredDetailRow(
+            i18n::tr("control-center.network.wired-profile"),
+            ui::label({
+                .text = profileLabel,
+                .fontSize = Style::fontSizeCaption * scale,
+                .color = colorSpecFromRole(ColorRole::OnSurface),
+                .maxLines = 1,
+                .textAlign = TextAlign::End,
+                .ellipsize = TextEllipsize::End,
+            }),
+            scale
+        ));
+      }
+    }
+
+    if (!m_device.ipv4.empty()) {
+      body->addChild(makeWiredDetailRow(
+          i18n::tr("control-center.network.wired-ipv4"),
+          ui::label({
+              .text = m_device.ipv4,
+              .fontSize = Style::fontSizeCaption * scale,
+              .color = colorSpecFromRole(ColorRole::OnSurface),
+              .maxLines = 1,
+              .textAlign = TextAlign::End,
+              .ellipsize = TextEllipsize::End,
+          }),
+          scale
+      ));
+    }
+
+    if (m_device.speedMbps > 0 && m_device.carrier) {
+      body->addChild(makeWiredDetailRow(
+          i18n::tr("control-center.network.wired-speed"),
+          ui::label({
+              .text = i18n::tr("control-center.network.wired-speed-mbps", "speed", std::to_string(m_device.speedMbps)),
+              .fontSize = Style::fontSizeCaption * scale,
+              .color = colorSpecFromRole(ColorRole::OnSurface),
+              .maxLines = 1,
+              .textAlign = TextAlign::End,
+              .ellipsize = TextEllipsize::End,
+          }),
+          scale
+      ));
+    }
+
+    if (!m_device.hardwareAddress.empty()) {
+      body->addChild(makeWiredDetailRow(
+          i18n::tr("control-center.network.wired-mac"),
+          ui::label({
+              .text = m_device.hardwareAddress,
+              .fontSize = Style::fontSizeCaption * scale,
+              .color = colorSpecFromRole(ColorRole::OnSurface),
+              .maxLines = 1,
+              .textAlign = TextAlign::End,
+              .ellipsize = TextEllipsize::End,
+          }),
+          scale
+      ));
+    }
+
+    if (!body->children().empty()) {
+      setBody(std::move(body));
+    }
+  }
+
+  const std::string& devicePath() const noexcept { return m_device.path; }
+
+  void setActionEnabled(bool enabled) {
+    if (m_actionButton != nullptr) {
+      m_actionButton->setEnabled(enabled);
+    }
+    if (m_profileSelect != nullptr) {
+      m_profileSelect->setEnabled(enabled);
+    }
+  }
+
+  void setSurfaceOpacity(float opacity) {
+    if (m_profileSelect != nullptr) {
+      m_profileSelect->setSurfaceOpacity(opacity);
+    }
+  }
+
+  bool hasOpenSelect() const noexcept { return m_profileSelect != nullptr && m_profileSelect->open(); }
+
+private:
+  WiredDeviceInfo m_device;
+  std::string m_selectedProfilePath;
+  std::function<void(const WiredDeviceInfo&, const std::string&)> m_onConnect;
+  std::function<void(const WiredDeviceInfo&)> m_onDisconnect;
+  std::function<bool(const WiredDeviceInfo&, const std::string&)> m_onProfileSelected;
+  Label* m_subtitle = nullptr;
+  Button* m_actionButton = nullptr;
+  Select* m_profileSelect = nullptr;
+};
+
 NetworkTab::NetworkTab(
     INetworkService* network, NetworkSecretAgent* secrets, ExternalIpService* externalIp, ModemManagerService* modem
 )
@@ -622,20 +1058,17 @@ std::unique_ptr<Flex> NetworkTab::create() {
           .glyph = "plug-off",
           .glyphSize = Style::baseGlyphSize * scale,
           .variant = ButtonVariant::Destructive,
+          .tooltip = i18n::tr("control-center.network.disconnect"),
           .padding = Style::spaceXs * scale,
           .styleRadius = Style::radiusSm,
           .styleRadiusScale = scale,
+          .visible = false,
           .onClick = [this] {
-            if (m_network == nullptr || m_actionPending) {
+            if (m_network == nullptr || m_pendingAction != PendingAction::None || !m_network->state().connected) {
               return;
             }
-            const bool wasConnected = m_network->state().connected;
-            if (wasConnected) {
-              m_network->disconnect();
-            } else if (!m_network->activateWiredConnection()) {
-              return;
-            }
-            beginPendingAction(wasConnected);
+            m_network->disconnect();
+            beginPendingAction(PendingAction::Disconnect);
             PanelManager::instance().refresh();
           },
       })
@@ -889,8 +1322,10 @@ void NetworkTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeig
   m_rootLayout->setSize(contentWidth, bodyHeight);
   m_rootLayout->layout(renderer);
   syncPasswordCard();
+  reconcilePendingWiredActions();
   rebuildApList(renderer);
   syncApRows();
+  syncWiredCard();
   syncCellularCard();
   syncCurrentCard();
   m_rootLayout->layout(renderer);
@@ -899,14 +1334,18 @@ void NetworkTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeig
 void NetworkTab::doUpdate(Renderer& renderer) {
   syncPasswordCard();
   focusPendingPasswordPrompt();
+  reconcilePendingWiredActions();
   rebuildApList(renderer);
   // A signal percent's text changes its width, so the list has to be laid out again.
   bool listChanged = syncApRows();
+  listChanged = syncWiredCard() || listChanged;
   listChanged = syncCellularCard() || listChanged;
   if (listChanged && m_list != nullptr) {
     m_list->layout(renderer);
   }
-  syncCurrentCard();
+  if (syncCurrentCard() && m_currentCard != nullptr) {
+    m_currentCard->layout(renderer);
+  }
 }
 
 void NetworkTab::onClose() {
@@ -936,6 +1375,11 @@ void NetworkTab::onClose() {
   m_scanSpinner = nullptr;
   m_currentRow = nullptr;
   m_disconnectButton = nullptr;
+  m_wiredCardCollapsible = nullptr;
+  m_wiredRebuildDeferred = false;
+  m_wiredRows.clear();
+  m_pendingWiredActions.clear();
+  m_wiredPendingTimer.stop();
   m_cellularToggle = nullptr;
   m_cellularRows.clear();
   m_cellularTogglePending = false;
@@ -945,7 +1389,10 @@ void NetworkTab::onClose() {
   m_lastListWidth = -1.0F;
   m_pendingAccessPoint.reset();
   m_active = false;
-  m_actionPending = false;
+  m_pendingAction = PendingAction::None;
+  m_pendingBaselineKind = NetworkConnectivity::Unknown;
+  m_pendingBaselineInterface.clear();
+  m_pendingBaselineSsid.clear();
   m_actionPendingTimer.stop();
   m_wifiTogglePending = false;
   m_wifiToggleWriteComplete = false;
@@ -1206,27 +1653,34 @@ void NetworkTab::clearPasswordPrompt() {
 
 bool NetworkTab::networkAvailable() const noexcept { return m_network != nullptr && m_network->available(); }
 
-void NetworkTab::syncCurrentCard() {
+bool NetworkTab::syncCurrentCard() {
   if (m_currentTitle == nullptr || m_currentDetail == nullptr) {
-    return;
+    return false;
   }
+  bool layoutChanged = false;
   if (!networkAvailable()) {
-    m_currentTitle->setText(i18n::tr("control-center.network.unavailable-title"));
-    m_currentDetail->setText(i18n::tr("control-center.network.unavailable-detail"));
-    if (m_currentRow != nullptr) {
+    layoutChanged = m_currentTitle->setText(i18n::tr("control-center.network.unavailable-title")) || layoutChanged;
+    layoutChanged = m_currentDetail->setText(i18n::tr("control-center.network.unavailable-detail")) || layoutChanged;
+    if (m_currentRow != nullptr && m_currentRow->visible()) {
       m_currentRow->setVisible(false);
+      layoutChanged = true;
     }
-    return;
+    return layoutChanged;
   }
-  if (m_currentRow != nullptr) {
+  if (m_currentRow != nullptr && !m_currentRow->visible()) {
     m_currentRow->setVisible(true);
+    layoutChanged = true;
   }
   const NetworkState& s = m_network->state();
-  if (m_actionPending) {
-    const bool flipped = s.connected != m_actionPendingConnected;
+  if (m_pendingAction != PendingAction::None) {
+    const bool completed = m_pendingAction == PendingAction::Disconnect
+        && (!s.connected
+            || s.kind != m_pendingBaselineKind
+            || s.interfaceName != m_pendingBaselineInterface
+            || s.ssid != m_pendingBaselineSsid);
     const bool timedOut = std::chrono::steady_clock::now() - m_actionPendingSince > kActionPendingTimeout;
-    if (flipped || timedOut) {
-      m_actionPending = false;
+    if (completed || timedOut) {
+      m_pendingAction = PendingAction::None;
       m_actionPendingTimer.stop();
     }
   }
@@ -1243,14 +1697,16 @@ void NetworkTab::syncCurrentCard() {
   static const std::string kNoExternalIp;
   const std::string& externalIp = m_externalIpService != nullptr ? m_externalIpService->externalIp() : kNoExternalIp;
   const CellularModemInfo* modem = m_modem != nullptr ? m_modem->primaryModem() : nullptr;
-  m_currentTitle->setText(currentTitle(s, modem));
-  m_currentDetail->setText(currentDetail(s, externalIp, modem));
+  layoutChanged = m_currentTitle->setText(currentTitle(s, modem)) || layoutChanged;
+  layoutChanged = m_currentDetail->setText(currentDetail(s, externalIp, modem)) || layoutChanged;
+  const bool actionPending = m_pendingAction != PendingAction::None;
   if (m_disconnectButton != nullptr) {
-    const bool canReconnectWired = !s.connected && m_network->canActivateWiredConnection();
-    m_disconnectButton->setVisible(s.connected || canReconnectWired || m_actionPending);
-    m_disconnectButton->setGlyph(s.connected ? "plug-off" : "plug");
-    m_disconnectButton->setVariant(s.connected ? ButtonVariant::Destructive : ButtonVariant::Default);
-    m_disconnectButton->setEnabled(!m_actionPending);
+    const bool showDisconnect = s.connected || m_pendingAction == PendingAction::Disconnect;
+    if (m_disconnectButton->visible() != showDisconnect) {
+      m_disconnectButton->setVisible(showDisconnect);
+      layoutChanged = true;
+    }
+    m_disconnectButton->setEnabled(!actionPending);
   }
   if (m_wifiToggle != nullptr) {
     m_wifiToggle->setChecked(m_wifiTogglePending ? m_wifiToggleTarget : s.wirelessEnabled);
@@ -1264,11 +1720,21 @@ void NetworkTab::syncCurrentCard() {
       m_scanSpinner->stop();
     }
   }
+  return layoutChanged;
 }
 
-void NetworkTab::beginPendingAction(bool wasConnected) {
-  m_actionPending = true;
-  m_actionPendingConnected = wasConnected;
+void NetworkTab::beginPendingAction(PendingAction action) {
+  m_pendingAction = action;
+  if (m_network != nullptr) {
+    const NetworkState& s = m_network->state();
+    m_pendingBaselineKind = s.kind;
+    m_pendingBaselineInterface = s.interfaceName;
+    m_pendingBaselineSsid = s.ssid;
+  } else {
+    m_pendingBaselineKind = NetworkConnectivity::Unknown;
+    m_pendingBaselineInterface.clear();
+    m_pendingBaselineSsid.clear();
+  }
   m_actionPendingSince = std::chrono::steady_clock::now();
   m_actionPendingTimer.start(kActionPendingTimeout + std::chrono::milliseconds(50), [] {
     PanelManager::instance().requestUpdateOnly();
@@ -1314,8 +1780,10 @@ void NetworkTab::handleWirelessEnabledCompletion(std::uint64_t generation, bool 
 // each carries, and how each activates. The signal strength is absent by design —
 // it refreshes in place through syncApRows(), so a scan update no longer tears the
 // list down. Access points arrive sorted, so a change in row order changes the key.
-std::string
-NetworkTab::structureKey(const std::vector<AccessPointInfo>& aps, const std::vector<VpnConnectionInfo>& vpns) const {
+std::string NetworkTab::structureKey(
+    const std::vector<AccessPointInfo>& aps, const std::vector<VpnConnectionInfo>& vpns,
+    const std::vector<WiredDeviceInfo>& wiredDevices
+) const {
   std::string key;
   for (const auto& ap : aps) {
     key += ap.ssid;
@@ -1356,6 +1824,36 @@ NetworkTab::structureKey(const std::vector<AccessPointInfo>& aps, const std::vec
   key += (m_network != nullptr && m_network->state().hotspotActive) ? '1' : '0';
   // Cellular rows live-sync their state/signal, so only the structural
   // identity (which modems exist) belongs to the key.
+  key += "\nwired:\n";
+  for (const auto& dev : wiredDevices) {
+    key += dev.path;
+    key.push_back(':');
+    key += dev.interfaceName;
+    key.push_back(':');
+    key += dev.hardwareAddress;
+    key.push_back(':');
+    key += std::to_string(static_cast<int>(dev.status));
+    key.push_back(':');
+    key += dev.managed ? '1' : '0';
+    key += dev.carrier ? '1' : '0';
+    key.push_back(':');
+    key += dev.activeProfilePath;
+    key.push_back(':');
+    key += dev.activeProfileName;
+    key.push_back(':');
+    key += dev.ipv4;
+    key.push_back(':');
+    key += std::to_string(dev.speedMbps);
+    key.push_back(':');
+    key += resolvedWiredProfilePath(dev);
+    for (const auto& profile : dev.availableProfiles) {
+      key.push_back('|');
+      key += profile.path;
+      key.push_back('=');
+      key += profile.name;
+    }
+    key.push_back('\n');
+  }
   key += "\ncellular:\n";
   if (m_modem != nullptr) {
     for (const auto& modem : m_modem->modems()) {
@@ -1382,22 +1880,45 @@ void NetworkTab::rebuildApList(Renderer& renderer) {
   if (m_network != nullptr) {
     aps = sortedAccessPoints(m_network->accessPoints());
   }
-  const auto& vpns = m_network != nullptr ? m_network->vpnConnections() : std::vector<VpnConnectionInfo>{};
-  const std::string nextStructure = structureKey(aps, vpns);
+  static const std::vector<VpnConnectionInfo> kNoVpns;
+  static const std::vector<WiredDeviceInfo> kNoWired;
+  const auto& vpns = m_network != nullptr ? m_network->vpnConnections() : kNoVpns;
+  const auto& wiredDevices = m_network != nullptr ? m_network->wiredDevices() : kNoWired;
+  const std::string nextStructure = structureKey(aps, vpns, wiredDevices);
   if (listWidth == m_lastListWidth && nextStructure == m_lastStructureKey) {
+    return;
+  }
+  if (anyWiredSelectOpen()) {
+    m_wiredRebuildDeferred = true;
+    scheduleNextWiredPendingTimeout();
     return;
   }
   m_lastListWidth = listWidth;
   m_lastStructureKey = nextStructure;
   const float scale = contentScale();
 
-  // Rebuilds (e.g. a priority change) must not fold the row the user is editing.
+  // Rebuilds (e.g. a priority change or live status update) must not fold open cards/rows.
   std::unordered_set<std::string> expandedSsids;
   for (const auto& [ssid, row] : m_apRows) {
     if (row->expanded()) {
       expandedSsids.insert(ssid);
     }
   }
+  if (m_wiredCardCollapsible != nullptr) {
+    m_wiredExpanded = m_wiredCardCollapsible->expanded();
+  }
+  for (const auto& [devicePath, row] : m_wiredRows) {
+    if (row->expanded()) {
+      m_expandedWiredDevices.insert(devicePath);
+    } else {
+      m_expandedWiredDevices.erase(devicePath);
+    }
+  }
+  const auto hasWiredDevice = [&wiredDevices](const std::string& path) {
+    return std::ranges::any_of(wiredDevices, [&path](const WiredDeviceInfo& dev) { return dev.path == path; });
+  };
+  std::erase_if(m_expandedWiredDevices, [&hasWiredDevice](const std::string& path) { return !hasWiredDevice(path); });
+  std::erase_if(m_selectedWiredProfiles, [&hasWiredDevice](const auto& entry) { return !hasWiredDevice(entry.first); });
 
   auto buildApRows = [&] {
     auto container = ui::column({
@@ -1461,11 +1982,11 @@ void NetworkTab::rebuildApList(Renderer& renderer) {
                 m_network->activateAccessPoint(clicked);
               },
               [this] {
-                if (m_network == nullptr || m_actionPending) {
+                if (m_network == nullptr || m_pendingAction != PendingAction::None) {
                   return;
                 }
                 m_network->disconnect();
-                beginPendingAction(true);
+                beginPendingAction(PendingAction::Disconnect);
                 PanelManager::instance().refresh();
               },
               [this](const AccessPointInfo& clicked) {
@@ -1511,6 +2032,8 @@ void NetworkTab::rebuildApList(Renderer& renderer) {
   m_wifiToggle = nullptr;
   m_scanSpinner = nullptr;
   m_rescanButton = nullptr;
+  m_wiredCardCollapsible = nullptr;
+  m_wiredRows.clear();
   m_cellularToggle = nullptr;
   m_cellularRows.clear();
   m_apRows.clear();
@@ -1606,6 +2129,111 @@ void NetworkTab::rebuildApList(Renderer& renderer) {
       m_list->addChild(std::move(cellularCard));
     }
 
+    if (!wiredDevices.empty()) {
+      auto wiredCard = ui::column({
+          .configure = [scale, opacity](Flex& card) { applySectionCardStyle(card, scale, opacity); },
+      });
+
+      const bool anyWiredConnected =
+          std::ranges::any_of(wiredDevices, [](const WiredDeviceInfo& dev) { return dev.isConnected(); });
+      const bool anyWiredLink = std::ranges::any_of(wiredDevices, [](const WiredDeviceInfo& dev) {
+        return dev.isConnected() || dev.isConnecting() || (dev.managed && dev.carrier);
+      });
+      auto wiredHeader = ui::row({
+          .align = FlexAlign::Center,
+          .gap = Style::spaceSm * scale,
+          .minHeight = Style::controlHeightSm * scale,
+      });
+      wiredHeader->addChild(
+          ui::glyph({
+              .glyph = anyWiredLink ? "ethernet" : "ethernet-off",
+              .glyphSize = Style::baseGlyphSize * scale,
+              .color = colorSpecFromRole(
+                  anyWiredConnected ? ColorRole::Primary
+                                    : (anyWiredLink ? ColorRole::OnSurface : ColorRole::OnSurfaceVariant)
+              ),
+          })
+      );
+      wiredHeader->addChild(
+          ui::label({
+              .text = i18n::tr("control-center.network.wired"),
+              .fontSize = Style::fontSizeBody * scale,
+              .fontWeight = FontWeight::Bold,
+              .color = colorSpecFromRole(ColorRole::OnSurface),
+              .maxLines = 1,
+              .ellipsize = TextEllipsize::End,
+              .flexGrow = 1.0F,
+          })
+      );
+      wiredHeader->addChild(
+          ui::label({
+              .text = wiredCardSummary(wiredDevices),
+              .fontSize = Style::fontSizeCaption * scale,
+              .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+              .maxLines = 1,
+              .ellipsize = TextEllipsize::End,
+          })
+      );
+
+      auto wiredBody = ui::column({
+          .align = FlexAlign::Stretch,
+          .gap = Style::spaceSm * scale,
+          .configure = [scale](Flex& col) { col.setPadding(Style::spaceSm * scale, 0.0F, 0.0F, 0.0F); },
+      });
+
+      std::unordered_map<std::string, int> ifaceCounts;
+      for (const auto& device : wiredDevices) {
+        ++ifaceCounts[device.interfaceName];
+      }
+
+      for (const auto& device : wiredDevices) {
+        const bool duplicateName = ifaceCounts[device.interfaceName] > 1;
+        const bool actionEnabled = !m_pendingWiredActions.contains(device.path);
+        auto row = std::make_unique<WiredDeviceRow>(
+            scale, opacity, device, duplicateName, resolvedWiredProfilePath(device), actionEnabled,
+            [this](const WiredDeviceInfo& clicked, const std::string& profilePath) {
+              requestWiredDeviceConnect(clicked, profilePath);
+            },
+            [this](const WiredDeviceInfo& clicked) { requestWiredDeviceDisconnect(clicked); },
+            [this](const WiredDeviceInfo& clicked, const std::string& profilePath) -> bool {
+              if (clicked.isActive() && profilePath != clicked.activeProfilePath) {
+                return requestWiredDeviceConnect(clicked, profilePath);
+              }
+              m_selectedWiredProfiles[clicked.path] = profilePath;
+              return true;
+            }
+        );
+        WiredDeviceRow* rowPtr = row.get();
+        rowPtr->setOnToggle([this, devicePath = device.path](bool expanded) {
+          if (expanded) {
+            m_expandedWiredDevices.insert(devicePath);
+          } else {
+            m_expandedWiredDevices.erase(devicePath);
+          }
+          PanelManager::instance().requestLayout();
+          PanelManager::instance().requestRedraw();
+        });
+        wiredBody->addChild(std::move(row));
+        rowPtr->setExpandedImmediate(m_expandedWiredDevices.contains(device.path));
+        m_wiredRows.emplace(rowPtr->devicePath(), rowPtr);
+      }
+
+      auto wiredCollapsible = std::make_unique<Collapsible>();
+      wiredCollapsible->setScale(scale);
+      wiredCollapsible->setHeaderPadding(0.0F, 0.0F);
+      wiredCollapsible->setHeader(std::move(wiredHeader));
+      wiredCollapsible->setBody(std::move(wiredBody));
+      wiredCollapsible->setExpandedImmediate(m_wiredExpanded);
+      wiredCollapsible->setOnToggle([this](bool expanded) {
+        m_wiredExpanded = expanded;
+        PanelManager::instance().requestLayout();
+        PanelManager::instance().requestRedraw();
+      });
+      m_wiredCardCollapsible = static_cast<Collapsible*>(wiredCard->addChild(std::move(wiredCollapsible)));
+
+      m_list->addChild(std::move(wiredCard));
+    }
+
     {
       auto wifiCard = ui::column({
           .configure = [scale, opacity](Flex& card) { applySectionCardStyle(card, scale, opacity); },
@@ -1673,6 +2301,177 @@ bool NetworkTab::syncApRows() {
     }
   }
   return changed;
+}
+
+std::string NetworkTab::resolvedWiredProfilePath(const WiredDeviceInfo& device) const {
+  if (device.availableProfiles.empty()) {
+    return {};
+  }
+  const auto hasProfile = [&device](const std::string& path) {
+    return !path.empty()
+        && std::ranges::any_of(device.availableProfiles, [&path](const WiredProfileInfo& p) { return p.path == path; });
+  };
+  if (const auto pendingIt = m_pendingWiredActions.find(device.path); pendingIt != m_pendingWiredActions.end()
+      && pendingIt->second.kind == PendingWiredAction::Kind::Connect
+      && hasProfile(pendingIt->second.targetProfilePath)) {
+    return pendingIt->second.targetProfilePath;
+  }
+  if (device.isActive()) {
+    if (hasProfile(device.activeProfilePath)) {
+      return device.activeProfilePath;
+    }
+    if (!device.activeProfilePath.empty()) {
+      return {};
+    }
+  }
+  if (const auto it = m_selectedWiredProfiles.find(device.path);
+      it != m_selectedWiredProfiles.end() && hasProfile(it->second)) {
+    return it->second;
+  }
+  return device.availableProfiles.front().path;
+}
+
+void NetworkTab::reconcilePendingWiredActions() {
+  if (anyWiredSelectOpen()) {
+    if (m_wiredRebuildDeferred) {
+      scheduleNextWiredPendingTimeout();
+    }
+    return;
+  }
+  const bool wasDeferred = std::exchange(m_wiredRebuildDeferred, false);
+  if (m_network == nullptr || m_pendingWiredActions.empty()) {
+    if (m_pendingWiredActions.empty()) {
+      m_wiredPendingTimer.stop();
+    }
+    return;
+  }
+  const auto& wiredDevices = m_network->wiredDevices();
+  const auto now = std::chrono::steady_clock::now();
+
+  const std::size_t beforeCount = m_pendingWiredActions.size();
+  std::erase_if(m_pendingWiredActions, [&wiredDevices, now](const auto& entry) {
+    const auto& [devicePath, pending] = entry;
+    const auto it = std::ranges::find(wiredDevices, devicePath, &WiredDeviceInfo::path);
+    if (it == wiredDevices.end()) {
+      return true;
+    }
+    const WiredDeviceInfo& dev = *it;
+    if (now - pending.startedAt > kActionPendingTimeout) {
+      return true;
+    }
+    if (pending.kind == PendingWiredAction::Kind::Connect) {
+      if (!dev.managed
+          || !dev.carrier
+          || dev.status == WiredDeviceStatus::Unavailable
+          || dev.status == WiredDeviceStatus::Failed) {
+        return true;
+      }
+      if (dev.isConnected()) {
+        return pending.targetProfilePath.empty() || dev.activeProfilePath == pending.targetProfilePath;
+      }
+      return false;
+    }
+    return !dev.isActive();
+  });
+
+  if (m_pendingWiredActions.empty()) {
+    m_wiredPendingTimer.stop();
+  } else if (wasDeferred || m_pendingWiredActions.size() != beforeCount) {
+    scheduleNextWiredPendingTimeout();
+  }
+}
+
+void NetworkTab::scheduleNextWiredPendingTimeout() {
+  if (m_pendingWiredActions.empty() && !m_wiredRebuildDeferred) {
+    m_wiredPendingTimer.stop();
+    return;
+  }
+  std::chrono::milliseconds delay = std::chrono::milliseconds::max();
+  if (m_wiredRebuildDeferred) {
+    delay = std::min(delay, kWiredSelectDeferredPoll);
+  }
+  if (!m_pendingWiredActions.empty()) {
+    const auto now = std::chrono::steady_clock::now();
+    auto earliestDeadline = std::chrono::steady_clock::time_point::max();
+    for (const auto& [devicePath, pending] : m_pendingWiredActions) {
+      (void)devicePath;
+      earliestDeadline = std::min(earliestDeadline, pending.startedAt + kActionPendingTimeout);
+    }
+    const auto remaining = earliestDeadline > now
+        ? std::chrono::duration_cast<std::chrono::milliseconds>(earliestDeadline - now)
+        : std::chrono::milliseconds(0);
+    delay = std::min(delay, remaining + std::chrono::milliseconds(50));
+  }
+  m_wiredPendingTimer.start(delay, [] {
+    PanelManager::instance().requestUpdateOnly();
+    PanelManager::instance().requestRedraw();
+  });
+}
+
+bool NetworkTab::anyWiredSelectOpen() const noexcept {
+  return std::ranges::any_of(m_wiredRows, [](const auto& entry) {
+    return entry.second != nullptr && entry.second->hasOpenSelect();
+  });
+}
+
+bool NetworkTab::syncWiredCard() {
+  if (m_network == nullptr || anyWiredSelectOpen() || m_wiredRebuildDeferred) {
+    return false;
+  }
+  for (const auto& [devicePath, row] : m_wiredRows) {
+    if (row != nullptr) {
+      row->setActionEnabled(!m_pendingWiredActions.contains(devicePath));
+    }
+  }
+  return false;
+}
+
+bool NetworkTab::requestWiredDeviceConnect(const WiredDeviceInfo& device, const std::string& profilePath) {
+  if (m_network == nullptr || m_pendingWiredActions.contains(device.path)) {
+    return false;
+  }
+  const std::string chosenProfile = profilePath.empty() ? resolvedWiredProfilePath(device) : profilePath;
+  if (!m_network->activateWiredDevice(device.path, chosenProfile)) {
+    return false;
+  }
+  if (!chosenProfile.empty()) {
+    m_selectedWiredProfiles[device.path] = chosenProfile;
+  }
+  beginPendingWiredAction(
+      device.path,
+      PendingWiredAction{
+          .kind = PendingWiredAction::Kind::Connect,
+          .targetProfilePath = chosenProfile,
+          .startedAt = std::chrono::steady_clock::now(),
+      }
+  );
+  PanelManager::instance().refresh();
+  return true;
+}
+
+void NetworkTab::requestWiredDeviceDisconnect(const WiredDeviceInfo& device) {
+  if (m_network == nullptr || m_pendingWiredActions.contains(device.path) || !device.canDisconnect()) {
+    return;
+  }
+  if (!m_network->disconnectWiredDevice(device.path)) {
+    return;
+  }
+  beginPendingWiredAction(
+      device.path,
+      PendingWiredAction{
+          .kind = PendingWiredAction::Kind::Disconnect,
+          .startedAt = std::chrono::steady_clock::now(),
+      }
+  );
+  PanelManager::instance().refresh();
+}
+
+void NetworkTab::beginPendingWiredAction(const std::string& devicePath, PendingWiredAction action) {
+  m_pendingWiredActions[devicePath] = std::move(action);
+  scheduleNextWiredPendingTimeout();
+  if (const auto it = m_wiredRows.find(devicePath); it != m_wiredRows.end() && it->second != nullptr) {
+    it->second->setActionEnabled(false);
+  }
 }
 
 bool NetworkTab::syncCellularCard() {
@@ -1756,5 +2555,11 @@ void NetworkTab::onPanelCardOpacityChanged(float opacity) {
   }
   for (Input* input : m_vpnInputs) {
     input->setSurfaceOpacity(opacity);
+  }
+  for (const auto& [devicePath, row] : m_wiredRows) {
+    (void)devicePath;
+    if (row != nullptr) {
+      row->setSurfaceOpacity(opacity);
+    }
   }
 }
