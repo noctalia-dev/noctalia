@@ -229,6 +229,21 @@ int main() {
   TEST_CHECK(resolvedTaskbar.itemSpacing == 3);
   TEST_CHECK(resolvedTaskbar.iconScale == 0.75F);
   TEST_CHECK(resolvedTaskbar.showRunning);
+  spacedTaskbar.settings["color"] = std::string("secondary");
+  TEST_CHECK(
+      taskbarWidgetDefinition().resolve(&spacedTaskbar, "taskbar-a").windowTitleColor
+      == colorSpecFromRole(ColorRole::OnSurface)
+  );
+  WidgetConfig coloredTaskbar = spacedTaskbar;
+  coloredTaskbar.settings["window_title_color"] = std::string("primary");
+  TEST_CHECK(
+      taskbarWidgetDefinition().resolve(&coloredTaskbar, "taskbar-b").windowTitleColor
+      == colorSpecFromRole(ColorRole::Primary)
+  );
+  coloredTaskbar.settings["window_title_color"] = std::string("#123456");
+  TEST_CHECK(
+      taskbarWidgetDefinition().resolve(&coloredTaskbar, "taskbar-b").windowTitleColor == fixedColorSpec(hex("#123456"))
+  );
   WidgetConfig pinnedOnlyTaskbar;
   pinnedOnlyTaskbar.type = "taskbar";
   pinnedOnlyTaskbar.settings["show_running"] = false;
@@ -265,6 +280,7 @@ int main() {
       && settingVisible("show_running", false)
       && settingVisible("show_window_title", false)
       && settingVisible("window_title_max_width", false)
+      && settingVisible("window_title_color", false)
       && !settingVisible("capsule_radius", false)
   );
   taskbarConfig.widgets.at("taskbar-test").settings["capsule"] = true;
@@ -275,6 +291,7 @@ int main() {
       settingVisible("group_by_workspace", true)
       && !settingVisible("pinned", true)
       && !settingVisible("show_running", true)
+      && !settingVisible("window_title_color", true)
       && settingVisible("capsule_radius", true)
   );
   // Capability visibility must not mutate persisted workspace grouping.

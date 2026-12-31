@@ -116,6 +116,16 @@ const noctalia::bar::WidgetDefinition<TaskbarWidgetOptions>& taskbarWidgetDefini
                           .key = "show_window_title",
                           .presentation = presentation("taskbar.windows", matches("group_by_workspace", {"false"})),
                       }),
+                      field<&Options::windowTitleColor>({
+                          .key = "window_title_color",
+                          .presentation = presentation(
+                              "taskbar.windows",
+                              all({
+                                  {"show_window_title", {"true"}},
+                                  {"group_by_workspace", {"false"}},
+                              })
+                          ),
+                      }),
                       field<&Options::windowTitleMaxWidth>({
                           .key = "window_title_max_width",
                           .minValue = 10.0,

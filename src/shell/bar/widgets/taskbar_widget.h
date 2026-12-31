@@ -77,6 +77,7 @@ struct TaskbarWidgetOptions {
   ColorSpec urgentColor = colorSpecFromRole(ColorRole::Error);
   bool showRunning = true;
   bool showWindowTitle = false;
+  ColorSpec windowTitleColor = colorSpecFromRole(ColorRole::OnSurface);
   int windowTitleMaxWidth = 100;
   int taskbarMaxWidth = 8192;
 };
