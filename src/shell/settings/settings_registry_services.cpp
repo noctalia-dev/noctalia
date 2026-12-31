@@ -135,6 +135,20 @@ namespace settings::registry {
     }
     {
       auto e = makeEntry(
+          SettingsSection::Calendar, "calendar-reminders",
+          tr("settings.schema.services.calendar-reminder-late-grace.label"),
+          tr("settings.schema.services.calendar-reminder-late-grace.description"),
+          {"calendar", "reminders", "late_grace_minutes"},
+          sliderFor(
+              cfg.calendar.reminders.lateGraceMinutes, noctalia::config::schema::kReminderLateGraceMinutesRange, true
+          ),
+          "calendar reminder late grace period minutes missed suspend"
+      );
+      e.visibleWhen = remindersOn;
+      entries.push_back(std::move(e));
+    }
+    {
+      auto e = makeEntry(
           SettingsSection::Calendar, "calendar-reminders", tr("settings.schema.services.calendar-digest-time.label"),
           tr("settings.schema.services.calendar-digest-time.description"),
           {"calendar", "reminders", "all_day_digest_time"},

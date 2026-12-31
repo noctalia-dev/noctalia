@@ -155,6 +155,7 @@ Noctalia can notify you before an event starts. Reminders come from the calendar
 enabled              = true
 use_event_reminders  = true
 default_lead_minutes = 10
+late_grace_minutes   = 5
 all_day_digest_time  = "09:00"
 ```
 
@@ -163,6 +164,7 @@ all_day_digest_time  = "09:00"
 | `enabled`              | `true`    | Show event reminders. Requires `[calendar]` to be enabled.                                         |
 | `use_event_reminders`  | `true`    | Honor per-event reminders. `false` applies `default_lead_minutes` to every event.                  |
 | `default_lead_minutes` | `10`      | Lead time for events without their own reminder. `0` = at event start.                             |
+| `late_grace_minutes`   | `5`       | Maximum delay from the scheduled reminder time once an event starts (5–120 minutes).               |
 | `all_day_digest_time`  | `"09:00"` | Local time (24-hour `HH:MM`) of one notification listing today's all-day events. `""` disables it. |
 
 Settings → Calendar → Reminders.
@@ -171,7 +173,7 @@ Settings → Calendar → Reminders.
 - Google events on a calendar without default notifications use `default_lead_minutes`.
 - The notification counts down as the event approaches and ends on "Starts now". Clicking it opens the event's link if it has one.
 - All-day events never notify individually; they go in the daily digest. Starting the shell after the digest time still shows that day's digest, and calendars that sync later are not skipped.
-- A reminder missed while the shell was off fires at startup if the event has not started yet. Reminders for events already begun are dropped.
+- A reminder missed while the shell was off fires at startup if the event has not started yet. For events already begun, it fires only within `late_grace_minutes` of the scheduled reminder time and before the event ends.
 - Reminders stay in notification history and follow Do Not Disturb.
 - Reminder times come from the encrypted event cache, so they work offline and across restarts.
 

@@ -212,6 +212,7 @@ namespace noctalia::config::schema {
         field(&CalendarConfig::Reminders::enabled, "enabled"),
         field(&CalendarConfig::Reminders::useEventReminders, "use_event_reminders"),
         field(&CalendarConfig::Reminders::defaultLeadMinutes, "default_lead_minutes", kReminderLeadMinutesRange),
+        field(&CalendarConfig::Reminders::lateGraceMinutes, "late_grace_minutes", kReminderLateGraceMinutesRange),
         field(&CalendarConfig::Reminders::allDayDigestTime, "all_day_digest_time"),
     };
     return s;
