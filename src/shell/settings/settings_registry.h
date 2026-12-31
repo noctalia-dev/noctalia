@@ -138,6 +138,9 @@ namespace settings {
     double maxValue = 1.0;
     double step = 0.01;
     bool integerValue = false;
+    // Show/edit as 0..100%; commits the config fraction (value/100). Never combined with an
+    // invertible slider.
+    bool percentageDisplay = false;
     InvertSlot invertSlot = InvertSlot::None;
     bool invertEnabled = true; // only meaningful when invertSlot == Toggle
     std::string valueSuffix;

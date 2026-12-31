@@ -3268,7 +3268,7 @@
           "label": "Longitude"
         },
         "minimum-brightness": {
-          "description": "Prevent the screen from going completely dark",
+          "description": "Screen brightness floor as a percentage (0-100). Brightness never drops below this level; 100% locks the screen at full brightness.",
           "label": "Minimum Brightness"
         },
         "mpris-blacklist": {

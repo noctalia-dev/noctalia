@@ -63,7 +63,7 @@ namespace settings {
         const std::function<std::vector<std::pair<std::vector<std::string>, ConfigOverrideValue>>(double)>&
             linkedCommit = {},
         std::string valueSuffix = {}, SliderSetting::InvertSlot invertSlot = SliderSetting::InvertSlot::None,
-        bool invertEnabled = true, const std::function<void(double)>& preview = {}
+        bool invertEnabled = true, const std::function<void(double)>& preview = {}, bool percentageDisplay = false
     );
 
     [[nodiscard]] std::unique_ptr<Flex>

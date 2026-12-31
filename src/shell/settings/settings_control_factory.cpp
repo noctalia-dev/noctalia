@@ -491,7 +491,7 @@ namespace settings {
       bool integerValue,
       const std::function<std::vector<std::pair<std::vector<std::string>, ConfigOverrideValue>>(double)>& linkedCommit,
       std::string valueSuffix, SliderSetting::InvertSlot invertSlot, bool invertEnabled,
-      const std::function<void(double)>& preview
+      const std::function<void(double)>& preview, bool percentageDisplay
   ) {
     auto& ctx = m_ctx;
     const float scale = m_scale;
@@ -503,6 +503,18 @@ namespace settings {
     const double magnitude = std::abs(value);
     const double sliderValue = invertible ? magnitude : value;
 
+    // Percentage mode: slider widget runs in 0..100 percent space; commits the config fraction (v/100).
+    const bool percentMode = percentageDisplay && !invertible;
+    const double percentScale = percentMode ? 100.0 : 1.0;
+    const double displayMin = percentMode ? 0.0 : minValue;
+    const double displayMax = percentMode ? 100.0 : maxValue;
+    const double displayStep = percentMode ? 1.0 : step;
+    const double displayValue = sliderValue * percentScale;
+    const bool displayInteger = percentMode || integerValue;
+    if (percentMode && valueSuffix.empty()) {
+      valueSuffix = "%";
+    }
+
     // Narrow the track by the leading slot so the cluster keeps its normal total width.
     const float sliderWidth = (invertSlot == SliderSetting::InvertSlot::None
                                    ? Style::sliderDefaultWidth
@@ -512,7 +524,7 @@ namespace settings {
     Input* valueInputPtr = nullptr;
     auto valueInput = ui::input({
         .out = &valueInputPtr,
-        .value = formatSliderValue(sliderValue, integerValue),
+        .value = formatSliderValue(displayValue, displayInteger),
         .fontSize = Style::fontSizeCaption * scale,
         .controlHeight = Style::controlHeightSm * scale,
         .horizontalPadding = Style::spaceXs * scale,
@@ -521,35 +533,44 @@ namespace settings {
     });
 
     Slider* sliderPtr = nullptr;
+    // Guard so programmatic slider moves (mirroring the input box) don't clobber the user's
+    // in-progress input text.
+    auto mirroringFromInput = std::make_shared<bool>(false);
     auto slider = ui::slider({
         .out = &sliderPtr,
-        .minValue = minValue,
-        .maxValue = maxValue,
-        .step = step,
-        .value = sliderValue,
+        .minValue = displayMin,
+        .maxValue = displayMax,
+        .step = displayStep,
+        .value = displayValue,
         .trackHeight = Style::sliderTrackHeight * scale,
         .thumbSize = Style::sliderThumbSize * scale,
         .controlHeight = Style::controlHeight * scale,
         .width = sliderWidth,
         .height = Style::controlHeight * scale,
-        .onValueChanged = [valueInputPtr, integerValue, preview, invertible, inverted](double next) {
-          valueInputPtr->setInvalid(false);
-          valueInputPtr->setValue(formatSliderValue(next, integerValue));
-          if (preview) {
-            preview(invertible && *inverted ? -next : next);
+        .onValueChanged = [valueInputPtr, mirroringFromInput, percentMode, percentScale, displayInteger, preview,
+                           invertible, inverted](double next) {
+          if (!*mirroringFromInput) {
+            valueInputPtr->setInvalid(false);
+            valueInputPtr->setValue(formatSliderValue(next, displayInteger));
+          }
+          if (preview && !*mirroringFromInput) {
+            const double signedNext = invertible && *inverted ? -next : next;
+            preview(percentMode ? signedNext / percentScale : signedNext);
           }
         },
     });
-    valueInputPtr->setValue(formatSliderValue(sliderPtr->value(), integerValue));
+    valueInputPtr->setValue(formatSliderValue(sliderPtr->value(), displayInteger));
 
-    // Helper: commit either via single setOverride or as an atomic batch when linkedCommit
-    // returns extra overrides (cross-field constraints).
+    // `v` is in display space (percent in percent mode) and is converted to the config fraction.
     const auto commit = [setOverride = ctx.setOverride, setOverrides = ctx.setOverrides, path, integerValue,
-                         linkedCommit](double v) {
-      ConfigOverrideValue primary =
-          integerValue ? ConfigOverrideValue{static_cast<std::int64_t>(std::lround(v))} : ConfigOverrideValue{v};
+                         linkedCommit, percentMode, percentScale](double v) {
+      const double configValue = percentMode ? v / percentScale : v;
+      const bool commitAsInteger = integerValue && !percentMode;
+      ConfigOverrideValue primary = commitAsInteger
+          ? ConfigOverrideValue{static_cast<std::int64_t>(std::lround(configValue))}
+          : ConfigOverrideValue{configValue};
       if (linkedCommit) {
-        auto extras = linkedCommit(v);
+        auto extras = linkedCommit(configValue);
         if (!extras.empty()) {
           std::vector<std::pair<std::vector<std::string>, ConfigOverrideValue>> all;
           all.reserve(extras.size() + 1);
@@ -572,10 +593,10 @@ namespace settings {
 
     slider->setOnDragEnd([commitValue, sliderPtr] { commitValue(sliderPtr->value()); });
 
-    const auto commitInputText = [commitValue, sliderPtr, valueInputPtr, minValue, maxValue,
-                                  integerValue](const std::string& text) {
+    const auto commitInputText = [commitValue, sliderPtr, valueInputPtr, displayMin, displayMax,
+                                  displayInteger](const std::string& text) {
       const auto parsed = parseDoubleInput(text);
-      if (!parsed.has_value() || *parsed < minValue || *parsed > maxValue) {
+      if (!parsed.has_value() || *parsed < displayMin || *parsed > displayMax) {
         valueInputPtr->setInvalid(true);
         return false;
       }
@@ -583,12 +604,32 @@ namespace settings {
       valueInputPtr->setInvalid(false);
       sliderPtr->setValue(v);
       const double snapped = sliderPtr->value();
-      valueInputPtr->setValue(formatSliderValue(snapped, integerValue));
+      valueInputPtr->setValue(formatSliderValue(snapped, displayInteger));
       commitValue(snapped);
       return true;
     };
 
-    valueInput->setOnChange([valueInputPtr](const std::string& /*text*/) { valueInputPtr->setInvalid(false); });
+    // Immediate mirror: valid in-range keystrokes move the slider + preview without rewriting text
+    // or committing; commit stays on Enter/submit and focus loss.
+    valueInput->setOnChange([valueInputPtr, mirroringFromInput, sliderPtr, percentMode, percentScale, preview,
+                             displayMin, displayMax](const std::string& text) {
+      valueInputPtr->setInvalid(false);
+      const auto parsed = parseDoubleInput(text);
+      if (!parsed.has_value()) {
+        return;
+      }
+      const double v = *parsed;
+      if (v < displayMin || v > displayMax) {
+        return;
+      }
+      *mirroringFromInput = true;
+      sliderPtr->setValue(v);
+      *mirroringFromInput = false;
+      if (preview) {
+        const double snapped = sliderPtr->value();
+        preview(percentMode ? snapped / percentScale : snapped);
+      }
+    });
     valueInput->setOnSubmit([commitInputText](const std::string& text) { (void)commitInputText(text); });
     valueInput->setOnFocusLoss([commitInputText, valueInputPtr] { (void)commitInputText(valueInputPtr->value()); });
 
