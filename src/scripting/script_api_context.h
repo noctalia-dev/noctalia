@@ -105,6 +105,17 @@ namespace scripting {
     bool isDarkMode() const noexcept { return m_darkMode.load(std::memory_order_relaxed); }
     void setDarkMode(bool dark) noexcept { m_darkMode.store(dark, std::memory_order_relaxed); }
 
+    void setThemeTokens(std::unordered_map<std::string, std::uint32_t> tokens) {
+      std::scoped_lock lock(m_mutex);
+      m_themeTokens = std::move(tokens);
+    }
+
+    std::optional<std::uint32_t> terminalColor(const std::string& token) const {
+      std::scoped_lock lock(m_mutex);
+      const auto it = m_themeTokens.find(token);
+      return token.starts_with("terminal_") && it != m_themeTokens.end() ? std::optional{it->second} : std::nullopt;
+    }
+
     void setWallpaperDirectory(std::string directory) {
       std::scoped_lock lock(m_mutex);
       m_wallpaperDirectory = std::move(directory);
@@ -518,6 +529,7 @@ namespace scripting {
     std::shared_ptr<const toml::table> m_configSnapshot;
     std::unordered_map<std::uint64_t, ConfigSnapshotListener> m_configSnapshotListeners;
     std::uint64_t m_nextConfigSnapshotListenerId = 1;
+    std::unordered_map<std::string, std::uint32_t> m_themeTokens;
     std::string m_wallpaperDirectory;
     std::string m_timeFormat;
     std::string m_dateFormat;

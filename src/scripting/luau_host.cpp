@@ -796,12 +796,17 @@ namespace {
 
   // getColor(role) -> "#RRGGBB" or nil.
   // Resolves a color role (e.g. "primary", "surface", "on_surface") against the
-  // active theme palette. Returns nil for unknown role names.
+  // active theme palette, or a terminal_* token. Returns nil for unknown names.
   int luau_getColor(lua_State* L) {
     size_t len = 0;
     const char* role = luaL_checklstring(L, 1, &len);
     const auto colorRole = colorRoleFromPluginToken(std::string_view(role, len));
     if (!colorRole.has_value()) {
+      const auto* host = hostForState(L);
+      if (const auto argb = host != nullptr ? host->api().terminalColor(role) : std::nullopt) {
+        lua_pushstring(L, std::format("#{:06X}", *argb & 0x00FFFFFFU).c_str());
+        return 1;
+      }
       lua_pushnil(L);
       return 1;
     }
