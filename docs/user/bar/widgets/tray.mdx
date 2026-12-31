@@ -17,7 +17,7 @@ When Noctalia restarts, running applications can re-register their tray icons. N
 
 When an application registers only its D-Bus service name, Noctalia ignores tray paths that return no StatusNotifierItem properties. This prevents unused paths from creating blank duplicate icons. Applications with multiple valid tray items can still show multiple icons.
 
-Noctalia uses an existing `org.kde.StatusNotifierWatcher` when one is running. If that watcher exits, Noctalia takes over the watcher name and rediscovers tray items.
+Noctalia uses an existing `org.kde.StatusNotifierWatcher` when one is running. If that watcher exits, Noctalia takes over the watcher name and rediscovers tray items. Items that the existing watcher doesn’t list, as can happen after a Noctalia restart, are registered with it.
 
 Left-click the Cloudflare WARP tray icon to open its main window. Right-click to open its tray menu.
 
