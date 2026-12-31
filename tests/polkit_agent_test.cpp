@@ -167,6 +167,30 @@ namespace {
     TEST_CHECK(agent.supplementaryMessage().empty());
   }
 
+  void nextInstructionDoesNotHideFailure(PolkitAgent& agent) {
+    constexpr auto kInstruction = "Place your finger on the fingerprint reader";
+    constexpr auto kRejection = "Failed to match fingerprint";
+    RequestResult outcome;
+    beginRequest(outcome);
+    g_signal_emit_by_name(gSession, "show-info", kInstruction);
+    TEST_CHECK(!agent.supplementaryIsError());
+    TEST_CHECK(agent.supplementaryMessage() == kInstruction);
+    // pam_fprintd rejects a finger and asks for the next one at once.
+    g_signal_emit_by_name(gSession, "show-error", kRejection);
+    g_signal_emit_by_name(gSession, "show-info", kInstruction);
+    TEST_CHECK(agent.supplementaryIsError());
+    TEST_CHECK(agent.supplementaryMessage() == kRejection);
+    // A wrong password follows. The rejected finger does not explain it, and
+    // the instruction of the restarted session does not hide it.
+    prompt();
+    agent.submitResponse("wrong");
+    complete(false);
+    g_signal_emit_by_name(gSession, "show-info", kInstruction);
+    TEST_CHECK(agent.supplementaryIsError());
+    TEST_CHECK(agent.supplementaryMessage() == "Authentication failed");
+    dismiss(agent, outcome);
+  }
+
   void authorityCanCancelFailedRequest(PolkitAgent& agent) {
     RequestResult outcome;
     auto* cancellable = g_cancellable_new();
@@ -231,6 +255,7 @@ int main(int argc, char* argv[]) {
     emptySubmissionDoesNotEnableRetry(agent);
     submittedResponseAllowsRetryButNotFailureLoop(agent);
     retryCanSucceed(agent);
+    nextInstructionDoesNotHideFailure(agent);
     authorityCanCancelFailedRequest(agent);
   }
   g_clear_object(&gSession);

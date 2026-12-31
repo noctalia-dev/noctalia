@@ -1,11 +1,13 @@
 #include "dbus/polkit/polkit_agent.h"
 
 #include "core/log.h"
+#include "core/timer_manager.h"
 #include "dbus/polkit/polkit_session_support.h"
 #include "i18n/i18n.h"
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <exception>
@@ -30,6 +32,7 @@ namespace {
 
   constexpr Logger kLog("polkit");
   constexpr auto kAgentObjectPath = "/org/noctalia/PolkitAuthenticationAgent";
+  constexpr auto kErrorHoldTime = std::chrono::seconds(3);
 
   // GObject dispatches these signal/vfunc callbacks through libffi (g_cclosure_marshal_generic),
   // so a C++ exception escaping one would unwind across the C ABI and call std::terminate. Run the
@@ -289,6 +292,9 @@ struct PolkitAgent::Impl {
   std::string inputPrompt;
   std::string supplementaryMessage;
   bool supplementaryError = false;
+  // Runs while an error is held on screen; an info message that arrives meanwhile waits for it.
+  Timer errorHoldTimer;
+  std::optional<std::string> heldInfo;
 
   mutable std::vector<GPollFD> glibPollFds;
   mutable gint glibMaxPriority = G_PRIORITY_DEFAULT;
@@ -486,6 +492,7 @@ struct PolkitAgent::Impl {
     inputPrompt.clear();
     supplementaryMessage.clear();
     supplementaryError = false;
+    releaseError();
   }
 
   void stopSession() {
@@ -588,12 +595,36 @@ struct PolkitAgent::Impl {
   }
 
   void setSupplementary(const std::string& text, bool isError) {
+    if (!isError && errorHoldTimer.active()) {
+      heldInfo = text;
+      return;
+    }
     if (isError && !text.empty()) {
       sessionError = text;
+      holdError();
     }
     supplementaryMessage = text;
     supplementaryError = isError;
     emitStateChanged();
+  }
+
+  // pam_fprintd asks for the next finger right after it rejects one, which would hide the rejection.
+  void holdError() {
+    heldInfo.reset();
+    errorHoldTimer.start(kErrorHoldTime, [this] {
+      if (!heldInfo.has_value()) {
+        return;
+      }
+      supplementaryMessage = std::move(*heldInfo);
+      supplementaryError = false;
+      heldInfo.reset();
+      emitStateChanged();
+    });
+  }
+
+  void releaseError() {
+    errorHoldTimer.stop();
+    heldInfo.reset();
   }
 
   void handleCompleted(bool gainedAuthorization) {
@@ -624,6 +655,7 @@ struct PolkitAgent::Impl {
     inputPrompt.clear();
     supplementaryMessage = sessionError.empty() ? i18n::tr("auth.polkit.authentication-failed") : sessionError;
     supplementaryError = true;
+    holdError();
     kLog.warn("polkit action \"{}\" failed: {}", pending->actionId, supplementaryMessage);
 
     // A helper can fail before it ever asks for input (for example, when its
@@ -657,6 +689,9 @@ struct PolkitAgent::Impl {
     }
     responseSubmitted = true;
     responseRequired = false;
+    // An error from before the response, such as a rejected finger, does not explain its result.
+    sessionError.clear();
+    releaseError();
     inputPrompt.clear();
     supplementaryMessage = i18n::tr("auth.polkit.authenticating");
     supplementaryError = false;
