@@ -228,11 +228,12 @@ public:
   using ActivateCallback = std::function<void(const WallpaperEntry&)>;
   using StarCallback = std::function<void(const WallpaperEntry&)>;
 
-  explicit WallpaperGridAdapter(float scale) : m_scale(scale) {}
+  WallpaperGridAdapter(float scale, WaylandConnection* wayland) : m_scale(scale), m_wayland(wayland) {}
 
   void setEntries(const std::vector<WallpaperEntry>* entries) { m_entries = entries; }
   void setRenderer(Renderer* renderer) { m_renderer = renderer; }
   void setConfig(ConfigService* config) { m_config = config; }
+  void setMonitorConnector(std::optional<std::string> connector) { m_monitorConnector = std::move(connector); }
   void setCurrentWallpaperPath(std::string path) { m_currentWallpaperPath = std::move(path); }
   void setThumbnailService(ThumbnailService* service) {
     m_thumbnails = service;
@@ -279,6 +280,18 @@ public:
     return tile;
   }
 
+  [[nodiscard]] const WaylandOutput* monitorOutput() const {
+    if (m_wayland == nullptr || !m_monitorConnector.has_value()) {
+      return nullptr;
+    }
+    for (const auto& output : m_wayland->outputs()) {
+      if (output.connectorName == *m_monitorConnector) {
+        return &output;
+      }
+    }
+    return nullptr;
+  }
+
   void bindTile(Node& tile, std::size_t index, bool selected, bool hovered) override {
     auto* wt = static_cast<WallpaperTile*>(&tile);
     wt->setShowName(m_showNames);
@@ -286,9 +299,16 @@ public:
     if (m_renderer != nullptr && m_entries != nullptr && index < m_entries->size()) {
       const auto& entry = (*m_entries)[index];
       wt->setEntry(entry, *m_renderer);
-      wt->setFavoriteState(
-          m_config != nullptr && !entry.isDir ? m_config->wallpaperFavorite(entry.absPath.string()) : nullptr
-      );
+      const WallpaperFavorite* favorite =
+          m_config != nullptr && !entry.isDir ? m_config->wallpaperFavorite(entry.absPath.string()) : nullptr;
+      std::optional<ThemeMode> modeBadge;
+      if (favorite != nullptr && (favorite->themeMode == ThemeMode::Light || favorite->themeMode == ThemeMode::Dark)) {
+        modeBadge = favorite->themeMode;
+      } else if (m_config != nullptr && !entry.isDir && m_config->config().wallpaper.themeSync.enabled) {
+        modeBadge =
+            wallpaper::themeSyncModeForPath(m_config->config().wallpaper, entry.absPath.string(), monitorOutput());
+      }
+      wt->setFavoriteState(favorite, modeBadge);
     }
     wt->setSelected(selected);
     wt->setCurrent(
@@ -371,12 +391,14 @@ public:
 
 private:
   float m_scale;
+  WaylandConnection* m_wayland = nullptr;
   const std::vector<WallpaperEntry>* m_entries = nullptr;
   std::string m_currentWallpaperPath;
   Renderer* m_renderer = nullptr;
   ThumbnailService* m_thumbnails = nullptr;
   ConfigService* m_config = nullptr;
   bool m_showNames = true;
+  std::optional<std::string> m_monitorConnector;
 
   std::vector<WallpaperTile*> m_pool;
   ActivateCallback m_onActivate;
@@ -788,7 +810,7 @@ void WallpaperPanel::create() {
               return;
             }
             applyThemeMode(themeModeFromSegmentIndex(index));
-            rebindGrid();
+            refreshBrowseDirectory();
             m_dirty = true;
             PanelManager::instance().refresh();
           },
@@ -799,7 +821,7 @@ void WallpaperPanel::create() {
   root->addChild(std::move(themeRow));
 
   // ── Body: virtualized scrolling grid ──────────────────────────────────
-  m_adapter = std::make_unique<WallpaperGridAdapter>(scale);
+  m_adapter = std::make_unique<WallpaperGridAdapter>(scale, m_wayland);
   m_adapter->setThumbnailService(m_thumbnails);
   m_adapter->setShowNames(m_showNames);
   m_adapter->setConfig(m_config);
@@ -1161,6 +1183,19 @@ void WallpaperPanel::populateMonitorChoices(std::string_view favoritePath) {
     m_monitorSelect->setOptions(std::move(labels));
     m_monitorSelect->setSelectedIndexSilently(m_selectedMonitorIndex);
   }
+}
+
+ThemeMode WallpaperPanel::browseThemeMode() const {
+  if (m_themeModeSegmented != nullptr) {
+    const ThemeMode selected = themeModeFromSegmentIndex(m_themeModeSegmented->selectedIndex());
+    if (selected != ThemeMode::Auto) {
+      return selected;
+    }
+  }
+
+  const ThemeMode configured = m_config != nullptr ? shellThemeMode(m_config->config().theme) : ThemeMode::Dark;
+  const bool isLight = m_themeService != nullptr ? m_themeService->isLightMode() : configured == ThemeMode::Light;
+  return wallpaper::effectiveThemeMode(configured, isLight);
 }
 
 std::filesystem::path WallpaperPanel::rootDirectoryForSelection() const {
@@ -1661,6 +1696,7 @@ void WallpaperPanel::rebindGrid(bool resetScroll) {
     return;
   }
   if (m_adapter != nullptr) {
+    m_adapter->setMonitorConnector(selectedMonitorConnector());
     m_adapter->setCurrentWallpaperPath(currentWallpaperPathForSelection());
   }
   m_grid->notifyDataChanged();
@@ -1732,8 +1768,33 @@ void WallpaperPanel::applyWallpaperPath(const std::string& path) {
   const auto& choice = m_monitorChoices[m_selectedMonitorIndex];
   const std::optional<std::string> connector =
       choice.connector.empty() ? std::optional<std::string>{} : std::optional<std::string>{choice.connector};
+
+  if (!path.empty() && !path.starts_with("color:")) {
+    wallpaper::setThemeSyncBinding(*m_config, connector, browseThemeMode(), path, allMonitorConnectors());
+  }
+
   m_config->setWallpaperPath(connector, path, allMonitorConnectors());
   rebindGrid();
+  syncBrowseChrome();
+}
+
+std::optional<std::string> WallpaperPanel::selectedMonitorConnector() const {
+  if (m_selectedMonitorIndex >= m_monitorChoices.size()) {
+    return std::nullopt;
+  }
+  const auto& choice = m_monitorChoices[m_selectedMonitorIndex];
+  if (choice.connector.empty()) {
+    return std::nullopt;
+  }
+  return choice.connector;
+}
+
+void WallpaperPanel::refreshBrowseDirectory() {
+  m_navStack.clear();
+  refreshVisibleEntries();
+  resetSelection();
+  rebindGrid();
+  syncBackButton();
   syncBrowseChrome();
 }
 
