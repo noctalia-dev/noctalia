@@ -495,6 +495,7 @@ void WaylandExtForeignToplevels::onIconPixels(
       std::span<const std::uint8_t>(static_cast<const std::uint8_t*>(mapped), mapSize), width, height, stride, format
   );
   ::munmap(mapped, mapSize);
+  pixels->opaqueCorners = toplevelIconHasOpaqueCorners(pixels->rgba, width, height);
 
   it->second.iconPixels = std::move(pixels);
   if (it->second.ready) {
@@ -550,6 +551,16 @@ std::vector<std::uint8_t> convertToplevelIconPixelsToStraightRgba(
     }
   }
   return rgba;
+}
+
+bool toplevelIconHasOpaqueCorners(std::span<const std::uint8_t> rgba, std::uint32_t width, std::uint32_t height) {
+  if (width == 0 || height == 0 || rgba.size() < static_cast<std::size_t>(width) * height * 4U) {
+    return false;
+  }
+  const auto opaqueAt = [&](std::uint32_t x, std::uint32_t y) {
+    return rgba[(static_cast<std::size_t>(y) * width + x) * 4U + 3U] == 0xFFU;
+  };
+  return opaqueAt(0, 0) && opaqueAt(width - 1, 0) && opaqueAt(0, height - 1) && opaqueAt(width - 1, height - 1);
 }
 
 void WaylandExtForeignToplevels::onIconPixelsFailed(umbriel_toplevel_icon_v1* icon) {

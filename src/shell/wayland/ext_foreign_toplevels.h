@@ -117,3 +117,6 @@ std::vector<std::uint8_t> convertToplevelIconPixelsToStraightRgba(
     std::span<const std::uint8_t> src, std::uint32_t width, std::uint32_t height, std::uint32_t stride,
     std::uint32_t format
 );
+
+// True when all four corner pixels of straight-alpha RGBA rows are fully opaque.
+bool toplevelIconHasOpaqueCorners(std::span<const std::uint8_t> rgba, std::uint32_t width, std::uint32_t height);

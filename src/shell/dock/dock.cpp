@@ -263,6 +263,7 @@ bool Dock::initialize(CompositorPlatform& platform, ConfigService* config, Rende
       "dock"
   );
 
+  m_cornerRadiusConn = Style::cornerRadiusChanged().connect([this] { requestLayout(); });
   m_appIconColorizeConn = shellAppIconColorizationChanged().connect([this] {
     if (m_config == nullptr) {
       return;

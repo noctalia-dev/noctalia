@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <numbers>
 
 namespace {
   float alpha(const LoadedImageFile& image, int x, int y) {
@@ -60,6 +61,28 @@ int main() {
     }
     TEST_CHECK(std::abs(total / (density * density) - 24 * 8) < 2);
   }
+  // A shaped opaque square is inset by the padding and loses its corners to the radius.
+  source = {.rgba = std::vector<std::uint8_t>(16 * 16 * 4, 255), .width = 16, .height = 16};
+  const auto square = makeIconShadow(source, 48, 1);
+  const auto shaped = makeIconShadow(source, 48, 1, {.padding = 4, .radius = 8});
+  const int pad = surface_shadow::kMaskPadding;
+  float squareTotal = 0;
+  float shapedTotal = 0;
+  for (int y = 0; y < shaped.height; ++y) {
+    for (int x = 0; x < shaped.width; ++x) {
+      TEST_CHECK(alpha(shaped, x, y) <= alpha(square, x, y) + 1.0F / 255.0F);
+      squareTotal += alpha(square, x, y);
+      shapedTotal += alpha(shaped, x, y);
+    }
+  }
+  constexpr float kCornerArea = 8.0F * 8.0F * (4.0F - std::numbers::pi_v<float>);
+  TEST_CHECK(std::abs(squareTotal - 48 * 48) < 2);
+  TEST_CHECK(std::abs(shapedTotal - (40 * 40 - kCornerArea)) < 2);
+  TEST_CHECK(alpha(shaped, pad + 24, pad + 24) > 0.99F);
+  TEST_CHECK(alpha(shaped, pad + 5, pad + 5) < alpha(square, pad + 5, pad + 5) * 0.5F);
+  TEST_CHECK(alpha(shaped, pad + 5, pad + 24) > alpha(shaped, pad + 5, pad + 5));
+  TEST_CHECK(makeIconShadow(source, 48, 1, {}).rgba == square.rgba);
+
   std::ranges::fill(source.rgba, 0);
   const auto empty = makeIconShadow(source, 24, 1);
   for (std::size_t i = 3; i < empty.rgba.size(); i += 4) {

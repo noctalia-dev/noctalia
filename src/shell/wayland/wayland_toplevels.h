@@ -43,6 +43,8 @@ struct ToplevelIconPixels {
   int width = 0;
   int height = 0;
   std::uint64_t serial = 0;
+  // All four corner pixels are fully opaque: the image fills its whole square instead of carrying its own outline.
+  bool opaqueCorners = false;
 };
 
 struct ToplevelInfo {

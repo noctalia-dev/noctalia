@@ -8,6 +8,7 @@
 #include "render/scene/input_area.h"
 #include "render/scene/node.h"
 #include "shell/app_icon_colorization_settings.h"
+#include "shell/app_icon_shape.h"
 #include "shell/dock/dock_geometry.h"
 #include "shell/dock/dock_instance.h"
 #include "shell/dock/dock_model.h"
@@ -512,6 +513,7 @@ namespace shell::dock {
     const auto iSize = static_cast<float>(cfg.iconSize);
     const int iconDecodeTarget = dockIconDecodeTargetSize(cfg);
     instance.iconRenderScale = renderer.renderScale();
+    instance.iconCornerRadiusScale = Style::cornerRadiusScale();
     auto clickContext = std::make_shared<DockItemClickContext>(DockItemClickContext{
         .callbacks = callbacks,
     });
@@ -581,6 +583,7 @@ namespace shell::dock {
           ? deps.iconResolver.resolve(model.entry.icon, iconDecodeTarget)
           : std::string{};
       std::optional<LoadedImageFile> source;
+      AppIconShape iconShape;
       if (iconPath.empty() && !model.customIconName.empty()) {
         iconPath = deps.iconResolver.resolve(model.customIconName, iconDecodeTarget);
       }
@@ -590,6 +593,9 @@ namespace shell::dock {
             .width = model.customIconPixels->width,
             .height = model.customIconPixels->height,
         };
+        if (model.customIconPixels->opaqueCorners) {
+          iconShape = opaqueAppIconShape(iSize);
+        }
       }
       if (!preferDesktopIcon && iconPath.empty() && !source.has_value() && !model.entry.icon.empty()) {
         iconPath = deps.iconResolver.resolve(model.entry.icon, iconDecodeTarget);
@@ -616,8 +622,10 @@ namespace shell::dock {
           .width = iSize,
           .height = iSize,
           .configure = [&renderer, &source, iconPath, iconOptions = dockIconSourceOptions(cfg),
-                        &shell = deps.model.config.config().shell, &cfg](Image& image) {
+                        &shell = deps.model.config.config().shell, &cfg, iconShape](Image& image) {
             image.setAppIconColorization(effectiveShellAppIconColorizationTint(shell, cfg.colorizeIcons));
+            image.setPadding(iconShape.padding);
+            image.setStyleRadius(iconShape.radius);
             if (source) {
               image.setSourceRaw(
                   renderer, source->rgba.data(), source->rgba.size(), source->width, source->height, 0,
@@ -644,7 +652,10 @@ namespace shell::dock {
       if (iconImg->hasImage()) {
         item.iconImage = iconImg.get();
         if (cfg.iconShadow && source) {
-          const auto mask = makeIconShadow(*source, cfg.iconSize, density);
+          const auto mask = makeIconShadow(
+              *source, cfg.iconSize, density,
+              {.padding = iconShape.padding, .radius = Style::scaledRadius(iconShape.radius)}
+          );
           const auto shadowStyle = surface_shadow::maskStyle(deps.model.config.config().shell.shadow);
           constexpr auto padding = surface_shadow::kMaskPadding;
           auto group = ui::node({.x = kCellPad, .y = kCellPad, .width = iSize, .height = iSize});
