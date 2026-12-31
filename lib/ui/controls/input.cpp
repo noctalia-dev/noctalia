@@ -434,6 +434,12 @@ Input::~Input() {
 }
 
 void Input::setValue(std::string_view value) {
+  // Preserve caret, selection, composition state, and edit history on idempotent updates.
+  // Surface refreshes re-sync bound values every frame, so resetting unchanged text would
+  // silently drop an active selection (for example Ctrl+A on the lock screen).
+  if (m_value == value) {
+    return;
+  }
   m_value = std::string(value);
   m_cursorPos = m_value.size();
   m_selectionAnchor = m_cursorPos;
