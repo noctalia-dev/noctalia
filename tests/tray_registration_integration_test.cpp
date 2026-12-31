@@ -46,9 +46,15 @@ int main(int argc, char** argv) {
       std::string{argv[1]} == "discovery"
       || std::string{argv[1]} == "registration"
       || std::string{argv[1]} == "external-watcher"
+      || std::string{argv[1]} == "dormant-kded"
+      || std::string{argv[1]} == "dead-watcher"
   );
   const bool discovery = std::string{argv[1]} == "discovery";
   const bool externalWatcher = std::string{argv[1]} == "external-watcher";
+  // A watcher name owner that serves no watcher object: kded6 with its module unloaded,
+  // or some other process the shell can only report.
+  const bool dormantKded = std::string{argv[1]} == "dormant-kded";
+  const bool deadWatcher = std::string{argv[1]} == "dead-watcher";
   const std::string scenario{argv[2]};
   TEST_CHECK(scenario == "default" || scenario == "ayatana" || scenario == "both");
   const std::size_t expectedCount = scenario == "both" ? 2 : 1;
@@ -73,21 +79,21 @@ int main(int argc, char** argv) {
   auto ayatanaItem = createItem("/org/ayatana/NotificationItem", scenario != "default");
   itemConnection->enterEventLoopAsync();
 
-  std::unique_ptr<sdbus::IConnection> externalConnection;
-  std::unique_ptr<sdbus::IObject> externalObject;
-  if (externalWatcher) {
-    externalConnection = sdbus::createSessionBusConnection(sdbus::ServiceName{kWatcherInterface});
-    externalObject = sdbus::createObject(*externalConnection, sdbus::ObjectPath{"/StatusNotifierWatcher"});
-    externalObject
+  // Items registered with a dormant watcher are only reachable through it, so they are
+  // listed by unique name: startup discovery cannot find them on its own.
+  const std::string registeredBusName = dormantKded ? itemConnection->getUniqueName() : std::string{itemName};
+  auto createWatcherObject = [&](sdbus::IConnection& connection) {
+    auto watcherObject = sdbus::createObject(connection, sdbus::ObjectPath{"/StatusNotifierWatcher"});
+    watcherObject
         ->addVTable(
             sdbus::registerMethod("RegisterStatusNotifierHost").implementedAs([](const std::string&) {}),
             sdbus::registerProperty("RegisteredStatusNotifierItems").withGetter([&] {
               std::vector<std::string> items;
               if (scenario != "ayatana") {
-                items.push_back(std::string{itemName} + "/StatusNotifierItem");
+                items.push_back(registeredBusName + "/StatusNotifierItem");
               }
               if (scenario != "default") {
-                items.push_back(std::string{itemName} + "/org/ayatana/NotificationItem");
+                items.push_back(registeredBusName + "/org/ayatana/NotificationItem");
               }
               return items;
             }),
@@ -95,6 +101,37 @@ int main(int argc, char** argv) {
             sdbus::registerSignal("StatusNotifierItemUnregistered").withParameters<std::string>("service")
         )
         .forInterface(kWatcherInterface);
+    return watcherObject;
+  };
+
+  std::unique_ptr<sdbus::IConnection> externalConnection;
+  std::unique_ptr<sdbus::IObject> externalObject;
+  if (externalWatcher) {
+    externalConnection = sdbus::createSessionBusConnection(sdbus::ServiceName{kWatcherInterface});
+    externalObject = createWatcherObject(*externalConnection);
+    externalConnection->enterEventLoopAsync();
+  }
+
+  std::unique_ptr<sdbus::IObject> kdedObject;
+  std::atomic<int> loadModuleCalls = 0;
+  if (dormantKded || deadWatcher) {
+    externalConnection = sdbus::createSessionBusConnection(sdbus::ServiceName{kWatcherInterface});
+  }
+  if (dormantKded) {
+    externalConnection->requestName(sdbus::ServiceName{"org.kde.kded6"});
+    kdedObject = sdbus::createObject(*externalConnection, sdbus::ObjectPath{"/kded"});
+    kdedObject
+        ->addVTable(sdbus::registerMethod("loadModule").implementedAs([&](const std::string& module) {
+          ++loadModuleCalls;
+          if (module != "statusnotifierwatcher" || externalObject != nullptr) {
+            return false;
+          }
+          externalObject = createWatcherObject(*externalConnection);
+          return true;
+        }))
+        .forInterface("org.kde.kded6");
+  }
+  if (dormantKded || deadWatcher) {
     externalConnection->enterEventLoopAsync();
   }
 
@@ -102,6 +139,38 @@ int main(int argc, char** argv) {
   TrayService tray(bus);
   tray.start();
   runDeferredCalls();
+
+  if (dormantKded) {
+    TEST_CHECK(drainUntil(bus, [&]() {
+      const auto items = tray.items();
+      return items.size() == expectedCount
+          && std::ranges::all_of(items, [](const auto& item) { return item.iconName == "test-tray-icon"; });
+    }));
+    TEST_CHECK(loadModuleCalls == 1);
+    externalConnection->leaveEventLoop();
+    itemConnection->leaveEventLoop();
+    return 0;
+  }
+
+  if (deadWatcher) {
+    // Nothing can make this owner serve items; the shell must neither crash nor
+    // D-Bus-activate a kded6 that is not the owner.
+    const auto settle = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
+    TEST_CHECK(drainUntil(bus, [&]() { return std::chrono::steady_clock::now() >= settle; }));
+    TEST_CHECK(tray.itemCount() == 0);
+    auto daemon = sdbus::createProxy(
+        *itemConnection, sdbus::ServiceName{"org.freedesktop.DBus"}, sdbus::ObjectPath{"/org/freedesktop/DBus"}
+    );
+    bool kdedHasOwner = true;
+    daemon->callMethod("NameHasOwner")
+        .onInterface("org.freedesktop.DBus")
+        .withArguments(std::string{"org.kde.kded6"})
+        .storeResultsTo(kdedHasOwner);
+    TEST_CHECK(!kdedHasOwner);
+    externalConnection->leaveEventLoop();
+    itemConnection->leaveEventLoop();
+    return 0;
+  }
 
   if (externalWatcher) {
     TEST_CHECK(drainUntil(bus, [&]() {
