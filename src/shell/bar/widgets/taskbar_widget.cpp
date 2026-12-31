@@ -1394,7 +1394,7 @@ void TaskbarWidget::buildTaskButtons(Renderer& renderer) {
   };
 
   if (m_groupByWorkspace && !m_workspaces.empty()) {
-    const float groupGap = Style::spaceXs * m_contentScale;
+    const float groupGap = tileGap;
     const float groupPad = Style::spaceXs * m_contentScale;
 
     const bool inlineBadge = m_showWorkspaceLabel && m_workspaceLabelPlacement == WorkspaceLabelPlacement::Inside;
