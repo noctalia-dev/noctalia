@@ -109,9 +109,11 @@ public:
   // rect is the body expanded outward by logicalInset (so callers don't need to
   // pre-compute the bounding box that hosts concave-corner bulges). Concave corners
   // extend outward into the inset margin; convex corners contract the body inward.
+  // At fractional scales, fit strips to the snapped body and keep their
+  // first and last physical pixel centers inside the contour.
   static std::vector<InputRect> tessellateShape(
       int x, int y, int w, int h, const CornerShapes& corners, const RectInsets& logicalInset, const Radii& radii,
-      int stripPx = 1
+      int stripPx = 1, float rasterScale = 1.0F
   );
   // Tessellates a rounded rectangle rotated by `rotationRad` around its center
   // (`centerX`, `centerY`) into axis-aligned horizontal strips. When `rotationRad`
@@ -141,6 +143,9 @@ public:
   std::uint32_t height() const noexcept { return m_height; }
   std::int32_t bufferScale() const noexcept { return m_bufferScale; }
   float effectiveBufferScale() const noexcept;
+  // Round the next viewport crop up to a Wayland fixed-point unit so a
+  // compositor mapping logical regions through it preserves half-pixel ties.
+  void setRoundViewportSourceUp(bool enabled) noexcept { m_roundViewportSourceUp = enabled; }
   std::uint32_t bufferWidthFor(std::uint32_t logicalWidth) const noexcept;
   std::uint32_t bufferHeightFor(std::uint32_t logicalHeight) const noexcept;
 
@@ -223,6 +228,7 @@ private:
   bool m_firstFrameRendered = false;
   wl_callback* m_frameCallback = nullptr;
   wp_viewport* m_viewport = nullptr;
+  bool m_roundViewportSourceUp = false;
   // Last wl_fixed_t source size sent on m_viewport; 0 = unset.
   std::int32_t m_viewportSourceWidth = 0;
   std::int32_t m_viewportSourceHeight = 0;

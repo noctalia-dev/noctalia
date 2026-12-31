@@ -27,6 +27,10 @@ namespace {
 
   constexpr Logger kLog("osd");
 
+  // Keep a transparent texel below a bottom-anchored card even if the
+  // compositor repeats or drops the last row of a fractional viewport.
+  constexpr int kBottomPadding = 2;
+
   enum class OsdRevealDir { FromLeft, FromRight, FromTop, FromBottom };
 
   float osdContentOpacity(float reveal) {
@@ -194,7 +198,7 @@ namespace {
 
   float cardBaseYForPosition(const std::string& position, float surfaceHeight, float cardH, float pixelScale) {
     if (isBottomPosition(position)) {
-      return std::max(0.0F, surfaceHeight - cardH);
+      return std::max(0.0F, surfaceHeight - cardH - kBottomPadding);
     }
     if (isCenterPosition(position)) {
       return snapToBufferPixel((surfaceHeight - cardH) * 0.5F, pixelScale);
@@ -403,15 +407,15 @@ OsdOverlay::SurfaceMargins OsdOverlay::surfaceMarginsForPosition(
   } else if (position == "bottom_left") {
     margins.top = 0;
     margins.right = 0;
-    margins.bottom = marginV;
+    margins.bottom = marginV - kBottomPadding;
     margins.left = sideMargin;
   } else if (position == "bottom_center") {
     margins.top = 0;
     margins.right = 0;
-    margins.bottom = marginV;
+    margins.bottom = marginV - kBottomPadding;
   } else if (position == "bottom_right") {
     margins.top = 0;
-    margins.bottom = marginV;
+    margins.bottom = marginV - kBottomPadding;
   } else if (position == "center_left") {
     margins.top = 0;
     margins.right = 0;
@@ -527,7 +531,8 @@ void OsdOverlay::ensureSurfaces() {
   const float horizontalInnerPad =
       shell::surface_edge_inset::resolve(marginH, Style::spaceMd * layoutScale).innerPadding;
   const auto surfaceWidth = osdSurfaceWidth(layoutScale, orientation, horizontalInnerPad);
-  const auto surfaceHeight = osdSurfaceHeight(layoutScale, orientation, showProgress);
+  const auto surfaceHeight =
+      osdSurfaceHeight(layoutScale, orientation, showProgress) + (isBottomPosition(position) ? kBottomPadding : 0);
 
   m_lastPosition = position;
   m_lastOrientation = orientation;
