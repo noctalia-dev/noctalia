@@ -246,6 +246,9 @@ location = "https://example.invalid/bad"
     group.opacity = 0.75F;
     group.accordion = true;
     group.accordionDirection = BarAccordionDirection::Start;
+    group.accordionTrigger = BarAccordionTrigger::Click;
+    group.accordionHandle = BarAccordionHandle::FirstWidget;
+    group.accordionAutoCloseMs = 15000;
     group.widgetSpacing = 10;
     bar.widgetCapsuleGroups = {group};
 
@@ -1223,7 +1226,10 @@ widget_spacing = 8
 
     [[default.capsule_group]]
     accordion = true
+    accordion_auto_close_ms = 15000
     accordion_direction = "start"
+    accordion_handle = "first_widget"
+    accordion_trigger = "click"
     border = "#333435"
     border_width = 3.0
     enabled = true

@@ -100,6 +100,11 @@ namespace noctalia::cli {
       Positional{"bar-name", {}, {}, false, false, false},
       Positional{"monitor-selector", {}, {}, false, false, false},
   };
+  inline constexpr std::array kMsgBarAccordionTogglePositionals{
+      Positional{"group-id", {}, {}, true, false, false},
+      Positional{"bar-name", {}, {}, false, false, false},
+      Positional{"monitor-selector", {}, {}, false, false, false},
+  };
   inline constexpr std::array kMsgBarReserveTogglePositionals{
       Positional{"bar-name", {}, {}, false, false, false},
       Positional{"monitor-selector", {}, {}, false, false, false},
@@ -350,6 +355,16 @@ namespace noctalia::cli {
         {},
         kMsgScreenshotFlags,
         kMsgAnnotatePositionals,
+        {},
+        false
+    };
+    inline constexpr Command barAccordionToggle{
+        "bar-accordion-toggle",
+        "Expand or collapse an accordion capsule group",
+        {},
+        {},
+        {},
+        kMsgBarAccordionTogglePositionals,
         {},
         false
     };
@@ -952,6 +967,7 @@ namespace noctalia::cli {
 
   inline constexpr std::array kMsgSubcommands{
       msg::annotate,
+      msg::barAccordionToggle,
       msg::barAutoHideSet,
       msg::barHide,
       msg::barLayerSet,

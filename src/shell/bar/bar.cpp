@@ -18,6 +18,7 @@
 #include "shell/bar/bar_reserved_zone.h"
 #include "shell/bar/widget.h"
 #include "shell/bar/widget_gesture_defaults.h"
+#include "shell/bar/widgets/accordion_toggle_widget.h"
 #include "shell/bar/widgets/plugin_widget.h"
 #include "shell/bar/widgets/taskbar_widget.h"
 #include "shell/bar/widgets/tray_widget.h"
@@ -40,6 +41,7 @@
 #include <optional>
 #include <ranges>
 #include <unordered_set>
+#include <utility>
 #include <wayland-client-core.h>
 #include <wayland-client-protocol.h>
 
@@ -106,6 +108,25 @@ namespace {
       return {InputRect{surfW - strip, 0, strip, surfH}};
     }
     return {InputRect{0, 0, surfW, strip}};
+  }
+
+  // The accordion member that stays shown while folded: the configured first one, or, when that is hidden,
+  // the laid-out member at the pill's fixed edge.
+  Widget* accordionVisibleMember(const BarCapsuleRun& run) {
+    const auto laidOut = [](const Widget* widget) {
+      const Node* node = widget != nullptr ? widget->outerNode() : nullptr;
+      return node != nullptr && node->visible() && node->participatesInLayout();
+    };
+    if (run.accordionVisibleIndex < run.widgets.size() && laidOut(run.widgets[run.accordionVisibleIndex])) {
+      return run.widgets[run.accordionVisibleIndex];
+    }
+    if (run.accordionDirection == BarAccordionDirection::Start) {
+      const auto reversed = run.widgets | std::views::reverse;
+      const auto it = std::ranges::find_if(reversed, laidOut);
+      return it != reversed.end() ? *it : nullptr;
+    }
+    const auto it = std::ranges::find_if(run.widgets, laidOut);
+    return it != run.widgets.end() ? *it : nullptr;
   }
 
   bool pointInsideNode(const Node* node, float sceneX, float sceneY) {
@@ -1042,27 +1063,8 @@ namespace {
         const bool accordionStartDir = run.accordion && run.accordionDirection == BarAccordionDirection::Start;
         float revealMain = fullMain;
         if (run.accordion) {
-          const Node* visibleMember = nullptr;
-          auto laidOut = [](const Widget* widget) {
-            const Node* node = widget != nullptr ? widget->outerNode() : nullptr;
-            return node != nullptr && node->visible() && node->participatesInLayout() ? node : nullptr;
-          };
-          if (run.accordionVisibleIndex < run.widgets.size()) {
-            visibleMember = laidOut(run.widgets[run.accordionVisibleIndex]);
-          }
-          if (visibleMember == nullptr) {
-            // The configured first member is hidden: anchor on the laid-out member at the pill's fixed edge.
-            for (Widget* widget : run.widgets) {
-              if (const Node* node = laidOut(widget); node != nullptr) {
-                visibleMember = node;
-                if (!accordionStartDir) {
-                  break;
-                }
-              }
-            }
-          }
-          if (visibleMember != nullptr) {
-            const float visMain = memberMainExtent(visibleMember);
+          if (const Widget* visibleMember = accordionVisibleMember(run); visibleMember != nullptr) {
+            const float visMain = memberMainExtent(visibleMember->outerNode());
             const float progress = std::clamp(run.accordionProgress, 0.0F, 1.0F);
             revealMain = visMain + (fullMain - visMain) * progress;
           }
@@ -1479,6 +1481,32 @@ namespace {
     return (run.accordionExpanded || run.accordionProgress > 0.0F)
         && instance.pointerInside
         && pointInsideNode(run.shell, instance.lastPointerSx, instance.lastPointerSy);
+  }
+
+  // The click accordion whose handle covers the point. Folded, the whole capsule is the handle; unfolded, only
+  // the always-visible member (the arrow or the first widget) is, so the other members keep their clicks.
+  BarCapsuleRun* clickAccordionAt(BarInstance& instance, float sx, float sy) {
+    const Widget* hovered = widgetFromHoveredArea(instance, instance.inputDispatcher.hoveredArea());
+    for (auto* runs : {&instance.startCapsuleRuns, &instance.centerCapsuleRuns, &instance.endCapsuleRuns}) {
+      for (auto& run : *runs) {
+        if (!run.accordion
+            || run.accordionTrigger != BarAccordionTrigger::Click
+            || run.shell == nullptr
+            || !run.shell->visible()) {
+          continue;
+        }
+        const Widget* handle = accordionVisibleMember(run);
+        if (handle == nullptr) {
+          continue;
+        }
+        if (handle == hovered
+            || pointInsideNode(handle->outerNode(), sx, sy)
+            || (!run.accordionExpanded && pointInsideNode(run.shell, sx, sy))) {
+          return &run;
+        }
+      }
+    }
+    return nullptr;
   }
 
   // The area the tooltip manager may show a tooltip for: none when the owning widget disables tooltips.
@@ -1991,6 +2019,7 @@ bool Bar::isVisible() const noexcept {
 
 void Bar::clearInstancePointerState(BarInstance& instance) {
   instance.pointerInside = false;
+  instance.accordionPressShell = nullptr;
   instance.inputDispatcher.pointerLeave();
   if (m_hoveredInstance == &instance) {
     m_hoveredInstance = nullptr;
@@ -2526,6 +2555,7 @@ void Bar::createInstance(const WaylandOutput& output, std::size_t barIndex, cons
   instance->outputLogicalHeight = output.effectiveLogicalHeight();
   instance->barConfig = barConfig;
   instance->barIndex = barIndex;
+  instance->connectorName = output.connectorName;
 
   const auto anchor = positionToAnchor(barConfig.position);
   const auto surfaceSpec = computeBarSurfaceSpec(barConfig, m_config->config().shell.shadow);
@@ -2696,8 +2726,32 @@ void Bar::populateWidgets(BarInstance& instance) {
           continue;
         }
         const WidgetBarCapsuleSpec groupSpec = capsuleSpecFromGroup(instance.barConfig, *group);
+        const std::size_t firstMember = dest.size();
         for (const auto& member : group->members) {
           createWidget(member, &groupSpec, &group->foreground, dest);
+        }
+        // Arrow accordions lead with a bar-owned arrow; it becomes the always-visible member, so the
+        // accordion layout folds every configured member behind it.
+        if (group->accordion
+            && group->accordionTrigger == BarAccordionTrigger::Click
+            && group->accordionHandle == BarAccordionHandle::Arrow
+            && dest.size() > firstMember) {
+          auto toggle = std::make_unique<AccordionToggleWidget>(group->accordionDirection);
+          toggle->setConfigName(name);
+          toggle->setContentScale(instance.barConfig.scale);
+          toggle->setBarCapsuleSpec(groupSpec);
+          if (group->foreground.has_value()) {
+            toggle->setWidgetForeground(group->foreground);
+            toggle->setWidgetIconColor(group->foreground);
+          } else {
+            if (instance.barConfig.widgetColor.has_value()) {
+              toggle->setWidgetForeground(instance.barConfig.widgetColor);
+            }
+            if (instance.barConfig.widgetIconColor.has_value()) {
+              toggle->setWidgetIconColor(instance.barConfig.widgetIconColor);
+            }
+          }
+          dest.insert(dest.begin() + static_cast<std::ptrdiff_t>(firstMember), std::move(toggle));
         }
         continue;
       }
@@ -2733,6 +2787,7 @@ void Bar::attachWidgetsToSections(BarInstance& instance) {
 
   instance.widgetByRoot.clear();
   instance.hoverHighlightWidget = nullptr;
+  instance.accordionPressShell = nullptr;
   instance.peekWidget = nullptr;
   instance.widgetPeekDelayTimer.stop();
   if (instance.hoverUnderlay != nullptr) {
@@ -3038,6 +3093,18 @@ void Bar::attachWidgetsToSections(BarInstance& instance) {
       run.accordionClip = clipPtr;
       run.accordionDirection = cap.accordionDirection;
       run.accordionVisibleIndex = accordionStart ? memberOrder.size() - 1 : 0;
+      if (accordion && cap.accordionTrigger == BarAccordionTrigger::Click) {
+        run.accordionToggle = dynamic_cast<AccordionToggleWidget*>(widgets[index].get());
+        run.accordionTrigger = BarAccordionTrigger::Click;
+        run.accordionAutoCloseMs = cap.accordionAutoCloseMs;
+        run.accordionStateKey = std::format("{}/{}/{}", instance.barConfig.name, cap.group, instance.connectorName);
+        const bool open = clickAccordionInitiallyOpen(run);
+        run.accordionExpanded = open;
+        run.accordionProgress = open ? 1.0F : 0.0F;
+        if (run.accordionToggle != nullptr) {
+          run.accordionToggle->setExpanded(open);
+        }
+      }
 
       for (const std::size_t memberIndex : memberOrder) {
         auto& member = widgets[memberIndex];
@@ -3061,6 +3128,15 @@ void Bar::attachWidgetsToSections(BarInstance& instance) {
   attach(instance.startWidgets, instance.startCapsuleRuns, instance.startSection);
   attach(instance.centerWidgets, instance.centerCapsuleRuns, instance.centerSection);
   attach(instance.endWidgets, instance.endCapsuleRuns, instance.endSection);
+
+  // Timers capture the run by reference, so arm restored auto-closes only after the run vectors stop growing.
+  for (auto* runs : {&instance.startCapsuleRuns, &instance.centerCapsuleRuns, &instance.endCapsuleRuns}) {
+    for (auto& run : *runs) {
+      if (run.accordionTrigger == BarAccordionTrigger::Click && run.accordionExpanded && run.accordionAutoCloseMs > 0) {
+        armAccordionAutoClose(instance, run);
+      }
+    }
+  }
 }
 
 void Bar::updateWidgetHoverHighlight(BarInstance& instance, InputArea* hoveredArea) {
@@ -3126,6 +3202,20 @@ void Bar::updateAccordionExpansion(BarInstance& instance, InputArea* hoveredArea
         run.accordionDelayTimer.stop();
         continue;
       }
+      if (run.accordionTrigger == BarAccordionTrigger::Click) {
+        // Hover never folds or unfolds a click accordion; it only holds off a pending auto-close.
+        run.accordionDelayTimer.stop();
+        if (run.accordionExpanded && run.accordionAutoCloseMs > 0) {
+          const bool over = (target != nullptr && std::ranges::contains(run.widgets, target))
+              || (instance.pointerInside && pointInsideNode(run.shell, instance.lastPointerSx, instance.lastPointerSy));
+          if (over) {
+            run.accordionAutoCloseTimer.stop();
+          } else if (!run.accordionAutoCloseTimer.active()) {
+            armAccordionAutoClose(instance, run);
+          }
+        }
+        continue;
+      }
       const bool want = accordionRunWantsExpansion(instance, run, target);
       if (want == run.accordionExpanded) {
         run.accordionDelayTimer.stop();
@@ -3169,6 +3259,117 @@ void Bar::updateAccordionExpansion(BarInstance& instance, InputArea* hoveredArea
   if (changed && instance.surface != nullptr) {
     instance.surface->requestLayout();
   }
+}
+
+void Bar::setClickAccordionExpanded(BarInstance& instance, BarCapsuleRun& run, bool expanded) {
+  run.accordionDelayTimer.stop();
+  if (run.accordionExpanded == expanded) {
+    return;
+  }
+  beginAccordionAnimation(instance, run, expanded);
+  if (run.accordionToggle != nullptr) {
+    run.accordionToggle->setExpanded(expanded);
+  }
+  if (expanded && run.accordionAutoCloseMs > 0) {
+    armAccordionAutoClose(instance, run);
+  } else {
+    run.accordionAutoCloseTimer.stop();
+  }
+  persistClickAccordionState(run, expanded);
+  if (instance.surface != nullptr) {
+    instance.surface->requestLayout();
+  }
+}
+
+bool Bar::handleAccordionHandleButton(BarInstance& instance, float sx, float sy, bool pressed) {
+  BarCapsuleRun* run = clickAccordionAt(instance, sx, sy);
+  if (pressed) {
+    instance.accordionPressShell = run != nullptr ? run->shell : nullptr;
+    return run != nullptr;
+  }
+  const Node* pressedShell = std::exchange(instance.accordionPressShell, nullptr);
+  if (pressedShell == nullptr) {
+    return false;
+  }
+  if (run != nullptr && run->shell == pressedShell) {
+    setClickAccordionExpanded(instance, *run, !run->accordionExpanded);
+  }
+  return true;
+}
+
+void Bar::armAccordionAutoClose(BarInstance& instance, BarCapsuleRun& run) {
+  if (run.accordionAutoCloseMs <= 0) {
+    return;
+  }
+  run.accordionAutoCloseTimer.start(std::chrono::milliseconds(run.accordionAutoCloseMs), [this, &instance, &run] {
+    if (!run.accordionExpanded) {
+      return;
+    }
+    // Still in use: wait out another full idle period instead of folding under the user.
+    if (accordionAutoCloseBlocked(instance, run)) {
+      armAccordionAutoClose(instance, run);
+      return;
+    }
+    setClickAccordionExpanded(instance, run, false);
+  });
+}
+
+bool Bar::accordionAutoCloseBlocked(const BarInstance& instance, const BarCapsuleRun& run) const {
+  if (instance.attachedPopupCount > 0) {
+    return true;
+  }
+  const auto& panels = PanelManager::instance();
+  if (panels.isOpen()
+      && panels.attachedPanelOutput() == instance.output
+      && panels.attachedSourceBarName() == instance.barConfig.name) {
+    return true;
+  }
+  return instance.pointerInside
+      && run.shell != nullptr
+      && pointInsideNode(run.shell, instance.lastPointerSx, instance.lastPointerSy);
+}
+
+void Bar::loadPersistedAccordionState() {
+  if (m_persistedAccordionLoaded) {
+    return;
+  }
+  m_persistedAccordionLoaded = true;
+  if (const auto stored = m_config->stateStringArray("bar_accordion", "open")) {
+    m_persistedAccordionOpen.insert(stored->begin(), stored->end());
+  }
+}
+
+bool Bar::clickAccordionInitiallyOpen(const BarCapsuleRun& run) {
+  if (auto it = m_clickAccordionOpen.find(run.accordionStateKey); it != m_clickAccordionOpen.end()) {
+    return it->second;
+  }
+  // Only groups without auto-close come back open after a restart; an auto-closing group would
+  // otherwise reopen just to fold again.
+  if (run.accordionAutoCloseMs > 0 || m_config == nullptr) {
+    return false;
+  }
+  loadPersistedAccordionState();
+  return m_persistedAccordionOpen.contains(run.accordionStateKey);
+}
+
+void Bar::persistClickAccordionState(const BarCapsuleRun& run, bool expanded) {
+  if (run.accordionStateKey.empty()) {
+    return;
+  }
+  m_clickAccordionOpen[run.accordionStateKey] = expanded;
+  if (m_config == nullptr) {
+    return;
+  }
+  loadPersistedAccordionState();
+  const bool persistOpen = expanded && run.accordionAutoCloseMs <= 0;
+  const bool changed = persistOpen ? m_persistedAccordionOpen.insert(run.accordionStateKey).second
+                                   : m_persistedAccordionOpen.erase(run.accordionStateKey) > 0;
+  if (!changed) {
+    return;
+  }
+  std::vector<std::string> open(m_persistedAccordionOpen.begin(), m_persistedAccordionOpen.end());
+  std::ranges::sort(open);
+  m_config->setStateStringArray("bar_accordion", "open", open);
 }
 
 void Bar::beginWidgetPeekAnimation(BarInstance& instance, Widget& widget, bool expanded) {
@@ -3917,6 +4118,7 @@ bool Bar::onPointerEvent(const PointerEvent& event) {
   case PointerEvent::Type::Leave: {
     if (m_hoveredInstance != nullptr) {
       m_hoveredInstance->pointerInside = false;
+      m_hoveredInstance->accordionPressShell = nullptr;
       m_hoveredInstance->inputDispatcher.pointerLeave();
       updateAccordionExpansion(*m_hoveredInstance, nullptr);
       updateWidgetPeek(*m_hoveredInstance, nullptr);
@@ -3954,6 +4156,11 @@ bool Bar::onPointerEvent(const PointerEvent& event) {
     const auto sx = static_cast<float>(event.sx);
     const auto sy = static_cast<float>(event.sy);
     bool pressed = event.pressed;
+    // Ahead of the widgets, so the handle toggles the group whatever its own click (or its items) would do.
+    if (event.button == BTN_LEFT && handleAccordionHandleButton(*m_hoveredInstance, sx, sy, pressed)) {
+      consumed = true;
+      break;
+    }
     consumed = m_hoveredInstance->inputDispatcher.pointerButton(
         sx, sy, event.button, pressed, event.serial, event.time, event.touch
     );
@@ -4235,6 +4442,60 @@ std::string Bar::toggleBarIpc(std::string_view args) {
   return "ok\n";
 }
 
+std::string Bar::toggleAccordionIpc(std::string_view args) {
+  const auto parts = noctalia::ipc::splitWords(args);
+  if (parts.empty() || parts.size() > 3 || parts[0].empty()) {
+    return "error: usage: bar-accordion-toggle <group-id> [bar-name] [monitor-selector]\n";
+  }
+  const std::string& groupId = parts[0];
+  std::optional<std::string> barName;
+  std::optional<std::string> monitorSelector;
+  if (parts.size() >= 2 && !parts[1].empty()) {
+    barName = parts[1];
+  }
+  if (parts.size() >= 3 && !parts[2].empty()) {
+    monitorSelector = parts[2];
+  }
+
+  std::vector<BarInstance*> targets;
+  if (const auto collectError = collectBarIpcInstances(barName, monitorSelector, targets)) {
+    return *collectError;
+  }
+
+  // Every match flips to one shared state (folded if any is open), like bar-toggle across monitors.
+  std::vector<std::pair<BarInstance*, BarCapsuleRun*>> matches;
+  for (BarInstance* instance : targets) {
+    if (instance == nullptr) {
+      continue;
+    }
+    for (auto* runs : {&instance->startCapsuleRuns, &instance->centerCapsuleRuns, &instance->endCapsuleRuns}) {
+      for (auto& run : *runs) {
+        if (run.accordion && run.shell != nullptr && run.spec.group == groupId) {
+          matches.emplace_back(instance, &run);
+        }
+      }
+    }
+  }
+  if (matches.empty()) {
+    return "error: no accordion capsule group with id '" + groupId + "' on the matching bar(s)\n";
+  }
+
+  const bool anyExpanded =
+      std::ranges::any_of(matches, [](const auto& match) { return match.second->accordionExpanded; });
+  for (auto& [instance, run] : matches) {
+    if (run->accordionTrigger == BarAccordionTrigger::Click) {
+      setClickAccordionExpanded(*instance, *run, !anyExpanded);
+      continue;
+    }
+    run->accordionDelayTimer.stop();
+    beginAccordionAnimation(*instance, *run, !anyExpanded);
+    if (instance->surface != nullptr) {
+      instance->surface->requestLayout();
+    }
+  }
+  return "ok\n";
+}
+
 std::string Bar::toggleBarReserveSpaceIpc(std::string_view args) {
   std::optional<std::string> barName;
   std::optional<std::string> monitorSelector;
@@ -4475,6 +4736,10 @@ void Bar::registerIpc(IpcService& ipc) {
 
   ipc.bind(noctalia::cli::msg::barToggle, [this](const std::string& args) -> std::string {
     return toggleBarIpc(args);
+  });
+
+  ipc.bind(noctalia::cli::msg::barAccordionToggle, [this](const std::string& args) -> std::string {
+    return toggleAccordionIpc(args);
   });
 
   ipc.bind(noctalia::cli::msg::barReserveToggle, [this](const std::string& args) -> std::string {

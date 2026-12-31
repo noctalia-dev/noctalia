@@ -92,10 +92,38 @@ namespace noctalia::config::schema {
           field(&BarCapsuleGroupStyle::opacity, "opacity", kBarOpacityRange),
           field(&BarCapsuleGroupStyle::accordion, "accordion"),
           enumField(&BarCapsuleGroupStyle::accordionDirection, "accordion_direction", kBarAccordionDirections),
+          // Emitted only when non-default so hover groups (and existing exports) stay unchanged.
+          [] {
+            auto trigger =
+                enumField(&BarCapsuleGroupStyle::accordionTrigger, "accordion_trigger", kBarAccordionTriggers);
+            trigger.write = [](toml::table& tbl, const BarCapsuleGroupStyle& in) {
+              if (in.accordionTrigger != BarAccordionTrigger::Hover) {
+                tbl.insert_or_assign(
+                    "accordion_trigger", std::string(enumToKey(kBarAccordionTriggers, in.accordionTrigger))
+                );
+              }
+            };
+            return trigger;
+          }(),
+          [] {
+            auto handle = enumField(&BarCapsuleGroupStyle::accordionHandle, "accordion_handle", kBarAccordionHandles);
+            handle.write = [](toml::table& tbl, const BarCapsuleGroupStyle& in) {
+              if (in.accordionHandle != BarAccordionHandle::Arrow) {
+                tbl.insert_or_assign(
+                    "accordion_handle", std::string(enumToKey(kBarAccordionHandles, in.accordionHandle))
+                );
+              }
+            };
+            return handle;
+          }(),
           optionalIntField(
               &BarCapsuleGroupStyle::accordionDurationMs, "accordion_duration", kBarCapsuleAccordionMsRange
           ),
           optionalIntField(&BarCapsuleGroupStyle::accordionDelayMs, "accordion_delay_ms", kBarCapsuleAccordionMsRange),
+          optionalIntField(
+              &BarCapsuleGroupStyle::accordionAutoCloseMs, "accordion_auto_close_ms",
+              kBarCapsuleAccordionAutoCloseMsRange
+          ),
           optionalIntField(&BarCapsuleGroupStyle::widgetSpacing, "widget_spacing"),
       };
       return s;
