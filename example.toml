@@ -25,6 +25,7 @@ password_style        = "default"    # default | random
 readline_shortcuts    = false        # readline-style shortcuts in every text field (Ctrl+A = line start)
 settings_show_advanced = true        # show advanced settings by default in Settings
 settings_expand_all_groups = false   # expand every group on Settings pages by default
+settings_sidebar_sort = "default"    # default | alphabetical; sort Settings sidebar sections
 # settings_window_translucent = false  # translucent settings window background
 show_location         = true         # hide weather location text in shell UI when false
 app_icon_source       = "desktop"    # desktop | window; dock, taskbar and window switcher

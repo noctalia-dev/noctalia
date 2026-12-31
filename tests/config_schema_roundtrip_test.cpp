@@ -525,6 +525,7 @@ location = "https://example.invalid/bad"
     c.shell.avatarPath = "/home/u/face.png";
     c.shell.circularAvatar = false;
     c.shell.settingsWindowTranslucent = true;
+    c.shell.settingsSidebarSort = SettingsSidebarSort::Alphabetical;
     c.shell.animation.speed = 1.5F;
     c.shell.shadow.direction = ShadowDirection::UpLeft;
     c.shell.panel.transparencyMode = PanelTransparencyMode::Glass;
@@ -1239,6 +1240,7 @@ widget_spacing = 8
   const Config probe = makeProbe();
   const toml::table serialized = config_export::serialize(probe);
   TEST_CHECK(Config{}.shell.appIconSource == AppIconSource::DESKTOP);
+  TEST_CHECK(Config{}.shell.settingsSidebarSort == SettingsSidebarSort::Default);
   TEST_CHECK(serialized["shell"]["app_icon_source"].value<std::string>() == std::optional<std::string>{"window"});
 
   {
