@@ -346,6 +346,7 @@ void Application::initLockScreenAndSession() {
     return !m_configService.config().wallpaper.automation.pauseOnFullscreen
         || !m_compositorPlatform.foreignToplevels().hasFullscreenToplevel();
   });
+  m_lastLockscreenWallpaperPath = m_configService.getLockscreenWallpaperPath(std::string());
   m_configService.addReloadCallback([this] {
     if (m_logindService != nullptr) {
       m_logindService->setSessionLockIntegrationEnabled(m_configService.isLockScreenEnabled());
@@ -354,6 +355,10 @@ void Application::initLockScreenAndSession() {
     m_lockScreen.onConfigChanged();
     m_lockscreenWidgetsController.onLockStateChanged();
     syncLockScreenDoNotDisturb();
+    if (m_syncScriptApiOutputs) {
+      m_syncScriptApiOutputs();
+    }
+    checkLockscreenWallpaperHook();
   });
   m_lockScreen.setSessionHooks(
       [this] {

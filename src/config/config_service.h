@@ -116,6 +116,15 @@ public:
   bool isWallpaperFavorite(std::string_view path) const;
   const WallpaperFavorite* wallpaperFavorite(std::string_view path) const;
   void setWallpaperFavorite(std::string path, const std::optional<WallpaperFavorite>& preset = std::nullopt);
+
+  // Effective lock screen wallpaper: lockscreen.wallpaper if set, else the desktop wallpaper.
+  std::string getLockscreenWallpaperPath(const std::string& connectorName) const;
+  bool setLockscreenWallpaperPath(const std::string& path);
+  // Removes the override, falling back to lockscreen.wallpaper from config.toml, else the desktop
+  // wallpaper. Returns true when the override is cleared, including when it already was; false when
+  // the settings could not be written.
+  bool clearLockscreenWallpaperPath();
+
   void removeWallpaperFavorite(std::string_view path);
 
   // Add/remove a plugin id ("author/plugin") from the effective [plugins].enabled
