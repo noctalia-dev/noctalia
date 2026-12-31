@@ -7,10 +7,18 @@ sidebar:
 
 Shows the current power profile using a glyph. Left-click steps forward through the available profiles, right-click steps back, and scrolling does the same - all rebindable as [widget actions](/noctalia/bar/actions/).
 
-This widget has no settings of its own beyond the shared ones (`scale`, `enabled`, capsule styling, actions).
+The default is an icon. Enable **Show label** to add text and disable **Show glyph** for text alone. Keep at least one enabled. Use `{label}` for the full display name or `{short_label}` for a compact bar. The tooltip shows the display name and description. Set the provider, profile order, visibility and labels in **Settings → System → Power**. Expand a profile with **Edit** to activate or customize it.
+
+This example opens the Power tab on right-click and leaves both scroll directions unbound.
 
 ```toml
+[widget.power_profile]
+show_glyph = true
+show_label = true
+profile_format = "{short_label}"
+
 [widget.power_profile.actions]
+right = "panel-open control-center power"
 scroll_up = "none"    # leave the wheel alone
 scroll_down = "none"
 ```
@@ -22,4 +30,4 @@ noctalia msg power-set balanced
 noctalia msg power-cycle
 ```
 
-`power-set` activates a named profile such as `performance`, `balanced`, or `power-saver`. `power-cycle` switches to the next available profile and wraps to the first. See [System Controls → Power profile](/noctalia/ipc/system-controls/#power-profile) for service requirements and command details.
+`power-set` activates a named profile such as `performance`, `balanced`, or `power-saver`. `power-cycle` switches to the next visible profile that participates in cycling and wraps to the first. See [System Controls → Power profile](/noctalia/ipc/system-controls/#power-profile) for service requirements and command details.

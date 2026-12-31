@@ -218,8 +218,9 @@ void Application::onPowerProfileChangedForEvents(const PowerProfilesState& state
   }
   const std::string prev = *m_prevPowerProfileActiveForEvents;
   if (prev != state.activeProfile) {
-    if (origin != PowerProfilesChangeOrigin::Noctalia) {
-      m_osdOverlay.show(powerProfileOsdContent(state.activeProfile));
+    if (origin == PowerProfilesChangeOrigin::Noctalia ? m_powerProfilesService->feedbackRequested()
+                                                      : m_powerProfilesService->config().externalOsd) {
+      m_osdOverlay.show(powerProfileOsdContent(*m_powerProfilesService));
     }
     m_hookManager.fire(
         HookKind::PowerProfileChanged,

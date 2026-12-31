@@ -2,6 +2,7 @@
 
 #include "config/color_spec.h"
 #include "config/config_limits.h"
+#include "config/power_profiles.h"
 #include "config/widget_setting_value.h"
 #include "core/input/key_chord.h"
 #include "core/input/keybind_action.h"
@@ -1553,6 +1554,7 @@ struct SystemConfig {
   };
 
   MonitorConfig monitor;
+  PowerProfileConfig power;
 
   bool operator==(const SystemConfig&) const = default;
 };

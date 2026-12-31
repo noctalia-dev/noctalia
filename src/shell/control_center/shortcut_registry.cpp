@@ -287,15 +287,19 @@ namespace {
     std::string defaultLabel() const override { return i18n::tr("control-center.shortcuts.power-profile"); }
     std::string displayLabel() const override {
       if (m_svc != nullptr && !m_svc->activeProfile().empty()) {
-        return profileLabel(m_svc->activeProfile());
+        return m_svc->presentation(m_svc->activeProfile()).shortLabel;
       }
       return defaultLabel();
     }
     std::string_view iconOn() const override {
-      return profileGlyphName(m_svc != nullptr ? m_svc->activeProfile() : "");
+      if (m_svc == nullptr) {
+        return kIconOff;
+      }
+      const auto& icon = m_svc->config().entry(m_svc->state().backend, m_svc->activeProfile()).icon;
+      return icon.empty() ? profileGlyphName(m_svc->activeProfile()) : std::string_view(icon);
     }
     static constexpr std::string_view kIconOff = "balanced";
-    std::string_view iconOff() const override { return kIconOff; }
+    std::string_view iconOff() const override { return iconOn(); }
     bool isToggle() const override { return true; }
     bool active() const override {
       return m_svc != nullptr && !m_svc->activeProfile().empty() && m_svc->activeProfile() != "balanced";

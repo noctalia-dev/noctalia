@@ -1375,6 +1375,16 @@ void Application::initSystemBusServices() {
 
     try {
       m_powerProfilesService = std::make_unique<PowerProfilesService>(*m_systemBus);
+      m_settingsWindow.setPowerProfiles(m_powerProfilesService.get());
+      m_powerProfilesService->configure(m_configService.config().system.power);
+      m_configService.addReloadCallback(
+          [this] {
+            if (m_powerProfilesService) {
+              m_powerProfilesService->configure(m_configService.config().system.power);
+            }
+          },
+          "power-profiles"
+      );
       m_powerProfilesService->setChangeCallback(
           [this, shouldRefreshControlCenter](const PowerProfilesState& state, PowerProfilesChangeOrigin origin) {
             m_bar.refresh();
@@ -1382,6 +1392,11 @@ void Application::initSystemBusServices() {
               m_panelManager.refresh();
             }
 
+            m_settingsWindow.onExternalOptionsChanged();
+            if (state.backend != m_powerBackend) {
+              m_powerBackend = state.backend;
+              m_prevPowerProfileActiveForEvents.reset();
+            }
             const std::string& active = state.activeProfile;
             if (active.empty()) {
               return;
@@ -1399,6 +1414,7 @@ void Application::initSystemBusServices() {
       }
     } catch (const std::exception& e) {
       kLog.warn("power profiles disabled: {}", e.what());
+      m_settingsWindow.setPowerProfiles(nullptr);
       m_powerProfilesService.reset();
     }
 

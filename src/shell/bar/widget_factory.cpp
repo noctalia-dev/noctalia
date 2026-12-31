@@ -45,6 +45,7 @@
 #include "shell/bar/widgets/notification_widget_definition.h"
 #include "shell/bar/widgets/plugin_widget.h"
 #include "shell/bar/widgets/power_profile_widget.h"
+#include "shell/bar/widgets/power_profile_widget_definition.h"
 #include "shell/bar/widgets/privacy_widget.h"
 #include "shell/bar/widgets/privacy_widget_definition.h"
 #include "shell/bar/widgets/screenshot_widget.h"
@@ -270,7 +271,7 @@ std::unique_ptr<Widget> WidgetFactory::create(
             );
           }},
       {"power_profile", [](const WidgetFactory& f, const BuiltinWidgetContext& context) {
-            return createWidget<PowerProfileWidget>(context.contentScale, f.m_powerProfiles);
+            return createWidget<PowerProfileWidget>(context.contentScale, f.m_powerProfiles, powerProfileWidgetDefinition().resolve(context.config, context.settingContext));
           }},
       {"privacy", [](const WidgetFactory& f, const BuiltinWidgetContext& context) {
             return createWidget<PrivacyWidget>(

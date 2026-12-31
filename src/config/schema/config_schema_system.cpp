@@ -45,6 +45,32 @@ namespace noctalia::config::schema {
   }
 
   namespace {
+    const Schema<PowerProfileConfig>& powerSchema() {
+      static const Schema<PowerProfileEntry> entry = {
+          field(&PowerProfileEntry::label, "label"),
+          field(&PowerProfileEntry::shortLabel, "short_label"),
+          field(&PowerProfileEntry::description, "description"),
+          field(&PowerProfileEntry::icon, "icon"),
+          field(&PowerProfileEntry::osdLabel, "osd_label"),
+          field(&PowerProfileEntry::osdIcon, "osd_icon"),
+          field(&PowerProfileEntry::visible, "visible"),
+          field(&PowerProfileEntry::cycle, "cycle"),
+          field(&PowerProfileEntry::position, "position"),
+      };
+      const auto setId = [](PowerProfileEntry& item, std::string_view id) { item.id = id; };
+      const auto idOf = [](const PowerProfileEntry& item) { return item.id; };
+      static const Schema<PowerProfileConfig> schema = {
+          field(&PowerProfileConfig::backend, "backend"),
+          field(&PowerProfileConfig::osdFormat, "osd_format"),
+          field(&PowerProfileConfig::externalOsd, "external_osd"),
+          namedMap<PowerProfileConfig, PowerProfileEntry>(&PowerProfileConfig::ppd, "ppd", entry, setId, idOf, true),
+          namedMap<PowerProfileConfig, PowerProfileEntry>(
+              &PowerProfileConfig::tuned, "tuned", entry, setId, idOf, true
+          ),
+      };
+      return schema;
+    }
+
     // Poll-second floats are stored verbatim here; the [1,120]/disabled clamping
     // happens at consumption, not at parse time; so no Range is attached.
     const Schema<SystemConfig::MonitorConfig>& systemMonitorSchema() {
@@ -91,6 +117,7 @@ namespace noctalia::config::schema {
 
   const Schema<SystemConfig>& systemSchema() {
     static const Schema<SystemConfig> s = {
+        subTable(&SystemConfig::power, "power", powerSchema()),
         subTable(&SystemConfig::monitor, "monitor", systemMonitorSchema()),
     };
     return s;

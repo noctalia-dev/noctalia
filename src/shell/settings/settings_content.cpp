@@ -1006,7 +1006,11 @@ namespace settings {
             } else if constexpr (std::is_same_v<T, RangeSliderSetting>) {
               return makeRangeSlider(control, entry.path);
             } else if constexpr (std::is_same_v<T, TextSetting>) {
-              if (isDockLauncherIconPath(entry.path)) {
+              if (isDockLauncherIconPath(entry.path)
+                  || (entry.path.size() == 5
+                      && entry.path[0] == "system"
+                      && entry.path[1] == "power"
+                      && (entry.path.back() == "icon" || entry.path.back() == "osd_icon"))) {
                 return makeGlyphText(control, entry.path);
               }
               if (control.browseMode != TextSettingBrowseMode::None) {
