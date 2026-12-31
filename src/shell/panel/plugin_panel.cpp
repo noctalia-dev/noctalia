@@ -78,7 +78,7 @@ PluginPanel::PluginPanel(scripting::PluginRuntimeContext context, const PluginPa
       m_preferredHeight(options.height > 0.0 ? static_cast<float>(options.height) : kDefaultPanelHeight),
       m_widthFill(options.widthFill), m_heightFill(options.heightFill), m_heightContent(options.heightContent),
       m_maxContentHeight(static_cast<float>(options.maxHeight)), m_dismissOnOutsideClick(options.dismissOnOutsideClick),
-      m_keyboardMode(keyboardModeFromManifest(options.keyboardFocus)),
+      m_modal(options.modal), m_keyboardMode(keyboardModeFromManifest(options.keyboardFocus)),
       m_layer(pinnedLayerFromManifest(options.shellConfig.layer)), m_persistent(options.persistent),
       m_shellConfig(options.shellConfig), m_pluginApiVersion(options.pluginApiVersion) {
   // The manifest parser already validated every spec, so a parse failure here means the two

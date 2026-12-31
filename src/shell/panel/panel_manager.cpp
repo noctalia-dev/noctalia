@@ -435,6 +435,7 @@ void PanelManager::initialize(CompositorPlatform& platform, ConfigService* confi
   m_config = config;
   m_renderContext = renderContext;
   m_clickShield.initialize(platform.wayland());
+  m_modalBackdrop.initialize(platform.wayland());
   m_persistentHost.initialize(platform, config, renderContext);
 }
 
@@ -570,6 +571,7 @@ void PanelManager::onAttachedBarLayerChanged(
     return;
   }
   m_clickShield.setLayer(layer);
+  m_modalBackdrop.setLayer(layer);
   m_layerSurface->setLayer(layer);
   m_panelLayer = layer;
 }
@@ -992,6 +994,9 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
   const PanelKeyboardPlan attachedKeyboardPlan =
       resolvePanelKeyboardPlan(m_activePanel->keyboardMode(), hasFocusGrab, hasFocusGrab && wantsOutsideDismiss, true);
 
+  // Before the panel surface exists, so the backdrop stacks below it.
+  syncModalBackdrop(panelLayer);
+
   if (wantsOutsideDismiss) {
     activateClickShield(panelLayer);
   }
@@ -1038,6 +1043,7 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
 
   const auto resetPanelOpenState = [this] {
     deactivateOutsideClickHandlers();
+    m_modalBackdrop.deactivate();
     m_surface.reset();
     m_layerSurface = nullptr;
     m_output = nullptr;
@@ -1318,9 +1324,14 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
     m_layerSurface = layerSurfaceUnique.get();
     m_surface = std::move(layerSurfaceUnique);
     configureSurfaceCallbacks(*m_surface);
-    if (wantsOutsideDismiss) {
+    if (wantsOutsideDismiss || m_activePanel->isModal()) {
       m_panelOutputInputRect = InputRect{visualX, visualY, static_cast<int>(panelWidth), static_cast<int>(panelHeight)};
-      m_clickShield.setPanelInputRect(request.output, *m_panelOutputInputRect);
+      if (wantsOutsideDismiss) {
+        m_clickShield.setPanelInputRect(request.output, *m_panelOutputInputRect);
+      }
+      if (m_modalBackdrop.isActive()) {
+        m_modalBackdrop.setPanelInputRect(request.output, *m_panelOutputInputRect);
+      }
     }
 
     m_inTransition = true;
@@ -1384,6 +1395,7 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
     }
     if (m_panelLayer != floatingPanelLayer) {
       m_clickShield.setLayer(floatingPanelLayer);
+      m_modalBackdrop.setLayer(floatingPanelLayer);
       m_panelLayer = floatingPanelLayer;
     }
   }
@@ -1413,9 +1425,14 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
   m_attachedPanelGeometry.reset();
   m_attachedToBar = false;
   configureSurfaceCallbacks(*m_surface);
-  if (wantsOutsideDismiss) {
+  if (wantsOutsideDismiss || m_activePanel->isModal()) {
     m_panelOutputInputRect = detachedPanelInputRect;
-    m_clickShield.setPanelInputRect(request.output, *m_panelOutputInputRect);
+    if (wantsOutsideDismiss) {
+      m_clickShield.setPanelInputRect(request.output, *m_panelOutputInputRect);
+    }
+    if (m_modalBackdrop.isActive()) {
+      m_modalBackdrop.setPanelInputRect(request.output, *m_panelOutputInputRect);
+    }
   }
 
   // Guard against re-entrancy: initialize can process queued Wayland events.
@@ -1453,6 +1470,50 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
   if (m_panelOpenedCallback) {
     m_panelOpenedCallback();
   }
+}
+
+void PanelManager::refreshModalBackdrop() {
+  if (isOpen() && !m_closing && m_modalBackdrop.isActive()) {
+    syncModalBackdrop(m_panelLayer, true);
+  }
+}
+
+void PanelManager::syncModalBackdrop(LayerShellLayer layer, bool refresh) {
+  const float dim = m_config != nullptr ? m_config->config().shell.panel.modalDim : 0.0F;
+  if (m_activePanel == nullptr || m_platform == nullptr || !m_activePanel->isModal() || dim <= 0.0F) {
+    m_modalBackdrop.deactivate();
+    return;
+  }
+  std::vector<wl_output*> outputs;
+  outputs.reserve(m_platform->outputs().size());
+  for (const auto& wlOutput : m_platform->outputs()) {
+    if (wlOutput.output != nullptr) {
+      outputs.push_back(wlOutput.output);
+    }
+  }
+  if (refresh) {
+    m_modalBackdrop.updateOutputs(outputs, dim);
+    if (m_output != nullptr && m_panelOutputInputRect) {
+      m_modalBackdrop.setPanelInputRect(m_output, *m_panelOutputInputRect);
+    }
+    return;
+  }
+  const bool absorbOutsideClicks = !m_activePanel->dismissOnOutsideClick();
+  m_modalBackdrop.activate(outputs, layer, dim, absorbOutsideClicks);
+}
+
+void PanelManager::scheduleModalBackdropRelease() {
+  if (!m_modalBackdrop.isActive()) {
+    return;
+  }
+  // Deferred: a modal panel replacing this one (a chained prompt) opens right after
+  // destroyPanel() returns and keeps the same backdrop instead of flickering. If no
+  // modal panel is open by then (closed for good, or the reopen failed), drop it.
+  DeferredCall::callLater([this] {
+    if (!isOpen() || m_closing || m_activePanel == nullptr || !m_activePanel->isModal()) {
+      m_modalBackdrop.deactivate();
+    }
+  });
 }
 
 void PanelManager::activateClickShield(LayerShellLayer layer) {
@@ -1793,6 +1854,12 @@ void PanelManager::destroyPanel() {
   }
   if (attachedOutput != nullptr && m_attachedPanelStateCallback) {
     m_attachedPanelStateCallback(attachedOutput, attachedBarName, false);
+  }
+  if (m_afterCaptureClose) {
+    // A capture follows right away: the backdrop must not be in it.
+    m_modalBackdrop.deactivate();
+  } else {
+    scheduleModalBackdropRelease();
   }
   if (m_panelClosedCallback) {
     m_panelClosedCallback();
@@ -2701,10 +2768,12 @@ void PanelManager::onConfigReloaded() {
     const LayerShellLayer panelLayer = resolveFloatingPanelLayer(m_config, m_activePanelId, *m_activePanel);
     if (panelLayer != m_panelLayer) {
       m_clickShield.setLayer(panelLayer);
+      m_modalBackdrop.setLayer(panelLayer);
       m_layerSurface->setLayer(panelLayer);
       m_panelLayer = panelLayer;
     }
   }
+  refreshModalBackdrop();
 
   if (m_attachedToBar) {
     applyAttachedReveal(m_attachedRevealProgress);
@@ -2761,6 +2830,7 @@ void PanelManager::onConfigReloaded() {
   const LayerShellLayer attachedLayer = attachedPanelLayerFromBarPolicy(barConfig.layer);
   if (m_layerSurface != nullptr && attachedLayer != m_panelLayer) {
     m_clickShield.setLayer(attachedLayer);
+    m_modalBackdrop.setLayer(attachedLayer);
     m_layerSurface->setLayer(attachedLayer);
     m_panelLayer = attachedLayer;
   }
@@ -3127,6 +3197,9 @@ bool PanelManager::setCardHeight(std::uint32_t height) {
     m_panelOutputInputRect->height = static_cast<int>(height);
     if (m_output != nullptr) {
       m_clickShield.setPanelInputRect(m_output, *m_panelOutputInputRect);
+      if (m_modalBackdrop.isActive()) {
+        m_modalBackdrop.setPanelInputRect(m_output, *m_panelOutputInputRect);
+      }
     }
   }
   if (m_contentFit.attachedSlotGeometry.has_value()) {

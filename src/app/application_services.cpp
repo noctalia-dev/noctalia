@@ -949,6 +949,7 @@ void Application::reconcileOutputSurfaces() {
   m_osdOverlay.onOutputChange();
   m_windowSwitcher.onOutputChange();
   m_pluginLayerHost.onOutputChange();
+  m_panelManager.refreshModalBackdrop();
 }
 
 void Application::initWaylandCallbacks() {
