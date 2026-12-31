@@ -12,6 +12,18 @@
       "swipe-too-short": "Swipe was too short, try again",
       "too-many-attempts": "Fingerprint disabled (too many attempts)"
     },
+    "gaze": {
+      "confirm": "Face verified. Press Enter to confirm, Esc to cancel.",
+      "face-verified": "Face verified",
+      "failed": "Face authentication failed",
+      "look-camera": "Look at the camera…",
+      "look-or-password": "Look at the camera or enter your password",
+      "not-detected": "Face not detected. Enter your password.",
+      "not-recognized": "Face not recognized. Enter your password.",
+      "timed-out": "Face authentication timed out. Enter your password.",
+      "too-dark": "Too dark for face authentication. Enter your password.",
+      "unavailable": "Face authentication unavailable. Enter your password."
+    },
     "pam": {
       "authentication-failed": "Authentication failed",
       "start-failed": "PAM start failed",

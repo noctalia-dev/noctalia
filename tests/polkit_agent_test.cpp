@@ -21,6 +21,7 @@ namespace {
   PolkitAgentSession* gSession = nullptr;
   int gStarts = 0;
   int gResponses = 0;
+  std::string gLastResponse;
   std::function<void(PolkitAgentSession*)> gOnInitiate;
   std::function<void(PolkitAgentSession*)> gOnResponse;
 
@@ -125,6 +126,54 @@ namespace {
     dismiss(agent, outcome);
   }
 
+  // The user's Enter answers gaze's confirmation with its token, not an empty string.
+  void gazeConfirmationIsAnsweredWithToken(PolkitAgent& agent) {
+    gStarts = 0;
+    RequestResult outcome;
+    beginRequest(outcome);
+    g_signal_emit_by_name(gSession, "show-info", "GAZE_MSG_LOOK_OR_PASSWORD");
+    prompt();
+    // Held back: it is usually gaze's vehicle for the confirmation.
+    TEST_CHECK(!agent.isResponseRequired());
+    g_signal_emit_by_name(gSession, "show-info", "GAZE_REQUIRE_CONFIRMATION");
+    TEST_CHECK(agent.isResponseRequired() && agent.isConfirmMode());
+    TEST_CHECK(agent.inputPrompt() == "Face verified. Press Enter to confirm, Esc to cancel.");
+    TEST_CHECK(agent.supplementaryMessage().empty());
+    const int responses = gResponses;
+    agent.submitResponse("");
+    TEST_CHECK(gResponses == responses + 1);
+    TEST_CHECK(gLastResponse == "GAZE_CONFIRMED");
+    TEST_CHECK(!agent.isConfirmMode());
+    complete(true);
+    pump();
+    TEST_CHECK(outcome.finished && outcome.authorized);
+  }
+
+  // Without a confirmation the held request is shown as the password fallback.
+  void gazePasswordFallbackAppearsAfterHold(PolkitAgent& agent) {
+    RequestResult outcome;
+    beginRequest(outcome);
+    g_signal_emit_by_name(gSession, "show-info", "GAZE_MSG_LOOK_OR_PASSWORD");
+    prompt();
+    TEST_CHECK(!agent.isResponseRequired());
+    g_usleep(500 * 1000);
+    pump();
+    TEST_CHECK(agent.isResponseRequired() && !agent.isConfirmMode());
+    dismiss(agent, outcome);
+  }
+
+  void gazeConfirmationCanBeCancelled(PolkitAgent& agent) {
+    RequestResult outcome;
+    beginRequest(outcome);
+    prompt();
+    g_signal_emit_by_name(gSession, "show-info", "GAZE_REQUIRE_CONFIRMATION");
+    TEST_CHECK(agent.isConfirmMode());
+    const int responses = gResponses;
+    dismiss(agent, outcome);
+    TEST_CHECK(gResponses == responses);
+    TEST_CHECK(!agent.isConfirmMode());
+  }
+
   void submittedResponseAllowsRetryButNotFailureLoop(PolkitAgent& agent) {
     gStarts = 0;
     RequestResult outcome;
@@ -202,8 +251,9 @@ extern "C" void __wrap_polkit_agent_session_initiate(PolkitAgentSession* session
   }
 }
 
-extern "C" void __wrap_polkit_agent_session_response(PolkitAgentSession* session, const gchar*) {
+extern "C" void __wrap_polkit_agent_session_response(PolkitAgentSession* session, const gchar* response) {
   ++gResponses;
+  gLastResponse = response != nullptr ? response : "";
   if (gOnResponse) {
     gOnResponse(session);
   }
@@ -231,6 +281,9 @@ int main(int argc, char* argv[]) {
     emptySubmissionDoesNotEnableRetry(agent);
     submittedResponseAllowsRetryButNotFailureLoop(agent);
     retryCanSucceed(agent);
+    gazeConfirmationIsAnsweredWithToken(agent);
+    gazePasswordFallbackAppearsAfterHold(agent);
+    gazeConfirmationCanBeCancelled(agent);
     authorityCanCancelFailedRequest(agent);
   }
   g_clear_object(&gSession);

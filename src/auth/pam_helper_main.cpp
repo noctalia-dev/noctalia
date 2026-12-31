@@ -5,8 +5,10 @@
 // pam_tcb's password-check helper) can grant them to this helper alone, never
 // to the shell. It takes no arguments and only authenticates the invoking user.
 
+#include "auth/gaze_protocol.h"
 #include "auth/pam_helper_protocol.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdint>
 #include <cstdlib>
@@ -15,6 +17,7 @@
 #include <pwd.h>
 #include <security/pam_appl.h>
 #include <string>
+#include <string_view>
 #include <unistd.h>
 #include <vector>
 
@@ -61,6 +64,30 @@ namespace {
     std::free(replies);
   }
 
+  [[nodiscard]] bool sendFrame(pam_helper::Status status) {
+    const auto code = static_cast<std::uint8_t>(status);
+    const std::int32_t rc = 0;
+    return pam_helper::writeAll(STDOUT_FILENO, &pam_helper::kProtocolVersion, sizeof(pam_helper::kProtocolVersion))
+        && pam_helper::writeAll(STDOUT_FILENO, &code, sizeof(code))
+        && pam_helper::writeAll(STDOUT_FILENO, &rc, sizeof(rc));
+  }
+
+  void forwardMessage(pam_helper::Status status, std::string_view text) {
+    const auto len = static_cast<std::uint32_t>(std::min<std::size_t>(text.size(), pam_helper::kMaxMessageBytes));
+    if (sendFrame(status) && pam_helper::writeAll(STDOUT_FILENO, &len, sizeof(len))) {
+      (void)pam_helper::writeAll(STDOUT_FILENO, text.data(), len);
+    }
+  }
+
+  [[nodiscard]] bool askUserToConfirm(bool& confirmed) {
+    std::uint8_t answer = 0;
+    if (!sendFrame(pam_helper::Status::ConfirmRequest) || !pam_helper::readAll(STDIN_FILENO, &answer, sizeof(answer))) {
+      return false;
+    }
+    confirmed = answer == 1;
+    return true;
+  }
+
   int pamConversation(int numMsg, const pam_message** msg, pam_response** response, void* appdataPtr) {
     if (numMsg <= 0 || msg == nullptr || response == nullptr || appdataPtr == nullptr) {
       return PAM_CONV_ERR;
@@ -76,6 +103,27 @@ namespace {
       if (msg[i] == nullptr) {
         freeReplies(replies, i);
         return PAM_CONV_ERR;
+      }
+
+      const std::string_view text = msg[i]->msg != nullptr ? msg[i]->msg : "";
+      const bool isPrompt = msg[i]->msg_style == PAM_PROMPT_ECHO_OFF || msg[i]->msg_style == PAM_PROMPT_ECHO_ON;
+      if (isPrompt && gaze::isConfirmationRequest(text)) {
+        // Only the user's keypress answers; never reply on their behalf.
+        bool confirmed = false;
+        if (!askUserToConfirm(confirmed)) {
+          freeReplies(replies, i);
+          return PAM_CONV_ERR;
+        }
+        replies[i].resp = ::strdup(std::string(confirmed ? gaze::kConfirmed : gaze::kCancel).c_str());
+        if (replies[i].resp == nullptr) {
+          freeReplies(replies, i + 1);
+          return PAM_BUF_ERR;
+        }
+        continue;
+      }
+      if (!isPrompt && gaze::classify(text) != gaze::Message::None) {
+        forwardMessage(msg[i]->msg_style == PAM_ERROR_MSG ? pam_helper::Status::Error : pam_helper::Status::Info, text);
+        continue;
       }
 
       switch (msg[i]->msg_style) {

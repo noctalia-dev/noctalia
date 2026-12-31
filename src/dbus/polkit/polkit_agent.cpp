@@ -1,5 +1,6 @@
 #include "dbus/polkit/polkit_agent.h"
 
+#include "auth/gaze_messages.h"
 #include "core/log.h"
 #include "dbus/polkit/polkit_session_support.h"
 #include "i18n/i18n.h"
@@ -44,6 +45,8 @@ namespace {
       kLog.warn("unknown exception in polkit callback {}; ignoring", name);
     }
   }
+
+  constexpr guint kRevealHoldMs = 400;
 
   std::optional<std::string> usernameFromUid(uid_t uid) {
     passwd pwd{};
@@ -285,6 +288,12 @@ struct PolkitAgent::Impl {
   bool responseRequired = false;
   bool responseVisible = false;
   bool responseSubmitted = false;
+  bool confirmMode = false;
+  bool gazeScanning = false;
+  // A password request mid-scan is usually pam_gaze's vehicle for the confirmation, which
+  // follows ~150 ms later. Keep it out of the UI until then.
+  bool revealHeld = false;
+  guint revealSource = 0;
   std::string sessionError;
   std::string inputPrompt;
   std::string supplementaryMessage;
@@ -472,6 +481,24 @@ struct PolkitAgent::Impl {
     });
   }
 
+  static gboolean revealHoldExpired(gpointer userData) noexcept {
+    auto* self = static_cast<Impl*>(userData);
+    self->revealSource = 0;
+    guardPolkitCallback("revealHold", [&] {
+      self->revealHeld = false;
+      self->emitStateChanged();
+    });
+    return G_SOURCE_REMOVE;
+  }
+
+  void cancelRevealHold() {
+    revealHeld = false;
+    if (revealSource != 0) {
+      g_source_remove(revealSource);
+      revealSource = 0;
+    }
+  }
+
   void emitStateChanged() {
     if (stateCallback) {
       stateCallback();
@@ -482,6 +509,9 @@ struct PolkitAgent::Impl {
     responseRequired = false;
     responseVisible = false;
     responseSubmitted = false;
+    confirmMode = false;
+    gazeScanning = false;
+    cancelRevealHold();
     sessionError.clear();
     inputPrompt.clear();
     supplementaryMessage.clear();
@@ -581,13 +611,44 @@ struct PolkitAgent::Impl {
   }
 
   void handleRequest(const std::string& prompt, bool echoOn) {
-    inputPrompt = prompt.empty() ? i18n::tr("auth.polkit.default-message") : prompt;
+    confirmMode = gaze::isConfirmationRequest(prompt);
+    const gaze::Message kind = gaze::classify(prompt);
+    gazeScanning = gazeScanning || kind == gaze::Message::LookCamera || kind == gaze::Message::LookOrPassword;
+    cancelRevealHold();
+    if (gazeScanning && !confirmMode) {
+      revealHeld = true;
+      revealSource = g_timeout_add(kRevealHoldMs, &Impl::revealHoldExpired, this);
+    }
+    inputPrompt = prompt.empty() ? i18n::tr("auth.polkit.default-message") : gaze::localize(prompt);
     responseVisible = echoOn;
     responseRequired = true;
     emitStateChanged();
   }
 
-  void setSupplementary(const std::string& text, bool isError) {
+  void setSupplementary(const std::string& rawText, bool isError) {
+    // pam_gaze sends the confirmation token as info while a password request stays pending.
+    if (gaze::isConfirmationRequest(rawText) && responseRequired) {
+      confirmMode = true;
+      gazeScanning = false;
+      cancelRevealHold();
+      inputPrompt = gaze::localize(rawText);
+      supplementaryMessage.clear();
+      supplementaryError = false;
+      emitStateChanged();
+      return;
+    }
+    switch (gaze::classify(rawText)) {
+    case gaze::Message::LookCamera:
+    case gaze::Message::LookOrPassword:
+      gazeScanning = true;
+      break;
+    case gaze::Message::None:
+      break;
+    default:
+      gazeScanning = false;
+      break;
+    }
+    const std::string text = gaze::localize(rawText);
     if (isError && !text.empty()) {
       sessionError = text;
     }
@@ -621,6 +682,7 @@ struct PolkitAgent::Impl {
 
     responseRequired = false;
     responseVisible = false;
+    confirmMode = false;
     inputPrompt.clear();
     supplementaryMessage = sessionError.empty() ? i18n::tr("auth.polkit.authentication-failed") : sessionError;
     supplementaryError = true;
@@ -652,16 +714,18 @@ struct PolkitAgent::Impl {
       return;
     }
     // Empty responses make pam_unix report "conversation failed" / "auth could not identify password".
-    if (response.empty()) {
+    const std::string payload = confirmMode ? std::string(gaze::kConfirmed) : response;
+    if (payload.empty()) {
       return;
     }
+    confirmMode = false;
     responseSubmitted = true;
     responseRequired = false;
     inputPrompt.clear();
     supplementaryMessage = i18n::tr("auth.polkit.authenticating");
     supplementaryError = false;
     emitStateChanged();
-    polkit_agent_session_response(session, response.c_str());
+    polkit_agent_session_response(session, payload.c_str());
 
     while (g_main_context_pending(context)) {
       g_main_context_iteration(context, FALSE);
@@ -809,7 +873,11 @@ PolkitRequest PolkitAgent::pendingRequest() const {
   return m_impl != nullptr ? m_impl->pendingRequest() : PolkitRequest{};
 }
 
-bool PolkitAgent::isResponseRequired() const noexcept { return m_impl != nullptr && m_impl->responseRequired; }
+bool PolkitAgent::isResponseRequired() const noexcept {
+  return m_impl != nullptr && m_impl->responseRequired && !m_impl->revealHeld;
+}
+
+bool PolkitAgent::isConfirmMode() const noexcept { return m_impl != nullptr && m_impl->confirmMode; }
 
 bool PolkitAgent::responseVisible() const noexcept { return m_impl != nullptr && m_impl->responseVisible; }
 

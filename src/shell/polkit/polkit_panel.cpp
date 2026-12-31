@@ -244,7 +244,16 @@ void PolkitPanel::cancelAuth() {
 bool PolkitPanel::handleGlobalKey(
     std::uint32_t sym, std::uint32_t modifiers, bool pressed, bool /*preedit*/, bool /*repeat*/
 ) {
-  if (!pressed || !KeybindMatcher::matches(KeybindAction::Cancel, sym, modifiers)) {
+  if (!pressed) {
+    return false;
+  }
+  // No input field owns Enter while confirming.
+  if (PolkitAgent* agent = m_agentProvider != nullptr ? m_agentProvider() : nullptr;
+      agent != nullptr && agent->isConfirmMode() && KeybindMatcher::matches(KeybindAction::Validate, sym, modifiers)) {
+    submit();
+    return true;
+  }
+  if (!KeybindMatcher::matches(KeybindAction::Cancel, sym, modifiers)) {
     return false;
   }
   cancelAuth();
@@ -254,7 +263,7 @@ bool PolkitPanel::handleGlobalKey(
 
 InputArea* PolkitPanel::initialFocusArea() const {
   PolkitAgent* agent = m_agentProvider != nullptr ? m_agentProvider() : nullptr;
-  if (agent != nullptr && !agent->isResponseRequired()) {
+  if (agent != nullptr && (!agent->isResponseRequired() || agent->isConfirmMode())) {
     return m_focusArea;
   }
   return m_input != nullptr ? m_input->inputArea() : m_focusArea;
@@ -315,10 +324,11 @@ void PolkitPanel::doUpdate(Renderer& renderer) {
   m_supplementaryLabel->setText(supplementaryText);
   m_supplementaryLabel->setVisible(!supplementaryText.empty());
   m_supplementaryLabel->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
-  m_input->setVisible(needsInput);
+  const bool confirming = needsInput && agent->isConfirmMode();
+  m_input->setVisible(needsInput && !confirming);
   m_submitButton->setVisible(needsInput);
-  m_submitButton->setEnabled(needsInput && !m_input->value().empty());
-  if (needsInput && !m_lastResponseRequired) {
+  m_submitButton->setEnabled(needsInput && (confirming || !m_input->value().empty()));
+  if (needsInput && !confirming && !m_lastResponseRequired) {
     if (auto* manager = PanelManager::current(); manager != nullptr && manager->isOpenPanel("polkit")) {
       manager->focusArea(m_input->inputArea());
     }
@@ -374,6 +384,10 @@ void PolkitPanel::loadIcon(Renderer& renderer, const std::string& path, float ic
 void PolkitPanel::submit(std::string_view response) {
   PolkitAgent* agent = m_agentProvider != nullptr ? m_agentProvider() : nullptr;
   if (agent == nullptr || m_input == nullptr) {
+    return;
+  }
+  if (agent->isConfirmMode()) {
+    agent->submitResponse({});
     return;
   }
   const std::string password = response.empty() ? m_input->value() : std::string(response);
