@@ -38,6 +38,14 @@ namespace noctalia::config::schema {
       };
       return s;
     }
+
+    const Schema<OsdMediaFilterConfig>& osdMediaFilterSchema() {
+      static const Schema<OsdMediaFilterConfig> s = {
+          field(&OsdMediaFilterConfig::players, "players"),
+          field(&OsdMediaFilterConfig::trackRegex, "track_regex"),
+      };
+      return s;
+    }
   } // namespace
 
   const Schema<OsdConfig>& osdSchema() {
@@ -57,6 +65,7 @@ namespace noctalia::config::schema {
         field(&OsdConfig::offsetY, "offset_y", Range<std::int64_t>{0, std::nullopt}),
         field(&OsdConfig::monitors, "monitors"),
         subTable(&OsdConfig::kinds, "kinds", osdKindsSchema()),
+        subTable(&OsdConfig::mediaFilter, "media_filter", osdMediaFilterSchema()),
     };
     return s;
   }
