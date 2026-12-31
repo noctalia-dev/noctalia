@@ -26,6 +26,7 @@ namespace noctalia::config::schema {
         field(&LockscreenConfig::dnd, "dnd"),
         field(&LockscreenConfig::gracePeriodSeconds, "grace_period_seconds", Range<std::int64_t>{0, 60}),
         field(&LockscreenConfig::fingerprint, "fingerprint"),
+        field(&LockscreenConfig::secondAuthService, "second_auth_service"),
         field(&LockscreenConfig::allowEmptyPassword, "allow_empty_password"),
         field(&LockscreenConfig::blurredDesktop, "blurred_desktop"),
         enumArrayField(

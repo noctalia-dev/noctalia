@@ -119,8 +119,6 @@ namespace {
     int pamRc = PAM_SUCCESS;
   };
 
-  constexpr auto kHelperTimeout = std::chrono::seconds(30);
-
   // Like pam_helper::readAll, but gives up at the deadline so a hung PAM
   // backend (sssd, LDAP) cannot leave the lock screen authenticating forever.
   [[nodiscard]] bool
@@ -219,6 +217,12 @@ namespace {
 
 PamAuthenticator::Result
 PamAuthenticator::authenticateCurrentUser(std::string_view password, const Messages& messages) const {
+  return authenticateCurrentUser(password, messages, Options{});
+}
+
+PamAuthenticator::Result PamAuthenticator::authenticateCurrentUser(
+    std::string_view password, const Messages& messages, const Options& options
+) const {
   // PAM runs in a separate helper executable: the helper cannot inherit locked
   // library state from the shell's other threads, and distributions can grant
   // it the privileges their PAM stack needs without extending them to the shell.
@@ -243,7 +247,11 @@ PamAuthenticator::authenticateCurrentUser(std::string_view password, const Messa
     return fail();
   }
 
-  const char* helperArgv[] = {kHelperName, nullptr};
+  const char* helperArgv[4] = {kHelperName, nullptr, nullptr, nullptr};
+  if (!options.service.empty()) {
+    helperArgv[1] = "--service";
+    helperArgv[2] = options.service.c_str();
+  }
 
   const pid_t pid = ::fork();
   if (pid < 0) {
@@ -265,6 +273,10 @@ PamAuthenticator::authenticateCurrentUser(std::string_view password, const Messa
     ::_exit(127);
   }
 
+  if (options.pidOut != nullptr) {
+    options.pidOut->store(static_cast<std::int32_t>(pid));
+  }
+
   closeFd(inPipe[0]);
   closeFd(outPipe[1]);
 
@@ -275,7 +287,7 @@ PamAuthenticator::authenticateCurrentUser(std::string_view password, const Messa
   // replies with its own before closing stdin.
   HelperReply reply;
   bool timedOut = false;
-  const bool readOk = readReply(outPipe[0], reply, std::chrono::steady_clock::now() + kHelperTimeout, timedOut);
+  const bool readOk = readReply(outPipe[0], reply, std::chrono::steady_clock::now() + options.timeout, timedOut);
   closeFd(outPipe[0]);
 
   if (timedOut) {
@@ -288,8 +300,12 @@ PamAuthenticator::authenticateCurrentUser(std::string_view password, const Messa
     waitResult = ::waitpid(pid, &status, 0);
   } while (waitResult < 0 && errno == EINTR);
 
+  if (options.pidOut != nullptr) {
+    options.pidOut->store(-1);
+  }
+
   if (timedOut) {
-    kLog.warn("pam helper {} timed out after {}s and was killed", helperPath, kHelperTimeout.count());
+    kLog.warn("pam helper {} timed out after {}s and was killed", helperPath, options.timeout.count());
     return fail();
   }
 
