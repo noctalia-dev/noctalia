@@ -122,6 +122,11 @@ Application::Application()
       m_notificationManager.markNotificationHistorySeen();
     }
 
+    // An ssh notice dismissed with its notification.
+    if (event == NotificationEvent::Closed) {
+      m_secretPrompts.onNoticeClosed(n.id);
+    }
+
     // Keep bar widgets in sync with notification state changes.
     scheduleNotificationShellRefresh();
   });

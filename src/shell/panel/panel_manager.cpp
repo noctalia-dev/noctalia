@@ -334,7 +334,8 @@ namespace {
     if (panelId == "session") {
       return pc.sessionPosition;
     }
-    if (panelId == "polkit") {
+    // Secret prompts (pinentry, SSH_ASKPASS) go where the polkit prompt goes.
+    if (panelId == "polkit" || panelId == "secret-prompt") {
       return pc.polkitPosition;
     }
     return "auto";

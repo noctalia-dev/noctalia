@@ -1,13 +1,19 @@
 #include "core/input/key_modifiers.h"
 #include "core/text_clipboard.h"
+#include "render/core/renderer.h"
+#include "render/scene/glyph_node.h"
 #include "render/scene/input_area.h"
+#include "render/text/glyph_registry.h"
 #include "tests/test_check.h"
+#include "ui/builders.h"
 #include "ui/controls/input.h"
 
+#include <cstdlib>
 #include <linux/input-event-codes.h>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 #include <xkbcommon/xkbcommon-keysyms.h>
 
 namespace {
@@ -52,6 +58,89 @@ namespace {
       input.setPasswordMode(true);
     }
     input.setValue(value); // leaves the caret at the end of the text
+  }
+
+  class StubRenderer final : public Renderer {
+  public:
+    TextMetrics measureText(
+        std::string_view text, float fontSize, const TextFont&, float, int, TextAlign, TextEllipsize, bool
+    ) override {
+      return TextMetrics{
+          .width = static_cast<float>(text.size()) * fontSize * 0.6F,
+          .right = static_cast<float>(text.size()) * fontSize * 0.6F,
+          .bottom = fontSize,
+      };
+    }
+
+    TextMetrics measureFont(float fontSize, const TextFont&) override { return TextMetrics{.bottom = fontSize}; }
+
+    void measureTextCursorStops(
+        std::string_view, float fontSize, const std::vector<std::size_t>& byteOffsets, std::vector<float>& outStops,
+        const TextFont&
+    ) override {
+      outStops.resize(byteOffsets.size());
+      for (std::size_t i = 0; i < byteOffsets.size(); ++i) {
+        outStops[i] = static_cast<float>(i) * fontSize * 0.6F;
+      }
+    }
+
+    void measureTextCursorStopsWrapped(
+        std::string_view, float fontSize, const std::vector<std::size_t>& byteOffsets, float,
+        std::vector<TextCursorStop>& outStops, const TextFont&
+    ) override {
+      outStops.resize(byteOffsets.size());
+      for (std::size_t i = 0; i < byteOffsets.size(); ++i) {
+        outStops[i] = TextCursorStop{.x = static_cast<float>(i) * fontSize * 0.6F, .y = 0.0F, .height = fontSize};
+      }
+    }
+
+    void measureTextCharSpans(
+        std::string_view, float, const std::vector<std::size_t>&, std::vector<TextCharSpan>& outSpans, const TextFont&
+    ) override {
+      outSpans.clear();
+    }
+
+    TextMetrics measureGlyph(char32_t, float fontSize) override {
+      return TextMetrics{.width = fontSize, .right = fontSize, .bottom = fontSize};
+    }
+
+    TextureManager& textureManager() override { std::abort(); }
+    float renderScale() const noexcept override { return 1.0F; }
+  };
+
+  InputArea* findTrailingButtonArea(Input& input) {
+    for (const auto& child : input.children()) {
+      auto* area = dynamic_cast<InputArea*>(child.get());
+      if (area != nullptr && area != input.inputArea()) {
+        return area;
+      }
+    }
+    return nullptr;
+  }
+
+  GlyphNode* findTrailingButtonGlyph(Input& input) {
+    InputArea* area = findTrailingButtonArea(input);
+    if (area == nullptr) {
+      return nullptr;
+    }
+    for (const auto& child : area->children()) {
+      if (auto* glyph = dynamic_cast<GlyphNode*>(child.get())) {
+        return glyph;
+      }
+    }
+    return nullptr;
+  }
+
+  void layOut(StubRenderer& renderer, Input& input) {
+    input.setSize(240.0F, 36.0F);
+    input.layout(renderer);
+  }
+
+  void clickArea(InputArea& area) {
+    const float x = area.width() * 0.5F;
+    const float y = area.height() * 0.5F;
+    area.dispatchPress(x, y, BTN_LEFT, true);
+    area.dispatchPress(x, y, BTN_LEFT, false);
   }
 } // namespace
 
@@ -234,6 +323,133 @@ int main() {
     input.setPasswordMode(false);
     input.setPasswordRevealed(true);
     TEST_CHECK(!input.passwordRevealed());
+  }
+
+  // Reveal button toggles visibility, swaps eye/eye-off glyphs, fires onRevealToggled, and keeps the value.
+  {
+    StubRenderer renderer;
+    std::vector<bool> toggles;
+    auto input = ui::input({
+        .value = std::string("secret"),
+        .passwordMode = true,
+        .revealButtonEnabled = true,
+        .onRevealToggled = [&toggles](bool revealed) { toggles.push_back(revealed); },
+    });
+    layOut(renderer, *input);
+    InputArea* button = findTrailingButtonArea(*input);
+    GlyphNode* glyph = findTrailingButtonGlyph(*input);
+    TEST_CHECK(button != nullptr && glyph != nullptr);
+    TEST_CHECK(button->visible());
+    TEST_CHECK(glyph->codepoint() == GlyphRegistry::lookup("eye"));
+
+    clickArea(*button);
+    layOut(renderer, *input);
+    TEST_CHECK(input->passwordRevealed());
+    TEST_CHECK(input->value() == "secret");
+    TEST_CHECK(glyph->codepoint() == GlyphRegistry::lookup("eye-off"));
+    TEST_CHECK(toggles.size() == 1 && toggles[0]);
+
+    clickArea(*button);
+    layOut(renderer, *input);
+    TEST_CHECK(!input->passwordRevealed());
+    TEST_CHECK(input->value() == "secret");
+    TEST_CHECK(glyph->codepoint() == GlyphRegistry::lookup("eye"));
+    TEST_CHECK(toggles.size() == 2 && !toggles[1]);
+
+    // Disabled fields ignore clicks on the eye.
+    input->setEnabled(false);
+    clickArea(*button);
+    TEST_CHECK(!input->passwordRevealed());
+    TEST_CHECK(toggles.size() == 2);
+  }
+
+  // Reveal button replaces the clear button in password mode, and hands the slot back outside password mode.
+  {
+    StubRenderer renderer;
+    Input input;
+    input.setClearButtonEnabled(true);
+    input.setPasswordMode(true);
+    input.setRevealButtonEnabled(true);
+    input.setValue("secret");
+    layOut(renderer, input);
+    InputArea* button = findTrailingButtonArea(input);
+    GlyphNode* glyph = findTrailingButtonGlyph(input);
+    TEST_CHECK(button != nullptr && glyph != nullptr);
+    TEST_CHECK(button->visible());
+    TEST_CHECK(glyph->codepoint() == GlyphRegistry::lookup("eye"));
+
+    clickArea(*button);
+    TEST_CHECK(input.passwordRevealed());
+    TEST_CHECK(input.value() == "secret");
+
+    input.setPasswordMode(false);
+    layOut(renderer, input);
+    TEST_CHECK(button->visible());
+    TEST_CHECK(glyph->codepoint() == GlyphRegistry::lookup("close"));
+
+    clickArea(*button);
+    TEST_CHECK(input.value().empty());
+    TEST_CHECK(!button->visible());
+  }
+
+  // Leaving password mode or disabling the reveal button hides the area right away and never clears the value.
+  {
+    StubRenderer renderer;
+    Input input;
+    input.setPasswordMode(true);
+    input.setRevealButtonEnabled(true);
+    input.setValue("keep-me");
+    int changes = 0;
+    input.setOnChange([&changes](const std::string&) { ++changes; });
+    layOut(renderer, input);
+    InputArea* button = findTrailingButtonArea(input);
+    TEST_CHECK(button != nullptr && button->visible());
+
+    // Simulate a late release captured on the button right after switching to plain text, before relayout.
+    input.setPasswordMode(false);
+    TEST_CHECK(!button->visible());
+    clickArea(*button);
+    TEST_CHECK(input.value() == "keep-me");
+    TEST_CHECK(changes == 0);
+
+    // Same when disabling the reveal button directly.
+    input.setPasswordMode(true);
+    layOut(renderer, input);
+    TEST_CHECK(button->visible());
+    input.setRevealButtonEnabled(false);
+    TEST_CHECK(!button->visible());
+    clickArea(*button);
+    TEST_CHECK(input.value() == "keep-me");
+    TEST_CHECK(changes == 0);
+
+    // Same when switching to multiline.
+    input.setRevealButtonEnabled(true);
+    layOut(renderer, input);
+    TEST_CHECK(button->visible());
+    input.setMultiline(true);
+    TEST_CHECK(!button->visible());
+    clickArea(*button);
+    TEST_CHECK(input.value() == "keep-me");
+    TEST_CHECK(changes == 0);
+  }
+
+  // Rebinding onRevealToggled from inside itself stays safe.
+  {
+    StubRenderer renderer;
+    Input input;
+    input.setPasswordMode(true);
+    input.setRevealButtonEnabled(true);
+    int calls = 0;
+    input.setOnRevealToggled([&](bool) {
+      ++calls;
+      input.setOnRevealToggled(nullptr);
+    });
+    layOut(renderer, input);
+    InputArea* button = findTrailingButtonArea(input);
+    TEST_CHECK(button != nullptr);
+    clickArea(*button);
+    clickArea(*button);
+    TEST_CHECK(calls == 1);
   }
 
   Input::setTextClipboard(nullptr);
