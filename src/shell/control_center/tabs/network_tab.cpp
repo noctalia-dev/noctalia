@@ -835,6 +835,23 @@ std::unique_ptr<Flex> NetworkTab::create() {
 
   passwordCard->addChild(std::move(inputRow));
 
+  {
+    auto storeRow = ui::row(
+        {.out = &m_storeForUserRow, .align = FlexAlign::Center, .gap = Style::spaceSm * scale, .visible = false},
+        ui::checkbox({
+            .out = &m_storeForUserCheckbox,
+            .scale = scale,
+            .onChange = [this](bool checked) { m_storePasswordForUserOnly = checked; },
+        }),
+        ui::label({
+            .text = i18n::tr("control-center.network.store-for-user"),
+            .fontSize = Style::fontSizeCaption * scale,
+            .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+        })
+    );
+    passwordCard->addChild(std::move(storeRow));
+  }
+
   auto listScroll = ui::scrollView({
       .out = &m_listScroll,
       .contentScale = contentScale(),
@@ -979,6 +996,15 @@ void NetworkTab::syncPasswordCard() {
   }
   if (m_passwordRevealButton != nullptr) {
     m_passwordRevealButton->setVisible(!m_pendingVpn);
+  }
+  if (m_storeForUserRow != nullptr) {
+    const bool showStoreToggle = m_hasPendingSecret
+        && m_pendingAccessPoint.has_value()
+        && !m_pendingEnterprise
+        && !m_pendingVpn
+        && m_network != nullptr
+        && m_network->supportsStoreForUser();
+    m_storeForUserRow->setVisible(showStoreToggle);
   }
   if (m_passwordMessage != nullptr) {
     m_passwordMessage->setText(m_pendingMessage);
@@ -1145,7 +1171,7 @@ void NetworkTab::submitPasswordPrompt(const std::string& value) {
       return;
     }
     if (m_network != nullptr) {
-      m_network->activateAccessPoint(*m_pendingAccessPoint, value);
+      m_network->activateAccessPoint(*m_pendingAccessPoint, value, m_storePasswordForUserOnly);
     }
   } else if (m_pendingVpn) {
     if (m_secrets != nullptr) {
@@ -1182,6 +1208,10 @@ void NetworkTab::clearPasswordPrompt() {
     input->setValue("");
   }
   m_vpnFieldsDirty = !m_vpnInputs.empty();
+  m_storePasswordForUserOnly = false;
+  if (m_storeForUserCheckbox != nullptr) {
+    m_storeForUserCheckbox->setChecked(false);
+  }
   if (m_passwordInput != nullptr) {
     m_passwordInput->setValue("");
     m_passwordInput->setPasswordRevealed(false);

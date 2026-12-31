@@ -306,6 +306,11 @@ bool WpaSupplicantService::activateAccessPoint(const AccessPointInfo& ap) {
 }
 
 bool WpaSupplicantService::activateAccessPoint(const AccessPointInfo& ap, const std::string& psk) {
+  return activateAccessPoint(ap, psk, false);
+}
+
+bool WpaSupplicantService::
+    activateAccessPoint(const AccessPointInfo& ap, const std::string& psk, bool /*storeForUserOnly*/) {
   auto* iface = firstInterface();
   if (iface == nullptr) {
     return false;

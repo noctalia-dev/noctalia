@@ -143,6 +143,7 @@ The Network tab shows wireless state and connection details from the network bac
 - A NetworkManager request opens the Control Center on the Network tab if it is closed or on another tab.
 - Closing the Control Center leaves the prompt waiting, so you can look up a password or code and come back. NetworkManager gives up after two minutes.
 - The eye button shows the password as plain text; copy and cut stay blocked while it is visible.
+- **Store password for this user only** (NetworkManager Wi-Fi prompts): stores the password in your keyring (Secret Service) instead of NetworkManager's system connection file. The network then connects only while you are logged in with the keyring unlocked. Requires a Secret Service provider (e.g. GNOME Keyring); without one the password is asked again next time. The wpa_supplicant and iwd backends store PSKs themselves and don't show this option. See [Secret Service & keyrings](/noctalia/configuration/secret-service/).
 
 **VPN secrets (NetworkManager):**
 

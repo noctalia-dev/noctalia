@@ -545,6 +545,12 @@ bool NetworkManagerService::activateAccessPoint(const AccessPointInfo& ap) {
 }
 
 bool NetworkManagerService::activateAccessPoint(const AccessPointInfo& ap, const std::string& psk) {
+  return activateAccessPoint(ap, psk, false);
+}
+
+bool NetworkManagerService::activateAccessPoint(
+    const AccessPointInfo& ap, const std::string& psk, bool storeForUserOnly
+) {
   if (ap.devicePath.empty() || ap.path.empty()) {
     return false;
   }
@@ -554,14 +560,14 @@ bool NetworkManagerService::activateAccessPoint(const AccessPointInfo& ap, const
   if (ap.requiresCredentials() && psk.empty()) {
     return false;
   }
-  // An 802.1X AP has no pre-shared key to accept. Falling through would build a
+  // An 802.1X AP has no pre-shared key to ask for. Falling through would build a
   // wpa-eap profile carrying a "psk", which NM rejects and which reads to the
   // user as a wrong password.
   if (ap.isEnterprise()) {
     kLog.warn("ssid={} needs 802.1X credentials, not a pre-shared key", ap.ssid);
     return false;
   }
-  return addAndActivateAccessPoint(ap, psk);
+  return addAndActivateAccessPoint(ap, psk, std::nullopt, storeForUserOnly);
 }
 
 bool NetworkManagerService::activateEnterpriseAccessPoint(
@@ -593,6 +599,13 @@ bool NetworkManagerService::addAndActivateAccessPoint(
     const AccessPointInfo& ap, const std::optional<std::string>& psk,
     const std::optional<network_enterprise::EnterpriseCredentials>& credentials
 ) {
+  return addAndActivateAccessPoint(ap, psk, credentials, false);
+}
+
+bool NetworkManagerService::addAndActivateAccessPoint(
+    const AccessPointInfo& ap, const std::optional<std::string>& psk,
+    const std::optional<network_enterprise::EnterpriseCredentials>& credentials, bool storeForUserOnly
+) {
   if (!available()) {
     return false;
   }
@@ -604,6 +617,9 @@ bool NetworkManagerService::addAndActivateAccessPoint(
         sdbus::Variant{std::string(network_manager_security::keyManagementName(ap.keyManagement))};
     if (psk.has_value() && ap.keyManagement != network_manager_security::KeyManagement::Owe) {
       settings["802-11-wireless-security"]["psk"] = sdbus::Variant{*psk};
+      if (storeForUserOnly) {
+        settings["802-11-wireless-security"]["psk-flags"] = sdbus::Variant{std::uint32_t{1}};
+      }
     }
     if (credentials.has_value()) {
       // PMF is left to NM: it negotiates what the AP requires, and pinning a value

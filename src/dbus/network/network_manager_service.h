@@ -57,8 +57,10 @@ public:
   // Returns false only on an immediate D-Bus error.
   bool activateAccessPoint(const AccessPointInfo& ap) override;
   bool activateAccessPoint(const AccessPointInfo& ap, const std::string& psk) override;
+  bool activateAccessPoint(const AccessPointInfo& ap, const std::string& psk, bool storeForUserOnly) override;
 
   bool supportsEnterprise() const noexcept override { return true; }
+  bool supportsStoreForUser() const noexcept override { return true; }
   bool activateEnterpriseAccessPoint(
       const AccessPointInfo& ap, const network_enterprise::EnterpriseCredentials& credentials
   ) override;
@@ -100,6 +102,10 @@ private:
       std::vector<std::string>& cellularConnectionPaths, const std::function<void()>& onComplete
   );
   void finishRefreshAccessPoints(std::vector<AccessPointInfo>& aps, const std::function<void()>& onComplete);
+  bool addAndActivateAccessPoint(
+      const AccessPointInfo& ap, const std::optional<std::string>& psk,
+      const std::optional<network_enterprise::EnterpriseCredentials>& credentials, bool storeForUserOnly
+  );
   bool addAndActivateAccessPoint(
       const AccessPointInfo& ap, const std::optional<std::string>& psk,
       const std::optional<network_enterprise::EnterpriseCredentials>& credentials = std::nullopt
