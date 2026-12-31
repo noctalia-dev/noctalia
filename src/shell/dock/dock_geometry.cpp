@@ -398,7 +398,7 @@ namespace shell::dock {
 
   std::vector<InputRect> computeInputRegion(
       const DockConfig& cfg, const DockPanelGeometry& panel, int surfaceW, int surfaceH, bool hidden,
-      bool fractionalScale, bool pointerInside
+      bool fractionalScale
   ) {
     if (hidden) {
       const DockEdge edge = cfg.position;
@@ -422,37 +422,36 @@ namespace shell::dock {
       return {InputRect{surfaceW - trigger, py, trigger, ph}};
     }
 
-    const int zoomPad = pointerInside ? dockHoverZoomCrossPad(cfg) : 0;
-    const int mainPad = pointerInside ? dockHoverZoomMainPad(cfg) : 0;
+    // Magnification ends when the pointer leaves the panel, so its headroom never takes input.
     const bool vertical = isVerticalEdge(cfg.position);
     if (!vertical) {
       if (panel.panelW <= 0.0F) {
         return {InputRect{0, 0, surfaceW, surfaceH}};
       }
-      const int px = std::max(0, static_cast<int>(std::lround(panel.panelX)) - mainPad);
-      const int pw = std::min(surfaceW - px, static_cast<int>(std::lround(panel.panelW)) + mainPad * 2);
+      const int px = std::max(0, static_cast<int>(std::lround(panel.panelX)));
+      const int pw = std::min(surfaceW - px, static_cast<int>(std::lround(panel.panelW)));
       if (cfg.position == DockEdge::Bottom) {
-        const int py = std::max(0, static_cast<int>(std::lround(panel.panelY)) - zoomPad);
+        const int py = std::max(0, static_cast<int>(std::lround(panel.panelY)));
         const int ph = surfaceH - py;
         return {InputRect{px, py, pw, ph}};
       }
       const int py = 0;
-      const int ph = std::min(surfaceH, static_cast<int>(std::lround(panel.panelY + panel.panelH)) + zoomPad);
+      const int ph = std::min(surfaceH, static_cast<int>(std::lround(panel.panelY + panel.panelH)));
       return {InputRect{px, py, pw, ph}};
     }
 
     if (panel.panelH <= 0.0F) {
       return {InputRect{0, 0, surfaceW, surfaceH}};
     }
-    const int py = std::max(0, static_cast<int>(std::lround(panel.panelY)) - mainPad);
-    const int ph = std::min(surfaceH - py, static_cast<int>(std::lround(panel.panelH)) + mainPad * 2);
+    const int py = std::max(0, static_cast<int>(std::lround(panel.panelY)));
+    const int ph = std::min(surfaceH - py, static_cast<int>(std::lround(panel.panelH)));
     if (cfg.position == DockEdge::Right) {
-      const int px = std::max(0, static_cast<int>(std::lround(panel.panelX)) - zoomPad);
+      const int px = std::max(0, static_cast<int>(std::lround(panel.panelX)));
       const int pw = surfaceW - px;
       return {InputRect{px, py, pw, ph}};
     }
     const int px = 0;
-    const int pw = std::min(surfaceW, static_cast<int>(std::lround(panel.panelX + panel.panelW)) + zoomPad);
+    const int pw = std::min(surfaceW, static_cast<int>(std::lround(panel.panelX + panel.panelW)));
     return {InputRect{px, py, pw, ph}};
   }
 
