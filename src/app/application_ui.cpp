@@ -288,13 +288,18 @@ void Application::performGreeterSync(bool quiet) {
   }
 }
 
-void Application::scheduleGreeterAutoSync() {
+void Application::scheduleGreeterAutoSync(bool onlyIfOutdated) {
   if (!m_configService.config().shell.greeterSync.autoSync
       || !greeter::appearanceSyncAvailable(m_configService.config().shell.greeterSync)) {
     return;
   }
   m_greeterAutoSyncTimer.stop();
-  m_greeterAutoSyncTimer.start(std::chrono::milliseconds(1000), [this] { performGreeterSync(true); });
+  m_greeterAutoSyncTimer.start(std::chrono::milliseconds(1000), [this, onlyIfOutdated] {
+    if (onlyIfOutdated && !greeter::appearanceSyncOutdated(m_configService, m_themeService.resolvedShellMode())) {
+      return;
+    }
+    performGreeterSync(true);
+  });
 }
 
 bool Application::syncShellFont() {
