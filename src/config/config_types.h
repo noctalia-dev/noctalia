@@ -1139,6 +1139,7 @@ struct ShellConfig {
   };
 
   struct PanelConfig {
+    bool individualNamespaces = false;
     PanelTransparencyMode transparencyMode = PanelTransparencyMode::Solid;
     bool borders = true; // outline on floating panel surfaces
     ColorSpec borderColor = colorSpecFromRole(ColorRole::OutlineVariant);

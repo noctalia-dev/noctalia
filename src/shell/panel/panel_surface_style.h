@@ -7,10 +7,20 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <string>
 
 // Sizing and styling shared by the panel surfaces: PanelManager's single active
 // panel and PersistentPanelHost's long-lived ones.
 namespace shell::panel_surface {
+
+  inline std::string layerNamespace(const std::string& panelId, PanelPlacement placement, bool individual) {
+    std::string name = placement == PanelPlacement::Attached ? "noctalia-attached-panel" : "noctalia-panel";
+    if (individual) {
+      name += '-';
+      name += panelId;
+    }
+    return name;
+  }
 
   // Extra margin around the shadow bleed. The shadow is drawn inside the surface,
   // so a surface sized to the bleed alone clips its own outermost falloff row.

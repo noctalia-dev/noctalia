@@ -996,8 +996,10 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
     activateClickShield(panelLayer);
   }
 
+  const bool individualNamespaces = m_config != nullptr && m_config->config().shell.panel.individualNamespaces;
   auto surfaceConfig = LayerSurfaceConfig{
-      .nameSpace = "noctalia-panel",
+      .nameSpace =
+          shell::panel_surface::layerNamespace(m_activePanelId, PanelPlacement::Floating, individualNamespaces),
       .layer = floatingPanelLayer,
       .anchor = standaloneAnchor,
       .width = requestedSurfaceWidth,
@@ -1298,7 +1300,8 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
     }
 
     auto attachedConfig = LayerSurfaceConfig{
-        .nameSpace = "noctalia-attached-panel",
+        .nameSpace =
+            shell::panel_surface::layerNamespace(m_activePanelId, PanelPlacement::Attached, individualNamespaces),
         .layer = panelLayer,
         .anchor = attachedAnchor,
         .width = surfaceWidth,

@@ -49,6 +49,24 @@ floating_offset = 8
 
 Settings → Panels → General holds the layer and anchor bar. Plugin panels have their own **Layer** setting under **Settings → Plugins**.
 
+### Per-panel compositor rules
+
+Set `individual_namespaces = true` under `[shell.panel]` to append the panel ID to the Wayland layer namespace.
+For example, the floating launcher becomes `noctalia-panel-launcher`, and an attached clipboard becomes
+`noctalia-attached-panel-clipboard`. Close and reopen existing panels to pick up the change.
+
+By default, panels keep the shared `noctalia-panel` and `noctalia-attached-panel` names. Update any rules
+that match those names exactly before enabling this option. For example, to exclude only the clipboard
+from screenshots and screencasts in Umbriel, add this to your **Umbriel** configuration:
+
+```toml
+[[layer_rule]]
+match.namespace = '^noctalia-(attached-)?panel-clipboard$'
+block_capture = true
+```
+
+### Panel placement and position
+
 | Panel          | Placement key                           | Position key                       | Open near click key              |
 | -------------- | --------------------------------------- | ---------------------------------- | -------------------------------- |
 | Launcher       | `launcher_placement` (`floating`)       | `launcher_position` (`center`)     | `open_near_click_launcher`       |

@@ -229,7 +229,9 @@ void PersistentPanelHost::open(const std::string& id, wl_output* output, std::st
   instance->fillHeight = fillHeight;
 
   auto surfaceConfig = LayerSurfaceConfig{
-      .nameSpace = "noctalia-panel",
+      .nameSpace = shell::panel_surface::layerNamespace(
+          id, PanelPlacement::Floating, m_config->config().shell.panel.individualNamespaces
+      ),
       .layer = resolveLayer(*panel),
       .anchor = anchor,
       .width = requestedWidth,
