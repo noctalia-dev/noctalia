@@ -126,12 +126,7 @@ void HotCorners::armCorner(Corner& corner, int position, wl_output* output) {
   cornerAction(config, position, action, command);
 
   const std::int32_t delayMs = std::max(0, config.delayMs);
-  if (delayMs <= 0) {
-    corner.triggerTimer.stop();
-    triggerAction(action, command, output);
-    return;
-  }
-
+  corner.triggerTimer.stop();
   corner.triggerTimer.start(
       std::chrono::milliseconds(delayMs), [this, action = std::move(action), command = std::move(command), output] {
         triggerAction(action, command, output);
