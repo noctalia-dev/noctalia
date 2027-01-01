@@ -1610,6 +1610,14 @@ if build_tests
     args: ['tests/kitty_apply_test.sh', meson.current_source_dir() / 'assets/templates/kitty/apply.sh'],
     workdir: meson.current_source_dir(),
   )
+  test('gtk4_template_colors',
+    bash_program,
+    args: [
+      'tests/gtk4_template_colors_test.sh',
+      meson.current_source_dir() / 'assets/templates/gtk/gtk4.css',
+    ],
+    workdir: meson.current_source_dir(),
+  )
 endif # build_tests
 
 alias_target('generated-headers', _generated_headers)
