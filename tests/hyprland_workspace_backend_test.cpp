@@ -1,8 +1,10 @@
+#include "compositors/hyprland/hyprland_output_backend.h"
 #include "compositors/hyprland/hyprland_runtime.h"
 #include "compositors/hyprland/hyprland_workspace_backend.h"
 #include "tests/test_check.h"
 
 #include <atomic>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -350,6 +352,12 @@ namespace {
         }
         request.append(buffer, buffer + bytes);
       }
+      if (request == "dispatch hl.dsp.dpms({ action = \"enable\"})") {
+        std::this_thread::sleep_for(std::chrono::milliseconds(650));
+        (void)::send(client, "ok", 2, MSG_NOSIGNAL);
+        ::close(client);
+        continue;
+      }
       const std::string reply = replyFor(request, schema.load());
       (void)::send(client, reply.data(), reply.size(), MSG_NOSIGNAL);
       ::close(client);
@@ -604,6 +612,11 @@ int main() {
     backend.syncFromCompositor();
 
     checkLegacySnapshot(backend);
+  }
+
+  {
+    compositors::hyprland::HyprlandRuntime runtime;
+    TEST_CHECK(compositors::hyprland::setOutputPower(runtime, true));
   }
 
   schema.store(SnapshotSchema::TypedIdentity);

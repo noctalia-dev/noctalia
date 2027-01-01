@@ -11,6 +11,7 @@
 namespace {
 
   constexpr Logger kLog("hyprland_output");
+  constexpr auto kDpmsRequestTimeout = std::chrono::milliseconds(1500);
 
   std::optional<std::string> parseFocusedOutputName(std::string_view payload) {
     if (payload.empty()) {
@@ -116,9 +117,11 @@ namespace compositors::hyprland {
   bool setOutputPower(HyprlandRuntime& runtime, bool on) {
     std::optional<std::string> response;
     if (runtime.configIsLua()) {
-      response = runtime.request(std::format("dispatch hl.dsp.dpms({{ action = \"{}\"}})", on ? "enable" : "disable"));
+      response = runtime.request(
+          std::format("dispatch hl.dsp.dpms({{ action = \"{}\"}})", on ? "enable" : "disable"), kDpmsRequestTimeout
+      );
     } else {
-      response = runtime.request(std::format("dispatch dpms {}", on ? "on" : "off"));
+      response = runtime.request(std::format("dispatch dpms {}", on ? "on" : "off"), kDpmsRequestTimeout);
     }
     return response && StringUtils::trim(*response) == "ok";
   }
