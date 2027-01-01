@@ -98,6 +98,7 @@ namespace noctalia::config::schema {
           colorField(&ShellConfig::PanelConfig::borderColor, "border_color"),
           field(&ShellConfig::PanelConfig::borderWidth, "border_width", kPanelBorderWidthRange),
           field(&ShellConfig::PanelConfig::shadow, "shadow"),
+          field(&ShellConfig::PanelConfig::individualNamespaces, "individual_namespaces"),
           field(&ShellConfig::PanelConfig::listItemBackground, "list_item_background"),
           field(&ShellConfig::PanelConfig::wallpaperShowNames, "wallpaper_show_names"),
           custom<ShellConfig::PanelConfig>(

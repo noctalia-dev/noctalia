@@ -49,6 +49,29 @@ floating_offset = 8
 
 Settings → Panels → General holds the layer and anchor bar. Plugin panels have their own **Layer** setting under **Settings → Plugins**.
 
+### Per-panel compositor rules
+
+Noctalia sets the Wayland layer-shell namespace. Any compositor that matches layers by namespace can use it to target individual panels, including [Niri](/noctalia/compositor-settings/niri/), [Hyprland](/noctalia/compositor-settings/hyprland/) and [Umbriel](/noctalia/compositor-settings/umbriel/). The rule syntax and available effects depend on the compositor.
+
+By default, panels share `noctalia-panel` or `noctalia-attached-panel`. To append the panel ID, enable this option in **Noctalia** and reopen the panels:
+
+```toml
+[shell.panel]
+individual_namespaces = true
+```
+
+The floating clipboard now uses `noctalia-panel-clipboard`, while the floating launcher uses `noctalia-panel-launcher`. An attached clipboard uses `noctalia-attached-panel-clipboard`. Update rules that match the old names exactly before enabling this option, especially capture exclusions.
+
+For example, `^noctalia-(attached-)?panel-clipboard$` matches the clipboard in either placement. To exclude it from screenshots and screencasts without hiding the launcher, add this rule to **Umbriel**, not Noctalia:
+
+```toml
+[[layer_rule]]
+match.namespace = '^noctalia-(attached-)?panel-clipboard$'
+block_capture = true
+```
+
+### Panel placement and position
+
 | Panel          | Placement key                           | Position key                       | Open near click key              |
 | -------------- | --------------------------------------- | ---------------------------------- | -------------------------------- |
 | Launcher       | `launcher_placement` (`floating`)       | `launcher_position` (`center`)     | `open_near_click_launcher`       |

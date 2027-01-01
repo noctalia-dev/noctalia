@@ -64,6 +64,7 @@ direction = "down"                  # center, up, down, left, right, up_left, up
 alpha     = 0.55                    # multiplied by each component's background opacity
 
 [shell.panel]
+individual_namespaces = false       # append the panel ID to its Wayland layer namespace
 transparency_mode     = "solid"     # solid | soft | glass; controls floating-panel opacity and card translucency
 borders               = true        # panel shell outline and in-panel section cards
 border_color          = "outline_variant"   # floating panel outline color: theme role token or #RRGGBB
