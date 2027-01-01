@@ -364,5 +364,17 @@
     "noctaliaVersion": null,
     "feature": "ui-glyph-object",
     "introduced": "The `glyph` prop of `ui.button` and the `glyph` field of `ui.segmented` options also accept a `ui.glyph` or `ui.image` node: a rotated glyph (`rotation`, degrees) in the control, or a custom image in the glyph slot (`path`, `width`, `height`)."
+  },
+  {
+    "level": 64,
+    "noctaliaVersion": null,
+    "feature": "ui-gradient",
+    "introduced": "`ui.gradient`, a retained linear-gradient bar with 2–4 `colors`, optional `stops`, `direction`/`angleDeg`, `radius`, `softness`, `offset`, and optional `loop`/`ping-pong` `motion`."
+  },
+  {
+    "level": 65,
+    "noctaliaVersion": null,
+    "feature": "ui-label-gradient",
+    "introduced": "Gradient text paint on `ui.label`: `colors`, optional `stops`, `direction`/`angleDeg`, `offset`, `glowRadius`, and optional `loop`/`ping-pong` `motion`. Invalid paint falls back to the solid `color`."
   }
 ]

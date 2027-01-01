@@ -1,4 +1,5 @@
 #include "cursor-shape-v1-client-protocol.h"
+#include "render/animation/animation_manager.h"
 #include "render/backend/render_backend.h"
 #include "render/core/renderer.h"
 #include "render/core/texture_manager.h"
@@ -17,6 +18,7 @@
 #include "ui/controls/drop_zone.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/glyph.h"
+#include "ui/controls/gradient.h"
 #include "ui/controls/image.h"
 #include "ui/controls/input.h"
 #include "ui/controls/label.h"
@@ -34,12 +36,15 @@
 #include "ui/scroll_into_view.h"
 #include "ui/style.h"
 
+#include <array>
 #include <cmath>
 #include <cstdlib>
+#include <functional>
 #include <limits>
 #include <optional>
 #include <print>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 #include <wayland-client-protocol.h>
@@ -100,6 +105,76 @@ namespace {
     return node;
   }
 
+  ui::UiTreeNode
+  makeGradient(std::vector<std::string> colors = {"#ff0000", "#0000ff"}, std::vector<double> stops = {0.0, 1.0}) {
+    ui::UiTreeNode node = makeNode("gradient");
+    node.key = "band";
+    node.props.emplace("colors", std::move(colors));
+    node.props.emplace("stops", std::move(stops));
+    node.props.emplace("width", 180.0);
+    node.props.emplace("height", 2.0);
+    return node;
+  }
+
+  // The design's Animoo wordmark, minus the parts the reconciler does not read.
+  ui::UiTreeNode makeGradientLabel() {
+    ui::UiTreeNode node = makeNode("label");
+    node.key = "animoo-wordmark";
+    node.props.emplace("text", std::string("\u30a2\u30cb\u30e0\u30fc"));
+    node.props.emplace("color", std::string("on_surface"));
+    node.props.emplace("colors", std::vector<std::string>{"primary/0.08", "#f4ffff", "primary/0.08"});
+    node.props.emplace("stops", std::vector<double>{0.40, 0.50, 0.60});
+    node.props.emplace("direction", std::string("horizontal"));
+    node.props.emplace("motion", std::string("loop"));
+    node.props.emplace("duration", 1800.0);
+    node.props.emplace("offsetFrom", -0.60);
+    node.props.emplace("offsetTo", 0.60);
+    node.props.emplace("glowRadius", 3.0);
+    return node;
+  }
+
+  Label*
+  reconcileSingleLabel(ui::UiTreeReconciler& reconciler, Flex& host, ui::UiTreeNode node, StubRenderer& renderer) {
+    ui::UiTreeNode tree = makeNode("column");
+    tree.children.push_back(std::move(node));
+    (void)reconciler.reconcile(host, tree, renderer);
+    auto* column = host.children().empty() ? nullptr : dynamic_cast<Flex*>(host.children().front().get());
+    if (column == nullptr || column->children().empty()) {
+      return nullptr;
+    }
+    return dynamic_cast<Label*>(column->children().front().get());
+  }
+
+  Gradient*
+  reconcileSingleGradient(ui::UiTreeReconciler& reconciler, Flex& host, ui::UiTreeNode node, StubRenderer& renderer) {
+    ui::UiTreeNode tree = makeNode("column");
+    tree.children.push_back(std::move(node));
+    (void)reconciler.reconcile(host, tree, renderer);
+    auto* column = host.children().empty() ? nullptr : dynamic_cast<Flex*>(host.children().front().get());
+    if (column == nullptr || column->children().empty()) {
+      return nullptr;
+    }
+    return dynamic_cast<Gradient*>(column->children().front().get());
+  }
+
+  bool stopsAre(const RoundedRectStyle& style, std::array<float, 4> positions, std::array<Color, 4> colors) {
+    for (std::size_t i = 0; i < 4; ++i) {
+      if (style.gradientStops[i].position != positions[i] || !(style.gradientStops[i].color == colors[i])) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  bool gradientCleared(const RoundedRectStyle& style) {
+    for (const auto& stop : style.gradientStops) {
+      if (stop.position != 0.0F || stop.color.a != 0.0F) {
+        return false;
+      }
+    }
+    return style.gradientOffset == 0.0F;
+  }
+
   ui::UiTreeNode makeDropZone(
       std::string key = "zone", std::vector<std::string> accepts = {"keybind"}, std::string value = "category:2",
       std::string onDrop = "onKeybindDropped"
@@ -149,6 +224,14 @@ namespace {
 
 int main() {
   StubRenderer renderer;
+  bool ok = true;
+  const auto expect = [](bool condition, std::string_view message) {
+    if (!condition) {
+      std::println(stderr, "ui_tree_reconciler_test: FAIL: {}", message);
+    }
+    TEST_CHECK(condition);
+    return condition;
+  };
 
   // Build: column{ label, box, spacer } reconciled as the host's single child.
   {
@@ -3110,5 +3193,567 @@ int main() {
     TEST_CHECK(scrollBg != nullptr && scrollBg->style().radius == Radii(Style::scaledRadiusMd()));
   }
 
-  return 0;
+  // ui.gradient: two colours pad their stops onto both endpoints.
+  {
+    ui::UiTreeReconciler reconciler;
+    Flex host;
+    Gradient* gradient = reconcileSingleGradient(reconciler, host, makeGradient(), renderer);
+    ok = expect(gradient != nullptr, "gradient control created") && ok;
+    if (gradient != nullptr) {
+      const auto& style = gradient->style();
+      ok = expect(style.fillMode == FillMode::LinearGradient, "gradient fills linearly") && ok;
+      ok = expect(
+               stopsAre(
+                   style, {0.0F, 0.0F, 1.0F, 1.0F},
+                   {Color{1, 0, 0, 1}, Color{1, 0, 0, 1}, Color{0, 0, 1, 1}, Color{0, 0, 1, 1}}
+               ),
+               "two colours normalize to duplicated endpoint stops"
+           )
+          && ok;
+      ok = expect(gradient->children().size() == 1, "gradient owns exactly its rect") && ok;
+    }
+  }
+
+  // ui.gradient: three colours get even spacing, the last stop duplicated.
+  {
+    ui::UiTreeReconciler reconciler;
+    Flex host;
+    ui::UiTreeNode node = makeGradient({"#ff0000", "#00ff00", "#0000ff"}, {});
+    node.props.erase("stops");
+    Gradient* gradient = reconcileSingleGradient(reconciler, host, std::move(node), renderer);
+    ok = expect(gradient != nullptr, "three-colour gradient created") && ok;
+    if (gradient != nullptr) {
+      ok = expect(
+               stopsAre(
+                   gradient->style(), {0.0F, 0.5F, 1.0F, 1.0F},
+                   {Color{1, 0, 0, 1}, Color{0, 1, 0, 1}, Color{0, 0, 1, 1}, Color{0, 0, 1, 1}}
+               ),
+               "three colours space evenly and pad the final stop"
+           )
+          && ok;
+    }
+  }
+
+  // ui.gradient: four colours with explicit stops pass through unchanged.
+  {
+    ui::UiTreeReconciler reconciler;
+    Flex host;
+    Gradient* gradient = reconcileSingleGradient(
+        reconciler, host, makeGradient({"#ff0000", "#00ff00", "#0000ff", "#ffffff"}, {0.0, 0.25, 0.75, 1.0}), renderer
+    );
+    ok = expect(gradient != nullptr, "four-colour gradient created") && ok;
+    if (gradient != nullptr) {
+      ok = expect(
+               stopsAre(
+                   gradient->style(), {0.0F, 0.25F, 0.75F, 1.0F},
+                   {Color{1, 0, 0, 1}, Color{0, 1, 0, 1}, Color{0, 0, 1, 1}, Color{1, 1, 1, 1}}
+               ),
+               "four colours and explicit stops pass through"
+           )
+          && ok;
+    }
+  }
+
+  // ui.gradient: direction presets, angleDeg override, radius/softness/offset.
+  {
+    ui::UiTreeReconciler reconciler;
+    Flex host;
+
+    ui::UiTreeNode horizontal = makeGradient();
+    horizontal.props.emplace("direction", std::string("horizontal"));
+    Gradient* gradient = reconcileSingleGradient(reconciler, host, std::move(horizontal), renderer);
+    ok =
+        expect(gradient != nullptr && gradient->style().gradientAngleDeg == 0.0F, "horizontal maps to 0 degrees") && ok;
+
+    ui::UiTreeReconciler reconciler2;
+    Flex host2;
+    ui::UiTreeNode vertical = makeGradient();
+    vertical.props.emplace("direction", std::string("vertical"));
+    gradient = reconcileSingleGradient(reconciler2, host2, std::move(vertical), renderer);
+    ok =
+        expect(gradient != nullptr && gradient->style().gradientAngleDeg == 90.0F, "vertical maps to 90 degrees") && ok;
+
+    ui::UiTreeReconciler reconciler3;
+    Flex host3;
+    reconciler3.setScale(2.0F);
+    ui::UiTreeNode angled = makeGradient();
+    angled.props.emplace("direction", std::string("vertical"));
+    angled.props.emplace("angleDeg", 45.0);
+    angled.props.emplace("radius", 4.0);
+    angled.props.emplace("softness", 2.0);
+    angled.props.emplace("offset", 0.25);
+    gradient = reconcileSingleGradient(reconciler3, host3, std::move(angled), renderer);
+    ok = expect(gradient != nullptr, "angled gradient created") && ok;
+    if (gradient != nullptr) {
+      const auto& style = gradient->style();
+      ok = expect(style.gradientAngleDeg == 45.0F, "angleDeg overrides the direction preset") && ok;
+      ok = expect(style.radius == 8.0F, "radius reaches the control scaled") && ok;
+      ok = expect(style.softness == 2.0F, "softness reaches the control") && ok;
+      ok = expect(style.gradientOffset == 0.25F, "static offset reaches the control") && ok;
+    }
+
+    ui::UiTreeReconciler reconciler4;
+    Flex host4;
+    ui::UiTreeNode obtuse = makeGradient();
+    obtuse.props.emplace("angleDeg", 135.0);
+    gradient = reconcileSingleGradient(reconciler4, host4, std::move(obtuse), renderer);
+    ok =
+        expect(gradient != nullptr && gradient->style().gradientAngleDeg == 135.0F, "135 degrees passes through") && ok;
+  }
+
+  // ui.gradient: omitted radius, softness, offset and motion return to their
+  // defaults on a later render, matching a freshly built control.
+  {
+    AnimationManager manager;
+    ui::UiTreeReconciler reconciler;
+    Flex host;
+    host.setAnimationManager(&manager);
+    ui::UiTreeNode tree = makeNode("column");
+    ui::UiTreeNode node = makeGradient();
+    node.props.emplace("radius", 4.0);
+    node.props.emplace("softness", 2.0);
+    node.props.emplace("offset", 0.25);
+    node.props.emplace("motion", std::string("loop"));
+    node.props.emplace("duration", 100.0);
+    node.props.emplace("offsetFrom", -0.2);
+    node.props.emplace("offsetTo", 0.2);
+    tree.children.push_back(std::move(node));
+    (void)reconciler.reconcile(host, tree, renderer);
+    auto* column = dynamic_cast<Flex*>(host.children().front().get());
+    auto* gradient = column != nullptr ? dynamic_cast<Gradient*>(column->children().front().get()) : nullptr;
+    ok = expect(gradient != nullptr && manager.hasActive(), "animated styled gradient built") && ok;
+
+    tree.children[0].props.erase("radius");
+    tree.children[0].props.erase("softness");
+    tree.children[0].props.erase("offset");
+    tree.children[0].props.erase("motion");
+    tree.children[0].props.erase("duration");
+    tree.children[0].props.erase("offsetFrom");
+    tree.children[0].props.erase("offsetTo");
+    (void)reconciler.reconcile(host, tree, renderer);
+    ok = expect(!manager.hasActive(), "dropping motion stops the gradient trip") && ok;
+    if (gradient != nullptr) {
+      const auto& style = gradient->style();
+      ok = expect(style.radius == 0.0F, "omitted radius returns to the default") && ok;
+      ok = expect(style.softness == 1.0F, "omitted softness returns to the default") && ok;
+      ok = expect(style.gradientOffset == 0.0F, "omitted offset returns to the default") && ok;
+    }
+  }
+
+  // ui.gradient: a keyed node survives a prop-only reconcile.
+  {
+    ui::UiTreeReconciler reconciler;
+    Flex host;
+    ui::UiTreeNode tree = makeNode("column");
+    tree.children.push_back(makeGradient());
+    ok = expect(reconciler.reconcile(host, tree, renderer), "initial gradient reconcile builds") && ok;
+    auto* column = dynamic_cast<Flex*>(host.children().front().get());
+    auto* gradient = column != nullptr ? dynamic_cast<Gradient*>(column->children().front().get()) : nullptr;
+    ok = expect(gradient != nullptr, "gradient built under column") && ok;
+
+    tree.children[0].props["colors"] = std::vector<std::string>{"#00ff00", "#0000ff"};
+    ok = expect(!reconciler.reconcile(host, tree, renderer), "gradient prop-only reconcile stays in place") && ok;
+    if (column != nullptr) {
+      ok = expect(column->children().front().get() == gradient, "gradient instance reused on prop change") && ok;
+      if (gradient != nullptr) {
+        ok = expect(gradient->style().gradientStops[0].color == Color{0, 1, 0, 1}, "gradient colors updated in place")
+            && ok;
+      }
+    }
+  }
+
+  // ui.gradient is a leaf: children are dropped.
+  {
+    ui::UiTreeReconciler reconciler;
+    Flex host;
+    ui::UiTreeNode node = makeGradient();
+    node.children.push_back(makeLabel("orphan"));
+    Gradient* gradient = reconcileSingleGradient(reconciler, host, std::move(node), renderer);
+    ok = expect(gradient != nullptr, "gradient with children still builds") && ok;
+    if (gradient != nullptr) {
+      ok = expect(gradient->children().size() == 1, "gradient children dropped, only its rect remains") && ok;
+    }
+  }
+
+  // ui.gradient: invalid props clear the control, never retain stale style.
+  {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+
+    struct InvalidCase {
+      const char* name;
+      std::function<void(ui::UiTreeNode&)> mutate;
+    };
+    const std::vector<InvalidCase> cases = {
+        {.name = "missing colors", .mutate = [](ui::UiTreeNode& n) { n.props.erase("colors"); }},
+        {.name = "one colour",
+         .mutate = [](ui::UiTreeNode& n) { n.props["colors"] = std::vector<std::string>{"#ff0000"}; }},
+        {.name = "five colours",
+         .mutate =
+             [](ui::UiTreeNode& n) {
+               n.props["colors"] = std::vector<std::string>{"#ff0000", "#00ff00", "#0000ff", "#ffffff", "#000000"};
+             }},
+        {.name = "mismatched stop count",
+         .mutate =
+             [](ui::UiTreeNode& n) {
+               n.props["colors"] = std::vector<std::string>{"#ff0000", "#00ff00", "#0000ff"};
+               n.props["stops"] = std::vector<double>{0.0, 1.0};
+             }},
+        {.name = "unordered stops",
+         .mutate = [](ui::UiTreeNode& n) { n.props["stops"] = std::vector<double>{1.0, 0.0}; }},
+        {.name = "out-of-range stop",
+         .mutate = [](ui::UiTreeNode& n) { n.props["stops"] = std::vector<double>{0.0, 1.5}; }},
+        {.name = "NaN stop", .mutate = [nan](ui::UiTreeNode& n) { n.props["stops"] = std::vector<double>{0.0, nan}; }},
+        {.name = "infinite angleDeg", .mutate = [inf](ui::UiTreeNode& n) { n.props["angleDeg"] = inf; }},
+        {.name = "NaN offset", .mutate = [nan](ui::UiTreeNode& n) { n.props["offset"] = nan; }},
+        {.name = "infinite radius", .mutate = [inf](ui::UiTreeNode& n) { n.props["radius"] = inf; }},
+        {.name = "NaN softness", .mutate = [nan](ui::UiTreeNode& n) { n.props["softness"] = nan; }},
+        {.name = "unknown colour token",
+         .mutate = [](ui::UiTreeNode& n) { n.props["colors"] = std::vector<std::string>{"not-a-color", "#0000ff"}; }},
+        {.name = "unknown direction",
+         .mutate = [](ui::UiTreeNode& n) { n.props["direction"] = std::string("diagonal"); }},
+    };
+    for (const auto& invalid : cases) {
+      ui::UiTreeReconciler reconciler;
+      Flex host;
+      ui::UiTreeNode tree = makeNode("column");
+      tree.children.push_back(makeGradient());
+      (void)reconciler.reconcile(host, tree, renderer);
+      auto* column = dynamic_cast<Flex*>(host.children().front().get());
+      auto* gradient = column != nullptr ? dynamic_cast<Gradient*>(column->children().front().get()) : nullptr;
+      ok = expect(gradient != nullptr, invalid.name) && ok;
+      if (gradient == nullptr) {
+        continue;
+      }
+      const RoundedRectStyle validStyle = gradient->style();
+
+      invalid.mutate(tree.children[0]);
+      (void)reconciler.reconcile(host, tree, renderer);
+      std::string clearedMsg = std::string(invalid.name) + " clears prior valid style";
+      ok = expect(gradientCleared(gradient->style()), clearedMsg.c_str()) && ok;
+      std::string changedMsg = std::string(invalid.name) + " does not retain prior stops";
+      ok = expect(!(gradient->style() == validStyle), changedMsg.c_str()) && ok;
+    }
+  }
+
+  // ui.gradient motion: a visible animated gradient registers a trip with the
+  // host's animation manager; hiding stops it and showing restarts it. The
+  // visible handoff goes through setMotionVisible because Node::setVisible is
+  // non-virtual.
+  {
+    AnimationManager manager;
+    ui::UiTreeReconciler reconciler;
+    Flex host;
+    host.setAnimationManager(&manager);
+
+    const auto animatedBand = [] {
+      ui::UiTreeNode node = makeGradient();
+      node.props.emplace("motion", std::string("ping-pong"));
+      node.props.emplace("duration", 30.0);
+      node.props.emplace("offsetFrom", -0.45);
+      node.props.emplace("offsetTo", 0.45);
+      return node;
+    };
+
+    Gradient* gradient = reconcileSingleGradient(reconciler, host, animatedBand(), renderer);
+    ok = expect(gradient != nullptr, "animated gradient control created") && ok;
+    ok = expect(manager.hasActive(), "visible animated gradient registers a trip") && ok;
+
+    ui::UiTreeNode hiddenBand = animatedBand();
+    hiddenBand.props.emplace("visible", false);
+    gradient = reconcileSingleGradient(reconciler, host, std::move(hiddenBand), renderer);
+    ok = expect(gradient != nullptr, "hidden gradient node reused") && ok;
+    ok = expect(!manager.hasActive(), "hiding a gradient stops its motion") && ok;
+    manager.tick(0.0F);
+    ok = expect(!manager.hasActive(), "a hidden gradient stays stopped after a tick") && ok;
+    ok = expect(gradient != nullptr && !gradient->visible(), "the gradient itself is hidden") && ok;
+
+    // Omitted props keep their values, so visibility comes back explicitly.
+    ui::UiTreeNode shownBand = animatedBand();
+    shownBand.props.emplace("visible", true);
+    gradient = reconcileSingleGradient(reconciler, host, std::move(shownBand), renderer);
+    ok = expect(gradient != nullptr, "re-shown gradient node reused") && ok;
+    ok = expect(gradient != nullptr && gradient->visible(), "the gradient is visible again") && ok;
+    ok = expect(manager.hasActive(), "restoring visibility restarts motion") && ok;
+  }
+
+  // ui.gradient motion validation: unknown motion tokens and bad numbers fall
+  // back to a static gradient instead of a runaway animation.
+  {
+    AnimationManager manager;
+    const auto staticBand = [](std::function<void(ui::UiTreeNode&)> mutate) {
+      ui::UiTreeNode node = makeGradient();
+      node.props.emplace("motion", std::string("ping-pong"));
+      node.props.emplace("duration", 30.0);
+      node.props.emplace("offsetFrom", -0.45);
+      node.props.emplace("offsetTo", 0.45);
+      mutate(node);
+      return node;
+    };
+    struct MotionCase {
+      const char* name;
+      std::function<void(ui::UiTreeNode&)> mutate;
+    };
+    const MotionCase cases[] = {
+        {.name = "unknown motion token",
+         .mutate = [](ui::UiTreeNode& n) { n.props["motion"] = std::string("wobble"); }},
+        {.name = "missing duration", .mutate = [](ui::UiTreeNode& n) { n.props.erase("duration"); }},
+        {.name = "zero duration", .mutate = [](ui::UiTreeNode& n) { n.props["duration"] = 0.0; }},
+        {.name = "negative duration", .mutate = [](ui::UiTreeNode& n) { n.props["duration"] = -30.0; }},
+        {.name = "NaN duration",
+         .mutate = [](ui::UiTreeNode& n) { n.props["duration"] = std::numeric_limits<double>::quiet_NaN(); }},
+        {.name = "infinite offsetFrom",
+         .mutate = [](ui::UiTreeNode& n) { n.props["offsetFrom"] = std::numeric_limits<double>::infinity(); }},
+    };
+    for (const auto& bad : cases) {
+      ui::UiTreeReconciler reconciler;
+      Flex host;
+      host.setAnimationManager(&manager);
+      Gradient* gradient = reconcileSingleGradient(reconciler, host, staticBand(bad.mutate), renderer);
+      std::string createdMsg = std::string(bad.name) + " still creates the gradient";
+      ok = expect(gradient != nullptr, createdMsg.c_str()) && ok;
+      std::string staticMsg = std::string(bad.name) + " falls back to a static gradient";
+      ok = expect(!manager.hasActive(), staticMsg.c_str()) && ok;
+    }
+
+    // Equal endpoints are treated as no motion.
+    ui::UiTreeReconciler reconciler;
+    Flex host;
+    host.setAnimationManager(&manager);
+    Gradient* gradient = reconcileSingleGradient(
+        reconciler, host, staticBand([](ui::UiTreeNode& n) {
+          n.props["offsetFrom"] = 0.2;
+          n.props["offsetTo"] = 0.2;
+        }),
+        renderer
+    );
+    ok = expect(gradient != nullptr, "equal endpoint gradient created") && ok;
+    ok = expect(!manager.hasActive(), "equal endpoints need no trip") && ok;
+    if (gradient != nullptr) {
+      ok = expect(std::fabs(gradient->style().gradientOffset - 0.2F) <= 1e-4F, "equal endpoints pin the static offset")
+          && ok;
+    }
+  }
+
+  // ui.gradient motion follows effective visibility, including hidden ancestors.
+  {
+    AnimationManager manager;
+    ui::UiTreeReconciler reconciler;
+    Flex host;
+    host.setAnimationManager(&manager);
+
+    ui::UiTreeNode band = makeGradient();
+    band.props.emplace("motion", std::string("ping-pong"));
+    band.props.emplace("duration", 30.0);
+    ui::UiTreeNode tree = makeNode("column");
+    tree.children.push_back(std::move(band));
+
+    (void)reconciler.reconcile(host, tree, renderer);
+    ok = expect(manager.hasActive(), "a gradient under a visible ancestor animates") && ok;
+
+    tree.props["visible"] = false;
+    (void)reconciler.reconcile(host, tree, renderer);
+    ok = expect(!manager.hasActive(), "a gradient under a hidden ancestor stops") && ok;
+
+    tree.props["visible"] = true;
+    (void)reconciler.reconcile(host, tree, renderer);
+    ok = expect(manager.hasActive(), "a gradient under a shown ancestor restarts") && ok;
+  }
+
+  // ui.label gradient: the paint props ui.gradient already understands reach the
+  // label, resolve against the palette, and register one native trip. The label
+  // keeps its solid color as the fallback the whole time.
+  {
+    AnimationManager manager;
+    ui::UiTreeReconciler reconciler;
+    Flex host;
+    host.setAnimationManager(&manager);
+    reconciler.setScale(2.0F);
+
+    Label* label = reconcileSingleLabel(reconciler, host, makeGradientLabel(), renderer);
+    ok = expect(label != nullptr, "gradient label control created") && ok;
+    if (label != nullptr) {
+      const auto& style = label->gradientStyle();
+      ok = expect(style.enabled, "colors enable the label gradient") && ok;
+      ok = expect(style.angleDeg == 0.0F, "horizontal maps to 0 degrees on a label") && ok;
+
+      // Three logical colours pad to four physical stops by repeating the last.
+      ok = expect(
+               style.stops[0].position == 0.40F
+                   && style.stops[1].position == 0.50F
+                   && style.stops[2].position == 0.60F
+                   && style.stops[3].position == 0.60F,
+               "three label stops pad onto four physical stops"
+           )
+          && ok;
+      ok = expect(
+               style.stops[2].color == style.stops[3].color && style.stops[0].color == style.stops[2].color,
+               "the third logical colour is the one duplicated"
+           )
+          && ok;
+      ok = expect(style.stops[1].color == rgbHex(0xF4FFFFU), "the crest colour resolves to #f4ffff") && ok;
+
+      // glowRadius is logical pixels; the reconciler scales it like every other length.
+      ok = expect(style.glowRadius == 6.0F, "glow radius reaches the label scaled") && ok;
+      ok = expect(manager.hasActive(), "a visible animated gradient label registers a trip") && ok;
+      ok = expect(label->color().a > 0.0F, "the solid fallback colour survives alongside the gradient") && ok;
+    }
+  }
+
+  // ui.label gradient: dropped offset and motion return to their defaults while
+  // the paint stays.
+  {
+    AnimationManager manager;
+    ui::UiTreeReconciler reconciler;
+    Flex host;
+    host.setAnimationManager(&manager);
+    ui::UiTreeNode tree = makeNode("column");
+    tree.children.push_back(makeGradientLabel());
+    (void)reconciler.reconcile(host, tree, renderer);
+    auto* column = dynamic_cast<Flex*>(host.children().front().get());
+    auto* label = column != nullptr ? dynamic_cast<Label*>(column->children().front().get()) : nullptr;
+    ok = expect(label != nullptr && manager.hasActive(), "animated gradient label built") && ok;
+
+    tree.children[0].props.erase("motion");
+    tree.children[0].props.erase("duration");
+    tree.children[0].props.erase("offsetFrom");
+    tree.children[0].props.erase("offsetTo");
+    tree.children[0].props.emplace("offset", 0.4);
+    (void)reconciler.reconcile(host, tree, renderer);
+    ok = expect(!manager.hasActive(), "dropping label motion stops its trip") && ok;
+    ok = expect(label != nullptr && label->gradientStyle().offset == 0.4F, "static label offset applies") && ok;
+
+    tree.children[0].props.erase("offset");
+    (void)reconciler.reconcile(host, tree, renderer);
+    ok = expect(
+             label != nullptr && label->gradientStyle().enabled && label->gradientStyle().offset == 0.0F,
+             "dropping label offset returns to the default"
+         )
+        && ok;
+  }
+
+  // ui.label gradient: a label with no colors is byte-for-byte the old solid path.
+  {
+    AnimationManager manager;
+    ui::UiTreeReconciler reconciler;
+    Flex host;
+    host.setAnimationManager(&manager);
+    Label* label = reconcileSingleLabel(reconciler, host, makeLabel("plain", "plain"), renderer);
+    ok = expect(label != nullptr, "plain label still builds") && ok;
+    ok = expect(label != nullptr && !label->gradientStyle().enabled, "a label without colors has no gradient") && ok;
+    ok = expect(!manager.hasActive(), "a plain label registers no trip") && ok;
+  }
+
+  // ui.label gradient: every invalid shape falls back to the solid color and
+  // leaves no animation running. Invisible text is the one outcome not allowed.
+  {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+    struct InvalidCase {
+      const char* name;
+      std::function<void(ui::UiTreeNode&)> mutate;
+    };
+    const std::vector<InvalidCase> cases = {
+        {.name = "label one colour",
+         .mutate = [](ui::UiTreeNode& n) { n.props["colors"] = std::vector<std::string>{"#ff0000"}; }},
+        {.name = "label mismatched stops",
+         .mutate = [](ui::UiTreeNode& n) { n.props["stops"] = std::vector<double>{0.0, 1.0}; }},
+        {.name = "label NaN stop",
+         .mutate = [nan](ui::UiTreeNode& n) { n.props["stops"] = std::vector<double>{0.0, nan, 1.0}; }},
+        {.name = "label infinite angleDeg", .mutate = [inf](ui::UiTreeNode& n) { n.props["angleDeg"] = inf; }},
+        {.name = "label unknown colour",
+         .mutate = [](ui::UiTreeNode& n) { n.props["colors"] = std::vector<std::string>{"nope", "#f4ffff", "nope"}; }},
+        {.name = "label negative glow", .mutate = [](ui::UiTreeNode& n) { n.props["glowRadius"] = -1.0; }},
+        {.name = "label oversized glow", .mutate = [](ui::UiTreeNode& n) { n.props["glowRadius"] = 9.0; }},
+        {.name = "label NaN glow", .mutate = [nan](ui::UiTreeNode& n) { n.props["glowRadius"] = nan; }},
+    };
+    for (const auto& invalid : cases) {
+      AnimationManager manager;
+      ui::UiTreeReconciler reconciler;
+      Flex host;
+      host.setAnimationManager(&manager);
+      ui::UiTreeNode node = makeGradientLabel();
+      invalid.mutate(node);
+      Label* label = reconcileSingleLabel(reconciler, host, std::move(node), renderer);
+
+      std::string createdMsg = std::string(invalid.name) + " still creates the label";
+      ok = expect(label != nullptr, createdMsg.c_str()) && ok;
+      if (label == nullptr) {
+        continue;
+      }
+      std::string clearedMsg = std::string(invalid.name) + " clears the gradient";
+      ok = expect(!label->gradientStyle().enabled, clearedMsg.c_str()) && ok;
+      std::string readableMsg = std::string(invalid.name) + " leaves the text readable";
+      ok = expect(label->color().a > 0.0F, readableMsg.c_str()) && ok;
+      std::string stoppedMsg = std::string(invalid.name) + " leaves no animation running";
+      ok = expect(!manager.hasActive(), stoppedMsg.c_str()) && ok;
+    }
+  }
+
+  // ui.label gradient: an unknown motion token keeps the paint and drops only
+  // the trip, matching ui.gradient's rule.
+  {
+    AnimationManager manager;
+    ui::UiTreeReconciler reconciler;
+    Flex host;
+    host.setAnimationManager(&manager);
+    ui::UiTreeNode node = makeGradientLabel();
+    node.props["motion"] = std::string("wobble");
+    node.props["offset"] = 0.25;
+    Label* label = reconcileSingleLabel(reconciler, host, std::move(node), renderer);
+    ok = expect(label != nullptr, "unknown label motion still creates the label") && ok;
+    if (label != nullptr) {
+      ok = expect(label->gradientStyle().enabled, "unknown motion keeps the static gradient") && ok;
+      ok = expect(label->gradientStyle().offset == 0.25F, "unknown motion parks at the static offset") && ok;
+    }
+    ok = expect(!manager.hasActive(), "unknown label motion registers no trip") && ok;
+  }
+
+  // ui.label gradient: hiding a label stops its trip, showing restarts it.
+  {
+    AnimationManager manager;
+    ui::UiTreeReconciler reconciler;
+    Flex host;
+    host.setAnimationManager(&manager);
+
+    Label* label = reconcileSingleLabel(reconciler, host, makeGradientLabel(), renderer);
+    ok = expect(label != nullptr && manager.hasActive(), "visible gradient label animates") && ok;
+
+    ui::UiTreeNode hidden = makeGradientLabel();
+    hidden.props.emplace("visible", false);
+    label = reconcileSingleLabel(reconciler, host, std::move(hidden), renderer);
+    ok = expect(label != nullptr && !label->visible(), "the gradient label is hidden") && ok;
+    ok = expect(!manager.hasActive(), "hiding a gradient label stops its motion") && ok;
+    manager.tick(0.0F);
+    ok = expect(!manager.hasActive(), "a hidden gradient label stays stopped after a tick") && ok;
+
+    ui::UiTreeNode shown = makeGradientLabel();
+    shown.props.emplace("visible", true);
+    label = reconcileSingleLabel(reconciler, host, std::move(shown), renderer);
+    ok = expect(label != nullptr && label->visible(), "the gradient label is visible again") && ok;
+    ok = expect(manager.hasActive(), "restoring visibility restarts label motion") && ok;
+  }
+
+  // ui.label gradient motion follows effective visibility too.
+  {
+    AnimationManager manager;
+    ui::UiTreeReconciler reconciler;
+    Flex host;
+    host.setAnimationManager(&manager);
+
+    ui::UiTreeNode tree = makeNode("column");
+    tree.children.push_back(makeGradientLabel());
+    (void)reconciler.reconcile(host, tree, renderer);
+    ok = expect(manager.hasActive(), "a gradient label under a visible ancestor animates") && ok;
+
+    tree.props["visible"] = false;
+    (void)reconciler.reconcile(host, tree, renderer);
+    ok = expect(!manager.hasActive(), "a gradient label under a hidden ancestor stops") && ok;
+
+    tree.props["visible"] = true;
+    (void)reconciler.reconcile(host, tree, renderer);
+    ok = expect(manager.hasActive(), "a gradient label under a shown ancestor restarts") && ok;
+  }
+
+  return ok ? 0 : 1;
 }

@@ -231,7 +231,7 @@ namespace capture {
               .fill = start,
               .border = colorForRole(selected ? ColorRole::Primary : ColorRole::OutlineVariant),
               .fillMode = FillMode::LinearGradient,
-              .gradientDirection = GradientDirection::Horizontal,
+              .gradientAngleDeg = 0.0F,
               .gradientStops =
                   {GradientStop{0.0F, start}, GradientStop{0.0F, start}, GradientStop{1.0F, end},
                    GradientStop{1.0F, end}},

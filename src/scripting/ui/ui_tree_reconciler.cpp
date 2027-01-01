@@ -19,6 +19,7 @@
 #include "ui/controls/fill_label.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/glyph.h"
+#include "ui/controls/gradient.h"
 #include "ui/controls/image.h"
 #include "ui/controls/input.h"
 #include "ui/controls/label.h"
@@ -129,6 +130,15 @@ namespace ui {
 
     bool isDragDropType(std::string_view type) { return type == "drag_source" || type == "drop_zone"; }
 
+    bool isEffectivelyVisible(const Node* node) {
+      for (const Node* current = node; current != nullptr; current = current->parent()) {
+        if (!current->visible()) {
+          return false;
+        }
+      }
+      return true;
+    }
+
     struct DragDropPropError {
       std::string prop;
       std::string reason;
@@ -208,12 +218,10 @@ namespace ui {
     // Role token ("primary", "on_surface", …) with an optional alpha suffix
     // ("primary/0.6" → the role at 60% alpha, resolved live against the palette),
     // or hex ("#rrggbb[aa]"). Alpha is 0.0–1.0; hex carries its own alpha byte.
-    std::optional<ColorSpec> parseColor(const UiTreeNode& node, const char* key) {
-      const std::string* token = strProp(node, key);
-      if (token == nullptr) {
-        return std::nullopt;
-      }
-      std::string_view base = *token;
+    // Per-token so scalar "color" props and the gradient "colors" array share
+    // one grammar.
+    std::optional<ColorSpec> parseColorToken(std::string_view token) {
+      std::string_view base = token;
       float alpha = 1.0F;
       if (const auto slash = base.find('/'); slash != std::string_view::npos) {
         const std::string_view alphaText = base.substr(slash + 1);
@@ -221,26 +229,160 @@ namespace ui {
         const auto* end = alphaText.data() + alphaText.size();
         if (const auto res = std::from_chars(alphaText.data(), end, alpha);
             res.ec != std::errc{} || res.ptr != end || alpha < 0.0F || alpha > 1.0F) {
-          kLog.warn(
-              "ui node '{}': invalid alpha '{}' in color '{}' for prop '{}' (expected 0.0-1.0)", node.type, alphaText,
-              *token, key
-          );
           return std::nullopt;
         }
       }
       if (auto role = colorRoleFromPluginToken(base); role.has_value()) {
         return colorSpecFromRole(*role, alpha);
       }
-      if (base.size() != token->size()) {
-        kLog.warn("ui node '{}': alpha suffix requires a color role, got '{}' for prop '{}'", node.type, base, key);
+      if (base.size() != token.size()) {
         return std::nullopt;
       }
       Color fixed;
-      if (tryParseHexColor(*token, fixed)) {
+      if (tryParseHexColor(token, fixed)) {
         return fixedColorSpec(fixed);
       }
-      kLog.warn("ui node '{}': unknown color '{}' for prop '{}'", node.type, *token, key);
       return std::nullopt;
+    }
+
+    std::optional<ColorSpec> parseColor(const UiTreeNode& node, const char* key) {
+      const std::string* token = strProp(node, key);
+      if (token == nullptr) {
+        return std::nullopt;
+      }
+      if (auto spec = parseColorToken(*token)) {
+        return spec;
+      }
+      kLog.warn("ui node '{}': invalid color '{}' for prop '{}'", node.type, *token, key);
+      return std::nullopt;
+    }
+
+    struct ParsedGradient {
+      float angleDeg = 0.0F;
+      std::array<GradientColorStop, 4> stops{};
+    };
+
+    // Validates and normalizes a ui.gradient node's paint props. Two to four
+    // logical stops pad into four physical stops by repeating the endpoints
+    // (spreading the padding from the back when odd); a missing "stops" prop
+    // spaces the colours evenly. Any invalid piece rejects the whole parse —
+    // a half-parsed gradient reads as a bug, not a fallback.
+    std::optional<ParsedGradient> parseGradientPaint(const UiTreeNode& node) {
+      const auto* colors = strArrayProp(node, "colors");
+      if (colors == nullptr) {
+        kLog.warn("ui node '{}': missing 'colors' array", node.type);
+        return std::nullopt;
+      }
+      if (colors->size() < 2 || colors->size() > 4) {
+        kLog.warn("ui node '{}': 'colors' needs 2 to 4 entries, got {}", node.type, colors->size());
+        return std::nullopt;
+      }
+
+      std::array<float, 4> logicalStops{};
+      const auto* stops = arrayProp(node, "stops");
+      if (stops != nullptr) {
+        if (stops->size() != colors->size()) {
+          kLog.warn("ui node '{}': 'stops' has {} entries for {} colors", node.type, stops->size(), colors->size());
+          return std::nullopt;
+        }
+        for (std::size_t i = 0; i < stops->size(); ++i) {
+          const double stop = (*stops)[i];
+          if (!std::isfinite(stop) || stop < 0.0 || stop > 1.0) {
+            kLog.warn("ui node '{}': stop {} out of range [0, 1] ({})", node.type, i, stop);
+            return std::nullopt;
+          }
+          if (i > 0 && stop < (*stops)[i - 1]) {
+            kLog.warn("ui node '{}': 'stops' must be non-decreasing", node.type);
+            return std::nullopt;
+          }
+          logicalStops[i] = static_cast<float>(stop);
+        }
+      } else {
+        const auto divisor = static_cast<float>(colors->size() - 1);
+        for (std::size_t i = 0; i < colors->size(); ++i) {
+          logicalStops[i] = static_cast<float>(i) / divisor;
+        }
+      }
+
+      float angleDeg = 0.0F;
+      if (const std::string* direction = strProp(node, "direction")) {
+        if (*direction == "vertical") {
+          angleDeg = 90.0F;
+        } else if (*direction != "horizontal") {
+          kLog.warn("ui node '{}': unknown direction '{}'", node.type, *direction);
+          return std::nullopt;
+        }
+      }
+      if (const double* angle = numProp(node, "angleDeg")) {
+        if (!std::isfinite(*angle)) {
+          kLog.warn("ui node '{}': angleDeg must be finite", node.type);
+          return std::nullopt;
+        }
+        angleDeg = static_cast<float>(*angle);
+      }
+
+      ParsedGradient parsed;
+      parsed.angleDeg = angleDeg;
+      const std::size_t beginPad = (4 - colors->size()) / 2;
+      for (std::size_t i = 0; i < parsed.stops.size(); ++i) {
+        const std::size_t logical = std::clamp<std::size_t>(i >= beginPad ? i - beginPad : 0, 0, colors->size() - 1);
+        auto spec = parseColorToken((*colors)[logical]);
+        if (!spec) {
+          kLog.warn("ui node '{}': unknown color '{}'", node.type, (*colors)[logical]);
+          return std::nullopt;
+        }
+        parsed.stops[i] = GradientColorStop{.position = logicalStops[logical], .color = *spec};
+      }
+      return parsed;
+    }
+
+    struct ParsedMotion {
+      GradientMotion motion = GradientMotion::None;
+      float durationMs = 0.0F;
+      float from = 0.0F;
+      float to = 0.0F;
+    };
+
+    // Motion is separable from paint: a bad token or number falls back to a
+    // static gradient rather than a half-configured animation. Shared by
+    // ui.gradient and ui.label so the two cannot drift apart.
+    ParsedMotion parseGradientMotion(const UiTreeNode& node) {
+      ParsedMotion parsed;
+      const std::string* token = strProp(node, "motion");
+      if (token == nullptr || *token == "none") {
+        return parsed;
+      }
+      GradientMotion motion = GradientMotion::None;
+      bool valid = true;
+      if (*token == "loop") {
+        motion = GradientMotion::Loop;
+      } else if (*token == "ping-pong") {
+        motion = GradientMotion::PingPong;
+      } else {
+        kLog.warn("ui node '{}': unknown motion '{}'", node.type, *token);
+        valid = false;
+      }
+      const double* duration = numProp(node, "duration");
+      const double* offsetFrom = numProp(node, "offsetFrom");
+      const double* offsetTo = numProp(node, "offsetTo");
+      if (valid && (duration == nullptr || !std::isfinite(*duration) || *duration <= 0.0)) {
+        kLog.warn("ui node '{}': motion needs a finite positive 'duration'", node.type);
+        valid = false;
+      }
+      if (valid
+          && ((offsetFrom != nullptr && !std::isfinite(*offsetFrom))
+              || (offsetTo != nullptr && !std::isfinite(*offsetTo)))) {
+        kLog.warn("ui node '{}': motion offsets must be finite", node.type);
+        valid = false;
+      }
+      if (!valid) {
+        return parsed;
+      }
+      parsed.motion = motion;
+      parsed.durationMs = static_cast<float>(*duration);
+      parsed.from = offsetFrom != nullptr ? static_cast<float>(*offsetFrom) : 0.0F;
+      parsed.to = offsetTo != nullptr ? static_cast<float>(*offsetTo) : 1.0F;
+      return parsed;
     }
 
     std::optional<FontWeight> parseFontWeight(const UiTreeNode& node) {
@@ -580,10 +722,12 @@ namespace ui {
       static const std::unordered_set<std::string> kBox = {"width",   "height",  "flexGrow", "opacity",     "visible",
                                                            "fill",    "radius",  "border",   "borderWidth", "softness",
                                                            "onClick", "onHover", "tooltip"};
-      static const std::unordered_set<std::string> kLabel = {"width",      "height",   "flexGrow", "opacity",
-                                                             "visible",    "text",     "fontSize", "color",
-                                                             "fontWeight", "maxWidth", "maxLines", "textAlign",
-                                                             "fontFamily", "baseline", "shadow"};
+      static const std::unordered_set<std::string> kLabel = {
+          "width",  "height",     "flexGrow", "opacity",   "visible",   "text",       "fontSize",
+          "color",  "fontWeight", "maxWidth", "maxLines",  "textAlign", "fontFamily", "baseline",
+          "shadow", "colors",     "stops",    "direction", "angleDeg",  "motion",     "duration",
+          "offset", "offsetFrom", "offsetTo", "glowRadius"
+      };
       static const std::unordered_set<std::string> kFillLabel = {"width",       "height",   "flexGrow",  "opacity",
                                                                  "visible",     "text",     "fontSize",  "color",
                                                                  "fontWeight",  "maxWidth", "textAlign", "fontFamily",
@@ -612,6 +756,10 @@ namespace ui {
                                                                 "radius",  "marker",   "markerColor"};
       static const std::unordered_set<std::string> kRing = {"width",    "height", "flexGrow", "opacity",  "visible",
                                                             "progress", "fill",   "track",    "thickness"};
+      static const std::unordered_set<std::string> kGradient = {"width",      "height",   "flexGrow", "opacity",
+                                                                "visible",    "colors",   "stops",    "direction",
+                                                                "angleDeg",   "motion",   "duration", "offset",
+                                                                "offsetFrom", "offsetTo", "radius",   "softness"};
       static const std::unordered_set<std::string> kButton = {"width",       "height",  "flexGrow",     "opacity",
                                                               "visible",     "text",    "glyph",        "fontSize",
                                                               "glyphSize",   "variant", "contentAlign", "enabled",
@@ -690,6 +838,9 @@ namespace ui {
       }
       if (type == "ring") {
         return kRing;
+      }
+      if (type == "gradient") {
+        return kGradient;
       }
       if (type == "button") {
         return kButton;
@@ -883,6 +1034,9 @@ namespace ui {
     }
     if (desired.type == "ring") {
       return std::make_unique<Ring>();
+    }
+    if (desired.type == "gradient") {
+      return std::make_unique<Gradient>();
     }
     if (desired.type == "button") {
       return std::make_unique<Button>();
@@ -1918,6 +2072,50 @@ namespace ui {
       if (const double* maxLines = numProp(desired, "maxLines")) {
         label->setMaxLines(static_cast<int>(*maxLines));
       }
+
+      // Gradient text. A label with no "colors" is the ordinary solid path and
+      // must stay silent — parseGradientPaint warns on a missing array, so the
+      // presence check happens here rather than inside it.
+      if (strArrayProp(desired, "colors") == nullptr) {
+        label->clearGradient();
+        label->setGradientMotion(GradientMotion::None, 0.0F, 0.0F, 0.0F);
+        label->setGradientMotionVisible(isEffectivelyVisible(node));
+        return;
+      }
+
+      auto paint = parseGradientPaint(desired);
+      const double* offset = numProp(desired, "offset");
+      const double* glowRadius = numProp(desired, "glowRadius");
+      const bool offsetValid = offset == nullptr || std::isfinite(*offset);
+      const bool glowValid = glowRadius == nullptr
+          || (std::isfinite(*glowRadius) && *glowRadius >= 0.0 && *glowRadius <= kMaxTextGlowRadius);
+      if (!offsetValid) {
+        kLog.warn("ui node '{}': offset must be finite", desired.type);
+      }
+      if (!glowValid) {
+        kLog.warn("ui node '{}': glowRadius must be finite and within 0..{}", desired.type, kMaxTextGlowRadius);
+      }
+      if (!paint || !offsetValid || !glowValid) {
+        // Falling back to the solid `color` keeps the text readable. Making it
+        // vanish would be the one failure mode a plugin author cannot debug.
+        label->clearGradient();
+        label->setGradientMotion(GradientMotion::None, 0.0F, 0.0F, 0.0F);
+        label->setGradientMotionVisible(isEffectivelyVisible(node));
+        return;
+      }
+
+      const ParsedMotion motion = parseGradientMotion(desired);
+      label->setGradient(paint->angleDeg, paint->stops);
+      label->setGradientGlowRadius(glowRadius != nullptr ? scaled(*glowRadius) : 0.0F);
+      if (offset != nullptr) {
+        label->setGradientOffset(static_cast<float>(*offset));
+      } else if (motion.motion == GradientMotion::None) {
+        label->setGradientOffset(0.0F);
+      }
+      label->setGradientMotion(motion.motion, motion.durationMs, motion.from, motion.to);
+      // Node::setVisible is non-virtual, so hand effective visibility over
+      // explicitly, the same way ui.gradient does.
+      label->setGradientMotionVisible(isEffectivelyVisible(node));
       return;
     }
 
@@ -2129,6 +2327,46 @@ namespace ui {
       ring->setSize(
           width != nullptr ? scaled(*width) : node->width(), height != nullptr ? scaled(*height) : node->height()
       );
+      return;
+    }
+
+    if (desired.type == "gradient") {
+      auto* gradient = static_cast<Gradient*>(node);
+      auto paint = parseGradientPaint(desired);
+      // Radius, softness and the static offset follow the same clear-on-invalid
+      // rule as the paint props: a non-finite number kills the whole gradient.
+      const double* radius = numProp(desired, "radius");
+      const double* softness = numProp(desired, "softness");
+      const double* offset = numProp(desired, "offset");
+      const bool numbersValid = (radius == nullptr || std::isfinite(*radius))
+          && (softness == nullptr || std::isfinite(*softness))
+          && (offset == nullptr || std::isfinite(*offset));
+      if (!numbersValid) {
+        kLog.warn("ui node 'gradient': radius, softness and offset must be finite");
+      }
+      if (!paint || !numbersValid) {
+        gradient->setMotion(GradientMotion::None, 0.0F, 0.0F, 0.0F);
+        gradient->clearGradient();
+        return;
+      }
+      // Equal endpoints need no trip; the control itself enforces that.
+      const ParsedMotion motion = parseGradientMotion(desired);
+      gradient->setGradient(paint->angleDeg, paint->stops);
+      gradient->setRadius(radius != nullptr ? scaled(*radius) : 0.0F);
+      gradient->setSoftness(softness != nullptr ? static_cast<float>(*softness) : 1.0F);
+      if (offset != nullptr) {
+        gradient->setOffset(static_cast<float>(*offset));
+      } else if (motion.motion == GradientMotion::None) {
+        gradient->setOffset(0.0F);
+      }
+      gradient->setSize(
+          width != nullptr ? scaled(*width) : node->width(), height != nullptr ? scaled(*height) : node->height()
+      );
+
+      gradient->setMotion(motion.motion, motion.durationMs, motion.from, motion.to);
+      // Node::setVisible is non-virtual, so the common-props path above cannot
+      // reach Gradient; hand effective visibility over explicitly.
+      gradient->setMotionVisible(isEffectivelyVisible(node));
       return;
     }
 
