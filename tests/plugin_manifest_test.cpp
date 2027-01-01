@@ -59,6 +59,10 @@ int main() {
   const auto& root = g_root;
 
   static_assert(scripting::kOldestSupportedPluginApiVersion > 0);
+  static_assert(
+      scripting::kCurrentPluginApiVersion == scripting::kGradientTextUiPluginApiVersion,
+      "gradient text should be the current plugin API"
+  );
   TEST_CHECK(!scripting::supportsPluginApiVersion(scripting::kOldestSupportedPluginApiVersion - 1));
   TEST_CHECK(scripting::supportsPluginApiVersion(scripting::kOldestSupportedPluginApiVersion));
   TEST_CHECK(scripting::supportsPluginApiVersion(scripting::kCurrentPluginApiVersion));

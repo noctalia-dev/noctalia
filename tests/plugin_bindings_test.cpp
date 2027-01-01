@@ -251,6 +251,28 @@ order = ["a", "b"]
   TEST_CHECK(context.patch.uiTree.has_value());
   TEST_CHECK(!context.patch.uiTree->props.contains("options"));
 
+  context.patch = {};
+  TEST_CHECK(runLuau(
+      state, "=gradient-constructor",
+      "panel.render(ui.gradient({\n"
+      "  key = 'band',\n"
+      "  colors = {'surface', 'primary'},\n"
+      "  stops = {0, 1},\n"
+      "}))"
+  ));
+  TEST_CHECK(context.patch.uiTree.has_value());
+  TEST_CHECK(context.patch.uiTree->type == "gradient");
+  TEST_CHECK(context.patch.uiTree->key == "band");
+  if (context.patch.uiTree.has_value()) {
+    const auto colors = context.patch.uiTree->props.find("colors");
+    const auto stops = context.patch.uiTree->props.find("stops");
+    TEST_CHECK(
+        colors != context.patch.uiTree->props.end() && std::get_if<std::vector<std::string>>(&colors->second) != nullptr
+    );
+    TEST_CHECK(
+        stops != context.patch.uiTree->props.end() && std::get_if<std::vector<double>>(&stops->second) != nullptr
+    );
+  }
   // `key` is lifted out of the props into the node's identity, and only a string
   // counts as one. It is read ahead of the other props now that it names the
   // node's handlers, so the outcome is pinned here.

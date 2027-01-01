@@ -2,8 +2,12 @@
 
 #include "render/core/color.h"
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
+
+inline constexpr float kDegToRad = 0.017453292519943295F;
 
 enum class FillMode {
   None,
@@ -70,6 +74,32 @@ constexpr bool operator==(const GradientStop& lhs, const GradientStop& rhs) noex
   return lhs.position == rhs.position && lhs.color == rhs.color;
 }
 
+// Resolved gradient paint for shaped text. The glyph raster is already an alpha
+// mask, so this rides along with the text draw instead of needing an off-screen
+// compositor: the shader evaluates the four stops across the full laid-out text
+// block and multiplies by glyph coverage. `glowRadius` is in logical pixels and
+// is capped at the plugin boundary; 0 skips the halo work entirely.
+struct TextGradientStyle {
+  std::array<GradientStop, 4> stops{};
+  float angleDeg = 0.0F;
+  float offset = 0.0F;
+  float glowRadius = 0.0F;
+  bool enabled = false;
+};
+
+constexpr bool operator==(const TextGradientStyle& lhs, const TextGradientStyle& rhs) noexcept {
+  return lhs.enabled == rhs.enabled
+      && lhs.angleDeg == rhs.angleDeg
+      && lhs.offset == rhs.offset
+      && lhs.glowRadius == rhs.glowRadius
+      && lhs.stops == rhs.stops;
+}
+
+// The inclusive ceiling on a text gradient's halo, in logical pixels. The glyph
+// shader uses a fixed sampling kernel rather than a separable blur, so the cap is
+// what keeps that kernel small enough to stay predictable on GLES2.
+inline constexpr float kMaxTextGlowRadius = 8.0F;
+
 // Linear-gradient darkening applied to an image's texels inside the image draw, so the image and
 // its scrim resolve to a single antialiased edge instead of two stacked rounded rects. Only the
 // color is affected; transparent texels stay transparent.
@@ -83,11 +113,38 @@ constexpr bool operator==(const ImageScrim& lhs, const ImageScrim& rhs) noexcept
   return lhs.enabled == rhs.enabled && lhs.direction == rhs.direction && lhs.stops == rhs.stops;
 }
 
+// Normalized gradient axis for an angle in degrees plus the corner bias that
+// keeps the rectangle's projected corners spanning exactly 0..1 along it.
+struct GradientAxis {
+  float x = 1.0F;
+  float y = 0.0F;
+  float bias = 0.0F;
+};
+
+[[nodiscard]] inline GradientAxis gradientAxisForDegrees(float angleDeg) noexcept {
+  const float reduced = std::remainder(angleDeg, 360.0F);
+  float x = std::cos(reduced * kDegToRad);
+  float y = std::sin(reduced * kDegToRad);
+  // Snap the trig near-zeros so 90° is a pure vertical axis, not 6e-17 off.
+  if (std::fabs(x) < 1e-6F) {
+    x = 0.0F;
+  }
+  if (std::fabs(y) < 1e-6F) {
+    y = 0.0F;
+  }
+  const float inv = 1.0F / (std::fabs(x) + std::fabs(y));
+  x *= inv;
+  y *= inv;
+  const float bias = std::min(0.0F, x) + std::min(0.0F, y);
+  return GradientAxis{.x = x, .y = y, .bias = bias};
+}
+
 struct RoundedRectStyle {
   Color fill{};
   Color border{};
   FillMode fillMode = FillMode::Solid;
-  GradientDirection gradientDirection = GradientDirection::Horizontal;
+  float gradientAngleDeg = 0.0F;
+  float gradientOffset = 0.0F;
   std::array<GradientStop, 4> gradientStops{};
   CornerShapes corners{};
   RectInsets logicalInset{};
@@ -113,7 +170,8 @@ constexpr bool operator==(const RoundedRectStyle& lhs, const RoundedRectStyle& r
   return lhs.fill == rhs.fill
       && lhs.border == rhs.border
       && lhs.fillMode == rhs.fillMode
-      && lhs.gradientDirection == rhs.gradientDirection
+      && lhs.gradientAngleDeg == rhs.gradientAngleDeg
+      && lhs.gradientOffset == rhs.gradientOffset
       && lhs.corners == rhs.corners
       && lhs.gradientStops == rhs.gradientStops
       && lhs.logicalInset == rhs.logicalInset

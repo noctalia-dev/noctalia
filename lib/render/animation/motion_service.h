@@ -24,6 +24,10 @@ public:
   Signal<>& resumed() noexcept { return m_resumed; }
   float speed() const noexcept { return m_speed; }
 
+  // Emitted after setEnabled changes the global motion state; lets chained
+  // animations pause/resume instead of racing 1 ms reduced-motion completions.
+  Signal<bool>& enabledChanged() noexcept { return m_enabledChanged; }
+
 private:
   MotionService() = default;
 
@@ -31,4 +35,5 @@ private:
   bool m_enabled = true;
   float m_speed = 1.0F;
   std::unordered_set<AnimationManager*> m_managers;
+  Signal<bool> m_enabledChanged;
 };

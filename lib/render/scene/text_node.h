@@ -1,6 +1,7 @@
 #pragma once
 
 #include "render/core/color.h"
+#include "render/core/render_styles.h"
 #include "render/core/renderer.h"
 #include "render/scene/node.h"
 
@@ -19,6 +20,26 @@ public:
   FontWeight fontWeight() const noexcept { return m_font.weight; }
   const std::string& fontFamily() const noexcept { return m_font.family; }
   const std::string& fontFeatures() const noexcept { return m_font.features; }
+  const TextGradientStyle& gradientStyle() const noexcept { return m_gradient; }
+
+  // Gradient paint never changes the shaped text, so none of these touch layout:
+  // the raster cache is keyed by text and solid colour, not by gradient, which is
+  // what lets an animated offset repaint without re-shaping a single glyph.
+  void setGradientStyle(const TextGradientStyle& gradient) {
+    if (m_gradient == gradient) {
+      return;
+    }
+    m_gradient = gradient;
+    markPaintDirty();
+  }
+
+  void clearGradientStyle() {
+    if (!m_gradient.enabled) {
+      return;
+    }
+    m_gradient = TextGradientStyle{};
+    markPaintDirty();
+  }
 
   void setText(std::string text) {
     if (m_text == text) {
@@ -136,6 +157,7 @@ public:
   }
 
 private:
+  TextGradientStyle m_gradient{};
   std::string m_text;
   TextFont m_font;
   float m_fontSize = 14.0F;
