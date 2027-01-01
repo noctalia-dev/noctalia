@@ -46,6 +46,8 @@
 
 @define-color secondary_sidebar_bg_color {{colors.surface.default.hex}};
 @define-color secondary_sidebar_fg_color {{colors.on_surface.default.hex}};
+@define-color secondary_sidebar_backdrop_color @window_bg_color;
+@define-color secondary_sidebar_border_color @window_bg_color;
 
 /* Focused selection states */
 @define-color theme_selected_bg_color @accent_bg_color;
