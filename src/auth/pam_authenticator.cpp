@@ -13,13 +13,16 @@
 #include <cstring>
 #include <ctime>
 #include <fcntl.h>
+#include <glib.h>
 #include <poll.h>
 #include <pthread.h>
 #include <pwd.h>
 #include <security/pam_appl.h>
+#include <string>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 #ifndef NOCTALIA_PAM_HELPER
@@ -117,6 +120,7 @@ namespace {
     std::uint8_t version = 0;
     pam_helper::Status status = pam_helper::Status::Failed;
     int pamRc = PAM_SUCCESS;
+    std::string message;
   };
 
   constexpr auto kHelperTimeout = std::chrono::seconds(30);
@@ -167,14 +171,45 @@ namespace {
     }
     std::uint8_t status = 0;
     std::int32_t pamRc = 0;
+    std::uint32_t messageLen = 0;
     if (!readAllBefore(fd, &status, sizeof(status), deadline, timedOut)
         || status > static_cast<std::uint8_t>(pam_helper::kLastStatus)
-        || !readAllBefore(fd, &pamRc, sizeof(pamRc), deadline, timedOut)) {
+        || !readAllBefore(fd, &pamRc, sizeof(pamRc), deadline, timedOut)
+        || !readAllBefore(fd, &messageLen, sizeof(messageLen), deadline, timedOut)
+        || messageLen > pam_helper::kMaxMessageBytes) {
+      return false;
+    }
+    std::string message(messageLen, '\0');
+    if (messageLen > 0 && !readAllBefore(fd, message.data(), messageLen, deadline, timedOut)) {
       return false;
     }
     reply.status = static_cast<pam_helper::Status>(status);
     reply.pamRc = pamRc;
+    reply.message = std::move(message);
     return true;
+  }
+
+  // PAM modules send free text: keep it to one line of valid UTF-8 for the
+  // status label. Returns empty for invalid UTF-8.
+  [[nodiscard]] std::string statusLine(std::string_view text) {
+    if (g_utf8_validate(text.data(), static_cast<gssize>(text.size()), nullptr) == FALSE) {
+      return {};
+    }
+    std::string line;
+    for (const char ch : text) {
+      const auto byte = static_cast<unsigned char>(ch);
+      if (byte < 0x20 || byte == 0x7f) {
+        if (!line.empty() && line.back() != ' ') {
+          line += ' ';
+        }
+      } else {
+        line += ch;
+      }
+    }
+    while (!line.empty() && line.back() == ' ') {
+      line.pop_back();
+    }
+    return line;
   }
 
   // NOCTALIA_PAM_HELPER_PATH replaces the lookup, so a shell built elsewhere
@@ -329,7 +364,14 @@ PamAuthenticator::authenticateCurrentUser(std::string_view password, const Messa
     break;
   }
 
-  kLog.warn("authentication failed rc={} ({})", reply.pamRc, pamError != nullptr ? pamError : "");
+  kLog.warn(
+      "authentication failed rc={} ({}) message=\"{}\"", reply.pamRc, pamError != nullptr ? pamError : "", reply.message
+  );
+  // The stack's own text (e.g. pam_faillock's lockout notice) says more than
+  // the return code, which is the same for a lockout and a wrong password.
+  if (std::string line = statusLine(reply.message); !line.empty()) {
+    return Result{.success = false, .message = std::move(line)};
+  }
   return Result{.success = false, .message = pamError != nullptr ? pamError : messages.authenticationFailed};
 }
 
