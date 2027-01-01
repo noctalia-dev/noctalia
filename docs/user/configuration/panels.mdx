@@ -51,13 +51,18 @@ Settings → Panels → General holds the layer and anchor bar. Plugin panels ha
 
 ### Per-panel compositor rules
 
-Set `individual_namespaces = true` under `[shell.panel]` to append the panel ID to the Wayland layer namespace.
-For example, the floating launcher becomes `noctalia-panel-launcher`, and an attached clipboard becomes
-`noctalia-attached-panel-clipboard`. Close and reopen existing panels to pick up the change.
+Noctalia sets the Wayland layer-shell namespace. Any compositor that matches layers by namespace can use it to target individual panels, including [Niri](/noctalia/compositor-settings/niri/), [Hyprland](/noctalia/compositor-settings/hyprland/) and [Umbriel](/noctalia/compositor-settings/umbriel/). The rule syntax and available effects depend on the compositor.
 
-By default, panels keep the shared `noctalia-panel` and `noctalia-attached-panel` names. Update any rules
-that match those names exactly before enabling this option. For example, to exclude only the clipboard
-from screenshots and screencasts in Umbriel, add this to your **Umbriel** configuration:
+By default, panels share `noctalia-panel` or `noctalia-attached-panel`. To append the panel ID, enable this option in **Noctalia** and reopen the panels:
+
+```toml
+[shell.panel]
+individual_namespaces = true
+```
+
+The floating clipboard now uses `noctalia-panel-clipboard`, while the floating launcher uses `noctalia-panel-launcher`. An attached clipboard uses `noctalia-attached-panel-clipboard`. Update rules that match the old names exactly before enabling this option, especially capture exclusions.
+
+For example, `^noctalia-(attached-)?panel-clipboard$` matches the clipboard in either placement. To exclude it from screenshots and screencasts without hiding the launcher, add this rule to **Umbriel**, not Noctalia:
 
 ```toml
 [[layer_rule]]
