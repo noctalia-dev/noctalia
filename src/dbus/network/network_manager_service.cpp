@@ -497,26 +497,27 @@ bool NetworkManagerService::activateAccessPoint(const AccessPointInfo& ap) {
     return true;
   }
 
-  // Only try ActivateConnection("/") when we actually have a saved profile for
-  // this SSID — NM matches by best fit, and a stray saved connection (e.g. for
-  // another device, or a profile we thought was forgotten) would otherwise be
-  // silently reused with whatever PSK it carries. When there is no saved
+  // Only try ActivateConnection for a known SSID. When there is no saved
   // profile we create a temporary profile below. Secured new networks must use
   // the psk overload so the current connection is not torn down just to ask for
   // credentials.
   if (hasSavedConnection(ap.ssid)) {
+    const auto target = m_savedWifi.at(ap.ssid).activationTarget(ap.path);
     const std::weak_ptr<int> lifetimeToken = m_lifetimeToken;
     try {
       m_nm->callMethodAsync("ActivateConnection")
           .onInterface(kNmInterface)
-          .withArguments(sdbus::ObjectPath{"/"}, sdbus::ObjectPath{ap.devicePath}, sdbus::ObjectPath{ap.path})
+          .withArguments(
+              sdbus::ObjectPath{target.connectionPath}, sdbus::ObjectPath{ap.devicePath},
+              sdbus::ObjectPath{target.specificObject}
+          )
           .uponReplyInvoke([this, lifetimeToken,
                             ap](std::optional<sdbus::Error> err, const sdbus::ObjectPath& activePath) {
             if (lifetimeToken.expired()) {
               return;
             }
             if (err.has_value()) {
-              kLog.debug("ActivateConnection(/) failed for ssid={}: {}; trying AddAndActivate", ap.ssid, err->what());
+              kLog.debug("ActivateConnection failed for ssid={}: {}", ap.ssid, err->what());
               if (!ap.requiresCredentials()) {
                 addAndActivateAccessPoint(ap, std::nullopt);
               } else {
@@ -534,7 +535,7 @@ bool NetworkManagerService::activateAccessPoint(const AccessPointInfo& ap) {
           });
       return true;
     } catch (const sdbus::Error& e) {
-      kLog.debug("ActivateConnection(/) dispatch failed for ssid={}: {}", ap.ssid, e.what());
+      kLog.debug("ActivateConnection dispatch failed for ssid={}: {}", ap.ssid, e.what());
     }
   }
 
