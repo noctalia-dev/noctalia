@@ -238,7 +238,7 @@ namespace tray {
       return tooltipTitle;
     }
 
-    const std::string lowerTitle = StringUtils::toLower(item.title);
+    const std::string lowerTitle = normalizedTooltipMatchKey(item.title);
     const std::string lowerTooltipTitle = normalizedTooltipMatchKey(tooltipTitle);
     if (lowerTooltipTitle.contains(lowerTitle)) {
       return tooltipTitle;
