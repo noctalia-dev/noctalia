@@ -1575,6 +1575,19 @@ if build_tests
     )
   endif
 
+  mpris_metadata_integration_exe = executable('mpris_metadata_integration_test',
+    sources: files('tests/mpris_metadata_integration_test.cpp'),
+    dependencies: noctalia_core_dep,
+    override_options: ['b_ndebug=false'],
+  )
+  if dbus_run_session.found()
+    test('mpris_metadata_integration',
+      dbus_run_session,
+      args: ['--', mpris_metadata_integration_exe.full_path()],
+      depends: mpris_metadata_integration_exe,
+    )
+  endif
+
   config_validate_env = environment()
   config_validate_env.set('NOCTALIA_CONFIG_HOME', meson.current_source_dir() / 'tests/config_validate/config-home')
   config_validate_env.set('NOCTALIA_STATE_HOME', meson.current_source_dir() / 'tests/config_validate/state-home')

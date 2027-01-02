@@ -228,7 +228,10 @@ namespace {
   }
 
   std::vector<std::string> normalizeArtists(std::vector<std::string> artists) {
-    std::erase_if(artists, [](const std::string& artist) { return StringUtils::trim(artist).empty(); });
+    for (auto& artist : artists) {
+      artist = StringUtils::windowTitleSingleLine(artist);
+    }
+    std::erase_if(artists, [](const std::string& artist) { return artist.empty(); });
     return artists;
   }
 
@@ -2894,9 +2897,9 @@ MprisPlayerInfo MprisService::readPlayerInfoFromProperties(
       .desktopEntry = get_string_from_props(rootProps, "DesktopEntry"),
       .playbackStatus = get_string_from_props(playerProps, "PlaybackStatus"),
       .trackId = std::move(trackId),
-      .title = get_string_from_variant(metadata, "xesam:title"),
+      .title = StringUtils::windowTitleSingleLine(get_string_from_variant(metadata, "xesam:title")),
       .artists = std::move(artists),
-      .album = get_string_from_variant(metadata, "xesam:album"),
+      .album = StringUtils::windowTitleSingleLine(get_string_from_variant(metadata, "xesam:album")),
       .sourceUrl = get_string_from_variant(metadata, "xesam:url"),
       .artUrl = get_string_from_variant(metadata, "mpris:artUrl"),
       .loopStatus = get_string_from_props_or(playerProps, "LoopStatus", "None"),
