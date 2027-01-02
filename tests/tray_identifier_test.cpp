@@ -18,4 +18,28 @@ int main() {
 
   item.status.clear();
   TEST_CHECK(!tray::isPassiveStatus(item));
+
+  // Tooltip deduplication when Title contains spaces
+  {
+    TrayItemInfo tooltipItem;
+    tooltipItem.title = "Captivate — Online · 2h 36m left";
+    tooltipItem.statusNotifierTitle = "Captivate — Online · 2h 36m left";
+    TEST_CHECK(tray::formatTrayItemTooltip(tooltipItem) == "Captivate — Online · 2h 36m left");
+  }
+
+  // Tooltip deduplication when ToolTip omits spaces present in Title
+  {
+    TrayItemInfo tooltipItem;
+    tooltipItem.title = "My App";
+    tooltipItem.statusNotifierDescription = "MyApp is running";
+    TEST_CHECK(tray::formatTrayItemTooltip(tooltipItem) == "MyApp is running");
+  }
+
+  // Distinct Title and ToolTip still join with " - "
+  {
+    TrayItemInfo tooltipItem;
+    tooltipItem.title = "my app";
+    tooltipItem.statusNotifierDescription = "Connected";
+    TEST_CHECK(tray::formatTrayItemTooltip(tooltipItem) == "My app - Connected");
+  }
 }
