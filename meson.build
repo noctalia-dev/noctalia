@@ -1256,6 +1256,7 @@ if build_tests
     'math_provider',
     'monitor_selector',
     'network_display',
+    'network_manager_activation',
     'network_manager_security',
     'network_secret_keyring',
     'night_light_temperature_override',

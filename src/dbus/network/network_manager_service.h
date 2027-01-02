@@ -29,6 +29,21 @@ public:
     std::int32_t priority = 0;      // highest connection.autoconnect-priority among this SSID's profiles
     std::vector<std::string> paths; // settings connection object paths, sorted
     bool operator==(const SavedWifi&) const = default;
+
+    struct ActivationTarget {
+      std::string connectionPath;
+      std::string specificObject;
+    };
+
+    ActivationTarget activationTarget(const std::string& apPath) const {
+      // The strongest AP shown for an SSID may violate a profile's band, channel or BSSID lock.
+      // Let NM choose the AP for a unique profile. With multiple profiles, keep matching by AP
+      // rather than picking an arbitrary settings path or leaving both arguments unspecified.
+      if (paths.size() == 1) {
+        return {paths.front(), "/"};
+      }
+      return {"/", apPath};
+    }
   };
 
   explicit NetworkManagerService(SystemBus& bus);
@@ -53,7 +68,6 @@ public:
 
   // Activate a saved connection for the given access point, or create an
   // in-memory profile for a new network and persist it after activation succeeds.
-  // NM picks the matching saved connection automatically when the first argument is "/".
   // Returns false only on an immediate D-Bus error.
   bool activateAccessPoint(const AccessPointInfo& ap) override;
   bool activateAccessPoint(const AccessPointInfo& ap, const std::string& psk) override;
